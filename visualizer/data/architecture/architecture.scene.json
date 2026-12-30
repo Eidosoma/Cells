@@ -5,7 +5,7 @@
  "caveat": "Capabilities vary by model, and whole-cell integration is ongoing. No single run uses every part drawn here.",
  "meta": {
   "as_of": "2026-12-16",
-  "generated_at": "2026-12-28T01:50:47Z",
+  "generated_at": "2026-12-30T04:58:56Z",
   "revision": "3073b34e3",
   "revision_date": "2026-12-25",
   "dirty": false,
@@ -4099,6 +4099,9 @@
     },
     {
      "id": "cell",
+     "kept": {
+      "celsius": 37
+     },
      "shape": {
       "kind": "prism",
       "sides": 6,
@@ -4413,6 +4416,9 @@
      "levels": [
       {
        "id": "cell",
+       "kept": {
+        "celsius": 37
+       },
        "shape": {
         "kind": "prism",
         "sides": 6,
@@ -4572,6 +4578,9 @@
     },
     {
      "id": "cell",
+     "kept": {
+      "celsius": 37
+     },
      "shape": {
       "kind": "prism",
       "sides": 6,
@@ -4862,6 +4871,9 @@
      "levels": [
       {
        "id": "cell",
+       "kept": {
+        "celsius": 37
+       },
        "shape": {
         "kind": "prism",
         "sides": 6,
@@ -5522,6 +5534,9 @@
     },
     {
      "id": "cell",
+     "kept": {
+      "celsius": 20
+     },
      "shape": {
       "kind": "prism",
       "sides": 6,
@@ -5784,6 +5799,9 @@
      "levels": [
       {
        "id": "cell",
+       "kept": {
+        "celsius": 20
+       },
        "shape": {
         "kind": "prism",
         "sides": 6,
@@ -5899,6 +5917,9 @@
     },
     {
      "id": "cell",
+     "kept": {
+      "celsius": 25
+     },
      "shape": {
       "kind": "prism",
       "sides": 6,
@@ -6164,6 +6185,9 @@
      "levels": [
       {
        "id": "cell",
+       "kept": {
+        "celsius": 25
+       },
        "shape": {
         "kind": "prism",
         "sides": 6,
@@ -14720,6 +14744,9 @@
     },
     {
      "id": "cell",
+     "kept": {
+      "celsius": 22
+     },
      "shape": {
       "kind": "prism",
       "sides": 4,
@@ -15052,6 +15079,9 @@
      "levels": [
       {
        "id": "cell",
+       "kept": {
+        "celsius": 22
+       },
        "shape": {
         "kind": "prism",
         "sides": 4,

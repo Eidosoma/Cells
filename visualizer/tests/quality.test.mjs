@@ -595,6 +595,9 @@ function sheetDressed(id, lens, finery, drawn) {
   assert.deepEqual(seen(), [true, false, true], `${id}: not before the change itself`);
   stage.asked();
   assert.deepEqual([seen(), sheet.ready, cell.fade], [[false, true, false], true, 0], `${id}: there`);
+  // Where the picture stands while the sheet is waited for, or comes, no distance tells it to change: it does all the same.
+  const stood = [true, false].map((late) => (Object.defineProperty(lens, "late", { value: late, configurable: true }), lens.fades(), root.visible));
+  assert.deepEqual([stood, delete lens.late], [[false, true], true], id);
   rig.distance = stop("cell");
   assert.deepEqual(seen(), [false, false, true], `${id}: and back`);
   delete lens.redress;
@@ -660,16 +663,27 @@ function sheetDressed(id, lens, finery, drawn) {
 }
 
 test("a living cell (`living=1`): who has one, how it says its time, and its road, which leads through every mark", () => {
-  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?species=human&living=0"), livingAsked("?living=1"), livingAsked("?species=human&living=1").slower > 1, livingAsked("?living=90&species=human")], [null, null, null, null, true, { species: "human", slower: 90, shutter: 0.25 }]);
-  // The lens has one for the species the address names, though the page opens on another, and for no other.
-  const asked = Object.assign(Object.create(CellLens.prototype), { life: new Living({}, livingAsked("?species=human&living=1")) });
-  for (const [species, there] of [["human", true], ["mouse", false], [undefined, false]]) assert.equal(Boolean(Object.assign(asked, { species: { id: species } }).living), there, `${species}`);
+  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?living=0"), livingAsked("?living=1").slower > 1, livingAsked("?living=90&species=human")], [null, null, null, true, { slower: 90, shutter: 0.25 }]);
+  // Whichever species is chosen has its road; its cell lives only where its file says how warm that is kept, from which the paces follow. Of any other nothing walks, no sentence says so, there is no switch, and what is said of its look is what is said without the word.
+  // From the sheet outward nothing of a living cell is seen to move: no note says that anything does.
+  const walks = [];
+  for (const file of readdirSync(path.join(ROOT, "data/species")).filter((name) => name.endsWith(".json"))) {
+    const species = JSON.parse(text(`data/species/${file}`)), stage = { level: "film", height: 900, camera: { fov: 35 }, rig: { distance: 50 }, look: { rich: true, on: () => true, says: () => null }, decoration: { still: false } };
+    const lens = Object.assign(Object.create(CellLens.prototype), { species, stage, colourBy: "biology", flux: {}, finery: { row: {} }, zones: [], u: 1 }), notes = (activeStop) => Object.assign(lens, { activeStop }).lookChrome().notes.map((note) => note.textContent ?? note).join(" ");
+    const without = ["cell", "tissue"].map(notes), living = (lens.living = Object.assign(new Living(lens, livingAsked("?living=1")), { says: {} })), [cell, tissue] = ["cell", "tissue"].map(notes);
+    assert.match(without[0], /jostling/);
+    const facts = [living.on, Boolean(living.motion), !living.stands, living.walks({ userData: { moves: "atp" } }), /at measured paces/.test(cell), !/jostling|shimmer|paces/.test(tissue)];
+    if (facts[0]) walks.push(species.id);
+    else assert.deepEqual([facts.join(), cell, tissue], ["false,false,true,false,false,false", ...without], species.id);
+    assert.ok(new Set(facts).size === 1 || !facts[0], `${species.id}: ${facts}`);
+  }
+  assert.deepEqual(walks.sort(), ["fruitfly", "human", "mouse", "planarian", "thalecress"]);
   // The page's own words for how fast time goes there: one figure, two where one would be off by more than a tenth, and one of a thing is one.
   for (const [seconds, words] of [[2e-3, "2 milliseconds"], [1e-3, "1 millisecond"], [9.7e-4, "1 millisecond"], [2.5e-4, "250 microseconds"], [3.3e-9, "3 nanoseconds"], [1.2e-8, "12 nanoseconds"], [9.6e-10, "1 nanosecond"], [3e-10, "300 picoseconds"]]) assert.equal(timeWords(seconds), words);
   // Standard has no dress and lives too, but where a device gave its crowd's drift up or a colour says a status. While all walks, a level taken sets the look's own drift going again: before each picture it is off; where nothing walks it is left alone.
   for (const [level, drifts, colourBy, lives] of [["standard", true, "biology", true], ["standard", false, "biology", false], ["standard", true, "status", false], ["high", true, "biology", false]]) for (const [roaming, drift] of [[{ crowds: [] }, 0], [null, 1]]) {
-    const stage = { level, look: { on: () => drifts }, numbers: { drift: { value: 1 } }, rig: {}, decoration: { pause() {}, resume() {} } }, lens = { active: true, cells: {}, colourBy, flux: {}, finery: { row: null }, stage };
-    const living = (lens.living = Object.assign(new Living(lens, livingAsked("?species=human&living=1")), { roaming, field: { follow() {} } }));
+    const stage = { level, look: { on: () => drifts }, numbers: { drift: { value: 1 } }, rig: {}, decoration: { pause() {}, resume() {} } }, lens = { active: true, species: { levels: [{ id: "cell", kept: {} }] }, cells: {}, colourBy, flux: {}, finery: { row: null }, stage };
+    const living = (lens.living = Object.assign(new Living(lens, livingAsked("?living=1")), { roaming, field: { follow() {} } }));
     living.follow();
     assert.deepEqual([living.dressed, stage.numbers.drift.value], [lives, drift], `${level}, ${colourBy}`);
   }

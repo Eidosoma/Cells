@@ -198,7 +198,7 @@ export class CellLens {
     this.finery = new CellFinery(this);
     // A living cell, where the address asks for one (cell_living.js).
     const living = livingAsked();
-    this.life = living && new Living(this, living);
+    this.living = living && new Living(this, living);
     this.stopLevel = stage.onLevel?.(() => this.active && (this.redress(), this.bodies.settle()));
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
@@ -229,11 +229,6 @@ export class CellLens {
     // A closer view of a machine at the foot of an appendage (machine_view.js, schema/MACHINES.md).
     this.machine = new MachineView(this);
     this.setSpecies(defaultSpecies(model.raw));
-  }
-
-  /** What makes the cell shown a living one, or null: not asked for, or asked for another species. */
-  get living() {
-    return this.life && this.life.species === this.species?.id ? this.life : null;
   }
 
   // ------------------------------------------------------------ the species shown
@@ -1127,7 +1122,7 @@ export class CellLens {
       rail: (this.living?.marks ?? this.currentStops).flatMap((stop) => [{ id: stop.id, label: stop.label, title: stop.entity?.plain }, ...(stop.id === "molecule" ? (this.machine?.railStops() ?? []) : [])]),
       railActive: this.machine?.open && !this.machine?.leaving ? MACHINE_STOP : (this.mark ?? this.activeStop),
       // Where the species has no tissue, organ or body, the rail says so in the species' words.
-      motion: this.living && !this.stage.reducedMotion && { on: this.living.wanted, set: (on) => this.living?.set(on) }, // the switch of a living cell's motion, in the Scale card
+      motion: this.living?.motion, // the switch of a living cell's motion, in the Scale card
       railNote: LEVELS.every(({ id }) => this.levels[id]) ? null : species.no_further_levels || null,
       together: (this.model.raw.model_groups || []).map((group) => ({ id: group.id, label: group.label, title: group.description })),
       togetherActive: this.together,
@@ -1490,8 +1485,8 @@ export class CellLens {
    * is held still for a visitor who asks for less of it.
    */
   lookChrome() {
-    const look = this.stage.look, still = this.stage.decoration.still, near = ["cell", "molecule"].includes(this.activeStop) ? this.living : null, trembling = near?.note() ?? null;
-    const far = Boolean(this.living) && !near; // from the sheet outward a living cell stands: nothing of it is seen to move
+    const look = this.stage.look, still = this.stage.decoration.still, walks = this.living?.may ? this.living : null, near = ["cell", "molecule"].includes(this.activeStop) ? walks : null, trembling = near?.note() ?? null;
+    const far = Boolean(walks) && !near; // from the sheet outward a living cell stands: nothing of it is seen to move
     const drifts = !still && !trembling && !near?.stands && !far, shimmers = !still && !near?.stands && !far;
     const notes = [];
     if (look.rich) {
@@ -1533,7 +1528,7 @@ export class CellLens {
     this.showNow?.();
     this.active = false;
     this.stage.rig.scales = this.stage.rig.road = this.stage.rig.goal = null;
-    this.life?.leave();
+    this.living?.leave();
     this.stagePlayer.pause(); // a run's span on the strip does not play on behind another view
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);
@@ -1961,7 +1956,7 @@ export class CellLens {
     this.sheetFinery.strip();
     this.finery.strip();
     this.bodies.dispose();
-    this.life?.field.dispose();
+    this.living?.field.dispose();
     this.trial?.dispose();
     disposeTree(this.root);
   }

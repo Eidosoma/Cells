@@ -21,10 +21,10 @@ import { Crowd, GateWalkers, LaneWalkers, Walkers, chanceOf, seen } from "./cell
 import { CUT, enlargementOf } from "./cell_layout.js";
 import { seeded } from "./parts/geometry.js";
 
-/** Whether the address asks for it, for which species (the one the same address names, and no other), and by how much its time is slowed at the cell's own stop: `living=1` leaves that to this file, a larger number is the factor (to try others). `shutter`: for how many seconds what is shown is smoothed. */
+/** Whether the address asks for it, and by how much its time is slowed at the cell's own stop: `living=1` leaves that to this file, a larger number is the factor (to try others). `shutter`: for how many seconds what is shown is smoothed. */
 export function livingAsked(search = globalThis.location?.search) {
-  const words = new URLSearchParams(search || ""), word = Number(words.get("living")), species = words.get("species"), shutter = words.get("shutter");
-  return word > 0 && species ? { species, slower: word > 1 ? word : SLOWER, shutter: shutter === null ? SHUTTER : Math.max(0, Number(shutter) || 0) } : null;
+  const words = new URLSearchParams(search || ""), word = Number(words.get("living")), shutter = words.get("shutter");
+  return word > 0 ? { slower: word > 1 ? word : SLOWER, shutter: shutter === null ? SHUTTER : Math.max(0, Number(shutter) || 0) } : null;
 }
 /** The road's own mark between the cell and its molecules. */
 export const ORGANELLE = "organelle";
@@ -213,8 +213,8 @@ class Signals extends Crowd {
 // ------------------------------------------------------------ the living cell
 
 export class Living {
-  constructor(lens, { species, slower, shutter = SHUTTER }) {
-    Object.assign(this, { lens, species, slower, shutter }); // `species`: the one it was asked for
+  constructor(lens, { slower, shutter = SHUTTER }) {
+    Object.assign(this, { lens, slower, shutter });
     this.wanted = true; // the switch on the page (the Scale card)
     this.roaming = null; // what is loose and has left the places it has in a still picture, or null
     this.sets = new WeakMap(); // for a size of the cell drawn, what is loose in it (`making`)
@@ -232,10 +232,15 @@ export class Living {
     return Boolean(stage.reducedMotion || stage.rig?.instant);
   }
 
+  /** Whether what is loose walks in the species shown: its file says how warm its cell is kept, from which the paces follow. One that says nothing has the road, and its cell is drawn as in any other view. */
+  get may() {
+    return Boolean(this.kept);
+  }
+
   /** Whether the look is on and nothing stands against it: no colour by status, no flux, no saved run. At Standard the cell has no dress, and lives as well, but on a device that had to give its crowd's drift up. */
   get dressed() {
     const { finery, stage } = this.lens;
-    return Boolean(finery?.row || (finery && stage.level === "standard" && stage.look?.on("drift"))) && quiet(this.lens);
+    return this.may && Boolean(finery?.row || (finery && stage.level === "standard" && stage.look?.on("drift"))) && quiet(this.lens);
   }
 
   /** Whether what is loose may be anywhere but at its first place now. */
@@ -246,12 +251,17 @@ export class Living {
   /** Whether nothing moves by itself, the look's own slow shimmer and jostling with it: the switch is off, a still picture was asked for, or the picture says a status, a flux or a saved run. */
   get stands() {
     const { lens } = this;
-    return !this.wanted || this.still || lens.colourBy !== "biology" || lens.flux.flowing || Boolean(lens.stagePlayer?.playing);
+    return this.may && (!this.wanted || this.still || lens.colourBy !== "biology" || lens.flux.flowing || Boolean(lens.stagePlayer?.playing));
   }
 
   /** Whether it moves now, or is about to. */
   get on() {
     return this.wanted && this.free;
+  }
+
+  /** What the page's switch says and does (the Scale card); null where there is nothing to switch. */
+  get motion() {
+    return this.may && !this.lens.stage.reducedMotion ? { on: this.wanted, set: (on) => this.set(on) } : null;
   }
 
   /** The switch on the page. Off, all that the picture moves by itself stands where it is, and the page comes to rest. */
@@ -363,7 +373,7 @@ export class Living {
   /** Where the paces are from. */
   get sources() {
     const { celsius } = this.kept ?? {}, slower = PACES.atp / pacesOf(this.kept).atp;
-    return `${SOURCES}${this.nearest ? DENSE : ""}${celsius === undefined ? "" : ` Those are of warm cells; this one is taken to be at ${celsius} °C, the picture's choice, where all goes ${slower.toFixed(1)} times slower, worked out from how thick water is.`}`;
+    return `${SOURCES}${this.nearest ? DENSE : ""}${slower < 1.05 ? "" : ` Those are of warm cells; this one is taken to be at ${celsius} °C, the picture's choice, where all goes ${slower.toFixed(1)} times slower, worked out from how thick water is.`}`;
   }
 
   /** The sentences on the page. */
@@ -433,7 +443,7 @@ export class Living {
 
   /** Whether a surface's things leave their places, so that the light's shadows are drawn without them. */
   walks(plain) {
-    return !this.still && Boolean(this.kindOf(plain));
+    return this.may && !this.still && Boolean(this.kindOf(plain));
   }
 
   /** What is loose in one size of the cell: its rooms and its walkers, in pieces (core/making.js). */

@@ -99,6 +99,8 @@ void main() {
 /** When it is drawn: after an organ, which it lies on, and before the body's glass, whose nearest faces write their depth and would cut it (body_finish.js). */
 export const ORDER = 1.5;
 
+const sidesOf = ({ pack }) => (pack.sides === 4 ? 4 : 6);
+
 export class Field {
   constructor(lens) {
     this.lens = lens;
@@ -110,6 +112,7 @@ export class Field {
   }
 
   *making() {
+    if (!this.lens.sheet) return void (this.ahead = null); // another species meanwhile, which has none
     if (!this.mesh) this.make();
     yield;
     yield* shadersOf(this.lens.stage.renderer, [this.mesh], this.lens.drawnHow);
@@ -140,6 +143,7 @@ export class Field {
   follow(own) {
     const { lens } = this, { stage, sheet } = lens, { rig } = stage;
     this.own = own;
+    if (this.mesh && sheet && this.mesh.material.defines.SIDES !== sidesOf(sheet)) this.dispose(); // another species, whose cells have other sides
     this.much = this.weight;
     const there = this.much > 0.004;
     if (there !== this.said) {
@@ -210,7 +214,7 @@ export class Field {
 
   make() {
     const { lens } = this, material = new THREE.ShaderMaterial({
-      vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, defines: { SIDES: lens.sheet.pack.sides === 4 ? 4 : 6 },
+      vertexShader, fragmentShader, transparent: true, depthWrite: false, side: THREE.DoubleSide, defines: { SIDES: sidesOf(lens.sheet) },
       uniforms: Object.fromEntries([...["uPitch", "uMuch", "uNear", "uOuter", "uGone", "uGlow"].map((name) => [name, { value: 0 }]), ["uFar", { value: FAR }], ...["uColour", "uCore", "uSeam"].map((name) => [name, { value: new THREE.Color() }]), ...["uSun", "uRight", "uUp", "uFace"].map((name) => [name, { value: new THREE.Vector3() }])]),
     });
     material.userData.noContact = true;
@@ -220,6 +224,8 @@ export class Field {
   }
 
   dispose() {
+    this.ahead?.();
+    this.ahead = null;
     if (!this.mesh) return;
     this.mesh.removeFromParent();
     this.mesh.geometry.dispose();
