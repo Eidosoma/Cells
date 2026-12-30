@@ -2897,6 +2897,81 @@ def test_hook_d_spec_tapes_bounds_codegen_and_audit(tmp_path: Path) -> None:
         with pytest.raises(ValueError):
             DirectionTapeBundle(tapes=(bad_arr,), bound_rate_s=6.0)
 
+    # D595 Finding #3: DirectionTapeBundle.initial_motor_states normalization, I/O, slicing, concat
+    assert dt0.initial_motor_states is None
+    assert "initial_motor_states" not in dt0.to_dict()
+    assert DirectionTapeBundle.from_dict(dt0.to_dict()).initial_motor_states is None
+    ims_1d = np.array([1, 0, 1, 0, 1], dtype=np.int64)
+    dt_ims_1d = DirectionTapeBundle(
+        tapes=dt0.tapes, bound_rate_s=6.0, exit_bound_rate_s=5.0, n_shafts=5,
+        initial_motor_states=ims_1d,
+    )
+    ims_1d[0] = 0  # mutating caller buffer must not mutate frozen bundle
+    assert dt_ims_1d.initial_motor_states is not None
+    assert dt_ims_1d.initial_motor_states.dtype == np.int32
+    assert dt_ims_1d.initial_motor_states.shape == (2, 5)
+    assert dt_ims_1d.initial_motor_states.flags.c_contiguous
+    assert np.array_equal(dt_ims_1d.initial_motor_states, [[1, 0, 1, 0, 1], [1, 0, 1, 0, 1]])
+    ims_2d = np.array([[0, 1, 0, 1, 0], [1, 0, 1, 0, 1]], dtype=np.int32)
+    dt_ims = DirectionTapeBundle(
+        tapes=dt0.tapes, bound_rate_s=6.0, exit_bound_rate_s=5.0, n_shafts=5,
+        initial_motor_states=ims_2d,
+    )
+    dt_ims_dict = dt_ims.to_dict()
+    assert "initial_motor_states" in dt_ims_dict
+    assert np.array_equal(dt_ims_dict["initial_motor_states"], ims_2d)
+    dt_ims_rt = DirectionTapeBundle.from_dict(dt_ims_dict)
+    assert dt_ims_rt.initial_motor_states is not None
+    assert np.array_equal(dt_ims_rt.initial_motor_states, ims_2d)
+    dt_ims_list_rt = DirectionTapeBundle.from_dict(
+        {**dt_ims_dict, "initial_motor_states": ims_2d.tolist()}
+    )
+    assert dt_ims_list_rt.initial_motor_states is not None
+    assert np.array_equal(dt_ims_list_rt.initial_motor_states, ims_2d)
+    dt_ims_sel = dt_ims.select([1, 0])
+    assert dt_ims_sel.initial_motor_states is not None
+    assert np.array_equal(dt_ims_sel.initial_motor_states, ims_2d[[1, 0]])
+    dt_ims_cat = DirectionTapeBundle.concat([dt_ims.select([0]), dt_ims.select([1])])
+    assert dt_ims_cat.initial_motor_states is not None
+    assert np.array_equal(dt_ims_cat.initial_motor_states, ims_2d)
+    sliced_ims_b = _slice_direction_tapes(dt_ims, np.array([1], dtype=np.int64))
+    assert isinstance(sliced_ims_b, DirectionTapeBundle)
+    assert sliced_ims_b.initial_motor_states is not None
+    assert np.array_equal(sliced_ims_b.initial_motor_states, ims_2d[[1]])
+    sliced_ims_m = _slice_direction_tapes(dt_ims_dict, np.array([1], dtype=np.int64))
+    assert isinstance(sliced_ims_m, dict)
+    assert np.array_equal(sliced_ims_m["initial_motor_states"], ims_2d[[1]])
+    sliced_ims_1d_m = _slice_direction_tapes(
+        {"tapes": list(dt0.tapes), "bound_rate_s": 6.0, "initial_motor_states": [1, 0, 0, 1, 0]},
+        np.array([1], dtype=np.int64),
+    )
+    assert isinstance(sliced_ims_1d_m, dict)
+    assert np.array_equal(sliced_ims_1d_m["initial_motor_states"], [[1, 0, 0, 1, 0]])
+    sliced_ims_none_m = _slice_direction_tapes(
+        {"tapes": list(dt0.tapes), "bound_rate_s": 6.0, "initial_motor_states": None},
+        np.array([0], dtype=np.int64),
+    )
+    assert isinstance(sliced_ims_none_m, dict) and sliced_ims_none_m["initial_motor_states"] is None
+    with pytest.raises(ValueError, match="initial_motor_states"):
+        DirectionTapeBundle.concat([dt0, dt_ims])
+    for bad_ims in (
+        np.zeros((2, 5), dtype=np.bool_),
+        np.zeros((2, 5), dtype=np.float64),
+        np.array([[True, 0, 0, 0, 0], [0, 0, 0, 0, 0]], dtype=object),
+        [[True, 0, 0, 0, 0], [0, 0, 0, 0, 0]],
+        [[1 << 100, 0, 0, 0, 0], [0, 0, 0, 0, 0]],
+        np.full((2, 5), 2, dtype=np.int32),
+        np.full((2, 5), -1, dtype=np.int32),
+        np.zeros((3, 5), dtype=np.int32),
+        np.zeros((2, 4), dtype=np.int32),
+        "01010",
+    ):
+        with pytest.raises(ValueError, match="initial_motor_states"):
+            DirectionTapeBundle(
+                tapes=dt0.tapes, bound_rate_s=6.0, n_shafts=5,
+                initial_motor_states=bad_ims,  # type: ignore[arg-type]
+            )
+
     # Reversible PhiloxTapeSpec & PrecomputedTapes CPU generation + .select()/.concat()
     ts_rev = PhiloxTapeSpec(bound_rate_s=6.0, exit_bound_rate_s=5.5, n_shafts=5)
     tapes_rev = generate_tapes_philox_cpu([11, 22, 33], seconds=0.5, spec=ts_rev)
@@ -6442,6 +6517,223 @@ def test_stage4_track_a_and_hook_c_copy_audit(tmp_path: Path) -> None:
             use_direction_log=True,
         )
 
+    # 7h. D595 Finding #1: Decoupled motor audit fail-closed (IMPOSED_DIRECTION_TAPE /
+    #     decoupled_native_ring=True never silently falls back to mechanical final_view[:, motor])
+    fv_dec_0 = fv_u.copy()
+    fv_dec_0[0, VIEW_ROW["motor0"]] = 0.0  # mechanical motor stayed at 0 (imposed all-zero tape)
+    d_nat_fin_1 = np.array([[1, 0, 0, 0, 0]], dtype=np.int32)  # native chemical ring flipped 0->1
+    z_rings_1 = np.zeros((1, ns_u), dtype=np.int32)
+    base_dec_kw = dict(
+        seed_x=ir_u_conf.signal0,
+        seed_delta=ir_u_conf.start_delta,
+        final_view=fv_dec_0,
+        final_delta=ir_u_conf.start_delta[None, :],
+        final_x=ir_u_conf.signal0[None, :],
+        final_extents=z_ext_u,
+        final_cycles=z_cyc_u,
+        view_row=VIEW_ROW,
+        hinge_heat_pJ=np.zeros(1),
+        elastic_storage_pJ=np.zeros(1),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=z_rings_1,
+    )
+    # Row 1: correct decoupled heat + omitted chemical endpoint -> FAIL (study & quick)
+    for m_dec in ("study", "quick"):
+        aud_dec_omit_ok = ir_u_conf.audit_batch(
+            **base_dec_kw,
+            mode=m_dec,
+            switch_heat_pJ=np.array([q_ln2]),
+            switch_dG_pJ=np.array([-q_ln2]),
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE],
+        )
+        assert not aud_dec_omit_ok.passed
+        assert "cooperative_ring_potential_pJ" in aud_dec_omit_ok.unmeasured_checks
+    # Row 2: erased 0/0 heat + omitted chemical endpoint -> FAIL (study & quick, even if rings=None)
+    for m_dec in ("study", "quick"):
+        aud_dec_omit_zero = ir_u_conf.audit_batch(
+            **base_dec_kw,
+            mode=m_dec,
+            switch_heat_pJ=np.zeros(1),
+            switch_dG_pJ=np.zeros(1),
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE],
+        )
+        assert not aud_dec_omit_zero.passed
+        assert "cooperative_ring_potential_pJ" in aud_dec_omit_zero.unmeasured_checks
+    aud_dec_q_norings = ir_u_conf.audit_batch(
+        **{**base_dec_kw, "final_ring_states": None},
+        mode="quick",
+        switch_heat_pJ=np.zeros(1),
+        switch_dG_pJ=np.zeros(1),
+        policies=[PolicyMode.IMPOSED_DIRECTION_TAPE],
+    )
+    assert not aud_dec_q_norings.passed
+    assert "cooperative_ring_potential_pJ" in aud_dec_q_norings.unmeasured_checks
+    # Row 3: explicit final_native_ring_states or final_motor_states -> correct PASSES, 0/0 FAILS
+    for ep_kw in (
+        {"final_native_ring_states": d_nat_fin_1, "decoupled_native_ring": True},
+        {"final_native_ring_states": d_nat_fin_1},
+        {"final_motor_states": d_nat_fin_1, "decoupled_native_ring": True},
+        {
+            "final_motor_states": d_nat_fin_1,
+            "final_native_ring_states": d_nat_fin_1,
+            "decoupled_native_ring": True,
+        },
+    ):
+        aud_ep_ok = ir_u_conf.audit_batch(
+            **base_dec_kw,
+            mode="study",
+            switch_heat_pJ=np.array([q_ln2]),
+            switch_dG_pJ=np.array([-q_ln2]),
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE],
+            **ep_kw,
+        )
+        assert aud_ep_ok.passed and aud_ep_ok.unmeasured_checks == ()
+        assert aud_ep_ok.max_switch_work_pJ is not None and aud_ep_ok.max_switch_work_pJ < 1.0e-15
+        aud_ep_zero = ir_u_conf.audit_batch(
+            **base_dec_kw,
+            mode="study",
+            switch_heat_pJ=np.zeros(1),
+            switch_dG_pJ=np.zeros(1),
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE],
+            **ep_kw,
+        )
+        assert not aud_ep_zero.passed
+        assert aud_ep_zero.max_switch_work_pJ is not None
+        assert abs(aud_ep_zero.max_switch_work_pJ - q_ln2) < 1.0e-15
+    # Row 4: decoupled_native_ring=True with policies=None fails closed when omitted,
+    # and passes when final_native_ring_states is provided
+    for m_dec in ("study", "quick"):
+        for sw_h_v, sw_g_v in ((np.array([q_ln2]), np.array([-q_ln2])), (np.zeros(1), np.zeros(1))):
+            aud_pol_none = ir_u_conf.audit_batch(
+                **base_dec_kw,
+                mode=m_dec,
+                switch_heat_pJ=sw_h_v,
+                switch_dG_pJ=sw_g_v,
+                decoupled_native_ring=True,
+            )
+            assert not aud_pol_none.passed
+            assert "cooperative_ring_potential_pJ" in aud_pol_none.unmeasured_checks
+    aud_pol_none_ok = ir_u_conf.audit_batch(
+        **base_dec_kw,
+        mode="study",
+        switch_heat_pJ=np.array([q_ln2]),
+        switch_dG_pJ=np.array([-q_ln2]),
+        decoupled_native_ring=True,
+        final_native_ring_states=d_nat_fin_1,
+    )
+    assert aud_pol_none_ok.passed and aud_pol_none_ok.unmeasured_checks == ()
+    # Explicitly coupled IMPOSED_DIRECTION_TAPE (decoupled_native_ring=False) allows view fallback
+    aud_cpl_imp_ok = ir_u_conf.audit_batch(
+        **{**base_dec_kw, "final_view": fv_u},
+        mode="study",
+        switch_heat_pJ=np.array([q_ln2]),
+        switch_dG_pJ=np.array([-q_ln2]),
+        policies=[PolicyMode.IMPOSED_DIRECTION_TAPE],
+        decoupled_native_ring=False,
+    )
+    assert aud_cpl_imp_ok.passed and aud_cpl_imp_ok.unmeasured_checks == ()
+    aud_cpl_imp_zero = ir_u_conf.audit_batch(
+        **{**base_dec_kw, "final_view": fv_u},
+        mode="study",
+        switch_heat_pJ=np.zeros(1),
+        switch_dG_pJ=np.zeros(1),
+        policies=[PolicyMode.IMPOSED_DIRECTION_TAPE],
+        decoupled_native_ring=False,
+    )
+    assert not aud_cpl_imp_zero.passed
+    # Strict consistency & type refusals
+    with pytest.raises(ValueError, match="decoupled_native_ring"):
+        ir_u_conf.audit_batch(**base_dec_kw, decoupled_native_ring=1)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="IMPOSED_DIRECTION_TAPE"):
+        ir_u_conf.audit_batch(
+            **base_dec_kw,
+            policies=[PolicyMode.REVERSIBLE_MARK_SWITCH],
+            decoupled_native_ring=True,
+        )
+    with pytest.raises(ValueError, match="use_direction_log=False"):
+        ir_u_conf.audit_batch(
+            **base_dec_kw,
+            use_direction_log=False,
+            decoupled_native_ring=True,
+        )
+    with pytest.raises(ValueError, match="decoupled_native_ring=False"):
+        ir_u_conf.audit_batch(
+            **base_dec_kw,
+            decoupled_native_ring=False,
+            final_native_ring_states=d_nat_fin_1,
+        )
+    with pytest.raises(ValueError, match="disagrees"):
+        ir_u_conf.audit_batch(
+            **base_dec_kw,
+            final_motor_states=z_rings_1,
+            final_native_ring_states=d_nat_fin_1,
+            decoupled_native_ring=True,
+        )
+    with pytest.raises(ValueError, match="switch_rings"):
+        base.audit_batch(
+            base.signal0, base.start_delta, fv_dec_0, base.start_delta[None, :],
+            base.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, view_row=VIEW_ROW,
+            decoupled_native_ring=True,
+        )
+    with pytest.raises(ValueError, match="switch_rings"):
+        base.audit_batch(
+            base.signal0, base.start_delta, fv_dec_0, base.start_delta[None, :],
+            base.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, view_row=VIEW_ROW,
+            final_native_ring_states=d_nat_fin_1,
+        )
+    for bad_fnr in (
+        np.zeros((1, ns_u), dtype=np.bool_),
+        np.zeros((1, ns_u), dtype=np.float64),
+        np.full((1, ns_u), 2, dtype=np.int32),
+        np.zeros((ns_u,), dtype=np.int32),
+    ):
+        with pytest.raises(ValueError, match="final_native_ring_states"):
+            ir_u_conf.audit_batch(**base_dec_kw, final_native_ring_states=bad_fnr)
+    # verify_planted_fault forwards decoupled_native_ring & final_native_ring_states cleanly
+    ir_u_conf.verify_planted_fault(
+        ir_u_conf.signal0, ir_u_conf.start_delta, fv_dec_0, ir_u_conf.start_delta[None, :],
+        ir_u_conf.signal0[None, :], z_ext_u, final_cycles=z_cyc_u, view_row=VIEW_ROW,
+        switch_heat_pJ=np.array([q_ln2]), switch_dG_pJ=np.array([-q_ln2]),
+        final_jump_copies=dj_rbj.initial_copies[None, :],
+        final_ring_states=z_rings_1,
+        final_native_ring_states=d_nat_fin_1,
+        decoupled_native_ring=True,
+        policies=[PolicyMode.IMPOSED_DIRECTION_TAPE],
+    )
+    # Mixed 2-cell batch in verify_planted_fault + row-1 disagreement refusal
+    ir_u_conf.verify_planted_fault(
+        ir_u_conf.signal0, ir_u_conf.start_delta, np.vstack([fv_u, fv_dec_0]),
+        np.repeat(ir_u_conf.start_delta[None, :], 2, axis=0),
+        np.repeat(ir_u_conf.signal0[None, :], 2, axis=0),
+        np.repeat(z_ext_u, 2, axis=0),
+        final_cycles=np.repeat(z_cyc_u, 2, axis=0),
+        view_row=VIEW_ROW,
+        switch_heat_pJ=np.array([q_ln2, q_ln2]),
+        switch_dG_pJ=np.array([-q_ln2, -q_ln2]),
+        final_jump_copies=np.repeat(dj_rbj.initial_copies[None, :], 2, axis=0),
+        final_ring_states=np.zeros((2, ns_u), dtype=np.int32),
+        final_native_ring_states=np.vstack([d_nat_fin_1, d_nat_fin_1]),
+        decoupled_native_ring=True,
+        policies=[PolicyMode.REVERSIBLE_MARK_SWITCH, PolicyMode.IMPOSED_DIRECTION_TAPE],
+    )
+    with pytest.raises(ValueError, match="disagrees"):
+        ir_u_conf.verify_planted_fault(
+            ir_u_conf.signal0, ir_u_conf.start_delta, np.vstack([fv_u, fv_dec_0]),
+            np.repeat(ir_u_conf.start_delta[None, :], 2, axis=0),
+            np.repeat(ir_u_conf.signal0[None, :], 2, axis=0),
+            np.repeat(z_ext_u, 2, axis=0),
+            final_cycles=np.repeat(z_cyc_u, 2, axis=0),
+            view_row=VIEW_ROW,
+            switch_heat_pJ=np.array([q_ln2, q_ln2]),
+            switch_dG_pJ=np.array([-q_ln2, -q_ln2]),
+            final_jump_copies=np.repeat(dj_rbj.initial_copies[None, :], 2, axis=0),
+            final_ring_states=np.zeros((2, ns_u), dtype=np.int32),
+            final_motor_states=np.vstack([d_nat_fin_1, z_rings_1]),
+            final_native_ring_states=np.vstack([d_nat_fin_1, d_nat_fin_1]),
+            decoupled_native_ring=True,
+            policies=[PolicyMode.REVERSIBLE_MARK_SWITCH, PolicyMode.IMPOSED_DIRECTION_TAPE],
+        )
+
     # Finding 1b: 4-step closed cycle (n=4,s=0)->(5,0)->(5,1)->(4,1)->(4,0) gives 0.000000 kBT
     # under BOTH REVERSIBLE_MARK_SWITCH and CLOSED_LOOP on CPU ref!
     for pol_1b in (PolicyMode.REVERSIBLE_MARK_SWITCH, PolicyMode.CLOSED_LOOP):
@@ -7630,6 +7922,10 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
         assert r_chk.exch_bath_uM is not None and r_chk.exch_bath_uM.shape == (4, 33)
         assert np.allclose(r_chk.exch_bath_uM[:, 0], np.asarray(k4, dtype=float))
         assert r_chk.native_direction_tape is not None and r_chk.direction_tape is not None
+        assert r_chk.direction_tape.initial_motor_states is not None
+        assert np.array_equal(r_chk.direction_tape.initial_motor_states, rings_var4)
+        assert r_chk.native_direction_tape.initial_motor_states is not None
+        assert np.array_equal(r_chk.native_direction_tape.initial_motor_states, rings_var4)
         assert [int(t[0]) for t in r_chk.native_direction_tape.tapes] == [1, -1, 1, -1]
         assert r_chk.final_native_ring_states is not None
         assert np.array_equal(
@@ -7714,8 +8010,183 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
             ir_conf_w2b = _make_coop_ring_jump_ir(base)
             eng_w2b_conf = FusedCudaEngine(ir_conf_w2b, toolchain=fake_tc)
             try:
+                dm_dec_4 = (1 - rings_var4).astype(np.int32)
+                assert ir_conf_w2b.switch_rings is not None
+                pre_conf4 = PrecomputedTapes(
+                    headings=h4_w2b.copy(),
+                    marks=[
+                        np.array([[0.004, 0.0, 1.0, 0.2, 0.1, 1.0, 0.5]], dtype=np.float64)
+                        for _ in range(4)
+                    ],
+                    kicks=np.zeros((4, 2), dtype=np.float64),
+                    noise=np.zeros((4, 3), dtype=np.float64),
+                    bound_rate_s=float(ir_conf_w2b.switch_rings.entry_bound_rate_s),
+                    exit_bound_rate_s=float(ir_conf_w2b.switch_rings.exit_bound_rate_s),
+                    event_mode="reversible",
+                    n_shafts=5,
+                    issue_dt_s=0.0125,
+                    n_issues=2,
+                    duration_s=0.025,
+                )
+                # D595 Finding #3: donor with d0 != s0 records initial_motor_states on bundle,
+                # and replay without explicit initial_motor_states automatically restores d0!
+                ext_calls.clear()
+                r_don_dec = eng_w2b_conf.run_trajectories(
+                    keys=k4, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
+                    world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                    precomputed_tapes=pre_conf4,
+                    initial_ring_states=rings_var4,
+                    initial_motor_states=dm_dec_4,
+                    record_direction_tape=True,
+                    tier="endpoint", record_events=False,
+                )
+                assert r_don_dec.direction_tape is not None
+                assert r_don_dec.direction_tape.initial_motor_states is not None
+                assert np.array_equal(r_don_dec.direction_tape.initial_motor_states, dm_dec_4)
+                # Replay BOTH DirectionTapeBundle and Mapping to_dict() without initial_motor_states
+                for dt_in_rep in (r_don_dec.direction_tape, r_don_dec.direction_tape.to_dict()):
+                    ext_calls.clear()
+                    r_rep_dec = eng_w2b_conf.run_trajectories(
+                        keys=k4, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                        world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                        precomputed_tapes=pre_conf4,
+                        direction_tape=dt_in_rep,
+                        initial_ring_states=rings_var4,
+                        record_direction_tape=True, decoupled_native_ring=True,
+                        tier="endpoint", record_events=False,
+                    )
+                    assert len(ext_calls) == 1 and ext_calls[0]["motors_in"] == dm_dec_4.tolist()
+                    assert r_rep_dec.direction_tape is not None
+                    assert r_rep_dec.native_direction_tape is not None
+                    assert np.array_equal(
+                        r_rep_dec.direction_tape.initial_motor_states, dm_dec_4
+                    )
+                    assert np.array_equal(
+                        r_rep_dec.native_direction_tape.initial_motor_states, dm_dec_4
+                    )
+                # Chunked (max_batch_chunk=2) & Multi-GPU (2 shards) replay preserve dm_dec_4
+                ext_calls.clear()
+                r_rep_chk = eng_w2b_conf.run_trajectories(
+                    keys=k4, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                    world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                    precomputed_tapes=pre_conf4,
+                    direction_tape=r_don_dec.direction_tape,
+                    initial_ring_states=rings_var4,
+                    record_direction_tape=True, decoupled_native_ring=True,
+                    max_batch_chunk=2, tier="endpoint", record_events=False,
+                )
+                assert len(ext_calls) == 2
+                assert ext_calls[0]["motors_in"] == dm_dec_4[:2].tolist()
+                assert ext_calls[1]["motors_in"] == dm_dec_4[2:].tolist()
+                assert r_rep_chk.direction_tape is not None
+                assert np.array_equal(r_rep_chk.direction_tape.initial_motor_states, dm_dec_4)
+                assert r_rep_chk.native_direction_tape is not None
+                assert np.array_equal(
+                    r_rep_chk.native_direction_tape.initial_motor_states, dm_dec_4
+                )
+                mg_conf = MultiGpuFusedEngine(
+                    ir_conf_w2b, devices=[0, 0], allow_duplicate_devices=True, toolchain=fake_tc
+                )
+                try:
+                    ext_calls.clear()
+                    r_rep_mg = mg_conf.run_trajectories(
+                        keys=k4, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                        world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                        precomputed_tapes=pre_conf4,
+                        direction_tape=r_don_dec.direction_tape,
+                        initial_ring_states=rings_var4,
+                        record_direction_tape=True, decoupled_native_ring=True,
+                        tier="endpoint", record_events=False,
+                    )
+                    assert len(ext_calls) == 2
+                    by_key_dm = {int(k4[i]): dm_dec_4[i].tolist() for i in range(4)}
+                    for ec_dm in ext_calls:
+                        assert ec_dm["motors_in"] == [by_key_dm[int(kv)] for kv in ec_dm["keys"]]
+                    assert r_rep_mg.direction_tape is not None
+                    assert np.array_equal(r_rep_mg.direction_tape.initial_motor_states, dm_dec_4)
+                    assert r_rep_mg.native_direction_tape is not None
+                    assert np.array_equal(
+                        r_rep_mg.native_direction_tape.initial_motor_states, dm_dec_4
+                    )
+                    # Contradictory explicit initial_motor_states refused upfront on Multi-GPU!
+                    ext_calls.clear()
+                    with pytest.raises(ValueError, match="disagrees"):
+                        mg_conf.run_trajectories(
+                            keys=k4, signs=[0] * 4,
+                            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                            world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                            precomputed_tapes=pre_conf4,
+                            direction_tape=r_don_dec.direction_tape,
+                            initial_ring_states=rings_var4,
+                            initial_motor_states=rings_var4,
+                            tier="endpoint", record_events=False,
+                        )
+                    assert ext_calls == []
+                finally:
+                    mg_conf.close()
+                # Mixed-batch synthesis: IMPOSED cells use tape d0; REVERSIBLE cells use s0!
+                ext_calls.clear()
+                eng_w2b_conf.run_trajectories(
+                    keys=k4, signs=[0] * 4,
+                    policies=[
+                        PolicyMode.IMPOSED_DIRECTION_TAPE,
+                        PolicyMode.REVERSIBLE_MARK_SWITCH,
+                        PolicyMode.IMPOSED_DIRECTION_TAPE,
+                        PolicyMode.REVERSIBLE_MARK_SWITCH,
+                    ],
+                    world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                    precomputed_tapes=pre_conf4,
+                    direction_tape=r_don_dec.direction_tape,
+                    initial_ring_states=rings_var4,
+                    tier="endpoint", record_events=False,
+                )
+                exp_mixed_m = np.array(
+                    [dm_dec_4[0], rings_var4[1], dm_dec_4[2], rings_var4[3]], dtype=np.int32
+                )
+                assert len(ext_calls) == 1 and ext_calls[0]["motors_in"] == exp_mixed_m.tolist()
+                # Contradictory explicit initial_motor_states refused upfront (0 CUDA launches)
+                ext_calls.clear()
+                with pytest.raises(ValueError, match="disagrees"):
+                    eng_w2b_conf.run_trajectories(
+                        keys=k4, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                        world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                        precomputed_tapes=pre_conf4,
+                        direction_tape=r_don_dec.direction_tape,
+                        initial_ring_states=rings_var4,
+                        initial_motor_states=rings_var4,
+                        tier="endpoint", record_events=False,
+                    )
+                assert ext_calls == []
+                # Matching explicit initial_motor_states succeeds
+                eng_w2b_conf.run_trajectories(
+                    keys=k4, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                    world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                    precomputed_tapes=pre_conf4,
+                    direction_tape=r_don_dec.direction_tape,
+                    initial_ring_states=rings_var4,
+                    initial_motor_states=dm_dec_4,
+                    tier="endpoint", record_events=False,
+                )
+                assert len(ext_calls) == 1 and ext_calls[0]["motors_in"] == dm_dec_4.tolist()
+                # SwitchTableMode.DIRECTION (eng_w2b_full) fails closed if tape has d0 != s0!
+                dt_dir_mismatch = replace(dt_w2b, initial_motor_states=dm_dec_4)
+                ext_calls.clear()
+                with pytest.raises(ValueError, match="SwitchTableMode.DIRECTION"):
+                    eng_w2b_full.run_trajectories(
+                        keys=k4, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                        world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                        precomputed_tapes=pre_w2b,
+                        direction_tape=dt_dir_mismatch,
+                        initial_ring_states=rings_var4,
+                        tier="endpoint", record_events=False,
+                    )
+                assert ext_calls == []
+
+                # Session recording & replay with d0 != s0 (+ mismatch refusal)
                 sess_m_ext: list[list[list[int]] | None] = []
                 orig_open_ext = dll_w2b.cells_cf_session_open_ext._fn
+                orig_fin = dll_w2b.cells_cf_session_finish._fn
+                orig_fin_ext = dll_w2b.cells_cf_session_finish_ext._fn
 
                 def _cap_open_ext(*a):
                     ext_o = a[-1]._obj
@@ -7728,18 +8199,74 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
                     )
                     return orig_open_ext(*a)
 
+                def _fin_mark_ok(h, *a):
+                    rc_f = orig_fin(h, *a)
+                    if a[35]:
+                        np.ctypeslib.as_array(a[35], shape=(4,))[:] = 1
+                    return rc_f
+
+                def _fin_ext_mark_ok(h, *a):
+                    rc_f = orig_fin_ext(h, *a)
+                    if a[35]:
+                        np.ctypeslib.as_array(a[35], shape=(4,))[:] = 1
+                    return rc_f
+
                 dll_w2b.cells_cf_session_open_ext._fn = _cap_open_ext
+                dll_w2b.cells_cf_session_finish._fn = _fin_mark_ok
+                dll_w2b.cells_cf_session_finish_ext._fn = _fin_ext_mark_ok
                 try:
                     with eng_w2b_conf.open_session(
                         keys=k4, signs=[0] * 4, policies=[PolicyMode.REVERSIBLE_MARK_SWITCH] * 4,
-                        seconds=0.025,
+                        world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                        precomputed_tapes=pre_conf4,
                         initial_ring_states=rings_var4,
-                        initial_motor_states=(1 - rings_var4),
+                        initial_motor_states=dm_dec_4,
+                        record_direction_tape=True,
                         tier="endpoint", record_events=False,
-                    ) as _s_dec_m:
-                        assert sess_m_ext == [(1 - rings_var4).tolist()]
+                    ) as s_dec_m:
+                        assert sess_m_ext == [dm_dec_4.tolist()]
+                        s_dec_m.step(None, n_frames=4)
+                        r_s_don = s_dec_m.finish()
+                    assert r_s_don.direction_tape is not None
+                    assert np.array_equal(r_s_don.direction_tape.initial_motor_states, dm_dec_4)
+                    # Session replay WITHOUT explicit initial_motor_states restores dm_dec_4!
+                    sess_m_ext.clear()
+                    with eng_w2b_conf.open_session(
+                        keys=k4, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                        world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                        precomputed_tapes=pre_conf4,
+                        direction_tape=r_s_don.direction_tape,
+                        initial_ring_states=rings_var4,
+                        record_direction_tape=True, decoupled_native_ring=True,
+                        tier="endpoint", record_events=False,
+                    ) as s_rep_m:
+                        assert sess_m_ext == [dm_dec_4.tolist()]
+                        s_rep_m.step(None, n_frames=4)
+                        r_s_rep = s_rep_m.finish()
+                    assert r_s_rep.direction_tape is not None
+                    assert r_s_rep.native_direction_tape is not None
+                    assert np.array_equal(r_s_rep.direction_tape.initial_motor_states, dm_dec_4)
+                    assert np.array_equal(
+                        r_s_rep.native_direction_tape.initial_motor_states, dm_dec_4
+                    )
+                    # Contradictory explicit initial_motor_states refused before session open!
+                    sess_m_ext.clear()
+                    with pytest.raises(ValueError, match="disagrees"):
+                        eng_w2b_conf.open_session(
+                            keys=k4, signs=[0] * 4,
+                            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+                            world=WorldFieldParams.constant_bath(18.5), seconds=0.025,
+                            precomputed_tapes=pre_conf4,
+                            direction_tape=r_s_don.direction_tape,
+                            initial_ring_states=rings_var4,
+                            initial_motor_states=rings_var4,
+                            tier="endpoint", record_events=False,
+                        )
+                    assert sess_m_ext == []
                 finally:
                     dll_w2b.cells_cf_session_open_ext._fn = orig_open_ext
+                    dll_w2b.cells_cf_session_finish._fn = orig_fin
+                    dll_w2b.cells_cf_session_finish_ext._fn = orig_fin_ext
             finally:
                 eng_w2b_conf.close()
             assert np.array_equal(r_mg.final_view, r_chk.final_view)
@@ -7747,7 +8274,9 @@ def test_stage4_track_b_session_host_validation_and_lifecycle() -> None:
             assert np.array_equal(r_mg.final_delta, r_chk.final_delta)
             assert np.array_equal(r_mg.exch_bath_uM, r_chk.exch_bath_uM)
             assert np.array_equal(r_mg.final_native_ring_states, r_chk.final_native_ring_states)
-            assert r_mg.native_direction_tape is not None
+            assert r_mg.direction_tape is not None and r_mg.native_direction_tape is not None
+            assert np.array_equal(r_mg.direction_tape.initial_motor_states, rings_var4)
+            assert np.array_equal(r_mg.native_direction_tape.initial_motor_states, rings_var4)
             for bi in range(4):
                 assert np.array_equal(
                     r_mg.native_direction_tape.tapes[bi], r_chk.native_direction_tape.tapes[bi]
@@ -10566,11 +11095,31 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
             initial_ring_states=ir_r2_st,
             final_ring_states=r_d_wp.final_ring_states,
             initial_motor_states=ir_r2_st,
-            final_motor_states=r_d_wp.final_native_ring_states,
+            final_native_ring_states=r_d_wp.final_native_ring_states,
+            decoupled_native_ring=True,
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
         )
         assert aud_d_w3.passed and aud_d_w3.max_world_pJ < 1e-15
         assert aud_d_w3.max_switch_work_pJ is not None and aud_d_w3.max_switch_work_pJ < 1e-15
         assert aud_d_w3.max_jump_copy_err == 0
+        # Omitting final_native_ring_states / final_motor_states fails closed on decoupled audit
+        aud_d_w3_omit = ir_w3.audit_batch(
+            sx_r2, ir_w3.start_delta, r_d_wp.final_view, r_d_wp.final_delta,
+            r_d_wp.final_x, r_d_wp.final_extents, final_cycles=r_d_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r_d_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r_d_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=r_d_wp.final_switch_heat_pJ,
+            switch_dG_pJ=r_d_wp.final_switch_dG_pJ,
+            final_jump_copies=r_d_wp.final_jump_copies,
+            initial_ring_states=ir_r2_st,
+            final_ring_states=r_d_wp.final_ring_states,
+            initial_motor_states=ir_r2_st,
+            decoupled_native_ring=True,
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+        )
+        assert not aud_d_w3_omit.passed
+        assert "cooperative_ring_potential_pJ" in aud_d_w3_omit.unmeasured_checks
 
         # =====================================================================
         # 10. D583: initial_motor_states decoupling d0 from s0 on live L4
@@ -10839,6 +11388,25 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
         assert np.array_equal(r_dd_th.final_ring_states, r_dd_wp.final_ring_states)
         assert np.array_equal(r_dd_th.final_native_ring_states, r_dd_wp.final_native_ring_states)
         assert np.array_equal(r_dd_th.final_switch_dG_pJ, r_dd_wp.final_switch_dG_pJ)
+        assert r_dd_wp.direction_tape is not None and r_dd_wp.native_direction_tape is not None
+        assert np.array_equal(r_dd_wp.direction_tape.initial_motor_states, dm_dec)
+        assert np.array_equal(r_dd_wp.native_direction_tape.initial_motor_states, dm_dec)
+        # Replaying native_direction_tape WITHOUT passing initial_motor_states preserves dm_dec!
+        r_dd_rep = eng_w3.run_trajectories(
+            keys=keys, signs=[0] * 4, policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+            world=world_const, seconds=0.05, precomputed_tapes=t_w3,
+            direction_tape=r_dd_wp.native_direction_tape,
+            seed_x=sx_r2, initial_ring_states=ir_r2_st,
+            tier="study", sample_frames=[0, 8], kernel_mode="warp",
+        )
+        assert np.all(r_dd_rep.err_codes == 0) and r_dd_rep.sample_view is not None
+        assert np.array_equal(
+            r_dd_rep.sample_view[:, 0, m0_c : m0_c + ns], dm_dec.astype(np.float64)
+        )
+        assert np.array_equal(
+            np.rint(r_dd_rep.final_view[:, m0_c : m0_c + ns]).astype(np.int32),
+            r_dd_wp.final_native_ring_states,
+        )
         aud_dd = ir_w3.audit_batch(
             sx_r2, ir_w3.start_delta, r_dd_wp.final_view, r_dd_wp.final_delta,
             r_dd_wp.final_x, r_dd_wp.final_extents, final_cycles=r_dd_wp.final_cycles,
@@ -10851,11 +11419,30 @@ def test_cuda_l4_stage4_conformational_and_session_parity(tmp_path: Path) -> Non
             initial_ring_states=ir_r2_st,
             final_ring_states=r_dd_wp.final_ring_states,
             initial_motor_states=dm_dec,
-            final_motor_states=r_dd_wp.final_native_ring_states,
+            final_native_ring_states=r_dd_wp.final_native_ring_states,
+            decoupled_native_ring=True,
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
         )
         assert aud_dd.passed and aud_dd.unmeasured_checks == ()
         assert aud_dd.max_world_pJ < 1e-15 and aud_dd.max_jump_copy_err == 0
         assert aud_dd.max_switch_work_pJ is not None and aud_dd.max_switch_work_pJ < 1e-15
+        aud_dd_omit_zero = ir_w3.audit_batch(
+            sx_r2, ir_w3.start_delta, r_dd_wp.final_view, r_dd_wp.final_delta,
+            r_dd_wp.final_x, r_dd_wp.final_extents, final_cycles=r_dd_wp.final_cycles,
+            mode="study", view_row=VIEW_ROW,
+            hinge_heat_pJ=r_dd_wp.final_hinge_heat_pJ,
+            elastic_storage_pJ=r_dd_wp.final_elastic_storage_pJ,
+            switch_heat_pJ=np.zeros(4),
+            switch_dG_pJ=np.zeros(4),
+            final_jump_copies=r_dd_wp.final_jump_copies,
+            initial_ring_states=ir_r2_st,
+            final_ring_states=r_dd_wp.final_ring_states,
+            initial_motor_states=dm_dec,
+            decoupled_native_ring=True,
+            policies=[PolicyMode.IMPOSED_DIRECTION_TAPE] * 4,
+        )
+        assert not aud_dd_omit_zero.passed
+        assert "cooperative_ring_potential_pJ" in aud_dd_omit_zero.unmeasured_checks
 
         # Finding 2a live L4: empty ring (a=CAP, b=0, k=0) & unbound-only (b>0, k=0)
         # produce strictly finite 0.0 proposals (zero NaN, err_code == 0) on thread & warp

@@ -67,6 +67,7 @@ from .graph_ir import (
 from .hooks import (
     HOOK_ERROR_MESSAGES,
     DirectionTapeBundle,
+    _validate_direction_initial_motor_states,
     _validate_direction_tape_1d,
     extract_mark_schedule,
     validate_direction_tape_schedules,
@@ -816,9 +817,12 @@ def _extract_precomputed_tape_meta(precomputed_tapes: Any) -> dict[str, Any]:
 
 
 def _extract_direction_tape_meta(
-    direction_tape: Any, tapes_list: list[np.ndarray]
+    direction_tape: Any,
+    tapes_list: list[np.ndarray],
+    *,
+    expected_n_shafts: int | None = None,
 ) -> dict[str, Any]:
-    """Extract and validate optional clock/mode/schedule metadata from ``direction_tape``."""
+    """Extract and validate optional clock/mode/schedule/motor metadata from ``direction_tape``."""
     meta: dict[str, Any] = {}
     if isinstance(direction_tape, DirectionTapeBundle):
         meta["event_mode"] = direction_tape.event_mode
@@ -830,6 +834,17 @@ def _extract_direction_tape_meta(
             meta["duration_s"] = float(direction_tape.duration_s)
         if direction_tape.event_schedules is not None:
             meta["event_schedules"] = list(direction_tape.event_schedules)
+        if direction_tape.initial_motor_states is not None:
+            meta["initial_motor_states"] = _validate_direction_initial_motor_states(
+                direction_tape.initial_motor_states,
+                batch_size=len(tapes_list),
+                n_shafts=(
+                    int(expected_n_shafts)
+                    if expected_n_shafts is not None
+                    else int(direction_tape.n_shafts)
+                ),
+                label="direction_tape.initial_motor_states",
+            )
         return meta
     if isinstance(direction_tape, Mapping):
         if "event_mode" in direction_tape and direction_tape["event_mode"] is not None:
@@ -868,6 +883,26 @@ def _extract_direction_tape_meta(
                     )
                 sched_list.append(sc)
             meta["event_schedules"] = sched_list
+        if (
+            "initial_motor_states" in direction_tape
+            and direction_tape["initial_motor_states"] is not None
+        ):
+            ns_tag: int | None = None
+            if "n_shafts" in direction_tape and direction_tape["n_shafts"] is not None:
+                ns_tag = _validate_positive_int_tag(
+                    direction_tape["n_shafts"], "direction_tape['n_shafts']"
+                )
+                if expected_n_shafts is not None and ns_tag != int(expected_n_shafts):
+                    raise ValueError(
+                        f"direction_tape['n_shafts']={ns_tag} != expected {int(expected_n_shafts)}"
+                    )
+            ns_use = int(expected_n_shafts) if expected_n_shafts is not None else ns_tag
+            meta["initial_motor_states"] = _validate_direction_initial_motor_states(
+                direction_tape["initial_motor_states"],
+                batch_size=len(tapes_list),
+                n_shafts=ns_use,
+                label="direction_tape['initial_motor_states']",
+            )
     return meta
 
 
@@ -1195,6 +1230,20 @@ def _slice_direction_tapes(
             out["event_schedules"] = (
                 None if raw_sc is None else [raw_sc[int(i)] for i in indices]
             )
+        if "initial_motor_states" in direction_tape:
+            raw_ims = direction_tape["initial_motor_states"]
+            if raw_ims is None:
+                out["initial_motor_states"] = None
+            else:
+                ims_arr = _validate_direction_initial_motor_states(
+                    raw_ims,
+                    batch_size=len(tapes_list),
+                    n_shafts=n_shafts,
+                    label="direction_tape['initial_motor_states']",
+                )
+                out["initial_motor_states"] = np.array(
+                    ims_arr[indices], dtype=np.int32, order="C", copy=True
+                )
         return out
     return sub
 
@@ -1317,9 +1366,20 @@ def _reassemble_results(
         out_scheds: list[np.ndarray] | None = (
             [np.zeros((0, 3), dtype=np.float64)] * total_B if has_sched else None
         )
+        has_init_ms = dt0.initial_motor_states is not None
+        out_init_ms: np.ndarray | None = (
+            np.empty((total_B, int(dt0.n_shafts)), dtype=np.int32) if has_init_ms else None
+        )
         for p, idx in zip(parts, index_groups, strict=True):
             dt_p = getter(p)
             assert dt_p is not None
+            if (dt_p.initial_motor_states is not None) != has_init_ms:
+                raise ValueError(
+                    "Contradictory presence of initial_motor_states across reassembled "
+                    "direction tapes"
+                )
+            if out_init_ms is not None and dt_p.initial_motor_states is not None:
+                out_init_ms[idx] = dt_p.initial_motor_states
             for local_i, global_i in enumerate(idx.tolist()):
                 out_tapes[global_i] = dt_p.tapes[local_i]
                 if out_scheds is not None and dt_p.event_schedules is not None:
@@ -1335,6 +1395,7 @@ def _reassemble_results(
             duration_s=dt0.duration_s,
             event_schedules=None if out_scheds is None else tuple(out_scheds),
             complete=dt0.complete,
+            initial_motor_states=out_init_ms,
         )
 
     reassembled_dir_tape = _reassemble_dir_bundle(lambda p: p.direction_tape)
@@ -2896,7 +2957,9 @@ class FusedCudaEngine:
         dir_meta: dict[str, Any] = {}
         if direction_tape is not None:
             dir_tape_list, _, _, _, _ = _unpack_direction_tape(direction_tape, batch_size=B)
-            dir_meta = _extract_direction_tape_meta(direction_tape, dir_tape_list)
+            dir_meta = _extract_direction_tape_meta(
+                direction_tape, dir_tape_list, expected_n_shafts=self.ir.n_shafts
+            )
             if "issue_dt_s" in dir_meta and not math.isclose(
                 float(dir_meta["issue_dt_s"]), _ISSUE_DT_S, rel_tol=0.0, abs_tol=1.0e-15
             ):
@@ -3426,6 +3489,126 @@ class FusedCudaEngine:
                 "(|dot(t, h)| <= 1e-6)"
             )
         return init_tan_arr
+
+    def _effective_initial_motor_states(
+        self,
+        *,
+        B: int,
+        pol_arr: np.ndarray,
+        init_rings_arr: np.ndarray | None,
+        init_motors_arr: np.ndarray | None,
+    ) -> np.ndarray:
+        """Compute exact per-cell starting motor directions matching ``k_init_cells``."""
+        if init_motors_arr is not None:
+            return np.array(init_motors_arr, dtype=np.int32, order="C", copy=True)
+        if self.ir.switch_rings is None:
+            return np.zeros((B, self.ir.n_shafts), dtype=np.int32)
+        ring_pol_mask = (pol_arr == int(PolicyMode.REVERSIBLE_MARK_SWITCH)) | (
+            pol_arr == int(PolicyMode.IMPOSED_DIRECTION_TAPE)
+        )
+        eff_rings_2d = (
+            init_rings_arr
+            if init_rings_arr is not None
+            else np.broadcast_to(
+                np.asarray(self.ir.switch_rings.initial_ring_states, dtype=np.int32)[None, :],
+                (B, self.ir.n_shafts),
+            )
+        )
+        return np.ascontiguousarray(
+            np.where(ring_pol_mask[:, None], eff_rings_2d, np.int32(0)),
+            dtype=np.int32,
+        )
+
+    def _resolve_direction_tape_initial_motors(
+        self,
+        *,
+        B: int,
+        pol_arr: np.ndarray,
+        direction_tape: DirectionTapeInput | None,
+        initial_ring_states: np.ndarray | Sequence[int] | None,
+        initial_motor_states: np.ndarray | Sequence[int] | None,
+    ) -> np.ndarray | Sequence[int] | None:
+        """Resolve and cross-check ``direction_tape.initial_motor_states`` before validation."""
+        if direction_tape is None:
+            return initial_motor_states
+        tape_init_motors: np.ndarray | None = None
+        if isinstance(direction_tape, DirectionTapeBundle):
+            if direction_tape.initial_motor_states is not None:
+                tape_init_motors = _validate_direction_initial_motor_states(
+                    direction_tape.initial_motor_states,
+                    batch_size=B,
+                    n_shafts=self.ir.n_shafts,
+                    label="direction_tape.initial_motor_states",
+                )
+        elif isinstance(direction_tape, Mapping):
+            raw_ims = direction_tape.get("initial_motor_states")
+            if raw_ims is not None:
+                tape_init_motors = _validate_direction_initial_motor_states(
+                    raw_ims,
+                    batch_size=B,
+                    n_shafts=self.ir.n_shafts,
+                    label="direction_tape['initial_motor_states']",
+                )
+        if tape_init_motors is None:
+            return initial_motor_states
+
+        imp_mask = pol_arr == int(PolicyMode.IMPOSED_DIRECTION_TAPE)
+        if not bool(np.any(imp_mask)):
+            return initial_motor_states
+
+        if initial_motor_states is None:
+            synth = np.zeros((B, self.ir.n_shafts), dtype=np.int32)
+            rev_mask = pol_arr == int(PolicyMode.REVERSIBLE_MARK_SWITCH)
+            if bool(np.any(rev_mask)):
+                if initial_ring_states is not None:
+                    if self.ir.switch_rings is None:
+                        raise ValueError(
+                            "initial_ring_states requires FusedGraphIR.switch_rings to be enabled"
+                        )
+                    r_raw = _parse_strict_int_array(initial_ring_states, "initial_ring_states")
+                    if r_raw.shape == (self.ir.n_shafts,):
+                        r_2d = np.broadcast_to(r_raw[None, :], (B, self.ir.n_shafts))
+                    elif r_raw.shape == (B, self.ir.n_shafts):
+                        r_2d = r_raw
+                    else:
+                        raise ValueError(
+                            f"initial_ring_states must have shape ({self.ir.n_shafts},) or "
+                            f"({B}, {self.ir.n_shafts}), got {r_raw.shape}"
+                        )
+                    if not bool(np.all((r_2d == 0) | (r_2d == 1))):
+                        raise ValueError("initial_ring_states entries must be strictly in {0, 1}")
+                    eff_rings_2d = np.ascontiguousarray(r_2d, dtype=np.int32)
+                else:
+                    assert self.ir.switch_rings is not None
+                    eff_rings_2d = np.broadcast_to(
+                        np.asarray(self.ir.switch_rings.initial_ring_states, dtype=np.int32)[
+                            None, :
+                        ],
+                        (B, self.ir.n_shafts),
+                    )
+                synth[rev_mask] = eff_rings_2d[rev_mask]
+            synth[imp_mask] = tape_init_motors[imp_mask]
+            return synth
+
+        m_raw = _parse_strict_int_array(initial_motor_states, "initial_motor_states")
+        if m_raw.shape == (self.ir.n_shafts,):
+            m_2d = np.broadcast_to(m_raw[None, :], (B, self.ir.n_shafts))
+        elif m_raw.shape == (B, self.ir.n_shafts):
+            m_2d = m_raw
+        else:
+            raise ValueError(
+                f"initial_motor_states must have shape ({self.ir.n_shafts},) or "
+                f"({B}, {self.ir.n_shafts}), got {m_raw.shape}"
+            )
+        if not bool(np.all((m_2d == 0) | (m_2d == 1))):
+            raise ValueError("initial_motor_states entries must be strictly in {0, 1}")
+        exp_motors_2d = np.ascontiguousarray(m_2d, dtype=np.int32)
+        if not bool(np.array_equal(exp_motors_2d[imp_mask], tape_init_motors[imp_mask])):
+            raise ValueError(
+                "Explicit initial_motor_states disagrees with "
+                "direction_tape.initial_motor_states on PolicyMode.IMPOSED_DIRECTION_TAPE cells"
+            )
+        return exp_motors_2d
 
     def _validate_wave2b_initial_states(
         self,
@@ -4072,6 +4255,13 @@ class FusedCudaEngine:
             assert bath_tape_arr is not None
             bath_arr = np.ascontiguousarray(bath_tape_arr[:, 0], dtype=np.float64)
 
+        eff_init_motors_arg = self._resolve_direction_tape_initial_motors(
+            B=B,
+            pol_arr=pol_arr,
+            direction_tape=direction_tape,
+            initial_ring_states=initial_ring_states,
+            initial_motor_states=initial_motor_states,
+        )
         init_rings_arr, seed_copies_arr, init_shape_arr, init_motors_arr = (
             self._validate_wave2b_initial_states(
                 B=B,
@@ -4080,7 +4270,7 @@ class FusedCudaEngine:
                 initial_ring_states=initial_ring_states,
                 seed_jump_copies=seed_jump_copies,
                 initial_pivot_shape=initial_pivot_shape,
-                initial_motor_states=initial_motor_states,
+                initial_motor_states=eff_init_motors_arg,
             )
         )
         sf_arr, sample_slot_map, eff_sample_fields, sample_bytes_per_frame = (
@@ -4828,6 +5018,12 @@ class FusedCudaEngine:
         recorded_dir_bundle: DirectionTapeBundle | None = None
         recorded_nat_dir_bundle: DirectionTapeBundle | None = None
         if dir_tape_out_flat is not None and offsets is not None:
+            eff_init_motors = self._effective_initial_motor_states(
+                B=B,
+                pol_arr=pol_arr,
+                init_rings_arr=init_rings_arr,
+                init_motors_arr=init_motors_arr,
+            )
             per_cell_dt = tuple(
                 dir_tape_out_flat[int(offsets[b]) : int(offsets[b + 1])].copy()
                 if int(offsets[b + 1]) > int(offsets[b])
@@ -4852,6 +5048,7 @@ class FusedCudaEngine:
                 n_issues=int(n_issues),
                 duration_s=float(n_issues * _ISSUE_DT_S),
                 event_schedules=per_cell_sched,
+                initial_motor_states=eff_init_motors,
             )
             if native_dir_tape_out_flat is not None:
                 per_cell_nat = tuple(
@@ -4870,6 +5067,7 @@ class FusedCudaEngine:
                     n_issues=int(n_issues),
                     duration_s=float(n_issues * _ISSUE_DT_S),
                     event_schedules=per_cell_sched,
+                    initial_motor_states=eff_init_motors,
                 )
 
         thinned_logs: list[np.ndarray] | None = None
@@ -6009,6 +6207,13 @@ class MultiGpuFusedEngine:
         if is_full_bath_tape:
             assert bath_tape_arr is not None
             bath_arr = np.ascontiguousarray(bath_tape_arr[:, 0], dtype=np.float64)
+        eff_init_motors_arg = self.primary._resolve_direction_tape_initial_motors(
+            B=B,
+            pol_arr=pol_arr,
+            direction_tape=direction_tape,
+            initial_ring_states=initial_ring_states,
+            initial_motor_states=initial_motor_states,
+        )
         init_rings_arr, seed_copies_arr, init_shape_arr, init_motors_arr = (
             self.primary._validate_wave2b_initial_states(
                 B=B,
@@ -6017,7 +6222,7 @@ class MultiGpuFusedEngine:
                 initial_ring_states=initial_ring_states,
                 seed_jump_copies=seed_jump_copies,
                 initial_pivot_shape=initial_pivot_shape,
-                initial_motor_states=initial_motor_states,
+                initial_motor_states=eff_init_motors_arg,
             )
         )
         sf_arr, _, eff_sample_fields, _ = self.primary._validate_sample_frames(

@@ -287,6 +287,13 @@ class FusedCudaSession:
             assert bath_tape_arr is not None
             bath_arr = np.ascontiguousarray(bath_tape_arr[:, 0], dtype=np.float64)
 
+        eff_init_motors_arg = engine._resolve_direction_tape_initial_motors(
+            B=B,
+            pol_arr=pol_arr,
+            direction_tape=direction_tape,
+            initial_ring_states=initial_ring_states,
+            initial_motor_states=initial_motor_states,
+        )
         init_rings_arr, seed_copies_arr, init_shape_arr, init_motors_arr = (
             engine._validate_wave2b_initial_states(
                 B=B,
@@ -295,8 +302,18 @@ class FusedCudaSession:
                 initial_ring_states=initial_ring_states,
                 seed_jump_copies=seed_jump_copies,
                 initial_pivot_shape=initial_pivot_shape,
-                initial_motor_states=initial_motor_states,
+                initial_motor_states=eff_init_motors_arg,
             )
+        )
+        self._eff_init_motors: np.ndarray | None = (
+            engine._effective_initial_motor_states(
+                B=B,
+                pol_arr=pol_arr,
+                init_rings_arr=init_rings_arr,
+                init_motors_arr=init_motors_arr,
+            )
+            if eff_record_dir_tape
+            else None
         )
 
         eff_viz_stride = 0
@@ -1375,6 +1392,7 @@ class FusedCudaSession:
                 )
                 for b in range(B)
             )
+            eff_init_motors = getattr(self, "_eff_init_motors", None)
             recorded_dir_bundle = DirectionTapeBundle(
                 tapes=per_cell_dt,
                 bound_rate_s=float(self._eff_proposal_bound),
@@ -1385,6 +1403,7 @@ class FusedCudaSession:
                 n_issues=int(n_issues),
                 duration_s=float(n_issues * self._issue_dt_s),
                 event_schedules=per_cell_sched,
+                initial_motor_states=eff_init_motors,
             )
             if native_dir_tape_out_flat is not None:
                 per_cell_nat = tuple(
@@ -1405,6 +1424,7 @@ class FusedCudaSession:
                     n_issues=int(n_issues),
                     duration_s=float(n_issues * self._issue_dt_s),
                     event_schedules=per_cell_sched,
+                    initial_motor_states=eff_init_motors,
                 )
 
         thinned_logs: list[np.ndarray] | None = None
