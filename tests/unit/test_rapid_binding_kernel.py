@@ -469,6 +469,46 @@ def test_two_forms_below_base_in_different_ligands_meet_the_joint_margin():
             assert abs(float(h_con[i, j, col]) - ref_yz) <= 2.0**-45 * abs(ref_yz)
     assert h_con[1, 2, 0] != h_con[1, 2, 1]
 
+    # D595 Finding #4: congruence sensitivity avoids 386x-115000x Gill-Murray underestimation
+    # and 0 * inf = NaN when base_free is subnormal or zero.
+    u_s2 = np.array([[-44.12], [-45.12]])
+    c_rel2 = np.array([[[0.0, 0.0], [-1.0, 0.0], [0.0, -1.0]]])
+    bf_rel2 = 1.0 / (1.0 + math.exp(44.12) + math.exp(45.12))
+    d_rel2, _ = kernel.free_log_sensitivity_block(
+        u_s2, np.array([[bf_rel2]]), np.zeros((1, 3)), c_rel2, np.ones((1, 3), dtype=bool),
+        np.ones((2, 1), dtype=bool), np.ones((1, 1), dtype=bool), np.array([1.0]),
+        np.arange(3), 3, xp=np,
+    )
+    h_rel2_null = math.exp(-44.12) + math.exp(-45.12) + bf_rel2 * (1.0 - bf_rel2)
+    assert abs(float(d_rel2[0, 0, 0]) * h_rel2_null - 1.0) <= 1e-12
+    c_pos2 = np.array([[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]])
+    lb_pos2 = np.array([[0.0, 100.0, 100.0]])
+    bf_pos2 = 1.0 / (1.0 + 2.0 * math.exp(50.0))
+    d_pos2, _ = kernel.free_log_sensitivity_block(
+        np.array([[-50.0], [-50.0]]), np.array([[bf_pos2]]), lb_pos2, c_pos2,
+        np.ones((1, 3), dtype=bool), np.ones((2, 1), dtype=bool), np.ones((1, 1), dtype=bool),
+        np.array([1.0]), np.arange(3), 3, xp=np,
+    )
+    h_pos2_null = 2.0 * math.exp(-50.0) + bf_pos2 * (1.0 - bf_pos2)
+    assert abs(float(d_pos2[0, 0, 0]) * h_pos2_null - 1.0) <= 1e-12
+    c_26 = np.vstack((np.zeros(3), -np.diag((1.0, 18.0, 26.0))))[None]
+    u_740 = np.array([[-740.0 / k_i] for k_i in (1, 18, 26)])
+    bf_740 = math.exp(-740.0) / 3.0
+    d_740, _ = kernel.free_log_sensitivity_block(
+        u_740, np.array([[bf_740]]), np.zeros((1, 4)), c_26, np.ones((1, 4), dtype=bool),
+        np.ones((3, 1), dtype=bool), np.ones((1, 1), dtype=bool), np.array([1.0]),
+        np.arange(4), 4, xp=np,
+    )
+    ref_740 = 1.0 / (math.exp(-740.0 / 18.0) / 324.0 + math.exp(-740.0 / 26.0) / 676.0)
+    assert np.all(np.isfinite(d_740)) and abs(float(d_740[0, 0, 0]) / ref_740 - 1.0) <= 1e-12
+    u_800 = np.array([[-800.0 / k_i] for k_i in (1, 18, 26)])
+    d_800, _ = kernel.free_log_sensitivity_block(
+        u_800, np.zeros((1, 1)), np.zeros((1, 4)), c_26, np.ones((1, 4), dtype=bool),
+        np.ones((3, 1), dtype=bool), np.ones((1, 1), dtype=bool), np.array([1.0]),
+        np.arange(4), 4, xp=np,
+    )
+    assert np.all(np.isfinite(d_800))
+
 
 def test_the_margins_enumeration_is_refused_past_its_caps():
     """A network whose arrangement has more vertices than the cap is refused (planted: a cap of
@@ -1145,6 +1185,69 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
             for i, j in ((1, 2), (2, 1)):
                 assert abs(float(mat_c[i, j, col]) - ref_yz) <= 2.0**-45 * abs(ref_yz)
         assert mat_c[1, 2, 0] != mat_c[1, 2, 1]
+
+    # D595 Finding #2: reverse-mode jax.grad through free_ligands matches jacfwd (no 0/TINY NaN).
+    c_ad = jnp.array([[[0.0], [1.0], [2.0]]])
+    lb_ad = jnp.array([[0.0, 10.0, 0.0]])
+    pr_ad = jnp.ones((1, 3), dtype=bool)
+    h_ad = jnp.ones((1, 1), dtype=bool)
+    cl_ad = jnp.ones((1, 1, 1))
+    cb_ad = jnp.ones((1, 1, 1))
+    tb_ad = jnp.ones((1, 1))
+
+    @jax.jit
+    def grad_pair(t_val):
+        def solve_u(tv):
+            return kernel.free_ligands(
+                jnp.array([[tv]]), tb_ad, lb_ad, c_ad, pr_ad, h_ad, cl_ad, cb_ad, xp=jnp
+            )[0][0, 0]
+
+        return jax.jacfwd(solve_u)(t_val), jax.grad(solve_u)(t_val)
+
+    for t_ad in (0.5, 1.0, 2.0):
+        gf_ad, gr_ad = (float(x) for x in grad_pair(jnp.array(t_ad)))
+        assert math.isfinite(gr_ad) and abs(gr_ad - gf_ad) <= 1e-11 * abs(gf_ad)
+
+    # D595 Finding #4 compiled JAX congruence sensitivity (including XLA subnormal base_free).
+    @jax.jit
+    def sens2_j(u_a, bf_a, lb_a, c_a):
+        return kernel.free_log_sensitivity_block(
+            u_a, bf_a, lb_a, c_a, jnp.ones((1, 3), dtype=bool), jnp.ones((2, 1), dtype=bool),
+            jnp.ones((1, 1), dtype=bool), jnp.array([1.0]), jnp.arange(3), 3, xp=jnp,
+        )[0]
+
+    bf_r2 = 1.0 / (1.0 + math.exp(44.12) + math.exp(45.12))
+    d_r2_j = np.asarray(
+        sens2_j(
+            jnp.array([[-44.12], [-45.12]]), jnp.array([[bf_r2]]), jnp.zeros((1, 3)),
+            jnp.array([[[0.0, 0.0], [-1.0, 0.0], [0.0, -1.0]]]),
+        )
+    )
+    h_r2_null = math.exp(-44.12) + math.exp(-45.12) + bf_r2 * (1.0 - bf_r2)
+    assert abs(float(d_r2_j[0, 0, 0]) * h_r2_null - 1.0) <= 1e-12
+    bf_p2 = 1.0 / (1.0 + 2.0 * math.exp(50.0))
+    d_p2_j = np.asarray(
+        sens2_j(
+            jnp.array([[-50.0], [-50.0]]), jnp.array([[bf_p2]]), jnp.array([[0.0, 100.0, 100.0]]),
+            jnp.array([[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]]),
+        )
+    )
+    h_p2_null = 2.0 * math.exp(-50.0) + bf_p2 * (1.0 - bf_p2)
+    assert abs(float(d_p2_j[0, 0, 0]) * h_p2_null - 1.0) <= 1e-12
+    c_26_j = jnp.asarray(np.vstack((np.zeros(3), -np.diag((1.0, 18.0, 26.0))))[None])
+    u_740_j = jnp.array([[-740.0 / k_i] for k_i in (1, 18, 26)])
+    d_740_j = np.asarray(
+        jax.jit(
+            lambda uu, bf: kernel.free_log_sensitivity_block(
+                uu, bf, jnp.zeros((1, 4)), c_26_j, jnp.ones((1, 4), dtype=bool),
+                jnp.ones((3, 1), dtype=bool), jnp.ones((1, 1), dtype=bool), jnp.array([1.0]),
+                jnp.arange(4), 4, xp=jnp,
+            )[0]
+        )(u_740_j, jnp.array([[math.exp(-740.0) / 3.0]]))
+    )
+    ref_740 = 1.0 / (math.exp(-740.0 / 18.0) / 324.0 + math.exp(-740.0 / 26.0) / 676.0)
+    assert np.all(np.isfinite(d_740_j))
+    assert abs(float(d_740_j[0, 0, 0]) / ref_740 - 1.0) <= 1e-12
 
     # NB1: exact-sum optimization_barriers must be hoisted completely outside fori_loop bodies.
     def barrier_counts(jaxpr, in_loop=False):

@@ -91,6 +91,7 @@ RAY_CANCEL_RATIO = 0.05  # Below this M/G on a multi-ligand ray, adapt Newton to
 _EPS64 = float(np.finfo(np.float64).eps)
 _NORM_DRIFT_TOL = 8.0 * _EPS64  # Past this |sum(p) - 1| drift, switch to w/z and PSD Cov.
 _SCORE_COMP_SCALE = 64.0  # Above this max form-score magnitude, ULP >= 2^-45: compensate scores.
+_CHOL_ILL_COND = 1e-8  # Below this Schur pivot / |H_ii|, switch sensitivity/lag to congruence.
 _VELTKAMP_SPLIT = float((1 << 27) + 1)
 _CF_STEPS = 34  # Guarantees all continued-fraction convergents with q <= 2^20 (F_31 > 2^20).
 _CF_MAX_Q = float(1 << 20)
@@ -488,14 +489,20 @@ def _forms_dd(u, lb, counts, mask, *, xp):
     return a_hi_m, log_p, p
 
 
-def _forms(u, log_beta, counts, present, *, xp):
+def _forms(u, log_beta, counts, present, *, compensated=False, xp):
     """(a [B, F, ...], ln P [B, ...], p [B, F, ...]): each form's log weight, the binding
-    polynomial and the form fractions at u [L, ...]."""
+    polynomial and the form fractions at u [L, ...].
+
+    When compensated=True and a binder's max form-score magnitude exceeds _SCORE_COMP_SCALE,
+    preserves product/sum rounding errors through anchor subtraction (Lean BindingContrast).
+    Defaults to False so the fixed-step Newton fori_loop stays compile-lean."""
     shape = (1,) * (u.ndim - 1)
     lb = log_beta.reshape(log_beta.shape + shape)
     mask = present.reshape(present.shape + shape)
     a_s = xp.where(mask, lb + xp.einsum("bfl,l...->bf...", counts, u), -xp.inf)
     lp_s, p_s = _log_partition(a_s, mask, xp=xp)
+    if not compensated:
+        return a_s, lp_s, p_s
     u_fin = xp.where(xp.isfinite(u), xp.abs(u), 0.0)
     score_scale = xp.max(
         xp.where(mask, xp.abs(lb) + xp.einsum("bfl,l...->bf...", xp.abs(counts), u_fin), 0.0),
@@ -646,7 +653,8 @@ def _floor_precomp(total_ligand, total_binder, log_beta, counts, present, held, 
 
 def _residual_from_state(x, p, total_ligand, total_binder, counts, held, floor_pre, *, xp):
     """(g [L, ...], A [L, ...]) from already evaluated (x, p) and hoisted floor_pre."""
-    mean, absolute, _ = _moments(p, counts, xp=xp)
+    mean = xp.einsum("bf...,bfl->bl...", p, counts)
+    absolute = xp.einsum("bf...,bfl->bl...", p, xp.abs(counts))
     bound = xp.einsum("b...,bl...->l...", total_binder, mean)
     g_std = x + bound - total_ligand
     shifted_mean = xp.einsum("bf...,bfl->bl...", p, floor_pre["res_shifted"])
@@ -661,14 +669,14 @@ def residual(u, total_ligand, total_binder, log_beta, counts, present, held, *, 
     """(g [L, ...], A [L, ...]): the conservation residual and its scale at u, in mM, held
     ligands only (0 elsewhere). total_binder [B, ...] is 0 where a binder is not held."""
     x = xp.exp(u)
-    _, _, p = _forms(u, log_beta, counts, present, xp=xp)
+    _, _, p = _forms(u, log_beta, counts, present, compensated=True, xp=xp)
     floor_pre = _floor_precomp(total_ligand, total_binder, log_beta, counts, present, held, xp=xp)
     return _residual_from_state(x, p, total_ligand, total_binder, counts, held, floor_pre, xp=xp)
 
 
-def _hessian(u, total_binder, log_beta, counts, present, held, *, xp):
+def _hessian(u, total_binder, log_beta, counts, present, held, *, compensated=True, xp):
     x = xp.exp(u)
-    _, _, p = _forms(u, log_beta, counts, present, xp=xp)
+    _, _, p = _forms(u, log_beta, counts, present, compensated=compensated, xp=xp)
     _, _, cov = _moments(p, counts, xp=xp)
     hess = xp.einsum("b...,blm...->lm...", total_binder, cov)
     n = u.shape[0]
@@ -676,6 +684,124 @@ def _hessian(u, total_binder, log_beta, counts, present, held, *, xp):
     both = held[:, None] & held[None, :]
     # Unheld ligands take the identity: their step is zero.
     return xp.where(both, hess + eye * x[:, None], eye)
+
+
+def _spd_solve_checked(hess, rhs, *, xp):
+    """(hess^-1 rhs, ill [...]): Cholesky solve identical to _spd_solve, also flagging nodes
+    where any Schur pivot dropped to or below _CHOL_ILL_COND * |hess[i, i]| (or non-finite)."""
+    n = rhs.shape[0]
+    low = [[None] * n for _ in range(n)]
+    ill = xp.zeros(hess.shape[2:], dtype=bool)
+    for i in range(n):
+        for j in range(i + 1):
+            s = hess[i, j]
+            for k in range(j):
+                s = s - low[i][k] * low[j][k]
+            if i == j:
+                diag_abs = xp.abs(hess[i, i])
+                ill = ill | ~xp.isfinite(s) | (s <= _CHOL_ILL_COND * diag_abs)
+                floor = _EPS64 * diag_abs
+                s = xp.where(xp.isfinite(s) & (floor > 0.0) & (s <= floor), floor, s)
+                low[i][j] = xp.sqrt(xp.maximum(s, 0.0))
+            else:
+                pos_j = low[j][j] > 0.0
+                low[i][j] = xp.where(pos_j, s / xp.where(pos_j, low[j][j], 1.0), 0.0)
+    y = []
+    for i in range(n):
+        s = rhs[i]
+        for k in range(i):
+            s = s - low[i][k] * y[k]
+        pos_i = low[i][i] > 0.0
+        y.append(xp.where(pos_i, s / xp.where(pos_i, low[i][i], 1.0), 0.0))
+    out = [None] * n
+    for i in reversed(range(n)):
+        s = y[i]
+        for k in range(i + 1, n):
+            s = s - low[k][i] * out[k]
+        pos_i = low[i][i] > 0.0
+        out[i] = xp.where(pos_i, s / xp.where(pos_i, low[i][i], 1.0), 0.0)
+    return xp.stack(out), ill
+
+
+def _safe_total_b(base_free, log_p, member, *, xp):
+    """Reconstruct T_B = base_free * exp(log_p) without 0 * inf = NaN or XLA subnormal flush."""
+    if xp is np:
+        pos = member & (base_free > 0.0)
+        direct = pos & (np.abs(log_p) <= 600.0)
+        safe_lp = np.where(direct, log_p, 0.0)
+        safe_bf = np.where(pos, base_free, 1.0)
+        with np.errstate(over="ignore", under="ignore"):
+            log_tb = np.where(pos & ~direct, np.log(safe_bf) + log_p, 0.0)
+            return np.where(
+                direct, base_free * np.exp(safe_lp), np.where(pos, np.exp(log_tb), 0.0)
+            )
+    import jax
+
+    bits = jax.lax.bitcast_convert_type(_stop_grad(base_free, xp), xp.uint64)
+    exp_bits = (bits >> xp.uint64(52)) & xp.uint64(0x7FF)
+    mant = bits & xp.uint64((1 << 52) - 1)
+    is_pos_fin = (bits > xp.uint64(0)) & (exp_bits < xp.uint64(0x7FF))
+    pos = member & is_pos_fin
+    is_sub = pos & (exp_bits == xp.uint64(0))
+    direct = pos & ~is_sub & (xp.abs(log_p) <= 600.0)
+    safe_lp = xp.where(direct, log_p, 0.0)
+    safe_norm = xp.where(pos & ~is_sub, base_free, 1.0)
+    safe_mant = xp.where(is_sub, mant.astype(base_free.dtype), 1.0)
+    log_bf = xp.where(is_sub, xp.log(safe_mant) - 1074.0 * math.log(2.0), xp.log(safe_norm))
+    log_tb = xp.where(pos & ~direct, log_bf + log_p, 0.0)
+    return xp.where(direct, base_free * xp.exp(safe_lp), xp.where(pos, xp.exp(log_tb), 0.0))
+
+
+def _congruence_basis(x_held, total_b, p, counts, present, held, *, xp):
+    """Exact rank-revealing congruence basis A [L, L, ...] (L >= 2) aligning later columns with
+    the exact integer nullspace of the dominant stiff binder transitions and free ligands."""
+    nb, nf, nl = counts.shape
+    tail = x_held.shape[1:]
+    shape = (1,) * len(tail)
+    idx = xp.argmax(p, axis=1)
+    anchor = xp.arange(nf).reshape((1, nf) + shape) == idx[:, None]
+    center = xp.einsum("bf...,bfl->bl...", anchor.astype(p.dtype), counts)
+    dc = counts.reshape((nb, nf, nl) + shape) - center[:, None]
+    mask = present.reshape((nb, nf) + shape) & ~anchor
+    dc = xp.where(mask[:, :, None] & held[None, None, :], dc, 0.0)
+    w_b = xp.where(mask, total_b[:, None] * p, 0.0).reshape((nb * nf,) + tail)
+    v_b = xp.moveaxis(dc.reshape((nb * nf, nl) + tail), 1, 0)  # [L, B*F, ...]
+    eye = xp.eye(nl, dtype=p.dtype).reshape((nl, nl) + shape)
+    v_f = xp.broadcast_to(eye, (nl, nl) + tail)
+    vecs = xp.concatenate((v_f, v_b), axis=1)  # [L, L + B*F, ...]
+    weights = xp.concatenate((x_held, w_b), axis=0)
+    nm = nl + nb * nf
+
+    cols = [xp.broadcast_to(eye[:, j], (nl,) + tail) for j in range(nl)]
+    for step in range(nl - 1):
+        rem = nl - step
+        r_list = [xp.einsum("lm...,l...->m...", vecs, cols[step + off]) for off in range(rem)]
+        rem_sq = sum(r * r for r in r_list)
+        energy = weights * rem_sq
+        best = xp.argmax(energy, axis=0)
+        pick = (xp.arange(nm).reshape((nm,) + shape) == best[None]).astype(p.dtype)
+        best_e = xp.einsum("m...,m...->...", pick, energy)
+        row = [xp.einsum("m...,m...->...", pick, r) for r in r_list]
+        piv_off = xp.argmax(xp.stack([xp.abs(v) for v in row], axis=0), axis=0)
+        piv_col = sum(xp.where((piv_off == off)[None], cols[step + off], 0.0) for off in range(rem))
+        piv_val = sum(xp.where(piv_off == off, row[off], 0.0) for off in range(rem))
+        active = (best_e > 0.0) & (xp.abs(piv_val) > 0.0)
+        new_cols = list(cols)
+        new_cols[step] = xp.where(active[None], piv_col, cols[step])
+        for off in range(1, rem):
+            col_o = xp.where((piv_off == off)[None], cols[step], cols[step + off])
+            val_o = xp.where(piv_off == off, row[0], row[off])
+            cand = piv_val[None] * col_o - val_o[None] * piv_col
+            cmax = xp.max(xp.abs(cand), axis=0)
+            need_s = cmax > 1.0
+            pow2 = xp.exp2(-xp.floor(xp.log2(xp.where(need_s, cmax, 1.0))))
+            cand = xp.where(need_s[None], cand * pow2[None], cand)
+            do_el = active & (val_o != 0.0) & (cmax > 0.0) & xp.all(xp.isfinite(cand), axis=0)
+            new_cols[step + off] = xp.where(
+                active[None], xp.where(do_el[None], cand, col_o), cols[step + off]
+            )
+        cols = new_cols
+    return xp.stack(cols, axis=1)  # [L, L, ...]
 
 
 def _spd_solve(hess, rhs, *, xp):
@@ -863,7 +989,7 @@ def _newton_solve(total_ligand, total_binder, log_beta, counts, present, held, c
                         eye)
         d = -_spd_solve(hess, g, xp=xp)
         size = xp.einsum("cl...,l...->cl...", comp_l, xp.abs(d)).max(axis=1)  # [C, ...]
-        cap = xp.minimum(1.0, STEP_CAP / xp.maximum(size, TINY_mM))
+        cap = STEP_CAP / xp.maximum(size, STEP_CAP)
         phi0 = _phi_from_precomp(u, total_binder, held, comp_l, comp_b, floor_pre, xp=xp)
         slope = xp.einsum("cl...,l...->c...", comp_l, g * d)
         chosen = xp.zeros_like(cap)
@@ -917,7 +1043,7 @@ def _newton_solve(total_ligand, total_binder, log_beta, counts, present, held, c
         dz = -_spd_solve(hess_z, g_z, xp=xp)
         du = xp.einsum("lj...,j...->l...", basis, dz)
         size = xp.einsum("cl...,l...->cl...", comp_l, xp.abs(du)).max(axis=1)  # [C, ...]
-        cap = xp.minimum(1.0, STEP_CAP / xp.maximum(size, TINY_mM))
+        cap = STEP_CAP / xp.maximum(size, STEP_CAP)
         slope = xp.einsum("cl...,l...->c...", comp_l, g_z * dz)
         chosen = xp.zeros_like(cap)
         found = xp.zeros(cap.shape, dtype=bool)
@@ -1218,13 +1344,13 @@ def free_log_sensitivity_block(u, base_free, log_beta, counts, present, held, me
     n_l = u.shape[0]
     u = xp.where(held, u, 0.0)
     _, log_p, p = _forms(u, log_beta, counts, present, xp=xp)
-    total_b = xp.where(member, base_free * xp.exp(log_p), 0.0)
-    hess = _hessian(u, total_b, log_beta, counts, present, held, xp=xp)
+    total_b = _safe_total_b(base_free, log_p, member, xp=xp)
+    hess = _hessian(u, total_b, log_beta, counts, present, held, compensated=False, xp=xp)
     eye = xp.eye(n_l).reshape((n_l, n_l) + (1,) * (u.ndim - 1))
-    inverse = _spd_solve(hess, eye * xp.ones_like(hess), xp=xp)  # One factorization, n columns.
+    inverse, ill = _spd_solve_checked(hess, eye * xp.ones_like(hess), xp=xp)
     keep = held[:, None] & held[None, :]
     inverse = xp.where(keep, inverse, 0.0)
-    mean, _, _ = _moments(p, counts, xp=xp)  # [B, L, ...]
+    mean = xp.einsum("bf...,bfl->bl...", p, counts)  # [B, L, ...]
     mean = xp.where(member[:, None] & held[None, :], mean, 0.0)
     a = xp.einsum("lm...,bm...->lb...", inverse, mean)  # H^-1 <n>_B
     filled = member & (total_b > 0)
@@ -1232,6 +1358,44 @@ def free_log_sensitivity_block(u, base_free, log_beta, counts, present, held, me
     n_b = base_free.shape[0]
     beye = xp.eye(n_b).reshape((n_b, n_b) + (1,) * (u.ndim - 1))
     bb = xp.einsum("bl...,lc...->bc...", mean, a) + beye * diag[:, None]
+    if n_l >= 2:
+        def congruent_blocks(args):
+            u_in, tb_in, p_in, inv0, a0, bb0 = args
+            x_h = xp.where(held, xp.exp(u_in), 0.0)
+            basis = _congruence_basis(x_h, tb_in, p_in, counts, present, held, xp=xp)
+            n_tilde = xp.einsum("bfl,lj...->bfj...", counts, basis)
+            mean_z, cov_z, _ = _moments_general(p_in, n_tilde, xp=xp)
+            x_hess = xp.einsum("li...,l...,lj...->ij...", basis, x_h, basis)
+            b_hess = xp.einsum("b...,blm...->lm...", tb_in, cov_z)
+            col_held = xp.einsum("l...,lj...->j...", held.astype(u_in.dtype), xp.abs(basis)) > 0.0
+            both_z = col_held[:, None] & col_held[None, :]
+            hess_z = xp.where(both_z, x_hess + b_hess, eye)
+            inv_z = xp.where(
+                both_z, _spd_solve_checked(hess_z, eye * xp.ones_like(hess_z), xp=xp)[0], 0.0
+            )
+            inv_c = xp.where(keep, xp.einsum("li...,ij...,mj...->lm...", basis, inv_z, basis), 0.0)
+            mz = xp.where(member[:, None] & col_held[None, :], mean_z, 0.0)
+            zm = xp.einsum("ij...,bj...->ib...", inv_z, mz)
+            a_c = xp.einsum("li...,ib...->lb...", basis, zm)
+            bb_c = xp.einsum("bi...,ic...->bc...", mz, zm) + beye * diag[:, None]
+            return (
+                xp.where(ill[None, None], inv_c, inv0),
+                xp.where(ill[None, None], a_c, a0),
+                xp.where(ill[None, None], bb_c, bb0),
+            )
+
+        if xp is np:
+            if bool(np.any(ill)):
+                inverse, a, bb = congruent_blocks((u, total_b, p, inverse, a, bb))
+        else:
+            import jax
+
+            inverse, a, bb = jax.lax.cond(
+                xp.any(ill),
+                congruent_blocks,
+                lambda args: (args[3], args[4], args[5]),
+                (u, total_b, p, inverse, a, bb),
+            )
     top = xp.concatenate((inverse, -a), axis=1)
     bottom = xp.concatenate((-xp.einsum("lb...->bl...", a), bb), axis=1)
     block = xp.concatenate((top, bottom), axis=0) / volume_pL  # [L + B, L + B, ...], 1/fmol
@@ -1261,12 +1425,45 @@ def lag_first_order(u, forms, total_binder, drive_ligand, drive_binder, log_beta
     lap = xp.einsum("sr,r...,tr->st...", step_matrix, flux, step_matrix)
     # The closure's drift under the drive: du/dt = H^-1 (dT_L - sum_B <n_L>_B dT_B).
     _, _, p = _forms(u, log_beta, counts, present, xp=xp)
-    mean, _, _ = _moments(p, counts, xp=xp)
+    mean = xp.einsum("bf...,bfl->bl...", p, counts)
     drive_free = xp.where(
         held, drive_ligand - xp.einsum("bl...,b...->l...", mean, drive_binder), 0.0
     )
-    hess = _hessian(u, total_binder, log_beta, counts, present, held, xp=xp)
-    du = _spd_solve(hess, drive_free, xp=xp)
+    hess = _hessian(u, total_binder, log_beta, counts, present, held, compensated=False, xp=xp)
+    du, ill = _spd_solve_checked(hess, drive_free, xp=xp)
+    if lig >= 2:
+        eye_l = xp.eye(lig, dtype=u.dtype).reshape((lig, lig) + (1,) * len(tail))
+
+        def congruent_du(args):
+            u_in, tb_in, p_in, du0 = args
+            x_h = xp.where(held, xp.exp(u_in), 0.0)
+            basis = _congruence_basis(x_h, tb_in, p_in, counts, present, held, xp=xp)
+            n_tilde = xp.einsum("bfl,lj...->bfj...", counts, basis)
+            mean_z, cov_z, _ = _moments_general(p_in, n_tilde, xp=xp)
+            x_hess = xp.einsum("li...,l...,lj...->ij...", basis, x_h, basis)
+            b_hess = xp.einsum("b...,blm...->lm...", tb_in, cov_z)
+            col_held = xp.einsum("l...,lj...->j...", held.astype(u_in.dtype), xp.abs(basis)) > 0.0
+            both_z = col_held[:, None] & col_held[None, :]
+            hess_z = xp.where(both_z, x_hess + b_hess, eye_l)
+            rhs_z = xp.where(
+                col_held,
+                xp.einsum("lj...,l...->j...", basis, xp.where(held, drive_ligand, 0.0))
+                - xp.einsum("bj...,b...->j...", mean_z, drive_binder),
+                0.0,
+            )
+            dz = xp.where(col_held, _spd_solve_checked(hess_z, rhs_z, xp=xp)[0], 0.0)
+            du_c = xp.where(held, xp.einsum("lj...,j...->l...", basis, dz), 0.0)
+            return xp.where(ill[None], du_c, du0)
+
+        if xp is np:
+            if bool(np.any(ill)):
+                du = congruent_du((u, total_binder, p, du))
+        else:
+            import jax
+
+            du = jax.lax.cond(
+                xp.any(ill), congruent_du, lambda args: args[3], (u, total_binder, p, du)
+            )
     positive = total_binder > 0
     rel = xp.where(positive, drive_binder / xp.where(positive, total_binder, 1.0), 0.0)
     shift = xp.einsum("bfl,l...->bf...", counts, du) - xp.einsum("bl...,l...->b...", mean, du)[:, None]
