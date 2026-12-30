@@ -1813,17 +1813,19 @@ One push over the thirty-fourth head. It needs a gate and a merge, and no decisi
 - The page's own bound in `tools/references/fetches.json` went from 7.85 to 9.17 MB, a tenth above the 8.34 MB measured, on purpose. A staged release holds 510 of at most 511 files.
 - Three of its commits carry the name of a public human cell line, which the scan's "any commit" row counts (4): `1fb92738e`, in a cited paper's title, and `1bb7a221a` and `4a28e203f`, in a sentence on a cited paper's count. It stands in no line that the merge would add.
 
-**How it was checked.** The code head is `e336eb178`; what comes after it is this note.
+**How it was checked.** The code head is `5db049cca`; what comes after it is this note.
 
 - **The whole browser release set at `33ed18f3b`**, on the script as visitors get it, all of it drawn on the graphics card of a loaded machine: 132 of 135 scenarios at the first run, 4,191 of 4,193 checks. The other three pass now:
   - The crowded shelves of two species: the row's planted fault no longer made a fault, since three.js 0.188 mended its cause (above). The real picture had passed. With the new plant both pass, 40 of 40.
-  - The flux loop's page had not started within six minutes, with no error reported. It passed three times of three when run again. What fits is the drop by a Chrome that has just started, told of under the thirty-fourth head; it is not established, and not mended here.
-- **After that head** four files changed: the frog's film (pressed before the page's own step up to High, it now waits on its egg for it), two checks, and a comment beside a document. The two scenarios of life stages ran again with a new row for it, 155 of 155.
-- **The Node release set at `e336eb178`**: 1,322 rows in 94 files, 1,316 passed, none failed, 6 not run, the same six as at head 34.
+  - The flux loop's page had not started within six minutes, with no error reported. It passed three times of three when run again. It waits for the view alone, before anything of this head could hold it. What fits is the drop by a Chrome that has just started, told of under the thirty-fourth head; it is not established, and not mended here.
+- **After that head** five files changed: the frog's film (`life_play.js`: pressed before the page's own step up to High, it waits on its whole egg for it), two checks, and the words on the living cell in a comment and a document. The two scenarios of life stages ran again at the code head, 157 of 157, with two new rows; each was seen to fail on the code that had its fault.
+- **The Node release set at `e336eb178`**: 1,322 rows in 94 files, 1,316 passed, none failed, 6 not run, the same six as at head 34. The 30 files that the change after it calls for, again at the code head: 599 rows, 593 passed, none failed, the same six not run.
 - **The files of rows that read the engine, against main's own engine at `0e0912284`**, merged on trial with this head: 456 rows, 449 passed, none failed, 7 not run.
-- **The site's check on the release staged from `e9b44acc2`**: 278 of 278, two rows more than at head 34.
-- **Pictures against head 34 at Standard**, 50 views: every cell, its molecules, the proteins' shelves, Engine, Laws and Experiments have the same 3D picture to the pixel. What differs was written down before the pictures were taken: *E. coli* to scale, the Machines tab, and the page around the frog. One thing was not on that list: the buttons on the Laws page no longer lie over its line on how to zoom.
-- **Presses against head 34 at Standard**: 960 places in each of 54 views of the cells, their molecules and the ways between them. Another thing is picked at 132 of 51,840, all of them in *E. coli* to scale, whose ribosomes stand anew.
-- **Times**, main's version and this one in turn on one card, middles of 14 openings at a window of 1440 by 900: the page as it opens 2.14 and 2.06 s, *E. coli*'s cell 1.91 and 1.90 s.
+- **The site's check on the release staged from the code head**: 278 of 278, two rows more than at head 34.
+- **Pictures against head 34, at Standard and at Film**, 87 views at each. Cells in both Sizes, their molecules, tissues, organs, whole bodies, Engine, Laws and Experiments have the same 3D picture to the pixel, but for one pixel off by 1 of 255 at Film, and one close-up of a machine off by at most 2 of 255 at Standard. What differs: *E. coli* to scale; the Machines tab; at Film the Proteins shelves, by the faster shade; the frog's strip of stages, which has its Play; and the buttons on the Laws page, which no longer lie over its line on how to zoom.
+- **Presses against head 34 at Standard**: 960 places in each of 54 views of the cells, their molecules and the ways between them. Another thing is picked at 132 of 51,840, all of them in *E. coli* to scale. Against the lane's own state with the same proteins and three.js 0.170 none of 6,720 differs there.
+- **Times**, head 34 and the code head in turn on one card of a busy machine, middles of 14 openings at a window of 1440 by 900: the page as it opens 3.28 and 3.08 s, *E. coli*'s cell 3.06 and 2.83 s: no slower, within what the rounds differ by.
 
-**Not checked**: Safari and Firefox, a real phone, a slow line.
+**Not checked**: Safari and Firefox, a real phone, a slow line; and in a browser, the centring of a machine that is under the magnifier (a Node row holds it).
+
+**For a later head**: `written()` in `src/lenses/shelves_view.js` moves three.js's count of frames on, which 0.188 no longer needs.
