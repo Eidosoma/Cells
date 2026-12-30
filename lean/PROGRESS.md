@@ -2,6 +2,31 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d591-binding-contrast"></a>
+
+## Two inputs that one rounded binding score cannot distinguish
+
+For a 1 mM binder with three exclusive release forms, keep the first two free log concentrations at −41 and −62. The two values below are adjacent binary64 numbers. On D591 each of the three methods returned the same Y,Z response for both inputs.
+
+| Third log concentration | Reference (mM) | NumPy and compiled CPU JAX (mM) | Methods within tolerance |
+| --- | ---: | ---: | ---: |
+| −50 − 2⁻⁴⁷ | −0.03318852940489354 | −0.03318852940489647 | 0 of 3 |
+| −50 − 2 × 2⁻⁴⁷ | −0.03318852940489613 | −0.03318852940489647 | 3 of 3 |
+
+The third method differentiates the residual. Both matrix orders gave the same verdict. The [original three-ligand input](#d589-binding-curvature) passed this entry check on D591. The [new comparison](docs/CPU_REPLAYS.md#replaying-the-d591-checks) exits 1. The two allowed intervals are 7.09 × 10⁻¹⁶ mM apart. [Lean proves the separation](CellsProofs/Chemistry/BindingContrast.lean#L167) even with rounded references.
+
+In a separate control we supplied the engine's form and moment functions with [differences of log weights](docs/EXAMPLES.md#binding-contrast). Subtracting **after** rounding the individual log weights passed 0 of 12 entry checks. Subtracting **before** rounding passed all 12, using at most 0.74% of the allowance. These are three inputs in two matrix orders on two backends. This control covers the mixed entry only. The [directional sign test](#d589-binding-curvature) still fails separately.
+
+<a id="d591-binding-guard"></a>
+
+## Which binding steps can we accept after rounding?
+
+On the [three binder totals below](#d591-binding-ladder), a [separate reader](checks/binding_guard.py#L128) used D591's residuals, matrix solves and trial objectives. It kept the small-step shortcut only when the changes in form log weights spanned at most one unit. NumPy and compiled CPU JAX both reached tolerance in **4, 5 and 5 steps**. The middle case took fractions 1, ½, 1, 1, 1. For each backend rational bounds verified sufficient decrease at all 14 stored endpoints and rejection of all three skipped larger trials. The largest final relative residual was below 3.52 × 10⁻¹⁵. The production refusal stands.
+
+With the shortcut removed entirely the same three starts needed 4, 5 and 8 steps. Among [186 additional starts](docs/CPU_REPLAYS.md#replaying-the-d591-checks), the full step met the real decrease test at every point. The rounded comparison rejected it 15 times in NumPy and 21 times in compiled JAX.
+
+One [separately selected input](checks/binding_guard.py#L211) at 5/1024 mM makes the distinction decisive. At u = `-0x1.caa3af15208b0p-4` the residual was about 2.39 × 10⁻¹⁰ mM. All ten rounded objectives failed the test on both backends. All ten [partition comparisons](docs/EXAMPLES.md#binding-guard) passed. A full step reached tolerance. This is an injected scalar input from an exploratory search, with no evidence the parser visits it.
+
 <a id="d591-binding-ladder"></a>
 
 ## D591 refuses a feasible 65-form binder

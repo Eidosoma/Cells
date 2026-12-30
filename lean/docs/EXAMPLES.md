@@ -300,6 +300,16 @@ One way the sign can change is through the probability sum. For any projected co
 
 Even with exact arithmetic after storing the weights, [s > 1 + x + y](../CellsProofs/Chemistry/BindingCurvature.lean#L72) forces a negative result for these two releases. Rounding the matrix entries can cause further loss. A positive result on one direction checks a necessary condition. It leaves all other directions untested.
 
+<a id="binding-contrast"></a>
+
+#### When does subtracting the largest log weight come too late?
+
+Take a base form and three exclusive forms releasing 7 X, 9 Y or 11 Z from a 1 mM binder. Their log weights at a free concentration of 1 mM are all zero. At free log concentrations (−41, −62, z), the scores are 0, 287, 558 and −11z. With form probabilities pᵢ the [Y,Z entry](../CellsProofs/Chemistry/BindingContrast.lean#L30) is −99 p(Y) p(Z) mM. No form releases both ligands.
+
+Set z to −50 − j × 2⁻⁴⁷ for j = 1 or 2. Near 550 the binary64 spacing is 2⁻⁴³. The two exact Z scores lie 11/16 and 22/16 of one spacing above 550. [Both round](../CellsProofs/Chemistry/BindingContrast.lean#L85) to 550 + 2⁻⁴³. Subtracting 558 now gives identical inputs. But subtracting it **first** gives distinct values near −8.
+
+Lean bounds the increase in the Z weight and the resulting change in the squared partition sum. Even allowing 132 binary64 epsilons on each [response magnitude](../CellsProofs/Chemistry/BindingContrast.lean#L133), the intervals are disjoint. The [rounded-reference theorem](../CellsProofs/Chemistry/BindingContrast.lean#L167) covers the original 128-epsilon test with up to one epsilon of reference rounding. A method retaining more input information is outside this obstruction. [CPU result](../PROGRESS.md#d591-binding-contrast)
+
 <a id="binding-resolution"></a>
 
 **Would correctly rounding each entry fix the sign?** For two unit releases with weights 1, 1/x and 1/y, set D = x + y + xy. Here x and y are the free concentrations divided by 1 mM. The base probability is xy/D. Using this probability directly gives the [common response in mM](../CellsProofs/Chemistry/BindingResolution.lean#L22)
@@ -394,6 +404,26 @@ For each binder form f with signed counts nᶠ, its log weight changes at speed 
 
 - **Full step.** With max |dᵢ| ≤ ¼, every form range ≤ 1 and Q ≤ −1.25 eᵀd, h = 1 satisfies the Armijo test at coefficient 10⁻⁴. The [65-form example](../PROGRESS.md#d591-binding-ladder) shows why checking only the ligand step is insufficient.
 - **Tenth trial.** With a cap c in (0, 1], max |c dᵢ| ≤ 4 and at most 64 copies per form counting absolute multiplicities, the range at h = c/512 is at most one. A factor (1−η)(1−θ) ≥ ½ [suffices for decrease](../CellsProofs/Chemistry/BindingArmijo.lean#L246). This is an exact-arithmetic guarantee for a proposed step. Rounding the objective or taking another step can change the outcome.
+
+<a id="binding-guard"></a>
+
+#### Can the stored endpoint certify a full step?
+
+Write u for the initial log concentrations, v for the stored trial and w = v − u for their exact difference. The nominal prediction s = h eᵀd is negative. The [form range](../CellsProofs/Chemistry/BindingGuard.lean#L29) is the largest nᶠ⋅w minus the smallest among present forms of each binder. Changing the reference form translates both endpoints equally. For counts 0 through 64 the range is 64 |w|, so a unit range permits [at most 1/64](../CellsProofs/Chemistry/BindingGuard.lean#L64) in log concentration.
+
+Suppose every |wᵢ| and every form range is at most one, eᵀw ≤ s/2 and wᵀHw ≤ −5 eᵀw/4. The [increment bound](#binding-direction) gives
+
+```text
+Φ(v) − Φ(u) ≤ eᵀw + ¾ wᵀHw ≤ eᵀw/16 ≤ s/32 < s/10000.
+```
+
+This [sufficient test](../CellsProofs/Chemistry/BindingGuard.lean#L88) needs the descent and curvature bounds as well as the range. For the scalar 1 mM example one can independently check any requested change r, including s/10000. If B is the positive binder concentration in mM and Z the partition sum, [the equivalent test](../CellsProofs/Chemistry/BindingGuard.lean#L111) is
+
+```text
+Z(v)/Z(u) ≤ exp((r + v − u − (exp(v) − exp(u)))/B).
+```
+
+The [reader](../checks/binding_guard.py#L109) bounds both sides with rational intervals. It can resolve the sign even when rounding the two objectives separately hides the decrease. [CPU result](../PROGRESS.md#d591-binding-guard)
 
 <a id="binding-start"></a>
 
