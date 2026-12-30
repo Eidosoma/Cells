@@ -63,11 +63,22 @@ export const takes = (from, to) => 850 + 450 * Math.abs(Math.log10(to / from));
 
 const THUMB = 16;
 
+/** Beside which of the card's names each mark of the road stands. The card may name a place that is not on the road (a bacterium's motor): the knob passes it by. */
+export const besides = (names, marks) => marks.map(({ id }, k) => (names.includes(id) ? names.indexOf(id) : k));
+/** A place counted along one list of rising numbers, counted along another. */
+export function counted(place, from, to) {
+  if (from.length < 2) return to[0] ?? place;
+  let k = 0;
+  while (k < from.length - 2 && place > from[k + 1]) k++;
+  return to[k] + ((place - from[k]) / (from[k + 1] - from[k])) * (to[k + 1] - to[k]);
+}
+
 /** The knob beside the names of the Scale card: where one stands on the road. Made once; the card puts it back each time it is written anew, but for while it is held. */
 export class RoadKnob {
   constructor(lens) {
     this.lens = lens;
     this.held = false;
+    this.beside = null; // where the marks stand among the card's names, once it is laid
     this.input = Object.assign(document.createElement("input"), { type: "range", className: "scale-road", min: 0, step: 0.001 });
     this.input.setAttribute("aria-label", "Zoom");
     this.input.setAttribute("aria-orientation", "vertical");
@@ -78,7 +89,7 @@ export class RoadKnob {
     for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) this.input.addEventListener(end, () => this.letGo());
     this.input.addEventListener("input", () => {
       const { rig } = this.lens.stage, road = rig.road?.();
-      if (road) rig.goTo(road.distanceAt(Number(this.input.value)));
+      if (road) rig.goTo(road.distanceAt(this.beside ? counted(Number(this.input.value), this.beside, this.beside.map((_, k) => k)) : Number(this.input.value)));
     });
     // An arrow goes a tenth of the way to the next mark; Page Up and Down a mark.
     this.input.addEventListener("keydown", (event) => {
@@ -105,6 +116,7 @@ export class RoadKnob {
     const top = middle(first);
     Object.assign(this.input.style, { top: `${top - THUMB / 2}px`, height: `${middle(last) - top + THUMB}px` });
     this.input.max = names.length - 1;
+    this.beside = besides(names.map((name) => name.dataset.stop), this.lens.stage.rig.road?.()?.marks ?? []);
     this.follow();
   }
 
@@ -112,9 +124,9 @@ export class RoadKnob {
   follow() {
     const { rig } = this.lens.stage, road = rig.road?.();
     if (!road || this.held) return;
-    const place = road.placeOf(rig.distance).toFixed(3);
-    if (place === this.input.value) return;
-    this.input.value = place;
+    const place = road.placeOf(rig.distance), at = (this.beside?.length === road.marks.length ? counted(place, this.beside.map((_, k) => k), this.beside) : place).toFixed(3);
+    if (at === this.input.value) return;
+    this.input.value = at;
     this.input.setAttribute("aria-valuetext", road.marks[Math.round(place)].label);
   }
 }

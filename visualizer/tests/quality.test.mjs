@@ -27,7 +27,7 @@ import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
 import { Living, livingAsked, timeWords } from "../src/lenses/cell_living.js";
 import { Field, ORDER } from "../src/lenses/cell_field.js";
 import { lampsOf, surfacesOf } from "../src/lenses/body_finish.js";
-import { Road } from "../src/lenses/cell_road.js";
+import { Road, besides, counted } from "../src/lenses/cell_road.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
 import { CellLens } from "../src/lenses/cell.js";
@@ -698,6 +698,12 @@ test("a living cell (`living=1`): who has one, how it says its time, and its roa
   for (let place = 0; place <= 4; place += 0.01) {
     const distance = road.distanceAt(place);
     assert.ok(Math.abs(road.placeOf(distance) - place) < 1e-9 && road.at(distance).distanceTo(road.marks[Math.min(3, Math.floor(place))].target) < Math.tan((17.5 * Math.PI) / 180) * distance, `at ${place.toFixed(2)}`);
+  }
+  // The knob stands beside the name of the mark the camera is at, also where the card names a place that is not on the road (a bacterium's motor), and leads back to the same place.
+  for (const [names, marks, spots] of [[["molecule", "motor", "cell"], ["molecule", "cell"], [0, 2]], [["molecule", "organelle", "cell", "tissue"], ["molecule", "organelle", "cell", "tissue"], [0, 1, 2, 3]]]) {
+    const beside = besides(names, marks.map((id) => ({ id }))), own = beside.map((_, k) => k);
+    assert.deepEqual(beside, spots);
+    for (let place = 0; place <= marks.length - 1; place += 0.125) assert.ok(Math.abs(counted(counted(place, own, beside), beside, own) - place) < 1e-9 && (place % 1 || counted(place, own, beside) === names.indexOf(marks[place])), `${names} ${place}`);
   }
   // The field of cells: on the way between the sheet and an organ there is always some of it where nothing else is, and at the stops none. Distances like those of the human cell and heart.
   const stops = [["cell", 50.7], ["tissue", 390], ["organ", 402000], ["organism", 3.03e6]].map(([id, distance]) => ({ id, distance })), field = new Field({ sheet: {}, bodies: { stops: [{}] }, currentStops: stops, stopView: (stop) => stop, ranges: { tissue: { out: [1200, 3600] }, organ: { in: [72000, 144000] } } });
