@@ -468,7 +468,8 @@ const values = () => evaluate(`Object.fromEntries([...${VIEWER}.shadowRoot.query
 const playhead = () => evaluate(`({ time: ${LENS}.player.time, side: ${LENS}.player.side, playing: ${LENS}.player.playing })`);
 const atRest = async () => {
   // And no chrome asked for soon still to be built (a read that ended asks for it after the next frame: section 18.23).
-  await until(`${LENS}.built && !${LENS}.waiting && !${VIEWER}.chromeLater`, 30000);
+  // Engine's view keeps no word of being built: `settled` alone waits for it.
+  await until(`(${LENS}.built || ${LENS}.id === "engine") && !${LENS}.waiting && !${VIEWER}.chromeLater`, 30000);
   await settled({ moving: "auto" });
 };
 
@@ -1919,18 +1920,45 @@ try {
     await picture("spatial-scope-low-phone");
     check("on a low phone Scope's card folds behind a line that names the species, and a press opens it on its choices", foldedCard.line === "Human" && !foldedCard.card && openCard.card && openCard.picks === 1, JSON.stringify([foldedCard, openCard]));
     // A species with a strip of life stages, by touch: on a tablet the picture's words stand over the strip, which is taller for a finger; on a phone held sideways the Scale's card ends over the scale bar.
-    for (const [width, height, over, under, old] of [[768, 1024, ".caveat", "cells-timeline", ".caveat { bottom: 96px !important; }"], [844, 390, ".rail", ".scalebar-line", ".rail { max-height: calc(100% - 88px - var(--strip)) !important; }"], [1024, 768, "cells-timeline", ".scalebar", ".scalebar { bottom: calc(26px + var(--strip)) !important; }"]]) {
-      const beside = width === 1024; // there the scale bar stands in the strip's own row, off the names over it
-      await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
-      await open(`${base}?lens=cell&species=xenopus&still=1`);
-      await until(`${VIEWER}.current?.id === "cell" && ${VIEWER}.shadowRoot.querySelector(".tl-stop")`, 60000);
-      await settled({ moving: "auto" });
-      const stood = () => evaluate(`(() => { const box = (name) => ${VIEWER}.shadowRoot.querySelector(name).getBoundingClientRect(), a = box("${over}"), b = box("${under}"); return { foot: a.bottom, top: b.top, clear: a.height > 0 && b.width > 0 && (${beside} ? a.right <= b.left && Math.abs(a.bottom - b.bottom) < 8 : a.bottom <= b.top) }; })()`);
+    // Then what a drawn life and a living cell add to a phone held sideways: the taller strip, the Scale's card behind its button, and the words on how much time goes by, which stand in the legend there.
+    let openHere = "";
+    for (const [width, height, over, under, old, species = "xenopus&still=1"] of [[768, 1024, ".caveat", "cells-timeline", ".caveat { bottom: 96px !important; }"], [844, 390, ".rail", ".scalebar-line", ".rail { max-height: calc(100% - 88px - var(--strip)) !important; }"], [1024, 768, "cells-timeline", ".scalebar", ".scalebar { bottom: calc(26px + var(--strip)) !important; }"],
+      [667, 375, ".rail-toggle", ".look-switch", ".has-stages .scalebar { bottom: calc(var(--over) + 58px) !important; }", "xenopus&life=1&still=1"],
+      [844, 390, ".rail-toggle", ".look-switch", ".frame:not(.has-panel) .picks { top: auto !important; bottom: 16px !important; right: 172px !important; }", "human&living=1&look=full"],
+      [844, 390, ".legend-pace", ".legend-lead:not(.legend-pace)", ".legend-pace { display: none; }", "human&living=1&look=full"]]) {
+      const beside = width === 1024, living = species.startsWith("human"), what = living ? "a living cell" : species.includes("life=1") ? "a drawn life's strip" : ""; // at 1024 the scale bar stands in the strip's own row, off the names over it
+      if (openHere !== `${width} ${species}`) {
+        await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
+        await open(`${base}?lens=cell&species=${species}`);
+        await until(`${VIEWER}.current?.id === "cell" && ${VIEWER}.shadowRoot.querySelector("${living ? ".rail.has-road" : ".tl-stop"}")`, 60000);
+        await settled({ moving: "auto" });
+        openHere = `${width} ${species}`;
+      }
+      const stood = () => evaluate(`(() => { const box = (name) => ${VIEWER}.shadowRoot.querySelector(name)?.getBoundingClientRect() ?? { width: 0, height: 0 }, a = box("${over}"), b = box("${under}"); return { foot: a.bottom, top: b.top, clear: a.height > 0 && b.width > 0 && (${beside} ? a.right <= b.left && Math.abs(a.bottom - b.bottom) < 8 : a.bottom <= b.top) }; })()`);
       const stands = await stood();
-      await picture(`spatial-stages-${width}`);
-      check(`at ${width} by ${height} with a strip of life stages, ${over} ends ${beside ? "beside" : "over"} ${under}`, stands.clear, JSON.stringify(stands));
-      await caught(`${over} ${beside ? "beside" : "over"} ${under}, read where it ended before`, async () => (await stood()).clear, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "${old}"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+      await picture(`spatial-stages-${width}${living ? "-living" : species.includes("life=1") ? "-life" : ""}`);
+      check(`at ${width} by ${height} with ${what || "a strip of life stages"}, ${over} ends ${beside ? "beside" : "over"} ${under}`, stands.clear, JSON.stringify(stands));
+      await caught(`${over} ${beside ? "beside" : "over"} ${under}${what ? ` with ${what}` : ""}, read where it ended before`, async () => (await stood()).clear, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "${old}"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
     }
+    // E. coli on a phone upright. That it has no tissue, organ or body is said in the Scale's list and not on the picture, where the sentence lay on the cell; and where the
+    // phone's camera takes 59 pixels at the top, which the document around the page leaves free, Scope's card still stands under the bar.
+    await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+    await open(`${base}?lens=cell&species=ecoli&still=1`);
+    await until(`${VIEWER}.current?.id === "cell"`, 60000);
+    await settled({ moving: "auto" });
+    const lone = () => evaluate(`(() => { const said = /single-celled/; return { listed: said.test(${VIEWER}.shadowRoot.querySelector(".rail-note")?.textContent), over: ${LENS}.labels.labels.filter((label) => said.test(label.text)).map((label) => label.shown).join() }; })()`);
+    const roomy = (yes) => `(async () => { for (const label of ${LENS}.labels.labels) if (/single-celled/.test(label.text)) label.roomy = ${yes}; ${VIEWER}.stage.invalidate(); await new Promise((done) => setTimeout(done, 400)); })()`;
+    const sentence = await lone();
+    check("on a phone E. coli's sentence on its levels stands in the Scale's list, not over the cell", sentence.listed && sentence.over === "false", JSON.stringify(sentence));
+    await caught("the sentence off the picture, read with it for every width", async () => (await lone()).over === "false", roomy(false), roomy(true));
+    await page("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34 } });
+    await atRest();
+    const headOf = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot, bar = root.querySelector(".switch").getBoundingClientRect(), card = root.querySelector(".view").getBoundingClientRect(); return { page: ${VIEWER}.getBoundingClientRect().top, bar: bar.bottom, card: card.top, under: card.height > 0 && bar.bottom <= card.top }; })()`);
+    const head = await headOf();
+    await picture("spatial-ecoli-phone");
+    check("on a phone with a camera at the top Scope's card stands under the bar", head.page === 59 && head.under, JSON.stringify(head));
+    await caught("the card under the bar, read with the camera's room left twice", async () => (await headOf()).under, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = ".bar { padding-block: max(8px, env(safe-area-inset-top, 0px)) 8px !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+    await page("Emulation.setSafeAreaInsetsOverride", { insets: {} });
     // Engine's stack on an upright tablet: the name of each of its layers stands in the picture, none under the card or the bar.
     await page("Emulation.setDeviceMetricsOverride", { width: 768, height: 1024, deviceScaleFactor: 1, mobile: false });
     await open(`${base}?lens=engine&still=1`);

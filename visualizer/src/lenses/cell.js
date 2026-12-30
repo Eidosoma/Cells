@@ -1600,11 +1600,10 @@ export class CellLens {
       zoneOf(stop.zone).labels.push(labels.add({ id: stop.entity.id, text: stop.label, anchor: stop.anchor, priority: 300, kind: "scale", lift: 4 }));
     }
     // Notes beside the drawing: what the cell and the sheet stand for, and what the
-    // placeholder outlines are. A narrow screen gets the short form, or none if it is "roomy".
+    // placeholder outlines are. A narrow screen gets the short form, or shows none if it is "roomy" (core/labels.js).
     const narrow = this.stage.width < 600;
     const note = (zoneName, item) => {
-      if (item.roomy && narrow) return;
-      zoneOf(zoneName).labels.push(labels.add({ text: narrow && item.short ? item.short : item.text, anchor: item.anchor, priority: item.priority ?? 280, kind: "note", lift: item.lift ?? 0 }));
+      zoneOf(zoneName).labels.push(labels.add({ text: narrow && item.short ? item.short : item.text, anchor: item.anchor, priority: item.priority ?? 280, kind: "note", lift: item.lift ?? 0, roomy: item.roomy }));
     };
     // What the cell and the sheet stand for sits just under each stop's name: 3 px under it, and each line 4 px under the
     // one before, by the notes' own measured height (their size follows the window: styles.js). These two notes give way
@@ -1624,8 +1623,8 @@ export class CellLens {
       zoneOf("molecules").labels.push(labels.add({ text: `${said}: the close-up shows a pump`, anchor: beside, priority: 289, kind: "note", lift: (label) => -(label.height + 4) }));
     }
     this.machine?.label(labels); // the names of a machine's parts, in its closer view
-    // Past the cell of a species with no further levels: its own sentence, where they would be.
-    if (zoneOf("beyond")) note("beyond", { text: this.species.no_further_levels, anchor: new THREE.Vector3(0, 0, R * 1.9 * u), priority: 290 });
+    // Past the cell of a species with no further levels: its own sentence, where they would be. A narrow screen has it in the Scale's list alone (`railNote`): over the picture it lay on the cell.
+    if (zoneOf("beyond")) note("beyond", { text: this.species.no_further_levels, anchor: new THREE.Vector3(0, 0, R * 1.9 * u), priority: 290, roomy: true });
     this.flux.label(labels); // what the picture says of the flux it shows
   }
 

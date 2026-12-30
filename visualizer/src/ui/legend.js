@@ -62,6 +62,23 @@ class CellsLegend extends HTMLElement {
     this.waiting = null;
     this.draw(chrome ?? {});
   }
+  /**
+   * A living cell's words on how much time goes by, which keep up with the zoom: one piece of the page (`words`), at the head of the legend while the
+   * window has no room for it under the look's switch (viewer.js, placePace), or null. It stays through a drawing, and coming or going it draws nothing
+   * again. Returns whether it came or went.
+   */
+  setPace(words) {
+    const had = Boolean(this.pace);
+    if (words) {
+      this.pace ??= h("p", { class: "legend-lead legend-pace" });
+      this.pace.append(words);
+      if (!this.pace.isConnected) this.querySelector(".legend-body")?.prepend(this.pace);
+    } else {
+      this.pace?.remove();
+      this.pace = null;
+    }
+    return had !== Boolean(words);
+  }
   connectedCallback() {
     if (this.letGo) return;
     this.letGo = () => {
@@ -130,7 +147,7 @@ class CellsLegend extends HTMLElement {
     );
     // The colour bar's block (its title, the line of what the picture is now, the bar, its ends and words) in one element: in
     // a wide window's column it stands pinned at the column's foot while the rest of the legend scrolls (styles.js, .cards-left).
-    const body = h("div", { class: "legend-body" }, lead ? h("p", { class: "legend-lead" }, lead) : null, chooser, chooser ? h("p", { class: "legend-title legend-colour-title" }, title) : null, ...(scale ? this.scaleBlock(scale) : []), ...scales.map((more) => h("div", { class: "legend-scale-more-block" }, this.scale(more))), rows);
+    const body = h("div", { class: "legend-body" }, this.pace ?? null, lead ? h("p", { class: "legend-lead" }, lead) : null, chooser, chooser ? h("p", { class: "legend-title legend-colour-title" }, title) : null, ...(scale ? this.scaleBlock(scale) : []), ...scales.map((more) => h("div", { class: "legend-scale-more-block" }, this.scale(more))), rows);
     if (layers?.rows?.length || layers?.cannot?.length) {
       const block = this.layers(layers);
       if (layersFirst) body.prepend(block);

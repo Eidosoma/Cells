@@ -108,7 +108,7 @@ button.label-district:hover { background: var(--bg-raised); box-shadow: 0 0 0 1p
 .bar-end { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .stamp { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* What is waited for (src/core/waits.js): a thin bar at the page's top right, over everything and in nobody's way. */
-.wait { position: absolute; top: max(4px, env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); z-index: 7; width: 132px; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--accent) 22%, transparent); pointer-events: none; }
+.wait { position: absolute; top: 4px; right: max(16px, env(safe-area-inset-right, 0px)); z-index: 7; width: 132px; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--accent) 22%, transparent); pointer-events: none; }
 .wait i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .2s ease-out; }
 .pill-button { padding: 6px 13px; border-radius: 999px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); font-weight: 500; }
 .pill-button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
@@ -856,7 +856,7 @@ cells-trace { display: grid; gap: 4px; }
   .card-marks { display: none; }
   .seg.seg-wide button { padding: 4px 3px; font-size: 12px; }
   .stamp { display: none; }
-  .bar { gap: 8px 10px; padding-block: max(8px, env(safe-area-inset-top, 0px)) 8px; }
+  .bar { gap: 8px 10px; padding-block: 8px; } /* a phone's room at the top is left by the document around the page (page.css) */
   .switch button { padding: 6px 11px; }
   /* A door into another view is a button of its own, its words wrapping inside it. */
   .panel-door .link-button { display: flex; width: 100%; padding: 8px 12px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; text-wrap: pretty; }
@@ -1155,6 +1155,20 @@ cells-trace { display: grid; gap: 4px; }
   /* And the words on how to turn it start where the cards at the left end, clear of that choice. */
   .frame .hint { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 280px); transform: none; }
 }
+/* Where one road leads through all the scales (lenses/cell_road_styles.js) the Scale's card is folded in a window at most 500 px high. Its button, and
+   beside it the choice of a quality level where that has no look's switch to stand at, stands under the bar at the right, where the card stands in other
+   views: at the foot it lay on the look's switch. The card opens at the left of the buttons, from the bar to the foot. */
+@media (min-width: 761px) and (max-width: 1279px) and (max-height: 500px) {
+  .frame:not(.has-panel):has(.rail.has-road:not([hidden])) .picks { --edge: max(16px, env(safe-area-inset-right, 0px)); top: 64px; bottom: auto; right: var(--edge); }
+  .frame:has(.rail.has-road:not([hidden])) .picks .graphics-list { top: calc(100% + 6px); bottom: auto; }
+  .frame.rail-open:not(.has-panel) .rail.has-road { top: 64px; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 146px); max-height: calc(100% - 72px - env(safe-area-inset-bottom, 0px)); }
+  .frame.rail-open:not(.has-panel):has(.picks .graphics-pick:not([hidden])) .rail.has-road { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 318px); }
+}
+/* In such a window, and on a phone, the levels are taller than the card: they scroll, and the switch of the motion stays in sight under them. */
+@media (max-width: 760px), (max-height: 500px) {
+  .frame .rail.has-road { gap: 0; padding: 4px 6px; }
+  .frame .rail.has-road .rail-motion { position: sticky; bottom: -4px; z-index: 1; margin: 4px 0 -4px; padding-bottom: 4px; background: var(--bg-raised); }
+}
 /* With a panel open the words on how to turn the picture stand in the middle of what it leaves: they ran under it. */
 @media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) { .frame.has-panel .hint { left: calc(50% - 188px); transform: translateX(-50%); } }
 /* Between those and a wide window: a replay's bar keeps to one row too, its mark shortened (on two, List and About stood on the picture,
@@ -1202,6 +1216,9 @@ cells-trace { display: grid; gap: 4px; }
   .frame.has-timeline .sp-bench-axis { position: static; }
   .frame.has-panel.has-timeline .sp-bench { right: var(--side); }
 }
+/* A strip of life stages on a phone this low: the picture's words, for which the scale bar and the look's switch leave a line over the strip, stand in the
+   legend here, so the two stand on the strip itself, beside the legend's title. The taller strip of a drawn life had put them up to the bar. */
+@media (max-width: 759px) and (max-height: 540px) { .frame.has-stages.caveat-in-legend:not(.has-panel) .scalebar { bottom: calc(var(--foot) + 4px); } }
 /* Lower still, where the browser's own bar takes of the window: beside an open panel a replay's words need the room of the legend's title. */
 @media (min-width: 640px) and (max-width: 759px) and (max-height: 350px) { .frame.has-panel.has-timeline:not(.has-stages) cells-legend { display: none; } }
 /* The way back to all experiments is taller for a finger: the cards start under it. */
