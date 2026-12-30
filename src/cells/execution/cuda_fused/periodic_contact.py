@@ -1558,21 +1558,29 @@ def _estimate_short_lag_quadrature_tol(
         return min(1.0, max(1.0e-15, outer_tol, est))
 
     # Focal wide-cube regime (not off_diagonal and W > min(L)/2):
+    # Match Panel 0's actual linear-in-u node count n0 in _build_gauss_legendre_nodes_dd_cached
+    # so moving focal steps whose erfc kink lands inside [0, u0] trigger near-zero refinement.
     u_s = min(0.10 * ell / b_max, 0.10)
     if u_s <= 0.0:
         return 1.0
     t_max = math.asinh(1.0 / u_s)
     est = math.exp(-math.pi * n_in / t_max)
+    u0 = ell / (6.0 * b_max) if b_max > 0.0 else 1.0
     if ell < 0.25 * b_max and n_in >= 20:
-        est = max(est, math.exp(-0.55 * n_in))
+        n0 = max(4, n_in // 10)
+    elif 1e-6 < u0 < 0.7 and n_in >= 16:
+        n0 = max(4, min(n_in // 3, int(round(n_in * min(0.35, 1.7 * u0)))))
+    else:
+        n0 = n_in
+    est = max(est, math.exp(-3.5 * n0), math.exp(-0.55 * n_in))
     return min(1.0, max(1.0e-15, outer_tol, est))
 
 
 def _quad_refine_stages(spec: PeriodicCubeContactSpec) -> tuple[tuple[int, int, float], ...]:
     """Return adaptive near-zero ``cosh - 1`` refinement stages ``(n_in, n_out, band_tol)``.
 
-    Empty whenever the base spec already clears ``<= 1e-12`` (including all Lean
-    wide-cube fixed-order proofs and already-converged high-order specs).
+    Empty whenever the base spec already clears ``<= 1e-12``. Base tables remain unchanged
+    for fixed-order quadrature evaluation; refinement triggers only on flagged near-zero cells.
     """
     tol = spec.estimated_short_lag_quadrature_tol
     if tol <= _QUAD_REFINE_TRIGGER_TOL:

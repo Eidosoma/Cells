@@ -664,13 +664,24 @@ class TestPeriodicCubeContactKernelMath:
         # D595 Finding #6 (CPU): near-depletion sign preservation across:
         #   - Cases 1a, 1b: small-W (b_max/W > 60) SHARED adaptive refinement from GL(40, 12)
         #   - Cases 2a, 2b, 2c: wide-cube & anisotropic SHARED analytic map (W > min(L)/2)
-        #   - Moving focal (W=0.1, d=0.005): truthful est_tol & near-depletion refinement
+        #   - Moving focal (W=0.1, d=0.005) & moving wide-cube focal (W > min(L)/2):
+        #     truthful est_tol & near-depletion refinement with base wide-cube table preserved
         #   - Small n_in < 20 (GL(12, 8)): near-depletion refinement
-        #   - Invariant: Lean wide-cube focal_matched (W=0.875, L=1, GL(40,12)) has 0 refine stages.
         from cells.execution.cuda_fused.periodic_contact import _quad_refine_stages
 
-        assert spec_mv_auto.estimated_short_lag_quadrature_tol <= 1e-12
-        assert _quad_refine_stages(spec_mv_auto) == ()
+        # Base focal wide-cube table keeps its linear-in-u 3-panel schedule (n0 = 5 on [0, u0])
+        # for fixed-order Lean proofs, while near-zero offer() refines via cosh-1 stages.
+        mv_hi, mv_lo = build_gauss_legendre_nodes_dd(
+            1.0, 0.02, 40, 12, cube_side_um=0.875, box_lengths_um=(1.0, 1.0, 1.0),
+            off_diagonal=False,
+        )
+        u0_mv = 0.125 / (6.0 * math.sqrt(0.08))
+        assert mv_hi.shape == (52, 3) and mv_lo.shape == (52, 3)
+        assert int(np.sum(mv_hi[:40, 0] < u0_mv * math.sqrt(0.08))) == 5
+        assert float(np.sum(mv_hi[:, 1] + mv_lo[:, 1])) == pytest.approx(0.5, abs=1e-15)
+        assert float(np.sum(mv_hi[:, 2] + mv_lo[:, 2])) == pytest.approx(1.0, abs=1e-15)
+        assert spec_mv_auto.estimated_short_lag_quadrature_tol > 1e-12
+        assert len(_quad_refine_stages(spec_mv_auto)) >= 1
 
         d595_shared_cases = (
             ("1a", (40.0, 40.0, 25.0), 0.01, 915.0, 1.0 / 80.0, (0.10, 0.0, 0.0), 1e-8, 40, 12),
@@ -781,6 +792,57 @@ class TestPeriodicCubeContactKernelMath:
                     c_mfp.step(p_mf0, [1.0])
                     o_mf = c_mfp.offer(p_mf1)
                     assert float(o_mf[0]) > 0.0 and abs(float(o_mf[0]) - 1.0e-11) < 1e-13
+
+        # Moving wide-cube / anisotropic focal (W > min(L)/2, ell >= 0.25*b_max):
+        # Panel 0 linear-in-u n0 triggers near-zero refinement at GL(40,12) & GL(80,24).
+        d595_focal_wc_cases = (
+            ((3.0, 40.0, 40.0), 1.6, 915.0, 0.005, (0.0, 0.2, 0.0), 1e-12, 40, 12),
+            ((3.0, 40.0, 40.0), 1.6, 915.0, 0.005, (1.5, 0.0, 0.0), 1e-12, 40, 12),
+            ((3.0, 40.0, 40.0), 1.6, 915.0, 0.005, (0.0, 0.2, 0.0), 1e-12, 80, 24),
+            ((3.0, 40.0, 40.0), 1.6, 915.0, 0.005, (1.5, 0.0, 0.0), 1e-12, 80, 24),
+            ((2.5, 30.0, 30.0), 1.5, 915.0, 0.002, (0.0, 0.05, 0.0), 2e-12, 40, 12),
+            ((1.0, 1.0, 1.0), 0.51, 1.0, 0.02, (0.49, 0.0, 0.0), 2e-12, 40, 12),
+            ((1.0, 1.0, 1.0), 0.875, 1.0, 0.02, (0.01, 0.0, 0.0), 1e-12, 40, 12),
+        )
+        for box_fw, w_fw, d_fw, dt_fw, d1_fw, eps_fw, nin_fw, nout_fw in d595_focal_wc_cases:
+            p_fw1 = np.array([list(d1_fw)], dtype=np.float64)
+            sp_fw_ref = _base_spec(
+                box_lengths_um=box_fw,
+                cube_side_um=w_fw,
+                diffusivity_um2_s=d_fw,
+                dt_s=dt_fw,
+                background_conc_uM=100.0,
+                n_bodies=1,
+                mode="shared",
+                gl_inner_nodes=240,
+                gl_outer_nodes=64,
+                k_max=0,
+            )
+            with PeriodicCubeContactCpu(sp_fw_ref) as c_fw_ref:
+                c_fw_ref.step(p_mf0, [1.0])
+                sfw_hi, sfw_lo = c_fw_ref._eval_short_range_dd(p_fw1[None, :, :])
+                true_def_fw = float(sfw_hi[0, 0] + sfw_lo[0, 0])
+            for fw_mode in ("focal_self", "focal_matched"):
+                for prec_fw in ("double_double", "auto"):
+                    sp_fw_neg = replace(
+                        sp_fw_ref,
+                        mode=fw_mode,
+                        gl_inner_nodes=nin_fw,
+                        gl_outer_nodes=nout_fw,
+                        background_conc_uM=true_def_fw - eps_fw,
+                        short_lag_precision=prec_fw,
+                    )
+                    assert sp_fw_neg.estimated_short_lag_quadrature_tol > 1e-12
+                    assert len(_quad_refine_stages(sp_fw_neg)) >= 1
+                    sp_fw_pos = replace(sp_fw_neg, background_conc_uM=true_def_fw + eps_fw)
+                    with PeriodicCubeContactCpu(sp_fw_neg) as c_fwn:
+                        c_fwn.step(p_mf0, [1.0])
+                        with pytest.raises(PeriodicContactError, match="non-positive"):
+                            c_fwn.offer(p_fw1)
+                    with PeriodicCubeContactCpu(sp_fw_pos) as c_fwp:
+                        c_fwp.step(p_mf0, [1.0])
+                        o_fw = c_fwp.offer(p_fw1)
+                        assert float(o_fw[0]) > 0.0 and abs(float(o_fw[0]) - eps_fw) < 0.05 * eps_fw
 
     def test_greens_kernel_symmetry_and_periodic_wrap_invariance(self) -> None:
         spec = _base_spec(
@@ -4212,6 +4274,61 @@ class TestPeriodicCubeContactGpuLive:
                     with pytest.raises(PeriodicContactError, match="non-positive"):
                         g_gmfn.offer(p_gmf1)
                     assert g_gmfn.last_error_flag() == -20
+
+        if mode in ("focal_self", "focal_matched"):
+            # D595 Finding #6 (live GPU 0-ULP parity): moving wide-cube focal refinement
+            p_gfw0 = np.array([[0.0, 0.0, 0.0]], dtype=np.float64)
+            for box_gfw, w_gfw, d_gfw, dt_gfw, d1_gfw, eps_gfw, nin_gfw, nout_gfw in (
+                ((2.5, 30.0, 30.0), 1.5, 915.0, 0.002, (0.0, 0.05, 0.0), 2e-12, 40, 12),
+                ((1.0, 1.0, 1.0), 0.51, 1.0, 0.02, (0.49, 0.0, 0.0), 2e-12, 40, 12),
+                ((1.0, 1.0, 1.0), 0.875, 1.0, 0.02, (0.01, 0.0, 0.0), 1e-12, 40, 12),
+                ((3.0, 40.0, 40.0), 1.6, 915.0, 0.005, (0.0, 0.2, 0.0), 1e-12, 80, 24),
+            ):
+                p_gfw1 = np.array([list(d1_gfw)], dtype=np.float64)
+                sp_gfw_ref = _base_spec(
+                    box_lengths_um=box_gfw,
+                    cube_side_um=w_gfw,
+                    diffusivity_um2_s=d_gfw,
+                    dt_s=dt_gfw,
+                    background_conc_uM=100.0,
+                    n_bodies=1,
+                    mode="shared",
+                    gl_inner_nodes=240,
+                    gl_outer_nodes=64,
+                    k_max=0,
+                )
+                with PeriodicCubeContactCpu(sp_gfw_ref) as c_gfw_ref:
+                    c_gfw_ref.step(p_gfw0, [1.0])
+                    sgfw_hi, sgfw_lo = c_gfw_ref._eval_short_range_dd(p_gfw1[None, :, :])
+                    td_gfw = float(sgfw_hi[0, 0] + sgfw_lo[0, 0])
+                for prec_gfw in ("double_double", "auto"):
+                    sp_gfw_neg = replace(
+                        sp_gfw_ref,
+                        mode=mode,
+                        gl_inner_nodes=nin_gfw,
+                        gl_outer_nodes=nout_gfw,
+                        background_conc_uM=td_gfw - eps_gfw,
+                        short_lag_precision=prec_gfw,
+                    )
+                    sp_gfw_pos = replace(sp_gfw_neg, background_conc_uM=td_gfw + eps_gfw)
+                    with (
+                        PeriodicCubeContactCpu(sp_gfw_pos) as c_gfwp,
+                        PeriodicCubeContactGpu(
+                            sp_gfw_pos, fmad=False, cache_dir=gpu_cache_dir
+                        ) as g_gfwp,
+                    ):
+                        c_gfwp.step(p_gfw0, [1.0])
+                        g_gfwp.step(p_gfw0, [1.0])
+                        oc_gfw = c_gfwp.offer(p_gfw1)
+                        og_gfw = g_gfwp.offer(p_gfw1)
+                        assert float(oc_gfw[0]) > 0.0 and np.array_equal(og_gfw, oc_gfw)
+                    with PeriodicCubeContactGpu(
+                        sp_gfw_neg, fmad=False, cache_dir=gpu_cache_dir
+                    ) as g_gfwn:
+                        g_gfwn.step(p_gfw0, [1.0])
+                        with pytest.raises(PeriodicContactError, match="non-positive"):
+                            g_gfwn.offer(p_gfw1)
+                        assert g_gfwn.last_error_flag() == -20
 
         # D595 Finding #6 Cases 4a & 4b (live GPU 0-ULP parity across all 3 modes)
         sp_g4a = _base_spec(
