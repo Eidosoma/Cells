@@ -83,8 +83,10 @@ a word on any other stage, any other word on the egg, and any other record.
 
 ## Its life as one changing form
 
-With `life=1` in the address the strip plays the frog's life in about a minute as one form that
-changes: egg, twelve divisions, a hollow ball, folds, tail, a swimming tadpole, legs, tail in, frog.
+The strip's Play plays the frog's life in about a minute as one form that changes: egg, twelve
+divisions, a hollow ball, folds, tail, a swimming tadpole, legs, tail in, frog. Until it is pressed
+the page is the stages' own, and nothing of the life is fetched or made. The address then says
+`life=1`, and opens it at rest. The browser's Back, or "Back to stages", leads out.
 It is an illustration and says so on the picture. `schema/SPECIES_STAGES.md`, "A drawn life", is its
 contract; `data/species/stages/lives.mjs` holds its words. What was taken from papers (all CC BY by
 the articles' own text) and one public data set:
