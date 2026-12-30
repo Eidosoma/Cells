@@ -587,7 +587,7 @@ other work between the frames), a window of 1600 × 900, the middle of 80 frames
 held by `tests/cell_small_scale.test.mjs`). It draws 101 of them, where it was 99, since a slice of it is filled with some 64,500 proteins and 720 ribosomes. One
 draw is new, for all the proteins together, one triangle each. The ribosomes take four for two: the 15 near the close-up's place keep all their faces, the others
 have few. One is gone, the thread that strung some ribosomes in fives. The other four of the 105 are room, as the other cells have it. Its triangles went from 666,000
-to 433,000. On the page the contact shade draws the scene once more: a picture of the cell at rest has 184 draws for 182 at Standard, 183 for 181 at High and 185 for 183
+to 433,000. On the page, a picture of the cell at rest has 184 draws for 182 at Standard, 183 for 181 at High and 185 for 183
 at Film. In a window of 1440 × 900, old and new in turn, it took as long as before, within what two rounds differ by, on a card that dozed at 210 to 645 MHz.
 
 ### The Machines shelves above Standard
