@@ -57,7 +57,7 @@ CHANGE_KEYS = {"leave_s", "dwell_s", "join_s", "from", "basis", "sources"}
 APPENDAGE_KINDS = ("flagellum", "pilus")
 APPENDAGE_WHERE = ("all over", "one pole", "both poles", "one side")
 APPENDAGE_FROM = ("cell membrane", "inner membrane", "outer membrane")
-LEVEL_FIELDS = {"id", "label", "shape", "note", "notes", "sources", "centre_um", "view", "label_um", "sheet_mark", "fade_in_um", "fade_out_um"}
+LEVEL_FIELDS = {"id", "label", "shape", "note", "notes", "sources", "centre_um", "view", "label_um", "sheet_mark", "fade_in_um", "fade_out_um", "kept"}
 PART_KINDS = {"loft", "lines", "discs"}
 
 
@@ -423,6 +423,9 @@ class Reader:
         for key in ("fade_in_um", "fade_out_um"):
             if key in entry and not (point(entry[key], 2) and 0 < entry[key][0] < entry[key][1]):
                 problems.append(f"the {name} level's {key} is two rising distances")
+        kept = entry.get("kept")
+        if kept is not None and not (level == "cell" and isinstance(kept, dict) and set(kept) == {"celsius"} and number(kept["celsius"]) and 0 <= kept["celsius"] <= 100):
+            problems.append("kept is of the cell level, and gives celsius, from 0 to 100")
         mark = entry.get("sheet_mark")
         if mark is not None and not (isinstance(mark, dict) and not set(mark) - {"band", "note", "note_at_um", "roomy"} and positive(mark.get("band", 0.02)) and ("note_at_um" not in mark or point(mark["note_at_um"]))):
             problems.append(f"the {name} level's sheet_mark takes band, note, note_at_um and roomy")

@@ -8,7 +8,7 @@ import { buildMolecules, cellPieces, closeUpOf, shapeOf } from "./cell_parts.js"
 import { makeLayout } from "./cell_layout.js";
 
 /** What a cell hands on only once it is drawn (cell_parts.js, `cellPieces`), and its close-up. */
-const DRAWN = ["cages", "streams", "signals", "signalPath", "structures", "probes", "spots", "shells", "crowd", "scenery", "reach", "notes", "molecule"];
+const DRAWN = ["cages", "streams", "signals", "signalPath", "structures", "probes", "spots", "shells", "crowd", "scenery", "reach", "walls", "notes", "molecule"];
 
 /**
  * One size of the cell. `handles` is what the view and the page's checks read of it (`cells[mode]`, cell.js): asked for what is not

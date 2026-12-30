@@ -458,7 +458,7 @@ def build(datasets_folder, snapshot):
         "modelled": {"state": "generic", "text": f"Cells models a generic cell and a sheet of such cells, not this animal. The sheet stands for skin-like tissue and is drawn on the ear for the scales only. The ear and the mouse are placeholder shapes: nothing at those scales is simulated. {RECORD}"},
         "levels": [
             {"id": "molecules"},
-            {"id": "cell", "shape": {"kind": "prism", "sides": 6, "radius_um": 10.6, "height_um": 13, "corner_um": 2.4, "edge_um": 1.3},
+            {"id": "cell", "kept": {"celsius": 37}, "shape": {"kind": "prism", "sides": 6, "radius_um": 10.6, "height_um": 13, "corner_um": 2.4, "edge_um": 1.3},
              "note": "The cell drawn is one cell of the sheet, which stands for skin-like tissue; it is not a model of a mouse's skin cell. Its shape and its sizes are the picture's choice: six flat sides where it meets its neighbours, an outer face and a base, about 20 µm across and as tall as the sheet's cells. The plate under the layer is scenery: Cells models nothing beneath the sheet.",
              "notes": [{"text": "One cell of the skin-like layer"}, {"text": "Its flat-sided shape is the picture's choice", "roomy": True}], "fade_out_um": [120, 190]},
             {"id": "tissue", "shape": {"kind": "cell sheet", "rings": 6, "beyond": [[8, 0.34], [10, 0.2], [11, 0.1]]},

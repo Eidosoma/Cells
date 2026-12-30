@@ -52,7 +52,9 @@ export default {
       const bubbles = real
         ? scatter(80, (point) => inCytoplasm(point, 0.8)).map((position) => ({ position, scale: 0.12 + random() * 0.22 }))
         : [[-5.9, 1.5], [0.4, 8.0], [7.4, -3.4], [-2.6, -4.4], [4.3, 6.9], [-7.6, -3.6]].map(([x, z]) => ({ position: seat(new THREE.Vector3(x, CUT + 0.05, z), 1.75), scale: 0.45 + random() * 0.3 }));
-      ctx.illustrate(instanced(new THREE.SphereGeometry(1, 20, 14), ctx.neutral({ opacity: 0.14, glass: 0.5 }), bubbles));
+      const glass = ctx.neutral({ opacity: 0.14, glass: 0.5 });
+      glass.userData.moves = "vesicle"; // loose in a living cell (cell_living.js)
+      ctx.illustrate(instanced(new THREE.SphereGeometry(1, 20, 14), glass, bubbles));
     }
     return crowd ? { crowd } : {};
   },

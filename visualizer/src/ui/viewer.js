@@ -1631,7 +1631,9 @@ class CellsViewer extends HTMLElement {
     this.rail.hidden = this.railToggle.hidden = !chrome.rail;
     this.frame.classList.toggle("rail-beside-panel", Boolean(chrome.rail && chrome.railBesidePanel)); // the rail stays beside an open panel (styles.js)
     if (!chrome.rail) this.toggleRail(false);
-    if (chrome.rail) {
+    if (chrome.rail && chrome.road?.held) for (const button of this.rail.querySelectorAll("[data-stop]")) button.setAttribute("aria-pressed", String(button.dataset.stop === chrome.railActive)); // under a hand on its knob the card is not made anew
+    else if (chrome.rail) {
+      this.rail.classList.remove("has-road");
       this.rail.replaceChildren(
         h("span", { class: "rail-title" }, chrome.railTitle || "Scale"),
         ...chrome.rail.map((stop) =>
@@ -1655,8 +1657,11 @@ class CellsViewer extends HTMLElement {
           )
         ),
         // A species of single cells has no further levels: the rail says so in the species' words.
-        ...(chrome.railNote ? [h("p", { class: "rail-note" }, chrome.railNote)] : [])
+        ...(chrome.railNote ? [h("p", { class: "rail-note" }, chrome.railNote)] : []),
+        // A living cell's motion can be switched off (lenses/cell_living.js).
+        ...(chrome.motion ? [h("div", { class: "rail-motion" }, h("button", { type: "button", "aria-pressed": String(chrome.motion.on), "aria-label": "Motion", title: chrome.motion.on ? "Let the picture stand still" : "Let the cell move", onclick: () => chrome.motion.set(!chrome.motion.on) }, `Motion: ${chrome.motion.on ? "on" : "off"}`))] : [])
       );
+      chrome.road?.lay(this.rail); // one road through all the levels, with a knob (lenses/cell_road.js)
       const active = chrome.rail.find((stop) => stop.id === chrome.railActive) || chrome.rail[0];
       this.railToggle.replaceChildren(h("span", { class: "seg-label" }, chrome.railTitle || "Scale"), h("span", {}, active?.label || ""), h("span", { class: "chevron", "aria-hidden": "true" }));
       this.railToggle.setAttribute("aria-label", `${chrome.railTitle || "Scale"}: ${active?.label || ""}. Press for the other levels.`);
@@ -1766,6 +1771,7 @@ class CellsViewer extends HTMLElement {
     this.frame.classList.toggle("rail-open", open);
     this.railToggle.classList.toggle("is-open", open);
     this.railToggle.setAttribute("aria-expanded", String(open));
+    if (open && this.rail.classList.contains("has-road")) this.current?.living?.knob?.lay(this.rail); // its names have places only now
     if (open !== Boolean(was)) this.cardsMoved();
   }
 

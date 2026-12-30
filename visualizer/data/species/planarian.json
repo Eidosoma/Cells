@@ -19,6 +19,9 @@
   },
   {
    "id": "cell",
+   "kept": {
+    "celsius": 20
+   },
    "shape": {
     "kind": "prism",
     "sides": 6,

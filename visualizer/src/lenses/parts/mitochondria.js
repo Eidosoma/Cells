@@ -8,6 +8,9 @@ import * as THREE from "../../three.js";
 import { CUT, MITO_AT_SURFACE } from "../cell_layout.js";
 import { unit, UP, along, radial, instanced, dots } from "./geometry.js";
 
+/** Fuel is loose: in a living cell it goes about (cell_living.js). */
+const loose = (material) => ((material.userData.moves = "atp"), material);
+
 export default {
   kind: "mitochondria",
   draws: ["mitochondria", "atp"],
@@ -19,11 +22,11 @@ export default {
       if (has("atp") && fine) {
         // To scale ATP is a small molecule, under two nanometres: a haze of dots through the cytoplasm, each standing for many.
         const fuel = ctx.part("atp", seat(new THREE.Vector3(-0.9, CUT + 0.55, 7.4), 1.3));
-        fuel.add(dots(scatter(1500, (point) => inside(point) > 0.9 && point.y < CUT && point.y > CUT - 2.6), fuel.points({ hue: "bioFuel", size: 1.3, opacity: 0.55 })));
+        fuel.add(dots(scatter(1500, (point) => inside(point) > 0.9 && point.y < CUT && point.y > CUT - 2.6), loose(fuel.points({ hue: "bioFuel", size: 1.3, opacity: 0.55 }))));
       } else if (has("atp")) {
         const fuel = ctx.part("atp", seat(new THREE.Vector3(-0.9, CUT + 0.55, 7.4), 1.3));
         const sparks = scatter(real ? 400 : 30, (point) => inside(point) > 0.9 && point.y < CUT + 0.2 && point.y > CUT - 1.4 && point.distanceTo(coreAt) > coreRadius * 0.5);
-        fuel.add(instanced(new THREE.SphereGeometry(0.17, 12, 9), fuel.material({ hue: "bioFuel", emissive: 0.22, roughness: 0.3 }), sparks.map((position) => ({ position, scale: 0.8 + random() * 0.5 }))));
+        fuel.add(instanced(new THREE.SphereGeometry(0.17, 12, 9), loose(fuel.material({ hue: "bioFuel", emissive: 0.22, roughness: 0.3 })), sparks.map((position) => ({ position, scale: 0.8 + random() * 0.5 }))));
       }
     } else {
     const lying = MITO_AT_SURFACE.map(([x, z, turn, margin]) => ({ at: seat(new THREE.Vector3(x, CUT - 0.12, z), margin), turn }));
@@ -64,7 +67,8 @@ export default {
       const deep = [[-6.0, -3.0, 0.6], [0.6, -4.5, -3.4], [5.0, -3.75, 3.0], [-2.6, -4.9, 4.0], [-3.4, -2.1, -6.4], [6.4, -2.0, -4.6]];
       // Lying roughly level, like the ones at the surface.
       const level = () => radial(random() * Math.PI * 2).setY((random() - 0.5) * 0.5);
-      mitochondria.add(instanced(new THREE.CapsuleGeometry(0.8, 1.8, 8, 20), whole, deep.map((xyz) => ({ position: seat(new THREE.Vector3(...xyz), 2.5), direction: level() }))));
+      held.deep = deep.map((xyz) => ({ position: seat(new THREE.Vector3(...xyz), 2.5), direction: level() }));
+      mitochondria.add(instanced(new THREE.CapsuleGeometry(0.8, 1.8, 8, 20), whole, held.deep));
       const sparks = [];
       for (const [x, z] of [...lying.map(({ at }) => [at.x, at.z]), [-0.9, 7.2]]) {
         for (let index = 0; index < 7; index++) {
@@ -73,7 +77,7 @@ export default {
           if (outline.depth(point.x, point.z) > 1.1 && point.distanceTo(NUCLEUS) > style.nucleusRadius + 0.6) sparks.push({ position: point, scale: 0.8 + random() * 0.5 });
         }
       }
-      fuel.add(instanced(new THREE.SphereGeometry(0.17, 12, 9), fuel.material({ hue: "bioFuel", emissive: 0.22, roughness: 0.3 }), sparks));
+      fuel.add(instanced(new THREE.SphereGeometry(0.17, 12, 9), loose(fuel.material({ hue: "bioFuel", emissive: 0.22, roughness: 0.3 })), sparks));
     } else {
       // Mitochondria are about 0.6 µm wide and a few µm long; a cell holds hundreds.
       const many = scatter(120, (point) => inCytoplasm(point, 0.7) && point.y < CUT);
@@ -143,7 +147,7 @@ export default {
         const point = many[Math.floor(random() * many.length)].clone().addScaledVector(unit(random), 0.35 + random() * 0.9);
         if (inCytoplasm(point, 0.1)) haze.push(point);
       }
-      fuel.add(dots(haze, fuel.points({ hue: "bioFuel", size: 1.3, opacity: 0.55 })));
+      fuel.add(dots(haze, loose(fuel.points({ hue: "bioFuel", size: 1.3, opacity: 0.55 }))));
       fuel.anchor.copy(mitochondria.anchor).add(new THREE.Vector3(1.2, 0, 1.2));
     }
     return { mitochondria: held };

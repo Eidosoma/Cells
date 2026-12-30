@@ -23,6 +23,7 @@ import * as THREE from "../three.js";
 import STRUCTURES from "../../data/parts/structures.json" with { type: "json" };
 import { AT_ONCE, whole } from "./cell_layout.js";
 import { tube, tubes } from "./parts/geometry.js";
+import { arcOf } from "./cell_rooms.js";
 import { ribosomesTouched, unevenSubunits, drawProteins } from "./parts/proteins.js";
 
 const UP = new THREE.Vector3(0, 1, 0);
@@ -234,11 +235,13 @@ export function* structurePieces(env) {
   if (env.organelle("er")) {
     const er = yield* reticulum(env, random);
     out.studs = er.studs;
+    out.arcs = er.arcs;
     out.drawn.er = er.said;
     yield;
   }
   if (env.organelle("golgi")) {
     const golgi = yield* golgiOf(env, random);
+    out.arcs = [...(out.arcs ?? []), ...golgi.arcs];
     out.drawn.golgi = golgi.said;
     yield;
     // An animal cell's centrosome, drawn as scenery that can be chosen: the scenery part lists it (parts/scenery.js).
@@ -574,7 +577,7 @@ function* reticulum(env, random) {
   const um = (units) => Number((units * frame.u).toPrecision(2)).toLocaleString("en-US");
   const where = open ? `in two arms, one each side of the Golgi, which stands beside the nucleus` : `on one side of the nucleus`;
   const said = [["Drawn", `Rough endoplasmic reticulum: ${shape.layers} sheets folded to and fro ${where}, running on from the outer membrane of the nuclear envelope; ${um(shape.thickness)} µm thick and ${um(shape.gap)} µm apart${real ? ", with tubules reaching on through the cell" : ", enlarged"}. Their number, size and place are the picture's choice.`]];
-  return { studs, said };
+  return { studs, said, arcs: sheets.map(({ radius, from, to }) => arcOf(c, radius, from, to, y, shape.height)) };
 }
 
 // ------------------------------------------------------------------ the Golgi apparatus
@@ -713,7 +716,8 @@ function stackPieces(env, random, { at, facing, scale = 1, y = null, lean = fals
   const body = new THREE.CylinderGeometry(far * 0.7, far * 0.7, height, lean ? 8 : 16).translate(at.x, y, at.z);
   const cis = hub.clone().addScaledVector(radial(facing + Math.PI), g.inner + (g.count - 1) * g.gap + thickness).setY(y);
   const trans = hub.clone().addScaledVector(radial(facing + Math.PI), g.inner - thickness).setY(y);
-  return { sacs, rims, buds, body, cis, trans, facing, thickness, widths, scale, lean };
+  const arcs = widths.map((width, index) => { const radius = g.inner + (g.count - 1 - index) * g.gap, half = width / 2 / radius; return arcOf(hub, radius, facing + Math.PI - half, facing + Math.PI + half, y, height); });
+  return { arcs, sacs, rims, buds, body, cis, trans, facing, thickness, widths, scale, lean };
 }
 
 /** Stacks drawn as one: each level of cisterna one mesh for every stack, the rims and the buds one instanced mesh each, one body to click. */
@@ -732,7 +736,7 @@ function drawStacks(env, pieces, anchorAt) {
   golgi.add(env.instanced(new THREE.CapsuleGeometry(thickness * 0.64, height * 0.62, lean ? 1 : 6, lean ? 5 : 12), rimMaterial, pieces.flatMap((piece) => piece.rims)));
   golgi.add(env.instanced(new THREE.SphereGeometry(thickness * 0.62, lean ? 6 : 14, lean ? 4 : 10), golgi.material({ hue: "bioGolgi", shade: 0.12, roughness: 0.3, thin: 0.6 }), pieces.flatMap((piece) => piece.buds)));
   golgi.add(new THREE.Mesh(merged(pieces.map((piece) => piece.body)), golgi.proxyMaterial()));
-  return { cis: first.cis, trans: first.trans, facing: first.facing, thickness: first.thickness, stacks: pieces.length };
+  return { cis: first.cis, trans: first.trans, facing: first.facing, thickness: first.thickness, stacks: pieces.length, arcs: pieces.flatMap((piece) => piece.arcs) };
 }
 
 /**
@@ -804,6 +808,7 @@ function carriers(env, random, golgi) {
   const from = erNearest(env, golgi.cis) || golgi.cis.clone().addScaledVector(radial(golgi.facing + Math.PI), 1);
   const into = [0.25, 0.5, 0.75].map((t) => ({ position: from.clone().lerp(golgi.cis, t).add(new THREE.Vector3(0, Math.sin(Math.PI * t) * 0.15, 0)), scale: 0.65 + random() * 0.2 }));
   const glass = part.material({ hue: "bioGolgi", shade: 0.4, roughness: 0.25, opacity: 0.9, thin: 0.6 });
+  glass.userData.moves = "vesicle"; // loose in a living cell (cell_living.js), but for the one that meets the membrane
   part.add(env.instanced(new THREE.SphereGeometry(size, 16, 12), glass, [...out, ...into]));
   // One meets the membrane, half merged with it.
   const fusing = new THREE.Mesh(new THREE.SphereGeometry(size * 1.1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), glass);

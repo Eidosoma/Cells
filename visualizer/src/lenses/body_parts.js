@@ -155,11 +155,21 @@ class Dress {
     }
   }
 
-  /** How much of it there is, 0 to 1. */
-  fade(much) {
-    if (much === this.faded) return;
-    this.faded = much;
-    for (const { material } of this.layers) material.opacity = material.userData.base * much;
+  /** How much of it there is, 0 to 1; `clear`: and of the body's glass, where the eye is so near that nothing of the body can be told. */
+  fade(much, clear = 1) {
+    if (much === this.faded && clear === this.clear) return;
+    Object.assign(this, { faded: much, clear });
+    for (const { material, mesh, kind, of } of this.layers) {
+      const glass = of === "body" && (kind === "skin" || kind === "blade");
+      material.opacity = material.userData.base * much * (glass ? clear : 1);
+      // Its nearest faces hide what lies behind them (body_finish.js): where cells are seen through hardly any of it, they hide those as well, and no longer count.
+      if (glass) mesh.visible = clear > 0.004 && (material.colorWrite || clear === 1 || much * clear > 0.5);
+    }
+  }
+
+  /** What stands solid gives way by that much of the depth's own range: it is drawn where it is, and hides nothing that lies on it aslant. */
+  yieldBy(depth) {
+    for (const { material, kind, of } of this.layers) if (of !== "body" || (kind !== "skin" && kind !== "blade")) Object.assign(material, { polygonOffset: depth > 0, polygonOffsetUnits: Math.round(depth * 2 ** 24) });
   }
 
   dispose() {
@@ -256,13 +266,16 @@ export class Figure {
     if (dress) dress.group.visible = true;
   }
 
-  /** Before each picture: `much` of it there is, `near` the organ (1) or the whole body (0), and the lamps as the eye has them. */
-  before(camera, { much, near, sky, hot = [0, 0] }) {
+  /** Before each picture: `much` of it there is, `near` the organ (1) or the whole body (0), and the lamps as the eye has them; `back`: how far the organ stands back for the cells on it. */
+  before(camera, { much, near, sky, hot = [0, 0], clear = 1, back = 0 }) {
     const { worn, shade } = this;
     this.group.visible = Boolean(worn) && much > 0.004;
     if (!this.group.visible) return;
     const { uKey, uFill, uSky, uNear, uHot, uOrgan } = worn.lamps;
-    worn.fade(much);
+    worn.fade(much, clear);
+    // The sheet of cells lies level where an ear or a leaf may lean: for as long as cells are seen on it, it stands back behind them.
+    const eye = this.at.setFromMatrixPosition(camera.matrixWorld).length(), { near: from, far: to } = camera;
+    worn.yieldBy(back > 0 ? (((from * to) / (to - from)) * back) / (eye * (eye + back)) : 0);
     this.key.lerpVectors(this.lamps[0].key, this.lamps[1].key, near).normalize();
     this.back.lerpVectors(this.lamps[0].behind, this.lamps[1].behind, near).normalize();
     uKey.value.copy(this.key).transformDirection(camera.matrixWorldInverse);
