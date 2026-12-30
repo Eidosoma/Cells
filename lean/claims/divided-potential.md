@@ -70,7 +70,9 @@ Proof sources [Mathlib derivative of x ln x, imported](https://github.com/leanpr
 
 ## Numerical comparison
 
-**Checked.** [D589](../PROGRESS.md#d589-derivatives) passed 13/13 potential and slope cases, 10/10 scored initial curvatures, 23/23 signed changes and 22/22 adjacent order checks. Joint derivatives passed 52/52 cases and 32/32 scored intervals. All 208 Hessians met both directional bounds. At zero change the normalized curvature along (1,−3) was −0.9999999999999998 against −1.
+**Checked.** [D597](../PROGRESS.md#d597-mixed) passed 13/13 value and slope cases, 10/10 initial curvatures, 23/23 signed changes, 22/22 adjacent order checks, 52/52 joint derivative cases, 32/32 resolved intervals and 208/208 directional bounds. Three curvature references outside the normal range and 16 narrow intervals were unscored.
+
+[D589](../PROGRESS.md#d589-derivatives) passed 13/13 potential and slope cases, 10/10 scored initial curvatures, 23/23 signed changes and 22/22 adjacent order checks. Joint derivatives passed 52/52 cases and 32/32 scored intervals. All 208 Hessians met both directional bounds. At zero change the normalized curvature along (1,−3) was −0.9999999999999998 against −1.
 
 [D588](../PROGRESS.md#d588-curvature) passed both directional bounds for 192/208 CPU Hessians. At d = 0 all 16 matrices failed. The direction (1,−3) gave n²Q/RT ≈ +0.5 against −1.
 
@@ -79,6 +81,14 @@ On [D587](../PROGRESS.md#d587-splice), 48/52 joint inputs passed all modes and 2
 On [D586](../PROGRESS.md#d586-increment), varying d at fixed n = 1 fmol matched 15/23 slopes in both modes and 2/23 curvatures in all four modes. Eleven of 22 consecutive pairs preserved both strict orders. With no change, all modes returned zero curvature instead of −RT/(3n²). The separate fixed-d commands repeated the D583 scores.
 
 [D583 compiled CPU JAX](../PROGRESS.md#d583-divided-potential) matched 13/13 potentials and 13/13 first derivatives in each mode. All four second-derivative paths agreed with the reference in 5/10 scored cases. At n = 2⁻¹⁰⁰⁰ fmol and d = 1.5 × 2¹⁰²³ fmol, each returned 0 instead of about −2.0484 × 10⁻⁷ pJ/fmol³. Three curvatures below the normal range were left unscored. This calls the helper directly with subnormal handling enabled.
+
+**Engine**
+
+**Operators** `cells.operator.local_species_reactions@1`
+
+[Operator helper](https://github.com/Eidosoma/Cells/blob/0e0912284c8d66ecde5ae1b2961ffb2688779d7d/src/cells/operators/species_reactions.py#L5304) · [Potential for extreme amounts](https://github.com/Eidosoma/Cells/blob/0e0912284c8d66ecde5ae1b2961ffb2688779d7d/src/cells/operators/species_reactions.py#L4692) · [Normalized slopes and their JAX differential](https://github.com/Eidosoma/Cells/blob/0e0912284c8d66ecde5ae1b2961ffb2688779d7d/src/cells/operators/species_reactions.py#L4488-L4689) · [Potential and mean differential](https://github.com/Eidosoma/Cells/blob/0e0912284c8d66ecde5ae1b2961ffb2688779d7d/src/cells/operators/species_reactions.py#L4776-L4878) · [Use in the reaction step](https://github.com/Eidosoma/Cells/blob/0e0912284c8d66ecde5ae1b2961ffb2688779d7d/src/cells/operators/species_reactions.py#L9391) · [Gas constant](https://github.com/Eidosoma/Cells/blob/0e0912284c8d66ecde5ae1b2961ffb2688779d7d/src/cells/laws/electrochemistry.py#L12) · [Potential, slope and curvature](https://github.com/Eidosoma/Cells/blob/b5b8a9b7c25fef1a478ace73a8dee92c4831554f/lean/CellsProofs/Chemistry/DividedPotential.lean) · [Ideal row energy and secant](https://github.com/Eidosoma/Cells/blob/b5b8a9b7c25fef1a478ace73a8dee92c4831554f/lean/CellsProofs/Chemistry/ReleaseEnergy.lean) · [Signed change at fixed initial amount](https://github.com/Eidosoma/Cells/blob/b5b8a9b7c25fef1a478ace73a8dee92c4831554f/lean/CellsProofs/Chemistry/IncrementSensitivity.lean) · [Four series and their local error bounds](https://github.com/Eidosoma/Cells/blob/b5b8a9b7c25fef1a478ace73a8dee92c4831554f/lean/CellsProofs/Chemistry/IncrementSeries.lean) · [Line derivatives, moment bounds and determinant test](https://github.com/Eidosoma/Cells/blob/b5b8a9b7c25fef1a478ace73a8dee92c4831554f/lean/CellsProofs/Chemistry/JointPotential.lean) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/b5b8a9b7c25fef1a478ace73a8dee92c4831554f/lean/checks/divided_potential.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/b5b8a9b7c25fef1a478ace73a8dee92c4831554f/lean/PROGRESS.md#d597-mixed)
+
+[Tested engine 0e0912284c8d](https://github.com/Eidosoma/Cells/commit/0e0912284c8d66ecde5ae1b2961ffb2688779d7d) · [Evidence checkpoint b5b8a9b7c25f](https://github.com/Eidosoma/Cells/commit/b5b8a9b7c25fef1a478ace73a8dee92c4831554f)
 
 **Engine**
 
