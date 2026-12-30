@@ -751,6 +751,23 @@ test("a machine pressed is gone to, from the side one stands at, and stands in t
   assert.equal(press("machine:proteasome"), 1);
   const part = [...lens.built.get("machine:proteasome").ids.keys?.() ?? lens.built.get("machine:proteasome").ids].find((id) => id !== "machine:proteasome");
   assert.ok(part && press(part) === 0, `a part of it: ${part}`);
+  // Its card opens: framed again in the room that leaves, from the same side. Let go at once: the camera stays.
+  press("machine:rna-polymerase");
+  const seen = flights.length;
+  stage.insets = { right: 380 };
+  lens.update(16);
+  assert.deepEqual([flights.length - seen, last().azimuth], [1, 1.1]);
+  lens.setSelection(null);
+  stage.insets = {};
+  lens.update(16);
+  assert.equal(flights.length - seen, 1, "let go, it is not gone back to");
+  press("machine:proteasome");
+  lens.band = "shelf"; // from the shelf one looks along the bench: seen from the bench's own side then
+  assert.ok(press("machine:rna-polymerase") === 1 && last().polar !== 0.7, JSON.stringify(last()));
+  lens.selected = "scale.nucleus";
+  lens.loupe = { machine: "machine:proteasome", organelle: "scale.nucleus" };
+  lens.pressed("machine:proteasome", "scale.nucleus");
+  assert.ok(last().polar !== 0.7, "held in the loupe, it stays there");
 });
 
 test("the animals' benches: the machines they share, each measured from a structure, whose organism the panel names", () => {

@@ -2082,13 +2082,14 @@ export class MachinesLens {
 
   /**
    * A machine pressed in the picture, or its name: the camera goes to it as to one chosen in the List, so that it stands in the middle of the room its card leaves; but
-   * it is seen from the side one stands at. A press on a part of the machine that was chosen before (`held`) moves nothing; an organelle is gone to as it is chosen.
+   * it is seen from the side one stands at (from the shelf, where one looks along the bench, from the bench's own). A press on a part of the machine that was
+   * chosen before (`held`) moves nothing, nor one on the machine the loupe holds; an organelle is gone to as it is chosen.
    */
   pressed(id, held = null) {
     const whole = (one) => one && (this.partOf(one) || this.measuredPart(one)?.owner || one), rig = this.stage.rig;
-    if (!this.active || id === BENCH_ID || organelleKind(id) || whole(id) === whole(held)) return;
+    if (!this.active || id === BENCH_ID || organelleKind(id) || whole(id) === whole(held) || whole(id) === this.loupe?.machine) return;
     const { azimuth, polar } = rig?.flight?.to ?? rig?.view?.() ?? VIEW;
-    this.focus(id, { azimuth, polar });
+    this.focus(id, ["shelf", "small"].includes(this.band) ? null : { azimuth, polar });
   }
 
   /** A move toward what was chosen: its shape or card with its neighbours in the tray. `from`: the side it is seen from, if not the bench's own. */
@@ -2210,8 +2211,9 @@ export class MachinesLens {
       held.insets = insets;
       this.stage.rig?.setView?.(this.homeView());
     }
-    const focused = this.focused;
-    if (focused?.box && now() < focused.until && focused.insets !== insets) this.flyToBox(focused.box, focused.id, focused.from);
+    // Not to a machine that was let go meanwhile (its card closed at once after the press): the camera went back to it (30 December 2026).
+    const focused = this.focused, letGo = focused?.id && ![this.selected, this.selectedPart].includes(focused.id);
+    if (focused?.box && !letGo && now() < focused.until && focused.insets !== insets) this.flyToBox(focused.box, focused.id, focused.from);
     // An organelle travelled to: framed again in what a panel that opened meanwhile leaves of the picture.
     if ((focused?.organelle || focused?.stop) && now() < focused.until && focused.insets !== insets) {
       focused.insets = insets;

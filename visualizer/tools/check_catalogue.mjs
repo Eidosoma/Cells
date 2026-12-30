@@ -193,6 +193,7 @@ try {
     const escaped = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     check("a real press on the RNA polymerase chooses it; its panel says what FR-13 states, and nothing is modelled", s.selected === "machine:rna-polymerase" && new RegExp(`What Cells models of it: FR-13: ${escaped(records.fr13)}`).test(s.panel) && !/(?<!not )modelled/i.test(s.panel), JSON.stringify([card, s.selected, records.fr13, s.panel.slice(0, 160)]));
     // It has come to the middle of the room the cards leave (30 December 2026: a press chose it and left the camera where it was, a machine at the edge half under a card).
+    await waits.settled();
     const stands = await evaluate(`(() => { const v = ${V}, st = v.stage, i = v.current.layout.items.find((value) => value.id === "machine:rna-polymerase"), box = v.current.focusBox(i), q = st.project(box.getCenter(box.min.clone()), box.min.clone()), n = st.insets || {}; return { x: Math.round(q.x - ((n.left || 0) + st.width - (n.right || 0)) / 2), y: Math.round(q.y - (st.height - (n.bottom || 0)) / 2), distance: st.rig.distance, bench: v.current.homeView().distance }; })()`);
     check("pressed, it is gone to: it stands in the middle of the room its card leaves, seen from nearer than the bench", Math.abs(stands.x) < 12 && Math.abs(stands.y) < 12 && stands.distance < stands.bench / 2, JSON.stringify(stands));
     check("its panel's door opens the Protein atlas on its 7 proteins", s.doors.some((door) => /Show its 7 proteins in the Protein atlas/.test(door)), JSON.stringify(s.doors));
