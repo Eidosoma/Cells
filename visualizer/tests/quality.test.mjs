@@ -33,6 +33,7 @@ import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { showZone } from "../src/lenses/cell_dress.js";
+import { proteinKey, proteinPanel } from "../src/lenses/protein_words.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
 import { PROTEINS_LEVELS } from "../src/lenses/proteins_levels.js";
 
@@ -562,6 +563,38 @@ function otherSizeWaits(id, lens) {
   assert.deepEqual([zones.map(({ parts }) => parts.length), parts(lens)], [turned.zones.map(({ parts }) => parts.length), parts(turned)], id);
   assert.deepEqual(Object.keys(lens.cells.real).sort(), known, `${id}: all that a cell hands on can be asked for before it is drawn`);
   for (const { cells } of [lens, turned]) for (const cell of Object.values(cells)) assert.ok(Object.values(Object.getOwnPropertyDescriptors(cell)).every(({ get }) => !get), `${id}: nothing of a cell that is drawn is still to come`);
+  if (id === "ecoli") proteinsComeLater(lens, turned, far);
+}
+
+/** The page's first picture of a crowded cell (`build(true)`): all of it but its proteins, which come after it, the same ones at the same places; the page says that it waits for them, and calls them off with the view or the cell. */
+function proteinsComeLater(lens, drawnAtOnce, far) {
+  const { stage } = lens, had = { meanwhile: stage.meanwhile, reducedMotion: stage.reducedMotion, invalidate: stage.invalidate, renderer: stage.renderer, look: stage.look }, listed = [];
+  let frames = 0; // asked for
+  Object.assign(stage, { look: new Look(), reducedMotion: true, renderer: { getContext: () => ({ isContextLost: () => true }) }, invalidate: () => (frames += 1), meanwhile: (pieces) => (listed.push(pieces), Object.assign(() => listed.splice(listed.indexOf(pieces), 1), { first: (share) => (pieces.share = share) })) });
+  const opened = Object.assign(Object.create(CellLens.prototype), lens, { sizeMode: "real", root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), onPanel: () => (opened.told = true) });
+  opened.bodies = new Bodies(opened);
+  opened.build(true);
+  const { crowd } = opened.cells.real, { crowd: whole } = drawnAtOnce.cells.real, [mesh] = crowd.part.meshes, size = opened.unmade, said = () => proteinPanel(crowd, opened.species.cell.parts, opened.species.sources);
+  assert.ok(crowd.coming && !mesh.visible && size.zones.every((zone) => !zone.parts.length), "neither the proteins nor the other size are waited for");
+  crowd.part.colour(stage.palette);
+  assert.equal(proteinKey(opened).words, proteinKey(Object.assign(Object.create(drawnAtOnce), { cells: { real: { crowd: { ...whole, part: crowd.part } } } })).words, "their key is there from the first picture");
+  assert.equal(said().length, 1);
+  opened.selected = "scale.cell";
+  opened.aheadOfCrowd();
+  opened.aheadOfCrowd();
+  assert.ok(listed.length === 1 && listed[0].share > PIECES_MS && waits.waiting, "made before all else, and waited for");
+  opened.leaveSize();
+  assert.ok(!listed.length && !waits.waiting && opened.crowdDue, "the view is left: nobody waits, and nothing is lost");
+  opened.aheadOfCrowd();
+  frames = 0;
+  while (opened.crowdDue.pieces) opened.crowdDue.pieces.next();
+  assert.ok(!crowd.coming && !opened.crowdDue.pieces && frames, "all of them are placed, though the card was lost meanwhile, and the frame in which they begin to grow is asked for");
+  opened.aheadOfCrowd();
+  assert.ok(mesh.visible && opened.told && !opened.crowdDue && !waits.waiting && said().length > 1, "with less motion they stand at once, and the open panel says how many");
+  assert.ok(whole.loose === crowd.loose && whole.many.at.every((value, index) => value === crowd.many.at[index]), "the same proteins at the same places");
+  opened.finishSize();
+  assert.equal(opened.maxDistance, far, "the camera goes as far out as both sizes ask");
+  Object.assign(stage, had);
 }
 
 /** The same of the cell's tissue (sheet_levels.js), whose dress is made in pieces and put on whole: what stands where, how large and how clear is Standard's, and its finer shapes wait until the finished cell has gone. */
@@ -827,6 +860,12 @@ test("a size chosen before it is drawn: the one shown stands and moves on until 
     assert.deepEqual([`${size},${unmade}`, asked, waiting], [then, null, false], String(act));
   }
   assert.ok(!waits.waiting);
+  // The proteins that the page's first picture did not wait for (`crowdOf`): it is drawn, stands while they are put in their places, and moves on with them.
+  Object.assign(lens, { zones: [{ mode: lens.sizeMode, fade: 1 }], animate() {}, flux: { frame: () => false, still: () => false }, crowdDue: { pieces: [], crowd: { part: { grow: () => true } } } });
+  const moves = [lens.update(16, 0), lens.update(16, 0)];
+  lens.crowdDue.pieces = null;
+  assert.deepEqual([...moves, lens.update(16, 0)], [true, false, true]);
+  lens.leaveSize();
 });
 
 test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {

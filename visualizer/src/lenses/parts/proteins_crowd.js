@@ -32,14 +32,17 @@ export function firstMet(at, count, origin, way, out) {
   return found;
 }
 
+/** How long the balls take to grow to their size in a picture that stood before them, in milliseconds. */
+const GROW_MS = 450;
+
 const MOST = 8; // colours: the five jobs' and the pale one of the rest (`jobTokens`), with room
 const VERTEX = /* glsl */ `
 attribute vec4 ball; attribute float tone;
-uniform vec3 uTones[${MOST}]; uniform float uPixel; uniform vec2 uSlab;
+uniform vec3 uTones[${MOST}]; uniform float uPixel; uniform float uGrown; uniform vec2 uSlab;
 flat varying vec4 vBall; flat varying vec3 vTone; varying vec3 vAt;
 void main() {
   vec3 middle = (modelViewMatrix * vec4(ball.xyz, 1.0)).xyz;
-  float radius = ball.w * length(modelViewMatrix[0].xyz), far = length(middle);
+  float radius = ball.w * uGrown * length(modelViewMatrix[0].xyz), far = length(middle);
   vBall = vec4(middle, radius);
   vTone = uTones[int(tone + 0.5)] * mix(DEEP, 1.0, smoothstep(uSlab.x, uSlab.y, ball.y + ball.w));
   if (far <= radius * 1.01) { gl_Position = vec4(0.0, 0.0, 2.0, 1.0); return; } // the eye is in it: not drawn
@@ -77,7 +80,7 @@ function ballsOf(slab) {
   const said = (value) => value.toFixed(3);
   const material = new THREE.ShaderMaterial({
     vertexShader: VERTEX, fragmentShader: FRAGMENT, defines: { SHADE: said(LIGHT.shade), SUNNY: said(LIGHT.sunny), DEEP: said(LIGHT.deep) },
-    uniforms: { uTones: { value: Array.from({ length: MOST }, () => new THREE.Color(1, 1, 1)) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uPixel: { value: 0.001 }, uSlab: { value: new THREE.Vector2(...slab) }, opacity: { value: 1 }, uFirm: { value: 0 } },
+    uniforms: { uTones: { value: Array.from({ length: MOST }, () => new THREE.Color(1, 1, 1)) }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uPixel: { value: 0.001 }, uGrown: { value: 1 }, uSlab: { value: new THREE.Vector2(...slab) }, opacity: { value: 1 }, uFirm: { value: 0 } },
     blending: THREE.CustomBlending, blendEquationAlpha: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor, alphaToCoverage: true,
   });
   material.userData.noContact = true;
@@ -90,17 +93,16 @@ function ballsOf(slab) {
   return { balls: material, firm };
 }
 
-/** The part (ctx.proteins) that wears `made` (proteinsInMany): one mesh, a triangle and a colour for each protein. */
-export function* crowdOn(part, made, kinds, { cut, slab }) {
-  const { at, kind, count } = made, job = kinds.columns.indexOf("job"), side = kinds.columns.indexOf("side"), tokens = jobTokens(kinds), names = [...new Set(tokens.values())];
-  const tokenOf = Uint8Array.from(kinds.rows, (row) => names.indexOf(tokens.get(row[job]))), tones = new Uint8Array(count);
-  for (let index = 0; index < count; index++) tones[index] = tokenOf[kind[index]];
-  yield;
+/**
+ * The part (ctx.proteins) that wears the slab's proteins: one mesh, a triangle and a colour for each. All of it is there at once but the proteins themselves,
+ * so that it takes the page's colours and steps back as it will with them; `part.fill` puts them in (`made`, proteinsInMany), in pieces, and until then it is not seen or met.
+ */
+export function crowdOn(part, kinds, { cut, slab }) {
+  const job = kinds.columns.indexOf("job"), side = kinds.columns.indexOf("side"), tokens = jobTokens(kinds), names = [...new Set(tokens.values())];
+  let at = null, kind = null, machine = null, machines = null, tones = null, count = 0;
   const geometry = new THREE.InstancedBufferGeometry(), { balls, firm } = ballsOf([cut - slab, cut]), mesh = new THREE.Mesh(geometry, balls), again = new THREE.Mesh(geometry, firm);
   geometry.setAttribute("position", new THREE.Float32BufferAttribute([-Math.sqrt(3), -1, 0, Math.sqrt(3), -1, 0, 0, 2, 0], 3)); // a triangle round the circle of radius 1
-  geometry.setAttribute("ball", new THREE.InstancedBufferAttribute(at, 4));
-  geometry.setAttribute("tone", new THREE.InstancedBufferAttribute(tones, 1));
-  geometry.instanceCount = count;
+  geometry.instanceCount = 0;
   mesh.frustumCulled = again.frustumCulled = false; // its three corners say nothing of where the balls are
   again.renderOrder = 1; // after all that is solid
   again.raycast = () => {};
@@ -117,6 +119,7 @@ export function* crowdOn(part, made, kinds, { cut, slab }) {
   mesh.userData.met = null;
   const inverse = new THREE.Matrix4(), ray = new THREE.Ray(), out = {};
   mesh.raycast = (raycaster, hits) => {
+    if (!mesh.visible) return;
     inverse.copy(mesh.matrixWorld).invert();
     ray.copy(raycaster.ray).applyMatrix4(inverse);
     const met = firstMet(at, count, ray.origin, ray.direction, out);
@@ -126,7 +129,7 @@ export function* crowdOn(part, made, kinds, { cut, slab }) {
     if (distance < raycaster.near || distance > raycaster.far) return;
     if (mesh.userData.marks[0]?.index !== met) {
       const row = kinds.rows[kind[met]];
-      mesh.userData.marks[0] = { index: met, kind: row, token: names[tones[met]], held: !INSIDE.has(row[side]), machine: made.machines[made.machine[met] - 1] ?? null, position: new THREE.Vector3().fromArray(at, 4 * met), radius: at[4 * met + 3] };
+      mesh.userData.marks[0] = { index: met, kind: row, token: names[tones[met]], held: !INSIDE.has(row[side]), machine: machines[machine[met] - 1] ?? null, position: new THREE.Vector3().fromArray(at, 4 * met), radius: at[4 * met + 3] };
     }
     mesh.userData.met = 0;
     hits.push({ distance, point, object: mesh, instanceId: met });
@@ -144,12 +147,35 @@ export function* crowdOn(part, made, kinds, { cut, slab }) {
     own.look.call(this, fade, dim, hot);
     const whole = !balls.transparent;
     balls.depthWrite = true; // stepped back too: else all that stand behind one another would add up
-    balls.alphaToCoverage = again.visible = whole;
+    balls.alphaToCoverage = whole;
+    again.visible = whole && mesh.visible;
     [balls.blendSrc, balls.blendDst] = whole ? [THREE.OneFactor, THREE.ZeroFactor] : [THREE.SrcAlphaFactor, THREE.OneMinusSrcAlphaFactor];
   };
   part.register(balls, { base: 1, full: 1, hue: null, shade: 0, emissive: 0, sketch: false });
   balls.toneMapped = again.material.toneMapped = false; // on both, or they are two programs
   part.meshes = [mesh];
   part.add(mesh, again);
+  mesh.visible = again.visible = false;
+  part.fill = function* (made) {
+    ({ at, kind, machine, machines, count } = made);
+    const tokenOf = Uint8Array.from(kinds.rows, (row) => names.indexOf(tokens.get(row[job])));
+    tones = Uint8Array.from(kind, (row) => tokenOf[row]);
+    yield;
+    geometry.setAttribute("ball", new THREE.InstancedBufferAttribute(at, 4));
+    geometry.setAttribute("tone", new THREE.InstancedBufferAttribute(tones, 1));
+    geometry.instanceCount = count;
+  };
+  // Into a picture that stands without them they come each in its place, from nothing to its size, slowly at first and at last: solid all the while, so that what they hide goes behind them little by little.
+  // However long a frame took, no step is more than a sixth of the way. At once with `still`. Returns whether they still grow.
+  let share = 0, last = null;
+  part.grow = (still) => {
+    const now = performance.now();
+    share = still ? 1 : Math.min(1, share + Math.min(1 / 6, (now - (last ?? now)) / GROW_MS));
+    last = now;
+    uniforms.uGrown.value = share * share * (3 - 2 * share);
+    mesh.visible = share > 0;
+    again.visible = mesh.visible && !balls.transparent;
+    return share < 1;
+  };
   return part;
 }

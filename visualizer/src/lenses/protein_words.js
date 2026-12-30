@@ -83,6 +83,7 @@ function panelOfMany(crowd, parts, sources) {
 
 /** What the cell's panel says of the slice, in full: pairs of a name and its words, for "As drawn". */
 export function proteinPanel(crowd, parts, sources = {}) {
+  if (crowd.coming) return [["In a slab under the cut, to scale", "The cell's own proteins are being put in their places."]];
   if (crowd.many) return panelOfMany(crowd, parts, sources);
   const { kinds } = crowd, side = kinds.columns.indexOf("side"), copies = kinds.columns.indexOf("copies"), own = kinds.ribosomal;
   const unknown = kinds.rows.filter((row) => row[side] === "not known").length, rim = kinds.rows.filter((row) => inMembrane(row[side]));

@@ -26,6 +26,7 @@ export default {
       random: seeded(real ? 3103 : 3101),
       fine, nm, slab, // a cell drawn to scale whose molecules are shapes (cell_layout.js): its free chromosome is drawn in the slab under the cut
       ribosome, ribosomeFactor, // a ribosome's measured shape (the species' `ribosome`) and how much this mode enlarges it
+      later: env.later, // whether the page's first picture may come before the tens of thousands of them that some cells hold
       byKind, body, membraneNm, // its proteins by kind, where its file names them (proteins.js): they stand among the ribosomes that the slab touches
     });
     handles.structures = structures.drawn; // what the panel says was drawn of each, by part

@@ -78,11 +78,12 @@ function off(x, y, z, a, b, c) {
 }
 
 /** The ribosomes in the slab, as what is placed after them asks: whether a ball meets one. Each is its two ellipsoids, in a grid
- * of squares as wide as one reaches, as plain numbers, since it is asked a hundred thousand times: 16 for each ellipsoid (the ribosome's middle, its own, its three axes, which of the two it is). */
-function among({ placed }, shape, nm, most, room) {
+ * of squares as wide as one reaches, as plain numbers, since it is asked a hundred thousand times: 16 for each ellipsoid (the ribosome's middle, its own, its three axes, which of the two it is). In pieces (core/making.js). */
+function* among({ placed }, shape, nm, most, room) {
   const parts = ["large", "small"].map((name) => ({ half: shape[name].across_nm.map((across) => (across / 2) * nm), centre: new THREE.Vector3(...shape[name].centre_nm).multiplyScalar(nm), axes: shape[name].axes.map((axis) => new THREE.Vector3(...axis)) }));
   const far = Math.max(...parts.map(({ half, centre }) => centre.length() + Math.max(...half))) + most + room, side = far, grid = new Map(), key = (i, k) => i * 65536 + k;
-  for (const { position, turn } of placed) {
+  for (const [index, { position, turn }] of placed.entries()) {
+    if (index % 100 === 0) yield;
     const own = parts.flatMap(({ half, centre, axes }, part) => [...position, ...centre.clone().applyQuaternion(turn).add(position), ...axes.flatMap((axis) => axis.clone().applyQuaternion(turn).toArray()), part]);
     const i = Math.floor(position.x / side) + 32768, k = Math.floor(position.z / side) + 32768;
     for (let di = -1; di <= 1; di++) for (let dk = -1; dk <= 1; dk++) {
@@ -174,7 +175,7 @@ export function* proteinsInMany(env, kinds, ribosomes, taken = []) {
     }
     return true;
   };
-  const meets = among(ribosomes, env.ribosome, nm, most, 0.8 * nm), point = new THREE.Vector3();
+  const meets = yield* among(ribosomes, env.ribosome, nm, most, 0.8 * nm), point = new THREE.Vector3();
   const { half, outerAt, outerHalf } = share, far = outerAt - outerHalf;
   /** How far out from the cell membrane's middle one of this radius stands, for each place but the inside. */
   const out = {

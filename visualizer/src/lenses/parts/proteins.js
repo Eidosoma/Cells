@@ -34,6 +34,21 @@ export const turned = (random) => new THREE.Quaternion().setFromEuler(new THREE.
 
 // ------------------------------------------------------------------ the two surfaces
 
+const rounds = new Map();
+/** The points of a ball as three.js counts an icosahedron's (`detail`), and its faces. three.js gives each face points of its own: those at one place are one here. Made once for each `detail`. */
+function round(detail) {
+  if (rounds.has(detail)) return rounds.get(detail);
+  const from = new THREE.IcosahedronGeometry(1, detail).attributes.position, places = new Map(), points = [], index = [];
+  for (let at = 0; at < from.count; at++) {
+    const way = new THREE.Vector3().fromBufferAttribute(from, at).normalize(), key = way.toArray().map((value) => Math.round(value * 1e4)).join();
+    if (!places.has(key)) places.set(key, points.push(way) - 1);
+    index.push(places.get(key));
+  }
+  const ball = { points, index };
+  rounds.set(detail, ball);
+  return ball;
+}
+
 /**
  * A ball with lumps on it, `detail` as three.js counts an icosahedron's: every point pushed out by the lumps near it, joined by
  * place so that the light runs smoothly over the faces. `lumps` of `[height, width]` stand evenly over the ball and a few
@@ -47,13 +62,7 @@ function lumpy(seed, detail, { count, high, tight, broad = 0 }) {
   }
   for (let i = 0; i < 6; i++) lumps.push([new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize(), broad * (0.6 + random() * 0.8), 3]);
   const reachAt = (way) => lumps.reduce((sum, [axis, height, narrow]) => sum + height * Math.exp((way.dot(axis) - 1) * narrow), 1);
-  // three.js gives each face points of its own: those at one place become one.
-  const from = new THREE.IcosahedronGeometry(1, detail).attributes.position, places = new Map(), points = [], index = [];
-  for (let at = 0; at < from.count; at++) {
-    const way = new THREE.Vector3().fromBufferAttribute(from, at).normalize(), key = way.toArray().map((value) => Math.round(value * 1e4)).join();
-    if (!places.has(key)) places.set(key, points.push(way.multiplyScalar(reachAt(way))) - 1);
-    index.push(places.get(key));
-  }
+  const { points: ways, index } = round(detail), points = ways.map((way) => way.clone().multiplyScalar(reachAt(way)));
   let volume = 0;
   for (let at = 0; at < index.length; at += 3) volume += points[index[at]].dot(new THREE.Vector3().crossVectors(points[index[at + 1]], points[index[at + 2]])) / 6;
   const size = Math.cbrt((4 * Math.PI) / 3 / volume), geometry = new THREE.BufferGeometry();
@@ -134,10 +143,14 @@ function measured(shape, nm, { position, turn }) {
 export function* ribosomesTouched(env, count, reach) {
   const { nm, slab, body, outline, inside, cut } = env, random = seeded(77), placed = [];
   const core = env.parts.proteins.kinds.nucleoid?.outside.includes("ribosomes") ? nucleoidOf(env) : null, section = body.section - (core?.section(cut - slab / 2) ?? 0), volume = body.volume - (core?.volume ?? 0);
-  const wanted = Math.round((count * section * (slab + 2 * reach)) / volume);
+  const wanted = Math.round((count * section * (slab + 2 * reach)) / volume), apart = 2 * reach;
+  const alone = (position) => {
+    for (const { position: other } of placed) if (Math.abs(other.x - position.x) <= apart && other.distanceTo(position) <= apart) return false;
+    return true;
+  };
   for (let guard = 0; placed.length < wanted && guard < wanted * 4000; guard++) {
     const position = new THREE.Vector3((random() * 2 - 1) * outline.widest, cut + PROUD * reach - random() * (slab + (1 + PROUD) * reach), (random() * 2 - 1) * outline.apothem);
-    if (!core?.holds(position) && inside(position) > reach + (env.membraneNm / 2) * nm && placed.every((other) => other.position.distanceTo(position) > 2 * reach)) placed.push({ position, turn: turned(random) });
+    if (!core?.holds(position) && inside(position) > reach + (env.membraneNm / 2) * nm && alone(position)) placed.push({ position, turn: turned(random) });
     if (guard % 100 === 0) yield;
   }
   return { placed, wanted };
@@ -236,13 +249,23 @@ export const jobsShow = (lens) => lens.colourBy === "biology" && !lens.flux?.flo
 
 /**
  * Draw the slab's proteins, and hand back what the page says of them. `env` is what the structures' builder knows of the cell
- * (cell_structures.js), `ribosomes` what ribosomesTouched gave.
+ * (cell_structures.js), `ribosomes` what ribosomesTouched gave. Where there are tens of thousands and `env.later` says so, they are left out of what is
+ * drawn now: `coming` then holds the pieces (core/making.js) that place them and say how many stand; it is gone once they do.
  */
 export function* drawProteins(env, ribosomes) {
   const { ctx, parts, nm, slab } = env, { count, membrane = 0, kinds } = parts.proteins;
   if (wantedIn(env, kinds) >= MANY) {
-    const made = yield* proteinsInMany(env, kinds, ribosomes, inTheEdge(env)), part = yield* crowdOn(ctx.proteins([], []), made, kinds, env), sum = (sides) => Object.values(sides).reduce((total, value) => total + value, 0);
-    return { part, ribosomes, count, inMembrane: membrane, kinds, depth: slab / nm, wanted: sum(made.wanted), loose: made.count, held: 0, kindsDrawn: new Set(made.kind).size, many: made };
+    const part = crowdOn(ctx.proteins([], []), kinds, env), crowd = { part, ribosomes, count, inMembrane: membrane, kinds, depth: slab / nm, held: 0, many: { machines: kinds.together ?? [] } };
+    const placing = (function* () {
+      const made = yield* proteinsInMany(env, kinds, ribosomes, inTheEdge(env));
+      yield* part.fill(made);
+      delete crowd.coming;
+      Object.assign(crowd, { wanted: Object.values(made.wanted).reduce((total, value) => total + value, 0), loose: made.count, kindsDrawn: new Set(made.kind).size, many: made });
+    })();
+    if (env.later) return Object.assign(crowd, { coming: placing });
+    yield* placing;
+    part.grow(true);
+    return crowd;
   }
   const shapes = globules(), reach = Math.max(...shapes.map(reachOf));
   yield;
