@@ -14,6 +14,7 @@ import CellsProofs.Chemistry.BindingProjection
 import CellsProofs.Chemistry.BindingResponse
 import CellsProofs.Chemistry.BindingCurvature
 import CellsProofs.Chemistry.BindingResolution
+import CellsProofs.Chemistry.BindingContrast
 import CellsProofs.Chemistry.BindingPivot
 import CellsProofs.Chemistry.BindingScale
 import CellsProofs.Chemistry.BindingDemand
