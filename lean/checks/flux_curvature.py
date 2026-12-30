@@ -222,13 +222,68 @@ def resolution():
     return dict(rows=rows, reverse_rtol=SHIFT_RTOL)
 
 
+def mixed():
+    """Check both log orders at the derivative switch, including adjacent floats.
+
+    All four entries of each 2x2 block are representable. A large log gap
+    separates exact zero for J from a finite mixed derivative for J squared.
+    """
+    cases = [(0.0, 0.0, 1.0)]
+    for f, r, s in (
+        (math.nextafter(1.0, 0.0), 0.0, 3.0),
+        (1.0, 0.0, 3.0),
+        (math.nextafter(1.0, math.inf), 0.0, 3.0),
+        (2.0, 1.0, 3.0),
+        (350.0, 0.0, 1.0),
+        (354.0, -355.0, 1.0),
+    ):
+        cases.extend(((f, r, s), (r, f, s)))
+
+    def pair(logs, scale):
+        rate = entries(jnp.stack((logs[0], logs[1], 0.0, scale)))
+        return jnp.stack((rate, rate * rate))
+
+    batch = jnp.asarray(cases, dtype=jnp.float64)
+    blocks = {
+        a + b: np.asarray(jax.jit(jax.vmap(outer(inner(pair))))(batch[:, :2], batch[:, 2]))
+        for (a, outer), (b, inner) in product(MODES.items(), repeat=2)
+    }
+    rows = []
+    for i, (f, r, s) in enumerate(cases):
+        ref = oracle((f, r, 0.0, s), logs=True)[:, :2, :2]
+        assert np.isfinite(ref).all() and ref[1, 0, 1] < 0.0
+        # Exact on the separable branch. Near reversal keep the existing
+        # ordinary-scale tolerance only on the two analytically zero entries.
+        atol = np.zeros_like(ref)
+        if abs(f - r) < 1.0:
+            atol[0, 0, 1] = atol[0, 1, 0] = MATRIX_ATOL
+        modes = {}
+        for mode, values in blocks.items():
+            h = values[i]
+            ok = np.isfinite(h) & (np.abs(h - ref) <= atol + SHIFT_RTOL * np.abs(ref))
+            modes[mode] = dict(blocks=finite(h), passed=bool(ok.all()))
+        rows.append(dict(inputs=(f, r, s), reference=ref.tolist(), modes=modes))
+    return dict(
+        rows=rows,
+        near_zero_atol=MATRIX_ATOL,
+        nonzero_rtol=SHIFT_RTOL,
+        passed=all(m["passed"] for row in rows for m in row["modes"].values()),
+    )
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--resolution", action="store_true", help="inspect the separate partials")
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--resolution", action="store_true", help="inspect the separate partials")
+    group.add_argument("--mixed", action="store_true", help="check both log Hessians at the switch")
     args = parser.parse_args()
     jax.config.update("jax_enable_x64", True)
     with jax.default_device(jax.devices("cpu")[0]), localcontext() as ctx:
         ctx.prec = 80
+        if args.mixed:
+            report = mixed()
+            print(json.dumps(report, indent=2, allow_nan=False))
+            raise SystemExit(int(not report["passed"]))
         if args.resolution:
             report = resolution()
             print(json.dumps(report, indent=2, allow_nan=False))

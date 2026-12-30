@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,23 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D596 checks
+
+Use the [published D596 checkout](https://github.com/Eidosoma/Cells/tree/cf1e3122a4c7ef73dcde57cfcec44ff408839f2a) for both the engine and the [field reader](https://github.com/Eidosoma/Cells/blob/cf1e3122a4c7ef73dcde57cfcec44ff408839f2a/lean/checks/field_depletion.py). Set the [CPU environment](#environment) and run each command separately. The two eight-port commands exit 1 because their acceptance tests include exact stock recovery.
+
+```bash
+"$cells_python" -B checks/field_depletion.py
+"$cells_python" -B checks/field_depletion.py --debits
+"$cells_python" -B checks/field_depletion.py --pairing
+"$cells_python" -B checks/field_depletion.py --trajectory 1
+"$cells_python" -B checks/field_depletion.py --trajectory 2
+"$cells_python" -B checks/field_depletion.py --trajectory 4
+"$cells_python" -B checks/field_depletion.py --compensated
+"$cells_python" -B checks/field_depletion.py --split
+```
+
+For [the D596 results](../PROGRESS.md#d596-field), compare `rounded_matches` with `exact_matches` in the two eight-port reports. For the [moving contacts](#d586-field-replay), compare `matches_zero_buffer` with the sum of the final port amounts in `exact_sum_fmol`. A refusal can match the rounded calculation if the kernel restores its inputs. The last two commands exercise the [two-word arithmetic](#d591-split-returns) separately.
 
 ### Replaying the D591 checks
 

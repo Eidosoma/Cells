@@ -107,5 +107,50 @@ theorem square_mixed (w d e : ℝ) :
     (2 * (w * (d + e)) ^ 2 - 2 * (w * d) ^ 2 - 2 * (w * e) ^ 2) / 2 =
       2 * w ^ 2 * d * e := by ring
 
+private theorem partialF (F R s : ℝ) :
+    HasDerivAt (fun f => signed f R s) (s * exp F) F := by
+  simpa only [signed_eq] using ((Real.hasDerivAt_exp F).sub_const (exp R)).const_mul s
+
+private theorem partialR (F R s : ℝ) :
+    HasDerivAt (fun r => signed F r s) (s * -exp R) R := by
+  simpa only [signed_eq] using ((Real.hasDerivAt_exp R).const_sub (exp F)).const_mul s
+
+/-- At fixed scale the two log partials of J depend on disjoint inputs.
+This includes reversal and both sides of any numerical branch boundary. -/
+theorem rate_log_mixed (F R s : ℝ) :
+    HasDerivAt (fun r => deriv (fun f => signed f r s) F) 0 R ∧
+    HasDerivAt (fun f => deriv (fun r => signed f r s) R) 0 F := by
+  constructor
+  · simp_rw [(partialF F _ s).deriv]
+    exact hasDerivAt_const _ _
+  · simp_rw [(partialR _ R s).deriv]
+    exact hasDerivAt_const _ _
+
+/-- Squaring J introduces a cross term even when J itself vanishes.
+Its two mixed entries agree for every affinity. -/
+theorem square_log_mixed (F R s : ℝ) :
+    HasDerivAt (fun r => deriv (fun f => signed f r s ^ 2) F)
+      (-2 * s ^ 2 * exp (F + R)) R ∧
+    HasDerivAt (fun f => deriv (fun r => signed f r s ^ 2) R)
+      (-2 * s ^ 2 * exp (F + R)) F := by
+  have twice {J : ℝ → ℝ} {x j : ℝ} (h : HasDerivAt J j x) :
+      deriv (fun t => J t ^ 2) x = 2 * J x * j := by
+    simp only [pow_two, (h.mul h).deriv]
+    ring
+  have left (r : ℝ) :
+      deriv (fun f => signed f r s ^ 2) F = 2 * signed F r s * (s * exp F) := by
+    exact twice (partialF F r s)
+  have right (f : ℝ) :
+      deriv (fun r => signed f r s ^ 2) R = 2 * signed f R s * (s * -exp R) := by
+    exact twice (partialR f R s)
+  rw [exp_add]
+  constructor
+  · simp_rw [left]
+    convert ((partialR F R s).const_mul 2).mul_const (s * exp F) using 1
+    ring
+  · simp_rw [right]
+    convert ((partialF F R s).const_mul 2).mul_const (s * -exp R) using 1
+    ring
+
 end
 end CellsProofs.Chemistry.FluxCurvature

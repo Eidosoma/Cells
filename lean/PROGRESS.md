@@ -2,6 +2,24 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d596-field"></a>
+
+## D596 agrees on the return order but still loses small amounts
+
+The [D594 scatter change](https://github.com/Eidosoma/Cells/blob/cf1e3122a4c7ef73dcde57cfcec44ff408839f2a/src/cells/numerics/continuum_grid.py#L2513-L2564) keeps the sum of signed changes separate from the initial voxel stock. On [D596](docs/CPU_REPLAYS.md#replaying-the-d596-checks), NumPy and compiled CPU JAX followed the prescribed rounding order on all 184 kernel rows. The two eight-port checks still exit 1 because they also require the exact amount left in the voxel.
+
+| One-voxel check | Matched rounded rule | Accepted | Accepted with exact stock |
+| --- | ---: | ---: | ---: |
+| Two or four ports | 80/80 | 56 | 56 |
+| Eight exact debits | 80/80 | 80 | 32 |
+| Eight-port grouping check | 24/24 | 24 | 8 |
+
+A row compares one backend, storage convention, chemistry and port order on one input. The rounded rule sorts the debit magnitudes, adds them from zero with one rounding per addition, then subtracts the result from 1 fmol. Of the 24 refusals, 16 lost an individual endpoint in increment storage and eight rounded the voxel stock to zero. Each restored the original stock and cleared the debits. Exact stock uses the sum of the port endpoints before any debit rounding.
+
+For example, with eight endpoints of three ticks each, every debit fits in one word. [D589](#d589-pairing) left 15 or 16 ticks. D596 consistently left **16 ticks instead of 24**. One tick here is 2⁻⁵⁶ fmol. The [separate subtraction control](#d591-split-returns) again recovered 22/22 final stocks in each of three CPU modes. The compensated addition control matched all 4,889 predicted orders per backend, including the case where forming the debit already discards the endpoint.
+
+The [nine moving-contact runs](docs/CPU_REPLAYS.md#d586-field-replay) matched their final boundary checks for one, two and four ports. The one- and two-port runs each refused once and restored the boundary inputs. In the seven accepted runs the stored stock differed from the exact sum of the final port amounts. This comparison uses the engine's own post-transport endpoints so the difference arises in the return step.
+
 <a id="d591-split-returns"></a>
 
 ## Keep the subtraction error when returning shares
