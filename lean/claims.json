@@ -52,7 +52,7 @@
       ],
       "operators": [],
       "engine_revision": "ade52d638607669530408355dfb4a07a3f0d5420",
-      "record_revision": "9d2eade3ad49c0be90ef7d88f8a71af1370b64aa",
+      "record_revision": "ad39fc63e3268fa20a176395ffb649fe50023fe5",
       "sources": {
         "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
         "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
@@ -86,7 +86,7 @@
       ],
       "operators": [],
       "engine_revision": "ade52d638607669530408355dfb4a07a3f0d5420",
-      "record_revision": "303108cd18ea98bf387d22dc0ab8a9e5b5a21aec",
+      "record_revision": "ad39fc63e3268fa20a176395ffb649fe50023fe5",
       "sources": {
         "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
         "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
