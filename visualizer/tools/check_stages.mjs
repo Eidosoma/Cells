@@ -296,6 +296,23 @@ try {
   await evaluate(`${F}.player.seek(57)`);
   await evaluate(`${V}.shadowRoot.querySelector("cells-timeline .tl-play").click()`);
   check("play carries it to the adult's own picture, with every level of its file", await waitFor(`${F}.state === "adult" && !${F}.player.playing && ${L}.pictureWeight === 1 && ${L}.stageId === "adult" && ${L}.bodies.stands && !${drawnNow}`, 40000), JSON.stringify(await evaluate(`[${F}.state, ${F}.at, ${L}.pictureWeight, ${L}.stageId]`)));
+  // The wait for its shapes ends with what it was for: the level changed while they are on their way, and the card lost while they are made and once more at rest.
+  const { identifier: slow } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const own = window.fetch; window.fetch = async (...asked) => { if (/xenopus-life/.test(asked[0])) await new Promise((r) => setTimeout(r, 2500)); return own(...asked); }; })()` });
+  const made = (more) => `${F}.figure?.worn && ${V}.stage.renderer.getContext().isBuffer(${F}.figure.worn.shape.morphs[0].out[0].buffer) && !${V}.busy().some((one) => /waited for/.test(one)) && ${more}`, told = () => evaluate(`JSON.stringify([${V}.busy(), [...${F}.shapes].map(([name, { job }]) => [name, Boolean(job)]), ${F}.work?.gone ?? null])`);
+  const lose = `(() => { const lost = ${V}.stage.renderer.getContext().getExtension("WEBGL_lose_context"); window.lost = true; lost.loseContext(); setTimeout(() => lost.restoreContext(), 300); })()`;
+  await open("entry=xenopus&lens=cell&life=1&stage=four-cell");
+  await evaluate(`${V}.stage.quality.choose("standard")`);
+  await waitFor(`${F}.shapes.has("xenopus standard")`);
+  await evaluate(`${V}.stage.quality.choose("high")`);
+  const both = await waitFor(`${F}.shapes.size === 2`, 8000);
+  await evaluate(`${V}.stage.quality.choose("standard")`);
+  check("the level changed while its shapes are on their way: no wait is left once they are drawn", both && (await waitFor(made("true"), 20000)), await told());
+  await open("entry=xenopus&lens=cell&life=1&stage=tadpole");
+  await evaluate(`(() => { const go = () => (${F}.work && !${F}.work.gone && [...${F}.shapes.values()].some((file) => file.bytes) ? ${lose} : requestAnimationFrame(go)); go(); })()`);
+  check("the card lost while they are made: they are made anew", (await waitFor("window.lost", 20000)) && (await waitFor(made("true"), 20000)), await told());
+  await evaluate(lose);
+  check("the card lost with them on it: they are fetched and made again", await waitFor(made(`${F}.figure.group.visible`), 20000), await told());
+  await page("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow });
   check("nothing threw while the life was drawn", !thrown.length, thrown[0] ?? "");
   await shot("life-adult");
 } catch (error) {
