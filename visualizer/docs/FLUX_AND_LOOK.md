@@ -561,10 +561,11 @@ from the whole one. Now places 32 pixels off and farther are read from smaller s
 neighbours look along lines of their own; and the mean of those on one surface, by depth and by facing, is taken while the shade is laid on, with no pass of
 its own. Where the solid parts' picture is coarser than the page's canvas (High on a screen of two pixels for one) the shade is laid on in a picture of that
 size and stretched softly, for laid on at once it gave every rim steps and light specks. The formula, the reach, the strength and the steps along a line are
-the same.
+the same. A machine near by, one of the dearest views, took 9.1 ms of a server's card in a picture of 3,024 by 1,720 and now takes 3.7; at High 3.0 and 1.6.
+Measured against the shade looked at in 60 ways, a still picture is nearer than before, on the open bench as near: it has less grain.
 
 - It is so where a level's row has lamps that cast shadows (`shadow` in the view's table: the benches, the shelves, Proteins). There solid things fill the
-  picture. In the cells, the tissue and the body the shade costs little, and stays as it was; so does Standard, to the pixel, and a page with flux on. A view
+  picture. In the cells, the tissue and the body the shade costs far less, and would gain little; it stays as it was there; so does Standard, to the pixel, and a page with flux on. A view
   has one or the other whatever the zoom and the window, so nothing changes over while it moves.
 - The shade is worked out for every pixel. One point for four pixels cost a third less again, and still pictures were not to be told apart; but folds one
   pixel wide went dark and light while the camera moved (`fine_shade.js` says why). Such a thing shows only in pictures slid by a part of a pixel.
