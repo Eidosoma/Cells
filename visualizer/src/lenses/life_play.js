@@ -36,6 +36,8 @@ const WAY = { least: 1.1, each: 0.07, most: 4.6 };
 const KEEPS = [0.5, 2.2], HALF = 0.28;
 /** How long the egg is waited for, in milliseconds, where the frog is chosen. */
 const WAITS = 1500;
+/** What the page's bar says while its shapes are waited for. */
+const WAIT = "the shapes of a life";
 /** How near the egg gives way to its cell, in shares of the way it is seen from. */
 const INTO = [0.5, 0.78];
 /** How far the fertilised egg lies over at first, and how the ball stands with its dark half up. */
@@ -73,6 +75,8 @@ export class Lifetime {
     this.player.addEventListener("state", () => { if (this.player.playing) this.start(); this.stage.invalidate(); });
     this.drawing = () => this.before();
     lens.stage.beforeDraw?.add(this.drawing);
+    this.back = () => this.anew();
+    lens.stage.canvas?.addEventListener("webglcontextrestored", this.back);
     this.speaks();
   }
 
@@ -99,6 +103,7 @@ export class Lifetime {
     const { file } = this.lens;
     if (file !== this.species) {
       this.species = file;
+      this.unasked();
       const told = file && drawnLife(file), there = told && ["standard", "fine"].some((grain) => lifePath(file.id, grain));
       this.clock = there ? lifeClock(told) : null;
       this.state = null;
@@ -246,12 +251,16 @@ export class Lifetime {
     // Lost on the way: asked for again where somebody waits for it, after a while and not for ever.
     if (file?.failed && wanted && this.lost < 5 && performance.now() - file.failed > 3000 * this.lost) { this.shapes.delete(key); file = null; }
     if (!file && (wanted || (this.idle && !(this.spare ??= sparing())))) {
-      this.shapes.set(key, (file = { shape: null, bytes: null, failed: false, job: waits.begin("the shapes of a life", { ahead: !wanted }) }));
+      this.shapes.set(key, (file = { shape: null, bytes: null, failed: false, job: waits.begin(WAIT, { ahead: !wanted }) }));
       loadBeside(lifePath(lens.file.id, grain), { as: "bytes", job: file.job }).then((bytes) => { file.bytes = bytes; }, (error) => { file.failed = performance.now(); this.lost = (this.lost ?? 0) + 1; file.job = file.job?.end() ?? null; console.warn("the shapes of a life could not be read:", error?.message ?? error); }).then(() => this.make());
     }
-    if (wanted) file?.job?.wanted?.();
+    if (wanted && file && !file.shape && !file.failed) (file.job ??= waits.begin(WAIT)).wanted();
+    this.unasked(file);
     return file;
   }
+
+  /** A file nobody waits for any more is no wait: the level went on to the other one, or the species or the view was left, before it was made. The page's bar would else stand for good. */
+  unasked(but = null) { for (const file of this.shapes.values()) if (file !== but) file.job = file.job?.end() ?? null; }
 
   /** What there is to make for the level shown, in the page's own time. */
   make() {
@@ -262,6 +271,16 @@ export class Lifetime {
     if (!this.figure) { this.figure = new LifeFigure(stage.renderer); this.egg = new LifeEgg(stage.renderer, this.figure.skin); lens.root.add(this.figure.group, this.egg.group); this.hidden(); }
     if (this.egg.worn?.level !== level) this.work = stage.meanwhile(this.making(level, null));
     else if (file && (file.shape || file.bytes) && (this.figure.worn?.level !== level || this.figure.worn.shape !== file.shape)) this.work = stage.meanwhile(this.making(level, file));
+  }
+
+  /** The card was lost and is back. The shapes live on the card alone and went with it: they are fetched and made again, as when the page opened. */
+  anew() {
+    const made = [...this.shapes].filter(([, { shape }]) => shape);
+    if (!made.length) return;
+    this.work?.();
+    for (const [key, { job }] of made) { job?.end(); this.shapes.delete(key); }
+    this.egg?.dispose(); this.figure?.dispose();
+    this.egg = this.figure = this.work = this.dark = null;
   }
 
   how() { const { stage, lens } = this; return { plain: !quiet(lens), scene: stage.scene, camera: stage.camera, dark: stage.palette.dark, toneMapping: CURVES[stage.look.on("filmic") && lens.colourBy === "biology" ? "filmic" : "plain"] }; }
@@ -293,7 +312,7 @@ export class Lifetime {
     // The egg is first seen from where its two halves show, unless the address or a hand has the eye elsewhere.
     if (!this.placed && this.state === "egg" && this.egg?.worn) { this.placed = true; if (!rig.flight && this.untouched) rig.setView((this.stood = this.base(0))); }
     if (!this.idle && !this.asked) { this.asked = true; const later = globalThis.requestIdleCallback ?? ((done) => setTimeout(done, 400)); later(() => { this.idle = true; this.make(); }, { timeout: 2500 }); }
-    if (!this.work) this.make();
+    if (!this.work || this.work.gone) this.make(); // gone: the card was lost under it, and it is begun anew
     this.settle();
     if (this.moves) {
       if (this.out && rig.flight) return true;
@@ -405,6 +424,7 @@ export class Lifetime {
 
   before() {
     const { figure, egg, stage, lens, at: s } = this;
+    if (!lens.active) this.unasked(); // another view is shown
     if (!figure) return;
     const drawn = this.weight < 0.999 && lens.active && Boolean(this.clock), ball = s <= BALL_ENDS;
     figure.group.visible = drawn && !ball && Boolean(figure.worn); egg.group.visible = drawn && Boolean(egg.worn) && (ball || !figure.worn);
@@ -493,5 +513,5 @@ export class Lifetime {
 
   tint(dark) { this.figure?.tint(dark); this.egg?.tint(dark); }
 
-  dispose() { this.stage.beforeDraw?.delete(this.drawing); this.egg?.dispose(); this.figure?.dispose(); for (const { shape } of this.shapes.values()) shape?.dispose(); }
+  dispose() { this.unasked(); this.stage.beforeDraw?.delete(this.drawing); this.stage.canvas?.removeEventListener("webglcontextrestored", this.back); this.egg?.dispose(); this.figure?.dispose(); for (const { shape } of this.shapes.values()) shape?.dispose(); }
 }
