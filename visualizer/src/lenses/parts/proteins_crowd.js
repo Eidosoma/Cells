@@ -165,11 +165,14 @@ export function crowdOn(part, kinds, { cut, slab }) {
     geometry.setAttribute("tone", new THREE.InstancedBufferAttribute(tones, 1));
     geometry.instanceCount = count;
   };
-  // Into a picture that stands without them they come each in its place, from nothing to its size, quickly at first: solid all the while, so that what they hide goes behind them little by little. At once with `still`. Returns whether they still grow.
-  let since = null;
+  // Into a picture that stands without them they come each in its place, from nothing to its size, slowly at first and at last: solid all the while, so that what they hide goes behind them little by little.
+  // However long a frame took, no step is more than a sixth of the way. At once with `still`. Returns whether they still grow.
+  let share = 0, last = null;
   part.grow = (still) => {
-    const share = still ? 1 : Math.min(1, (performance.now() - (since ??= performance.now())) / GROW_MS);
-    uniforms.uGrown.value = 1 - (1 - share) ** 3;
+    const now = performance.now();
+    share = still ? 1 : Math.min(1, share + Math.min(1 / 6, (now - (last ?? now)) / GROW_MS));
+    last = now;
+    uniforms.uGrown.value = share * share * (3 - 2 * share);
     mesh.visible = share > 0;
     again.visible = mesh.visible && !balls.transparent;
     return share < 1;
