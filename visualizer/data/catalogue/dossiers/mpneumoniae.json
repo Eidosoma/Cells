@@ -8103,6 +8103,490 @@
     ]
    },
    "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (2104, Mycoplasma pneumoniae) on 2026-11-17 found 101 entries of the species; none holds a candidate of this machine."
+  },
+  {
+   "kind": "dna-gyrase",
+   "label": "DNA gyrase",
+   "group": "dna",
+   "group_proposed": true,
+   "plain": "Cuts both strands of DNA, passes another stretch through the gap and joins them again, which takes out the twist that copying and reading put in.",
+   "named": {
+    "by": "family signature",
+    "reference": "ecoli",
+    "text": "3 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 2 parts of the E. coli's DNA gyrase: candidates for 2 of those parts (2 of the 2 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "sources": [
+     "interpro",
+     "atlas_table",
+     "reference_ecoli"
+    ]
+   },
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "kind",
+     "families",
+     "stands_for",
+     "same_as",
+     "how"
+    ],
+    "rows": [
+     [
+      "MPN_003",
+      "gyrB",
+      "DNA gyrase subunit B",
+      null,
+      [
+       "IPR011557"
+      ],
+      [
+       "gyrB"
+      ],
+      null,
+      "by the narrowest family"
+     ],
+     [
+      "MPN_004",
+      "gyrA",
+      "DNA gyrase subunit A",
+      null,
+      [
+       "IPR005743",
+       "IPR050220"
+      ],
+      [
+       "gyrA"
+      ],
+      null,
+      "by the narrowest family"
+     ],
+     [
+      "MPN_123",
+      "parC",
+      "topoisomerase IV subunit A",
+      null,
+      [
+       "IPR050220"
+      ],
+      [
+       "gyrA"
+      ],
+      null,
+      "by the narrowest family"
+     ]
+    ],
+    "counts": {
+     "candidate by family": 3
+    }
+   },
+   "looked_for": {
+    "columns": [
+     "reference",
+     "gene",
+     "tier",
+     "families",
+     "candidates",
+     "outcome"
+    ],
+    "family_columns": [
+     "narrowest",
+     "its name",
+     "matched",
+     "its name",
+     "level"
+    ],
+    "rows": [
+     [
+      "P0AES4",
+      "gyrA",
+      "part",
+      [
+       [
+        "IPR005743",
+        "DNA gyrase, subunit A",
+        "IPR005743",
+        "DNA gyrase, subunit A",
+        "narrowest"
+       ],
+       [
+        "IPR050220",
+        "Type II DNA Topoisomerases",
+        "IPR050220",
+        "Type II DNA Topoisomerases",
+        "narrowest"
+       ]
+      ],
+      [
+       "MPN_004",
+       "MPN_123"
+      ],
+      "candidates"
+     ],
+     [
+      "P0AES6",
+      "gyrB",
+      "part",
+      [
+       [
+        "IPR011557",
+        "DNA gyrase, subunit B",
+        "IPR011557",
+        "DNA gyrase, subunit B",
+        "narrowest"
+       ]
+      ],
+      [
+       "MPN_003"
+      ],
+      "candidates"
+     ]
+    ],
+    "parts": 2,
+    "with_candidates": 2,
+    "not_in_the_table": [],
+    "cannot_tell": [],
+    "no_family": [],
+    "scans_newest": {
+     "all": "IPR064568"
+    },
+    "held_parts": 2,
+    "held_parts_with_candidates": 2,
+    "note": "A part of the reference is 'part' (held by the reference's entry) or 'part by keyword' (named by its keyword and not held). Each of its narrowest families is matched as 'narrowest' (some line carries it), 'not in the table' (no line carries it, though every group of lines was scanned at a release that knew it: this says what the table holds, not that the species lacks the protein), 'broader' (it is newer than a scan of the table, so the nearest broader Family that some line carries is used) or 'cannot tell' (newer than a scan, and no broader Family is carried). scans_newest gives, for each group of lines, the highest InterPro entry it carries."
+   },
+   "join": {
+    "atlas": "data/proteins/mpneumoniae/proteins.tsv",
+    "by": "the atlas's id (locus_tag)",
+    "candidates": 3,
+    "in_atlas": 3,
+    "not_in_atlas": []
+   },
+   "structure": null,
+   "structure_elsewhere": {
+    "organism": "Escherichia coli",
+    "entry": "9GBV",
+    "title": "E.coli gyrase holocomplex with chirally wrapped 217 bp DNA fragment",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 2.32,
+    "measurable": true,
+    "file": "ecoli/wwpdb-dna-gyrase-g/9GBV.cif.gz",
+    "call": "python3 -I tools/measure_particle.py --machine DATASETS/ecoli/wwpdb-dna-gyrase-g/9GBV.cif.gz --part gyrA=1 --part gyrB=2 --part DNA=3,4 --out OUT.json",
+    "from": "the E. coli dossier's own structure: its parts are that species' proteins, by entity ids",
+    "sources": [
+     "reference_ecoli"
+    ]
+   },
+   "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (2104, Mycoplasma pneumoniae) on 2026-11-17 found 101 entries of the species; none holds a candidate of this machine."
+  },
+  {
+   "kind": "cascade",
+   "label": "CRISPR surveillance complex (Cascade)",
+   "group": "defence",
+   "group_proposed": true,
+   "plain": "Carries an RNA copied from the cell's record of past viruses, and holds on to DNA that matches it so that the DNA is cut.",
+   "named": {
+    "by": "family signature",
+    "reference": "ecoli",
+    "text": "0 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 5 parts of the E. coli's CRISPR surveillance complex (Cascade): candidates for 0 of those parts (0 of the 5 that the reference's entry holds). For 5 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "sources": [
+     "interpro",
+     "atlas_table",
+     "reference_ecoli"
+    ]
+   },
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "kind",
+     "families",
+     "stands_for",
+     "same_as",
+     "how"
+    ],
+    "rows": [],
+    "counts": {
+     "candidate by family": 0
+    }
+   },
+   "looked_for": {
+    "columns": [
+     "reference",
+     "gene",
+     "tier",
+     "families",
+     "candidates",
+     "outcome"
+    ],
+    "family_columns": [
+     "narrowest",
+     "its name",
+     "matched",
+     "its name",
+     "level"
+    ],
+    "rows": [
+     [
+      "Q46901",
+      "casA",
+      "part",
+      [
+       [
+        "IPR013381",
+        "CRISPR-associated protein Cse1",
+        null,
+        null,
+        "not in the table"
+       ]
+      ],
+      [],
+      "not in the table"
+     ],
+     [
+      "P76632",
+      "casB",
+      "part",
+      [
+       [
+        "IPR013382",
+        "CRISPR-associated protein Cse2",
+        null,
+        null,
+        "not in the table"
+       ]
+      ],
+      [],
+      "not in the table"
+     ],
+     [
+      "Q46899",
+      "casC",
+      "part",
+      [
+       [
+        "IPR010148",
+        "CRISPR-associated protein, CT1975",
+        null,
+        null,
+        "not in the table"
+       ]
+      ],
+      [],
+      "not in the table"
+     ],
+     [
+      "Q46898",
+      "casD",
+      "part",
+      [
+       [
+        "IPR010147",
+        "CRISPR-associated protein, CasD",
+        null,
+        null,
+        "not in the table"
+       ]
+      ],
+      [],
+      "not in the table"
+     ],
+     [
+      "Q46897",
+      "casE",
+      "part",
+      [
+       [
+        "IPR010179",
+        "CRISPR-associated protein Cse3",
+        null,
+        null,
+        "not in the table"
+       ]
+      ],
+      [],
+      "not in the table"
+     ]
+    ],
+    "parts": 5,
+    "with_candidates": 0,
+    "not_in_the_table": [
+     "casA",
+     "casB",
+     "casC",
+     "casD",
+     "casE"
+    ],
+    "cannot_tell": [],
+    "no_family": [],
+    "scans_newest": {
+     "all": "IPR064568"
+    },
+    "held_parts": 5,
+    "held_parts_with_candidates": 0,
+    "note": "A part of the reference is 'part' (held by the reference's entry) or 'part by keyword' (named by its keyword and not held). Each of its narrowest families is matched as 'narrowest' (some line carries it), 'not in the table' (no line carries it, though every group of lines was scanned at a release that knew it: this says what the table holds, not that the species lacks the protein), 'broader' (it is newer than a scan of the table, so the nearest broader Family that some line carries is used) or 'cannot tell' (newer than a scan, and no broader Family is carried). scans_newest gives, for each group of lines, the highest InterPro entry it carries."
+   },
+   "join": {
+    "atlas": "data/proteins/mpneumoniae/proteins.tsv",
+    "by": "the atlas's id (locus_tag)",
+    "candidates": 0,
+    "in_atlas": 0,
+    "not_in_atlas": []
+   },
+   "structure": null,
+   "structure_elsewhere": {
+    "organism": "Escherichia coli; Escherichia coli K-12",
+    "entry": "5H9F",
+    "title": "Crystal structure of E. coli Cascade bound to a PAM-containing dsDNA target at 2.45 angstrom resolution.",
+    "method": "X-RAY DIFFRACTION",
+    "resolution_A": 2.45,
+    "measurable": true,
+    "file": "ecoli/wwpdb-cascade-g/5H9F.cif.gz",
+    "call": "python3 -I tools/measure_particle.py --machine DATASETS/ecoli/wwpdb-cascade-g/5H9F.cif.gz --part casA=1 --part casB=2 --part casC=3 --part casD=4 --part guide RNA=5 --part target DNA=6,7 --part casE=8 --out OUT.json",
+    "from": "the E. coli dossier's own structure: its parts are that species' proteins, by entity ids",
+    "sources": [
+     "reference_ecoli"
+    ]
+   },
+   "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (2104, Mycoplasma pneumoniae) on 2026-11-17 found 101 entries of the species; none holds a candidate of this machine."
+  },
+  {
+   "kind": "drug-efflux-pump",
+   "label": "Multidrug efflux pump",
+   "group": "gates",
+   "group_proposed": true,
+   "plain": "Pushes drugs and other poisons out of a bacterium through both of its membranes.",
+   "named": {
+    "by": "family signature",
+    "reference": "ecoli",
+    "text": "0 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 3 parts of the E. coli's multidrug efflux pump: candidates for 0 of those parts (0 of the 3 that the reference's entry holds). For 3 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "sources": [
+     "interpro",
+     "atlas_table",
+     "reference_ecoli"
+    ]
+   },
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "kind",
+     "families",
+     "stands_for",
+     "same_as",
+     "how"
+    ],
+    "rows": [],
+    "counts": {
+     "candidate by family": 0
+    }
+   },
+   "looked_for": {
+    "columns": [
+     "reference",
+     "gene",
+     "tier",
+     "families",
+     "candidates",
+     "outcome"
+    ],
+    "family_columns": [
+     "narrowest",
+     "its name",
+     "matched",
+     "its name",
+     "level"
+    ],
+    "rows": [
+     [
+      "P0AE06",
+      "acrA",
+      "part",
+      [
+       [
+        "IPR058628",
+        "Multidrug efflux pump subunit AcrA",
+        null,
+        null,
+        "not in the table"
+       ]
+      ],
+      [],
+      "not in the table"
+     ],
+     [
+      "P31224",
+      "acrB",
+      "part",
+      [
+       [
+        "IPR004764",
+        "Multidrug resistance protein MdtF-like",
+        null,
+        null,
+        "not in the table"
+       ]
+      ],
+      [],
+      "not in the table"
+     ],
+     [
+      "P02930",
+      "tolC",
+      "part",
+      [
+       [
+        "IPR058622",
+        "Outer membrane channel protein TolC",
+        null,
+        null,
+        "not in the table"
+       ]
+      ],
+      [],
+      "not in the table"
+     ]
+    ],
+    "parts": 3,
+    "with_candidates": 0,
+    "not_in_the_table": [
+     "acrA",
+     "acrB",
+     "tolC"
+    ],
+    "cannot_tell": [],
+    "no_family": [],
+    "scans_newest": {
+     "all": "IPR064568"
+    },
+    "held_parts": 3,
+    "held_parts_with_candidates": 0,
+    "note": "A part of the reference is 'part' (held by the reference's entry) or 'part by keyword' (named by its keyword and not held). Each of its narrowest families is matched as 'narrowest' (some line carries it), 'not in the table' (no line carries it, though every group of lines was scanned at a release that knew it: this says what the table holds, not that the species lacks the protein), 'broader' (it is newer than a scan of the table, so the nearest broader Family that some line carries is used) or 'cannot tell' (newer than a scan, and no broader Family is carried). scans_newest gives, for each group of lines, the highest InterPro entry it carries."
+   },
+   "join": {
+    "atlas": "data/proteins/mpneumoniae/proteins.tsv",
+    "by": "the atlas's id (locus_tag)",
+    "candidates": 0,
+    "in_atlas": 0,
+    "not_in_atlas": []
+   },
+   "structure": null,
+   "structure_elsewhere": {
+    "organism": "Escherichia coli",
+    "entry": "9TG4",
+    "title": "Structure of the YbjP lipoprotein bound to the AcrABZ-TolC efflux pump",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.17,
+    "measurable": true,
+    "file": "ecoli/wwpdb-drug-efflux-pump-g/9TG4.cif.gz",
+    "call": "python3 -I tools/measure_particle.py --machine DATASETS/ecoli/wwpdb-drug-efflux-pump-g/9TG4.cif.gz --exclude 4,5 --part tolC=1 --part acrA=2 --part acrB=3 --out OUT.json",
+    "from": "the E. coli dossier's own structure: its parts are that species' proteins, by entity ids",
+    "sources": [
+     "reference_ecoli"
+    ]
+   },
+   "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (2104, Mycoplasma pneumoniae) on 2026-11-17 found 101 entries of the species; none holds a candidate of this machine."
   }
  ],
  "not_looked_for": [
@@ -8119,6 +8603,18 @@
   "MPN_001": [
    {
     "machine": "dna-polymerase-iii",
+    "tier": "candidate by family"
+   }
+  ],
+  "MPN_003": [
+   {
+    "machine": "dna-gyrase",
+    "tier": "candidate by family"
+   }
+  ],
+  "MPN_004": [
+   {
+    "machine": "dna-gyrase",
     "tier": "candidate by family"
    }
   ],
@@ -8155,6 +8651,12 @@
   "MPN_117": [
    {
     "machine": "ribosome",
+    "tier": "candidate by family"
+   }
+  ],
+  "MPN_123": [
+   {
+    "machine": "dna-gyrase",
     "tier": "candidate by family"
    }
   ],

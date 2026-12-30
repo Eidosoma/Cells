@@ -1,0 +1,692 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "2NQB": {
+   "entry": "2NQB",
+   "title": "Drosophila Nucleosome Structure",
+   "method": "X-RAY DIFFRACTION",
+   "resolution_A": "2.3",
+   "left_out": [],
+   "whole": {
+    "atoms": 12030,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     11.2,
+     10.6,
+     6.1
+    ],
+    "farthest_nm": [
+     10.6,
+     10.4,
+     6.9
+    ],
+    "middle_98_percent_nm": [
+     9.3,
+     9.1,
+     5.2
+    ],
+    "radius_of_gyration_nm": 3.71
+   },
+   "parts": {
+    "dna": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 5980,
+     "centre_nm": [
+      0.0,
+      0.01,
+      -0.01
+     ],
+     "axes": [
+      [
+       0.9995,
+       0.0099,
+       -0.0293
+      ],
+      [
+       -0.0099,
+       1.0,
+       -0.0005
+      ],
+      [
+       0.0293,
+       0.0008,
+       0.9996
+      ]
+     ],
+     "across_nm": [
+      13.9,
+      13.0,
+      6.0
+     ],
+     "farthest_nm": [
+      10.6,
+      10.4,
+      5.6
+     ],
+     "radius_of_gyration_nm": 4.47
+    },
+    "h3": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 1614,
+     "centre_nm": [
+      0.07,
+      -1.37,
+      0.0
+     ],
+     "axes": [
+      [
+       0.9449,
+       0.0275,
+       -0.3262
+      ],
+      [
+       -0.0283,
+       0.9996,
+       0.0022
+      ],
+      [
+       0.3261,
+       0.0071,
+       0.9453
+      ]
+     ],
+     "across_nm": [
+      8.9,
+      5.4,
+      4.0
+     ],
+     "farthest_nm": [
+      7.2,
+      5.4,
+      4.2
+     ],
+     "radius_of_gyration_nm": 2.5
+    },
+    "h4": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 1340,
+     "centre_nm": [
+      -0.05,
+      -0.54,
+      0.11
+     ],
+     "axes": [
+      [
+       0.7782,
+       -0.0223,
+       -0.6276
+      ],
+      [
+       0.015,
+       0.9997,
+       -0.0169
+      ],
+      [
+       0.6278,
+       0.0038,
+       0.7783
+      ]
+     ],
+     "across_nm": [
+      9.1,
+      5.8,
+      3.0
+     ],
+     "farthest_nm": [
+      8.6,
+      5.8,
+      3.2
+     ],
+     "radius_of_gyration_nm": 2.5
+    },
+    "h2a": {
+     "by": "entities",
+     "ids": [
+      "4"
+     ],
+     "atoms": 1615,
+     "centre_nm": [
+      0.0,
+      0.54,
+      -0.02
+     ],
+     "axes": [
+      [
+       0.7558,
+       0.05,
+       0.6529
+      ],
+      [
+       -0.0519,
+       0.9985,
+       -0.0163
+      ],
+      [
+       -0.6527,
+       -0.0216,
+       0.7573
+      ]
+     ],
+     "across_nm": [
+      9.5,
+      7.4,
+      2.7
+     ],
+     "farthest_nm": [
+      7.9,
+      7.6,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.77
+    },
+    "h2b": {
+     "by": "entities",
+     "ids": [
+      "5"
+     ],
+     "atoms": 1481,
+     "centre_nm": [
+      -0.04,
+      1.36,
+      -0.02
+     ],
+     "axes": [
+      [
+       0.6918,
+       0.0053,
+       0.7221
+      ],
+      [
+       0.7219,
+       0.0167,
+       -0.6918
+      ],
+      [
+       -0.0157,
+       0.9998,
+       0.0078
+      ]
+     ],
+     "across_nm": [
+      8.8,
+      4.9,
+      3.2
+     ],
+     "farthest_nm": [
+      8.2,
+      5.3,
+      3.6
+     ],
+     "radius_of_gyration_nm": 2.37
+    }
+   },
+   "chains": [
+    {
+     "chain": "I",
+     "entity": "1",
+     "description": "alpha-satellite DNA",
+     "atoms": 2990,
+     "centre_nm": [
+      0.01,
+      0.01,
+      -0.04
+     ],
+     "axes": [
+      [
+       0.9994,
+       0.0208,
+       -0.0285
+      ],
+      [
+       -0.0208,
+       0.9998,
+       0.0011
+      ],
+      [
+       0.0285,
+       -0.0005,
+       0.9996
+      ]
+     ],
+     "across_nm": [
+      13.9,
+      13.0,
+      6.0
+     ],
+     "farthest_nm": [
+      10.5,
+      10.4,
+      5.6
+     ],
+     "radius_of_gyration_nm": 4.47
+    },
+    {
+     "chain": "J",
+     "entity": "1",
+     "description": "alpha-satellite DNA",
+     "atoms": 2990,
+     "centre_nm": [
+      -0.01,
+      0.0,
+      0.01
+     ],
+     "axes": [
+      [
+       0.9995,
+       -0.0011,
+       -0.0301
+      ],
+      [
+       0.0011,
+       1.0,
+       -0.0021
+      ],
+      [
+       0.0301,
+       0.0021,
+       0.9995
+      ]
+     ],
+     "across_nm": [
+      13.9,
+      13.0,
+      6.0
+     ],
+     "farthest_nm": [
+      10.4,
+      10.4,
+      5.5
+     ],
+     "radius_of_gyration_nm": 4.47
+    },
+    {
+     "chain": "A",
+     "entity": "2",
+     "description": "Histone H3",
+     "atoms": 807,
+     "centre_nm": [
+      1.71,
+      -1.31,
+      -0.6
+     ],
+     "axes": [
+      [
+       0.0388,
+       0.8425,
+       -0.5373
+      ],
+      [
+       0.9945,
+       0.0197,
+       0.1026
+      ],
+      [
+       0.097,
+       -0.5384,
+       -0.8371
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      4.3,
+      2.3
+     ],
+     "farthest_nm": [
+      5.9,
+      4.6,
+      2.5
+     ],
+     "radius_of_gyration_nm": 1.79
+    },
+    {
+     "chain": "B",
+     "entity": "3",
+     "description": "Histone H4",
+     "atoms": 646,
+     "centre_nm": [
+      1.54,
+      -0.51,
+      -1.03
+     ],
+     "axes": [
+      [
+       -0.1881,
+       0.979,
+       -0.0786
+      ],
+      [
+       -0.1558,
+       0.0493,
+       0.9866
+      ],
+      [
+       0.9697,
+       0.1979,
+       0.1432
+      ]
+     ],
+     "across_nm": [
+      6.0,
+      3.2,
+      2.2
+     ],
+     "farthest_nm": [
+      5.7,
+      4.0,
+      2.1
+     ],
+     "radius_of_gyration_nm": 1.6
+    },
+    {
+     "chain": "C",
+     "entity": "4",
+     "description": "Histone H2A",
+     "atoms": 812,
+     "centre_nm": [
+      -1.45,
+      0.47,
+      -1.34
+     ],
+     "axes": [
+      [
+       0.1898,
+       0.9811,
+       -0.0378
+      ],
+      [
+       0.8226,
+       -0.1379,
+       0.5517
+      ],
+      [
+       0.5361,
+       -0.1358,
+       -0.8332
+      ]
+     ],
+     "across_nm": [
+      7.7,
+      3.4,
+      2.3
+     ],
+     "farthest_nm": [
+      7.6,
+      3.6,
+      2.7
+     ],
+     "radius_of_gyration_nm": 1.96
+    },
+    {
+     "chain": "D",
+     "entity": "5",
+     "description": "Histone H2B",
+     "atoms": 751,
+     "centre_nm": [
+      -1.02,
+      1.36,
+      -1.4
+     ],
+     "axes": [
+      [
+       0.9653,
+       0.2567,
+       -0.048
+      ],
+      [
+       -0.0051,
+       0.2024,
+       0.9793
+      ],
+      [
+       0.2611,
+       -0.9451,
+       0.1967
+      ]
+     ],
+     "across_nm": [
+      5.6,
+      3.6,
+      3.2
+     ],
+     "farthest_nm": [
+      5.3,
+      3.8,
+      3.7
+     ],
+     "radius_of_gyration_nm": 1.65
+    },
+    {
+     "chain": "E",
+     "entity": "2",
+     "description": "Histone H3",
+     "atoms": 807,
+     "centre_nm": [
+      -1.57,
+      -1.43,
+      0.6
+     ],
+     "axes": [
+      [
+       -0.1073,
+       0.8323,
+       0.5439
+      ],
+      [
+       0.9906,
+       0.0431,
+       0.1295
+      ],
+      [
+       0.0843,
+       0.5527,
+       -0.8291
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      4.3,
+      2.3
+     ],
+     "farthest_nm": [
+      5.9,
+      4.6,
+      2.6
+     ],
+     "radius_of_gyration_nm": 1.8
+    },
+    {
+     "chain": "F",
+     "entity": "3",
+     "description": "Histone H4",
+     "atoms": 694,
+     "centre_nm": [
+      -1.53,
+      -0.56,
+      1.18
+     ],
+     "axes": [
+      [
+       0.0512,
+       0.9753,
+       0.2148
+      ],
+      [
+       -0.366,
+       -0.1818,
+       0.9127
+      ],
+      [
+       0.9292,
+       -0.1254,
+       0.3477
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      4.0,
+      2.2
+     ],
+     "farthest_nm": [
+      5.8,
+      4.7,
+      2.3
+     ],
+     "radius_of_gyration_nm": 1.66
+    },
+    {
+     "chain": "G",
+     "entity": "4",
+     "description": "Histone H2A",
+     "atoms": 803,
+     "centre_nm": [
+      1.47,
+      0.61,
+      1.32
+     ],
+     "axes": [
+      [
+       -0.2676,
+       0.9627,
+       0.0413
+      ],
+      [
+       0.8027,
+       0.199,
+       0.5622
+      ],
+      [
+       0.533,
+       0.1836,
+       -0.826
+      ]
+     ],
+     "across_nm": [
+      7.5,
+      3.5,
+      2.3
+     ],
+     "farthest_nm": [
+      7.6,
+      3.5,
+      2.8
+     ],
+     "radius_of_gyration_nm": 1.92
+    },
+    {
+     "chain": "H",
+     "entity": "5",
+     "description": "Histone H2B",
+     "atoms": 730,
+     "centre_nm": [
+      0.97,
+      1.36,
+      1.4
+     ],
+     "axes": [
+      [
+       0.9772,
+       -0.2121,
+       -0.0125
+      ],
+      [
+       -0.0106,
+       -0.1073,
+       0.9942
+      ],
+      [
+       -0.2122,
+       -0.9713,
+       -0.1071
+      ]
+     ],
+     "across_nm": [
+      5.6,
+      3.5,
+      2.9
+     ],
+     "farthest_nm": [
+      5.3,
+      3.7,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.61
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "alpha-satellite DNA",
+     "copies": 2,
+     "sequence_length": 146,
+     "residues_modelled_per_copy": 146.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 20.48
+    },
+    {
+     "entity": "2",
+     "description": "Histone H3",
+     "copies": 2,
+     "sequence_length": 135,
+     "residues_modelled_per_copy": 98.0,
+     "modelled_share": 0.726,
+     "atoms_per_modelled_residue": 8.23
+    },
+    {
+     "entity": "3",
+     "description": "Histone H4",
+     "copies": 2,
+     "sequence_length": 103,
+     "residues_modelled_per_copy": 83.5,
+     "modelled_share": 0.811,
+     "atoms_per_modelled_residue": 8.02
+    },
+    {
+     "entity": "4",
+     "description": "Histone H2A",
+     "copies": 2,
+     "sequence_length": 123,
+     "residues_modelled_per_copy": 105.5,
+     "modelled_share": 0.858,
+     "atoms_per_modelled_residue": 7.65
+    },
+    {
+     "entity": "5",
+     "description": "Histone H2B",
+     "copies": 2,
+     "sequence_length": 123,
+     "residues_modelled_per_copy": 94.0,
+     "modelled_share": 0.764,
+     "atoms_per_modelled_residue": 7.88
+    }
+   ]
+  }
+ }
+}

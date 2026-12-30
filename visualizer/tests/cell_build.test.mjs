@@ -171,7 +171,7 @@ class Keeper {
       scale: (id, anchor) => standIn(`${zone}:scale:${id}`, `scale:${id}`, { kind: "scale", bound: Boolean(lens.model.get(id)) }, anchor),
       // A cell's own proteins by kind (cell_dress.js, ProteinsPart): a mesh for each shape, its marks beside it.
       proteins: (shapes, marks) => {
-        const part = standIn(`${zone}:proteins`, "proteins", { kind: "proteins" }), worn = part.material({ roughness: 0.55, rim: 0.2 });
+        const part = Object.assign(standIn(`${zone}:proteins`, "proteins", { kind: "proteins" }), { register: (surface) => surface }), worn = part.material({ roughness: 0.55, rim: 0.2 });
         shapes.forEach((shape, which) => part.add(instanced(shape, worn, marks.filter((mark) => mark.shape === which).map(({ position, turn, radius }) => ({ position, turn, scale: radius })))));
         return part;
       },
@@ -239,6 +239,11 @@ class Keeper {
               colours.instance[2] += c.b;
             }
           }
+        } else if (node.geometry?.attributes?.ball) {
+          // A crowd drawn as one thing (parts/proteins_crowd.js): a copy at each ball's place, of its radius.
+          const { ball } = node.geometry.attributes;
+          instances += node.geometry.instanceCount;
+          for (let index = 0; index < node.geometry.instanceCount; index++) placements.push(whole.multiplyMatrices(node.matrixWorld, m.makeScale(ball.getW(index), ball.getW(index), ball.getW(index)).setPosition(ball.getX(index), ball.getY(index), ball.getZ(index))).clone());
         } else placements.push(node.matrixWorld);
         const position = node.geometry?.attributes?.position;
         const colour = node.geometry?.attributes?.color;

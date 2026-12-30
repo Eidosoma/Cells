@@ -1,0 +1,1462 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part dark-lower's centre to the part dark-upper's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "3J9K": {
+   "entry": "3J9K",
+   "title": "Structure of Dark apoptosome in complex with Dronc CARD domain",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "4.1",
+   "left_out": [],
+   "whole": {
+    "atoms": 126080,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ],
+     [
+      0.0,
+      -1.0,
+      0.0
+     ]
+    ],
+    "across_nm": [
+     26.4,
+     26.4,
+     21.7
+    ],
+    "farthest_nm": [
+     29.8,
+     29.8,
+     17.7
+    ],
+    "middle_98_percent_nm": [
+     24.7,
+     24.7,
+     16.2
+    ],
+    "radius_of_gyration_nm": 9.66
+   },
+   "frame": {
+    "from": "dark-lower",
+    "to": "dark-upper",
+    "between_centres_nm": 9.6
+   },
+   "parts": {
+    "dark-lower": {
+     "by": "chains",
+     "ids": [
+      "C",
+      "E",
+      "G",
+      "I",
+      "K",
+      "M",
+      "O",
+      "Q"
+     ],
+     "atoms": 56320,
+     "centre_nm": [
+      0.0,
+      -4.81,
+      0.0
+     ],
+     "axes": [
+      [
+       0.9614,
+       0.0,
+       0.2751
+      ],
+      [
+       -0.2751,
+       0.0,
+       0.9614
+      ],
+      [
+       0.0,
+       -1.0,
+       0.0
+      ]
+     ],
+     "across_nm": [
+      26.9,
+      26.9,
+      7.8
+     ],
+     "farthest_nm": [
+      28.2,
+      28.2,
+      8.1
+     ],
+     "radius_of_gyration_nm": 8.68
+    },
+    "dark-upper": {
+     "by": "chains",
+     "ids": [
+      "A",
+      "S",
+      "U",
+      "W",
+      "Y",
+      "a",
+      "c",
+      "e"
+     ],
+     "atoms": 56320,
+     "centre_nm": [
+      0.0,
+      4.81,
+      0.0
+     ],
+     "axes": [
+      [
+       0.9362,
+       0.0,
+       -0.3514
+      ],
+      [
+       0.3514,
+       0.0,
+       0.9362
+      ],
+      [
+       0.0,
+       -1.0,
+       0.0
+      ]
+     ],
+     "across_nm": [
+      26.9,
+      26.9,
+      7.8
+     ],
+     "farthest_nm": [
+      28.2,
+      28.2,
+      8.1
+     ],
+     "radius_of_gyration_nm": 8.68
+    },
+    "dronc": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 13440,
+     "centre_nm": [
+      0.0,
+      0.0,
+      0.0
+     ],
+     "axes": [
+      [
+       0.1769,
+       0.0,
+       0.9842
+      ],
+      [
+       0.9842,
+       0.0,
+       -0.1769
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ]
+     ],
+     "across_nm": [
+      22.2,
+      22.2,
+      4.5
+     ],
+     "farthest_nm": [
+      17.8,
+      17.8,
+      5.9
+     ],
+     "radius_of_gyration_nm": 7.11
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      7.7,
+      4.81,
+      -0.69
+     ],
+     "axes": [
+      [
+       0.9695,
+       0.1516,
+       0.1924
+      ],
+      [
+       -0.2334,
+       0.8104,
+       0.5373
+      ],
+      [
+       -0.0744,
+       -0.5659,
+       0.8211
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      6.85,
+      0.62,
+      -1.2
+     ],
+     "axes": [
+      [
+       0.7686,
+       0.6164,
+       -0.1709
+      ],
+      [
+       0.1901,
+       0.0348,
+       0.9811
+      ],
+      [
+       0.6108,
+       -0.7866,
+       -0.0904
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      -7.7,
+      -4.81,
+      -0.66
+     ],
+     "axes": [
+      [
+       0.9689,
+       0.1516,
+       -0.1954
+      ],
+      [
+       -0.235,
+       0.8104,
+       -0.5366
+      ],
+      [
+       0.077,
+       0.5659,
+       0.8209
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "D",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      -6.85,
+      -0.62,
+      -1.18
+     ],
+     "axes": [
+      [
+       0.7692,
+       0.6164,
+       0.1684
+      ],
+      [
+       -0.1871,
+       -0.0348,
+       0.9817
+      ],
+      [
+       0.611,
+       -0.7866,
+       0.0885
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "E",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      -4.98,
+      -4.81,
+      -5.92
+     ],
+     "axes": [
+      [
+       0.8233,
+       0.1516,
+       0.547
+      ],
+      [
+       0.2132,
+       0.8104,
+       -0.5456
+      ],
+      [
+       -0.526,
+       0.5659,
+       0.6349
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "F",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      -4.01,
+      -0.62,
+      -5.68
+     ],
+     "axes": [
+      [
+       0.4248,
+       0.6164,
+       0.663
+      ],
+      [
+       0.8265,
+       0.0348,
+       -0.5619
+      ],
+      [
+       -0.3695,
+       0.7866,
+       -0.4947
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "G",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      0.66,
+      -4.81,
+      -7.7
+     ],
+     "axes": [
+      [
+       0.1954,
+       0.1516,
+       0.9689
+      ],
+      [
+       0.5366,
+       0.8104,
+       -0.235
+      ],
+      [
+       -0.8209,
+       0.5659,
+       0.077
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "H",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      1.18,
+      -0.62,
+      -6.85
+     ],
+     "axes": [
+      [
+       -0.1684,
+       0.6164,
+       0.7692
+      ],
+      [
+       0.9817,
+       0.0348,
+       0.1871
+      ],
+      [
+       0.0885,
+       0.7866,
+       -0.611
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "I",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      5.92,
+      -4.81,
+      -4.98
+     ],
+     "axes": [
+      [
+       -0.547,
+       0.1516,
+       0.8233
+      ],
+      [
+       0.5456,
+       0.8104,
+       0.2132
+      ],
+      [
+       -0.6349,
+       0.5659,
+       -0.526
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "J",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      5.68,
+      -0.62,
+      -4.01
+     ],
+     "axes": [
+      [
+       0.663,
+       -0.6164,
+       -0.4248
+      ],
+      [
+       0.5619,
+       0.0348,
+       0.8265
+      ],
+      [
+       -0.4947,
+       -0.7866,
+       0.3695
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "K",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      7.7,
+      -4.81,
+      0.66
+     ],
+     "axes": [
+      [
+       0.9689,
+       -0.1516,
+       -0.1954
+      ],
+      [
+       0.235,
+       0.8104,
+       0.5366
+      ],
+      [
+       0.077,
+       -0.5659,
+       0.8209
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "L",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      6.85,
+      -0.62,
+      1.18
+     ],
+     "axes": [
+      [
+       0.7692,
+       -0.6164,
+       0.1684
+      ],
+      [
+       -0.1871,
+       0.0348,
+       0.9817
+      ],
+      [
+       -0.611,
+       -0.7866,
+       -0.0885
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "M",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      4.98,
+      -4.81,
+      5.92
+     ],
+     "axes": [
+      [
+       0.8233,
+       -0.1516,
+       0.547
+      ],
+      [
+       -0.2132,
+       0.8104,
+       0.5456
+      ],
+      [
+       -0.526,
+       -0.5659,
+       0.6349
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "N",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      4.01,
+      -0.62,
+      5.68
+     ],
+     "axes": [
+      [
+       0.4248,
+       -0.6164,
+       0.663
+      ],
+      [
+       0.8265,
+       -0.0348,
+       -0.5619
+      ],
+      [
+       0.3695,
+       0.7866,
+       0.4947
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "O",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      -0.66,
+      -4.81,
+      7.7
+     ],
+     "axes": [
+      [
+       0.1954,
+       -0.1516,
+       0.9689
+      ],
+      [
+       -0.5366,
+       0.8104,
+       0.235
+      ],
+      [
+       -0.8209,
+       -0.5659,
+       0.077
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "P",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      -1.18,
+      -0.62,
+      6.85
+     ],
+     "axes": [
+      [
+       -0.1684,
+       -0.6164,
+       0.7692
+      ],
+      [
+       0.9817,
+       -0.0348,
+       0.1871
+      ],
+      [
+       -0.0885,
+       0.7866,
+       0.611
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "Q",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      -5.92,
+      -4.81,
+      4.98
+     ],
+     "axes": [
+      [
+       -0.547,
+       -0.1516,
+       0.8233
+      ],
+      [
+       -0.5456,
+       0.8104,
+       -0.2132
+      ],
+      [
+       -0.6349,
+       -0.5659,
+       -0.526
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "R",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      -5.68,
+      -0.62,
+      4.01
+     ],
+     "axes": [
+      [
+       0.663,
+       0.6164,
+       -0.4248
+      ],
+      [
+       0.5619,
+       -0.0348,
+       0.8265
+      ],
+      [
+       0.4947,
+       -0.7866,
+       -0.3695
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "S",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      5.93,
+      4.81,
+      4.96
+     ],
+     "axes": [
+      [
+       0.5495,
+       0.1516,
+       0.8216
+      ],
+      [
+       -0.545,
+       0.8104,
+       0.2149
+      ],
+      [
+       -0.6333,
+       -0.5659,
+       0.528
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "T",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      5.69,
+      0.62,
+      3.99
+     ],
+     "axes": [
+      [
+       0.6643,
+       0.6164,
+       0.4227
+      ],
+      [
+       -0.5593,
+       0.0348,
+       0.8282
+      ],
+      [
+       0.4958,
+       -0.7866,
+       0.3679
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "U",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      0.69,
+      4.81,
+      7.7
+     ],
+     "axes": [
+      [
+       -0.1924,
+       0.1516,
+       0.9695
+      ],
+      [
+       -0.5373,
+       0.8104,
+       -0.2334
+      ],
+      [
+       -0.8211,
+       -0.5658,
+       -0.0744
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "V",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      1.2,
+      0.62,
+      6.85
+     ],
+     "axes": [
+      [
+       0.1709,
+       0.6164,
+       0.7686
+      ],
+      [
+       0.9811,
+       -0.0348,
+       -0.1901
+      ],
+      [
+       -0.0904,
+       0.7866,
+       -0.6108
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "W",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      -4.96,
+      4.81,
+      5.93
+     ],
+     "axes": [
+      [
+       0.8216,
+       -0.1516,
+       -0.5495
+      ],
+      [
+       -0.2149,
+       0.8104,
+       -0.545
+      ],
+      [
+       0.528,
+       0.5659,
+       0.6333
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "X",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      -3.99,
+      0.62,
+      5.69
+     ],
+     "axes": [
+      [
+       -0.4227,
+       0.6164,
+       0.6643
+      ],
+      [
+       0.8282,
+       -0.0348,
+       0.5593
+      ],
+      [
+       0.3679,
+       0.7866,
+       -0.4958
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "Y",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      -7.7,
+      4.81,
+      0.69
+     ],
+     "axes": [
+      [
+       0.9695,
+       -0.1516,
+       0.1924
+      ],
+      [
+       0.2334,
+       0.8104,
+       -0.5373
+      ],
+      [
+       -0.0744,
+       0.5659,
+       0.8211
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "Z",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      -6.85,
+      0.62,
+      1.2
+     ],
+     "axes": [
+      [
+       0.7686,
+       -0.6164,
+       -0.1709
+      ],
+      [
+       0.1901,
+       -0.0348,
+       0.9811
+      ],
+      [
+       -0.6108,
+       -0.7866,
+       0.0904
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "a",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      -5.93,
+      4.81,
+      -4.96
+     ],
+     "axes": [
+      [
+       0.5495,
+       -0.1516,
+       0.8216
+      ],
+      [
+       0.545,
+       0.8104,
+       -0.2149
+      ],
+      [
+       -0.6333,
+       0.5659,
+       0.528
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "b",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      -5.69,
+      0.62,
+      -3.99
+     ],
+     "axes": [
+      [
+       0.6643,
+       -0.6164,
+       0.4227
+      ],
+      [
+       -0.5593,
+       -0.0348,
+       0.8282
+      ],
+      [
+       -0.4958,
+       -0.7866,
+       -0.3679
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "c",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      -0.69,
+      4.81,
+      -7.7
+     ],
+     "axes": [
+      [
+       -0.1924,
+       -0.1516,
+       0.9695
+      ],
+      [
+       0.5373,
+       0.8104,
+       0.2334
+      ],
+      [
+       -0.8211,
+       0.5659,
+       -0.0744
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "d",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      -1.2,
+      0.62,
+      -6.85
+     ],
+     "axes": [
+      [
+       0.1709,
+       -0.6164,
+       0.7686
+      ],
+      [
+       0.9811,
+       0.0348,
+       -0.1901
+      ],
+      [
+       0.0904,
+       0.7866,
+       0.6108
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    },
+    {
+     "chain": "e",
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "atoms": 7040,
+     "centre_nm": [
+      4.96,
+      4.81,
+      -5.93
+     ],
+     "axes": [
+      [
+       0.8216,
+       0.1516,
+       -0.5495
+      ],
+      [
+       0.2149,
+       0.8104,
+       0.545
+      ],
+      [
+       0.528,
+       -0.5659,
+       0.6333
+      ]
+     ],
+     "across_nm": [
+      14.4,
+      8.5,
+      5.5
+     ],
+     "farthest_nm": [
+      13.8,
+      8.8,
+      6.7
+     ],
+     "radius_of_gyration_nm": 3.94
+    },
+    {
+     "chain": "f",
+     "entity": "2",
+     "description": "Caspase Nc",
+     "atoms": 840,
+     "centre_nm": [
+      3.99,
+      0.62,
+      -5.69
+     ],
+     "axes": [
+      [
+       -0.4227,
+       -0.6164,
+       0.6643
+      ],
+      [
+       0.8282,
+       0.0348,
+       0.5593
+      ],
+      [
+       -0.3679,
+       0.7866,
+       0.4958
+      ]
+     ],
+     "across_nm": [
+      4.4,
+      2.9,
+      2.9
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      3.3
+     ],
+     "radius_of_gyration_nm": 1.35
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Apaf-1 related killer DARK",
+     "copies": 16,
+     "sequence_length": 1102,
+     "residues_modelled_per_copy": 1063.0,
+     "modelled_share": 0.965,
+     "atoms_per_modelled_residue": 6.62
+    },
+    {
+     "entity": "2",
+     "description": "Caspase Nc",
+     "copies": 16,
+     "sequence_length": 450,
+     "residues_modelled_per_copy": 102.0,
+     "modelled_share": 0.227,
+     "atoms_per_modelled_residue": 8.24
+    }
+   ]
+  }
+ }
+}

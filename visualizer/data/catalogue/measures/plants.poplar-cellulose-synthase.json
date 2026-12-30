@@ -1,0 +1,231 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:186-205,211-232,768-788,800-823,887-907,919-938,950-970; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "8G27": {
+   "entry": "8G27",
+   "title": "Hybrid aspen cellulose synthase-8 bound to UDP",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.3",
+   "left_out": [],
+   "whole": {
+    "atoms": 33724,
+    "axes": [
+     [
+      0.9982,
+      -0.0595,
+      0.0
+     ],
+     [
+      -0.0035,
+      -0.0586,
+      0.9983
+     ],
+     [
+      -0.0594,
+      -0.9965,
+      -0.0587
+     ]
+    ],
+    "across_nm": [
+     11.9,
+     11.8,
+     10.4
+    ],
+    "farthest_nm": [
+     12.4,
+     12.8,
+     9.9
+    ],
+    "middle_98_percent_nm": [
+     10.2,
+     10.4,
+     8.6
+    ],
+    "radius_of_gyration_nm": 4.4
+   },
+   "frame": {
+    "turn": {
+     "chains": [
+      "D",
+      "I",
+      "C"
+     ],
+     "turns_deg": [
+      119.7,
+      119.6
+     ],
+     "axes_apart_deg": 0.52,
+     "fit_rms_nm": 0.08
+    },
+    "up": {
+     "entity": "1",
+     "residues": [
+      [
+       186,
+       205
+      ],
+      [
+       211,
+       232
+      ],
+      [
+       768,
+       788
+      ],
+      [
+       800,
+       823
+      ],
+      [
+       887,
+       907
+      ],
+      [
+       919,
+       938
+      ],
+      [
+       950,
+       970
+      ]
+     ],
+     "from_the_middle_nm": 3.0
+    }
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "D",
+     "entity": "1",
+     "description": "Cellulose synthase",
+     "atoms": 10992,
+     "centre_nm": [
+      3.29,
+      -0.1,
+      0.31
+     ],
+     "axes": [
+      [
+       -0.1554,
+       0.9872,
+       -0.0373
+      ],
+      [
+       0.8983,
+       0.1255,
+       -0.4211
+      ],
+      [
+       -0.411,
+       -0.0989,
+       -0.9063
+      ]
+     ],
+     "across_nm": [
+      10.3,
+      6.0,
+      5.7
+     ],
+     "farthest_nm": [
+      9.9,
+      6.7,
+      6.4
+     ],
+     "radius_of_gyration_nm": 2.96
+    },
+    {
+     "chain": "I",
+     "entity": "1",
+     "description": "Cellulose synthase",
+     "atoms": 11384,
+     "centre_nm": [
+      -1.89,
+      0.05,
+      2.56
+     ],
+     "axes": [
+      [
+       0.0802,
+       0.9696,
+       -0.231
+      ],
+      [
+       0.0131,
+       0.2307,
+       0.9729
+      ],
+      [
+       0.9967,
+       -0.0811,
+       0.0058
+      ]
+     ],
+     "across_nm": [
+      10.7,
+      6.3,
+      5.7
+     ],
+     "farthest_nm": [
+      10.1,
+      6.5,
+      6.4
+     ],
+     "radius_of_gyration_nm": 3.05
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "Cellulose synthase",
+     "atoms": 11348,
+     "centre_nm": [
+      -1.29,
+      0.05,
+      -2.87
+     ],
+     "axes": [
+      [
+       0.1159,
+       0.9728,
+       0.2006
+      ],
+      [
+       0.8534,
+       -0.2009,
+       0.4811
+      ],
+      [
+       0.5083,
+       0.1154,
+       -0.8534
+      ]
+     ],
+     "across_nm": [
+      10.6,
+      6.3,
+      5.7
+     ],
+     "farthest_nm": [
+      10.3,
+      6.6,
+      6.4
+     ],
+     "radius_of_gyration_nm": 3.03
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Cellulose synthase",
+     "copies": 3,
+     "sequence_length": 991,
+     "residues_modelled_per_copy": 709.7,
+     "modelled_share": 0.716,
+     "atoms_per_modelled_residue": 15.84
+    }
+   ]
+  }
+ }
+}

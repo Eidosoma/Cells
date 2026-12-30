@@ -74,7 +74,8 @@ tool and its MANIFEST line says so.
   the file, `--exclude` for every entity that is not the machine (nucleic acids that are not its
   parts, other organisms' proteins, partners of the species), `--part NAME=ENTITY,...` for the rest,
   by sub-term or keyword where gather.json gives them, else by gene, and a frame where two parts
-  name one. Where the first biological assembly holds other chains than the deposited model, the
+  name one. A nucleic acid that gather.json names under `rna_entities`, in the entry's own words, is a part: an RNA, or
+  since 29 December 2026 a DNA (a nucleosome's, or the piece gyrase holds), and its role in the dossier says which. Where the first biological assembly holds other chains than the deposited model, the
   assembly's file is the one named. A size so measured is the viewer's own; the database states none.
 - **Copies, in UniProt's words.** `uniprot_subunit` gives, for each part, the sentences of its UniProt
   SUBUNIT comment that say how many copies go together (a word for a homo-oligomer, a ring named by

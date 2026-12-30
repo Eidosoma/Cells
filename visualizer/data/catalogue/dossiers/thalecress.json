@@ -26883,6 +26883,2075 @@
      "paxdb"
     ]
    }
+  },
+  {
+   "kind": "nucleosome",
+   "label": "Nucleosome",
+   "group": "dna",
+   "group_proposed": true,
+   "plain": "A core of eight histone proteins with DNA wound round it, the first step in packing a chromosome.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q8RVQ9",
+      "CENH3",
+      "Histone H3-like centromeric protein CENH3",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9XFH4",
+      "DDM1",
+      "Chromatin remodeling protein DDM1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "F4HV91",
+      "F4HV91",
+      "Winged helix-turn-helix transcription repressor DNA-binding protein",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "F4HV92",
+      "F4HV92",
+      "Winged-helix DNA-binding transcription factor family protein",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "F4HV94",
+      "F4HV94",
+      "Winged-helix DNA-binding transcription factor family protein",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "F4I7L1",
+      "F4I7L1",
+      "Telomere repeat-binding factor 4",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "F4IEY4",
+      "F4IEY4",
+      "Telomere repeat-binding factor 5",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "F4KCH5",
+      "F4KCH5",
+      "Winged-helix DNA-binding transcription factor family protein",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "O23628",
+      "H2AV",
+      "Histone H2A variant 1",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "O23629",
+      "H2B",
+      "Histone H2B.6",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "F4IPK9",
+      "HIS1-3",
+      "Histone H1-3",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q43386",
+      "HMGA",
+      "HMG-Y-related protein A",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9LSK7",
+      "HON4",
+      "Winged-helix DNA-binding transcription factor family protein",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "F4HYJ1",
+      "HON5",
+      "High mobility group A5",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P59226",
+      "HTR2",
+      "Histone H3.1",
+      "part",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [
+       "1"
+      ],
+      true
+     ],
+     [
+      "P59169",
+      "HTR4",
+      "Histone H3.3",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9FXI7",
+      "MGH3",
+      "Histone H3-like 2",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "O04848",
+      "O04848",
+      "Probable histone H2AXa",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "O81826",
+      "O81826",
+      "Probable histone H2A.3",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "P26568",
+      "P26568",
+      "Histone H1.1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P26569",
+      "P26569",
+      "Histone H1.2",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P40283",
+      "P40283",
+      "Histone H2B.11",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "P59259",
+      "P59259",
+      "Histone H4",
+      "part",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [
+       "2"
+      ],
+      true
+     ],
+     [
+      "Q9C681",
+      "Q9C681",
+      "Probable histone H2A.1",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9C944",
+      "Q9C944",
+      "Probable histone H2A variant 3",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9FFC0",
+      "Q9FFC0",
+      "Histone H2B.10",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9FJE8",
+      "Q9FJE8",
+      "Probable histone H2A.7",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9FKQ3",
+      "Q9FKQ3",
+      "Histone H3-like 5",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9FX60",
+      "Q9FX60",
+      "Histone H3-like 1",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9LFF6",
+      "Q9LFF6",
+      "Histone H2B.8",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9LHQ5",
+      "Q9LHQ5",
+      "Probable histone H2A.2",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9LQQ4",
+      "Q9LQQ4",
+      "Histone H2B.1",
+      "part",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [
+       "4"
+      ],
+      true
+     ],
+     [
+      "Q9LR02",
+      "Q9LR02",
+      "Histone H3-like 3",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9LXU8",
+      "Q9LXU8",
+      "Histone H3-like 4",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9LZ45",
+      "Q9LZ45",
+      "Histone H2B.9",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9LZ46",
+      "Q9LZ46",
+      "Probable histone H2A.4",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9LZT0",
+      "Q9LZT0",
+      "Histone H2B.7",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9S9K7",
+      "Q9S9K7",
+      "Probable histone H2AXb",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9SF55",
+      "Q9SF55",
+      "Histone H2B.5",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9SGE3",
+      "Q9SGE3",
+      "Histone H2B.2",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9SI96",
+      "Q9SI96",
+      "Histone H2B.3",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9SII0",
+      "Q9SII0",
+      "Probable histone H2A variant 2",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9T0H7",
+      "Q9T0H7",
+      "Histone H2A.8",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9ZUS0",
+      "Q9ZUS0",
+      "Histone H2B.4",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q94F49",
+      "Q94F49",
+      "Probable histone H2A.5",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9LD28",
+      "RAT5",
+      "Histone H2A.6",
+      "part",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [
+       "3"
+      ],
+      true
+     ],
+     [
+      "Q8VWK4",
+      "TRB1",
+      "Telomere repeat-binding factor 1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9FJW5",
+      "TRB2",
+      "Telomere repeat-binding factor 2",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9M2X3",
+      "TRB3",
+      "Telomere repeat-binding factor 3",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 16,
+     "part": 4,
+     "part by keyword": 29
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/thalecress/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 33,
+    "parts_in_atlas": 33,
+    "held_by_entry": 4,
+    "all": 49,
+    "all_in_atlas": 49,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0000786",
+      "nucleosome"
+     ]
+    ],
+    "keyword": [
+     "Nucleosome core"
+    ],
+    "seed": null,
+    "count": 49,
+    "seed_text": null,
+    "text": "49 of the species' UniProt entries in its atlas carry the Gene Ontology's term nucleosome (GO:0000786) or a narrower one; 33 of them also carry UniProt's keyword Nucleosome core.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": {
+    "entry": "9K40",
+    "title": "Cryo-EM structure of Arabidopsis thaliana H2A-nucleosome with Arabidopsis native 147bp DNA 15.2.2 (C2 symmetry)",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.15,
+    "released": "2025-05-14",
+    "organism": "Arabidopsis thaliana",
+    "same_organism": true,
+    "measurable": true,
+    "measurable_says": "It holds 4 of the 33 proteins sought, and their residues with coordinates add up to 2.91 whole proteins.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 33,
+     "present": 4,
+     "nearly_whole": 1,
+     "equivalents": 2.91,
+     "copies": 8,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "thalecress/wwpdb-nucleosome-g/9K40.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 10 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "Histone H3.1",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P59226"
+      ],
+      "gene": "HTR2",
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.706,
+      "of_protein": 0.706,
+      "role": "part",
+      "part": "HTR2",
+      "file_reference": [
+       "P59226"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "2",
+      "description": "Histone H4",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P59259"
+      ],
+      "gene": "P59259",
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.777,
+      "of_protein": 0.777,
+      "role": "part",
+      "part": "P59259",
+      "file_reference": [
+       "P59259"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "3",
+      "description": "Histone H2A.6",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q9LD28"
+      ],
+      "gene": "RAT5",
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.8,
+      "of_protein": 0.8,
+      "role": "part",
+      "part": "RAT5",
+      "file_reference": [
+       "Q9LD28"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "4",
+      "description": "Histone H2B.1",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q9LQQ4"
+      ],
+      "gene": "Q9LQQ4",
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.628,
+      "of_protein": 0.628,
+      "role": "part",
+      "part": "Q9LQQ4",
+      "file_reference": [
+       "Q9LQQ4"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "5",
+      "description": "15.2.2 DNA (147-MER)",
+      "type": "polydeoxyribonucleotide",
+      "accessions": [],
+      "gene": null,
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.986,
+      "of_protein": null,
+      "role": "part (DNA)",
+      "part": "DNA",
+      "file_reference": null,
+      "file_agrees": null
+     },
+     {
+      "id": "6",
+      "description": "15.2.2 DNA (147-MER)",
+      "type": "polydeoxyribonucleotide",
+      "accessions": [],
+      "gene": null,
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.986,
+      "of_protein": null,
+      "role": "part (DNA)",
+      "part": "DNA",
+      "file_reference": null,
+      "file_agrees": null
+     }
+    ],
+    "measure": {
+     "exclude": [],
+     "parts": {
+      "HTR2": [
+       "1"
+      ],
+      "P59259": [
+       "2"
+      ],
+      "RAT5": [
+       "3"
+      ],
+      "Q9LQQ4": [
+       "4"
+      ],
+      "DNA": [
+       "5",
+       "6"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/thalecress/wwpdb-nucleosome-g/9K40.cif.gz --part HTR2=1 --part P59259=2 --part RAT5=3 --part Q9LQQ4=4 --part DNA=5,6 --out OUT.json"
+    },
+    "chosen_by": "9K42, the rule's first, and 9K40 hold the same canonical histones at 3.14 and 3.15 Å; the DNA of 9K42 is an artificial sequence, that of 9K40 is thale cress's own.",
+    "candidates": [
+     {
+      "entry": "9K42",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.14,
+      "present": 4,
+      "whole": 1,
+      "equivalents": 2.91,
+      "copies": 8,
+      "others": 2
+     },
+     {
+      "entry": "9K40",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.15,
+      "present": 4,
+      "whole": 1,
+      "equivalents": 2.91,
+      "copies": 8,
+      "others": 2
+     },
+     {
+      "entry": "9K44",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.22,
+      "present": 4,
+      "whole": 1,
+      "equivalents": 2.91,
+      "copies": 8,
+      "others": 2
+     },
+     {
+      "entry": "9K45",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 2.71,
+      "present": 4,
+      "whole": 0,
+      "equivalents": 2.88,
+      "copies": 8,
+      "others": 2
+     },
+     {
+      "entry": "9K3Z",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 2.75,
+      "present": 4,
+      "whole": 0,
+      "equivalents": 2.88,
+      "copies": 8,
+      "others": 2
+     },
+     {
+      "entry": "9K41",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 2.81,
+      "present": 4,
+      "whole": 0,
+      "equivalents": 2.8,
+      "copies": 8,
+      "others": 2
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 69,
+     "read": 69,
+     "file": "thalecress/rcsb-machines-g/search_nucleosome.json"
+    },
+    "sources": [
+     "pdb9k40"
+    ],
+    "in_entry_only": {
+     "count": 0,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": []
+    }
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "3702-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "1343183694",
+    "dataset_name": "A.thaliana - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "O23628",
+      "H2AV",
+      85.8
+     ],
+     [
+      "O23629",
+      "H2B",
+      489.0
+     ],
+     [
+      "P59169",
+      "HTR4",
+      548.0
+     ],
+     [
+      "Q9FXI7",
+      "MGH3",
+      336.0
+     ],
+     [
+      "O04848",
+      "O04848",
+      151.0
+     ],
+     [
+      "O81826",
+      "O81826",
+      231.0
+     ],
+     [
+      "P40283",
+      "P40283",
+      463.0
+     ],
+     [
+      "P59259",
+      "P59259",
+      6693.0
+     ],
+     [
+      "Q9C681",
+      "Q9C681",
+      244.0
+     ],
+     [
+      "Q9C944",
+      "Q9C944",
+      101.0
+     ],
+     [
+      "Q9FFC0",
+      "Q9FFC0",
+      460.0
+     ],
+     [
+      "Q9FJE8",
+      "Q9FJE8",
+      179.0
+     ],
+     [
+      "Q9FKQ3",
+      "Q9FKQ3",
+      640.0
+     ],
+     [
+      "Q9FX60",
+      "Q9FX60",
+      338.0
+     ],
+     [
+      "Q9LFF6",
+      "Q9LFF6",
+      371.0
+     ],
+     [
+      "Q9LHQ5",
+      "Q9LHQ5",
+      123.0
+     ],
+     [
+      "Q9LQQ4",
+      "Q9LQQ4",
+      453.0
+     ],
+     [
+      "Q9LR02",
+      "Q9LR02",
+      416.0
+     ],
+     [
+      "Q9LXU8",
+      "Q9LXU8",
+      2.21
+     ],
+     [
+      "Q9LZ45",
+      "Q9LZ45",
+      363.0
+     ],
+     [
+      "Q9LZ46",
+      "Q9LZ46",
+      105.0
+     ],
+     [
+      "Q9LZT0",
+      "Q9LZT0",
+      436.0
+     ],
+     [
+      "Q9S9K7",
+      "Q9S9K7",
+      152.0
+     ],
+     [
+      "Q9SF55",
+      "Q9SF55",
+      79.7
+     ],
+     [
+      "Q9SGE3",
+      "Q9SGE3",
+      0.886
+     ],
+     [
+      "Q9SI96",
+      "Q9SI96",
+      399.0
+     ],
+     [
+      "Q9SII0",
+      "Q9SII0",
+      84.4
+     ],
+     [
+      "Q9T0H7",
+      "Q9T0H7",
+      27.5
+     ],
+     [
+      "Q9ZUS0",
+      "Q9ZUS0",
+      386.0
+     ],
+     [
+      "Q94F49",
+      "Q94F49",
+      125.0
+     ],
+     [
+      "Q9LD28",
+      "RAT5",
+      229.0
+     ]
+    ],
+    "missing": [
+     "Q8RVQ9",
+     "P59226"
+    ],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "p97",
+   "label": "p97 (VCP)",
+   "group": "breaking",
+   "group_proposed": false,
+   "plain": "A ring of six that pulls proteins out of membranes and assemblies and unfolds them, often on their way to the proteasome.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "P54609",
+      "CDC48A",
+      "Cell division control protein 48 homolog A",
+      "part",
+      [
+       "GO:0034098"
+      ],
+      [],
+      [
+       "1"
+      ],
+      true
+     ],
+     [
+      "Q9SCN8",
+      "CDC48D",
+      "Cell division control protein 48 homolog D",
+      "named",
+      [
+       "GO:0034098"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9LZF6",
+      "CDC48E",
+      "Cell division control protein 48 homolog E",
+      "named",
+      [
+       "GO:0034098"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "O82264",
+      "NPL4A",
+      "NPL4-like protein A",
+      "part",
+      [
+       "GO:0034098"
+      ],
+      [],
+      [
+       "2"
+      ],
+      true
+     ],
+     [
+      "Q9LYC2",
+      "NPL4B",
+      "NPL4-like protein B",
+      "named",
+      [
+       "GO:0034098"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 3,
+     "part": 2
+    }
+   },
+   "uniprot_subunit": {
+    "note": "The sentences of each part's UniProt entry (its SUBUNIT comment) that say how many copies of the protein go together, in UniProt's own words, its evidence tags left out.",
+    "sources": [
+     "uniprot"
+    ],
+    "items": [
+     {
+      "id": "P54609",
+      "gene": "CDC48A",
+      "says": [
+       "Homohexamer (PubMed:15498773, PubMed:17190830, PubMed:30792274).",
+       "Component of the CDC48 complex made of a CDC48 homohexamer attached to UFD1B/UFD1C and NPL4A/NPL4B (PubMed:35417702)."
+      ]
+     },
+     {
+      "id": "O82264",
+      "gene": "NPL4A",
+      "says": [
+       "Component of the CDC48 complex made of a CDC48 homohexamer attached to UFD1B/UFD1C and NPL4A/NPL4B (PubMed:35417702)."
+      ]
+     }
+    ]
+   },
+   "join": {
+    "atlas": "data/proteins/thalecress/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 2,
+    "parts_in_atlas": 2,
+    "held_by_entry": 2,
+    "all": 5,
+    "all_in_atlas": 5,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0034098",
+      "VCP-NPL4-UFD1 AAA ATPase complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 5,
+    "seed_text": null,
+    "text": "5 of the species' UniProt entries in its atlas carry the Gene Ontology's term VCP-NPL4-UFD1 AAA ATPase complex (GO:0034098) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": {
+    "entry": "9M3Z",
+    "title": "Arabidopsis thaliana CDC48A-NPL4-UFD1B (AtCNU) complex",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.9,
+    "released": "2025-10-29",
+    "organism": "Arabidopsis thaliana",
+    "same_organism": true,
+    "measurable": true,
+    "measurable_says": "It holds 2 of the 5 proteins sought, and their residues with coordinates add up to 1.94 whole proteins.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 5,
+     "present": 2,
+     "nearly_whole": 2,
+     "equivalents": 1.94,
+     "copies": 7,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "thalecress/wwpdb-p97-g/9M3Z.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 7 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "Cell division control protein 48 homolog A",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P54609"
+      ],
+      "gene": "CDC48A",
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 6,
+      "copies_in_assembly": 6,
+      "with_coordinates": 0.935,
+      "of_protein": 0.941,
+      "role": "part",
+      "part": "CDC48A",
+      "file_reference": [
+       "P54609"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "2",
+      "description": "NPL4-like protein 2",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "O82264"
+      ],
+      "gene": "NPL4A",
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.988,
+      "of_protein": 1.0,
+      "role": "part",
+      "part": "NPL4A",
+      "file_reference": [
+       "O82264"
+      ],
+      "file_agrees": true
+     }
+    ],
+    "measure": {
+     "exclude": [],
+     "parts": {
+      "CDC48A": [
+       "1"
+      ],
+      "NPL4A": [
+       "2"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/thalecress/wwpdb-p97-g/9M3Z.cif.gz --part CDC48A=1 --part NPL4A=2 --out OUT.json"
+    },
+    "chosen_by": "first by the rule",
+    "candidates": [
+     {
+      "entry": "9M3Z",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.9,
+      "present": 2,
+      "whole": 2,
+      "equivalents": 1.94,
+      "copies": 7,
+      "others": 0
+     },
+     {
+      "entry": "9M3Y",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.0,
+      "present": 1,
+      "whole": 1,
+      "equivalents": 0.93,
+      "copies": 6,
+      "others": 0
+     },
+     {
+      "entry": "9M3W",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.2,
+      "present": 1,
+      "whole": 1,
+      "equivalents": 0.94,
+      "copies": 6,
+      "others": 0
+     },
+     {
+      "entry": "9M3X",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.3,
+      "present": 1,
+      "whole": 1,
+      "equivalents": 0.93,
+      "copies": 6,
+      "others": 0
+     },
+     {
+      "entry": "9M4N",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 3.45,
+      "present": 1,
+      "whole": 1,
+      "equivalents": 0.81,
+      "copies": 6,
+      "others": 0
+     },
+     {
+      "entry": "9M3V",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.9,
+      "present": 1,
+      "whole": 1,
+      "equivalents": 0.93,
+      "copies": 6,
+      "others": 0
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 11,
+     "read": 11,
+     "file": "thalecress/rcsb-machines-g/search_p97.json"
+    },
+    "sources": [
+     "pdb9m3z"
+    ],
+    "in_entry_only": {
+     "count": 0,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": []
+    }
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "3702-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "1343183694",
+    "dataset_name": "A.thaliana - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "P54609",
+      "CDC48A",
+      332.0
+     ]
+    ],
+    "missing": [
+     "O82264"
+    ],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "gamma-tubulin-ring",
+   "label": "Gamma-tubulin ring complex",
+   "group": "skeleton",
+   "group_proposed": false,
+   "plain": "The ring a new microtubule starts to grow from.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "A0A1I9LLJ3",
+      "A0A1I9LLJ3",
+      "Spc97 / Spc98 family of spindle pole body (SBP) component",
+      "named",
+      [
+       "GO:0000930"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "A0A1P8AUV6",
+      "A0A1P8AUV6",
+      "Gamma-tubulin complex component",
+      "named",
+      [
+       "GO:0000930"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9C5H9",
+      "GCP2",
+      "Gamma-tubulin complex component 2",
+      "named",
+      [
+       "GO:0000930"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9FG37",
+      "GCP3",
+      "Gamma-tubulin complex component 3",
+      "named",
+      [
+       "GO:0000930"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9M350",
+      "GCP4",
+      "Gamma-tubulin complex component 4",
+      "named",
+      [
+       "GO:0000930"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9M0N8",
+      "GIP1",
+      "Mitotic-spindle organizing protein 1A",
+      "named",
+      [
+       "GO:0000930",
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9C9T3",
+      "GIP2",
+      "Mitotic-spindle organizing protein 1B",
+      "named",
+      [
+       "GO:0000930",
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P38557",
+      "TUBG1",
+      "Tubulin gamma-1 chain",
+      "named",
+      [
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P38558",
+      "TUBG2",
+      "Tubulin gamma-2 chain",
+      "named",
+      [
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 9
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/thalecress/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 0,
+    "parts_in_atlas": 0,
+    "held_by_entry": 0,
+    "all": 9,
+    "all_in_atlas": 9,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0000930",
+      "gamma-tubulin complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 9,
+    "seed_text": null,
+    "text": "9 of the species' UniProt entries in its atlas carry the Gene Ontology's term gamma-tubulin complex (GO:0000930) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": null,
+   "no_structure": "None in hand of the species' own: RCSB's search of 2026-12-29 found no experimental entry with a polymer entity from an organism under taxon 3702 (Arabidopsis thaliana) that is one of the machine's proteins.",
+   "structure_elsewhere": {
+    "organism": "Homo sapiens",
+    "entry": "8RX1",
+    "title": "CryoEM structure of the gTuRC-CM1dim complex",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.57,
+    "measurable": false,
+    "file": "human/wwpdb-gamma-tubulin-ring-g/8RX1.cif.gz",
+    "call": "python3 -I tools/measure_particle.py --machine DATASETS/human/wwpdb-gamma-tubulin-ring-g/8RX1.cif.gz --exclude 2,5 --part TUBG1=1 --part TUBGCP2=3 --part TUBGCP3=4 --part TUBGCP4=6 --part TUBGCP5=7 --part TUBGCP6=8 --part MZT1=9 --part MZT2A=10 --out OUT.json",
+    "from": "the human dossier's own structure: its parts are that species' proteins, by entity ids",
+    "sources": [
+     "reference_human"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "3702-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "1343183694",
+    "dataset_name": "A.thaliana - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "resistosome",
+   "label": "Resistosome",
+   "group": "defence",
+   "group_proposed": true,
+   "plain": "A wheel of disease-resistance proteins that a plant cell builds when it finds a germ's work inside it.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "O49839",
+      "PBL2",
+      "Probable serine/threonine-protein kinase PBL2",
+      "part",
+      [],
+      [],
+      [
+       "1"
+      ],
+      true
+     ],
+     [
+      "Q38834",
+      "RPP13L4",
+      "Disease resistance RPP13-like protein 4",
+      "part",
+      [],
+      [],
+      [
+       "3"
+      ],
+      true
+     ],
+     [
+      "Q9SVY5",
+      "ZRK1",
+      "Serine/threonine-protein kinase ZRK1",
+      "part",
+      [],
+      [],
+      [
+       "2"
+      ],
+      true
+     ]
+    ],
+    "counts": {
+     "part": 3
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/thalecress/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 3,
+    "parts_in_atlas": 3,
+    "held_by_entry": 3,
+    "all": 3,
+    "all_in_atlas": 3,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Protein Data Bank entry",
+    "terms": [],
+    "keyword": [],
+    "seed": "6J5T",
+    "count": 3,
+    "seed_text": "The parts are the proteins of the species in Protein Data Bank entry 6J5T: 3.",
+    "text": "3 of the species' proteins are the entities of Protein Data Bank entry 6J5T from the species; no term of the Gene Ontology names this machine's proteins in the saved entries.",
+    "sources": [
+     "uniprot",
+     "pdb6j5t"
+    ]
+   },
+   "structure": {
+    "entry": "6J5T",
+    "title": "Reconstitution and structure of a plant NLR resistosome conferring immunity",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.4,
+    "released": "2019-03-20",
+    "organism": "Arabidopsis thaliana",
+    "same_organism": true,
+    "measurable": true,
+    "measurable_says": "It holds 3 of the 3 proteins sought, and their residues with coordinates add up to 2.34 whole proteins.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 3,
+     "present": 3,
+     "nearly_whole": 2,
+     "equivalents": 2.34,
+     "copies": 15,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "thalecress/wwpdb-resistosome-g/6J5T.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 15 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "Probable serine/threonine-protein kinase PBL2",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "O49839"
+      ],
+      "gene": "PBL2",
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 5,
+      "copies_in_assembly": 5,
+      "with_coordinates": 0.458,
+      "of_protein": 0.458,
+      "role": "part",
+      "part": "PBL2",
+      "file_reference": null,
+      "file_agrees": false
+     },
+     {
+      "id": "2",
+      "description": "Protein kinase superfamily protein",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q9SVY5"
+      ],
+      "gene": "ZRK1",
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 5,
+      "copies_in_assembly": 5,
+      "with_coordinates": 0.932,
+      "of_protein": 0.932,
+      "role": "part",
+      "part": "ZRK1",
+      "file_reference": [
+       "Q9SVY5"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "3",
+      "description": "Disease resistance RPP13-like protein 4",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q38834"
+      ],
+      "gene": "RPP13L4",
+      "organism": "Arabidopsis thaliana",
+      "same_organism": true,
+      "copies": 5,
+      "copies_in_assembly": 5,
+      "with_coordinates": 0.948,
+      "of_protein": 0.948,
+      "role": "part",
+      "part": "RPP13L4",
+      "file_reference": [
+       "Q38834"
+      ],
+      "file_agrees": true
+     }
+    ],
+    "measure": {
+     "exclude": [],
+     "parts": {
+      "PBL2": [
+       "1"
+      ],
+      "ZRK1": [
+       "2"
+      ],
+      "RPP13L4": [
+       "3"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/thalecress/wwpdb-resistosome-g/6J5T.cif.gz --part PBL2=1 --part ZRK1=2 --part RPP13L4=3 --out OUT.json"
+    },
+    "chosen_by": "first by the rule",
+    "candidates": [
+     {
+      "entry": "6J5T",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.4,
+      "present": 3,
+      "whole": 2,
+      "equivalents": 2.34,
+      "copies": 15,
+      "others": 0
+     },
+     {
+      "entry": "6J6I",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.7,
+      "present": 3,
+      "whole": 2,
+      "equivalents": 2.32,
+      "copies": 7,
+      "others": 0
+     },
+     {
+      "entry": "6J5V",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 4.25,
+      "present": 3,
+      "whole": 2,
+      "equivalents": 2.3,
+      "copies": 3,
+      "others": 0
+     },
+     {
+      "entry": "6J5U",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.9,
+      "present": 3,
+      "whole": 1,
+      "equivalents": 2.12,
+      "copies": 3,
+      "others": 0
+     },
+     {
+      "entry": "6J5W",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.7,
+      "present": 2,
+      "whole": 2,
+      "equivalents": 1.83,
+      "copies": 2,
+      "others": 0
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 5,
+     "read": 5,
+     "file": "thalecress/rcsb-machines-g/search_resistosome.json"
+    },
+    "sources": [
+     "pdb6j5t"
+    ],
+    "in_entry_only": {
+     "count": 0,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": []
+    }
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "3702-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "1343183694",
+    "dataset_name": "A.thaliana - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "O49839",
+      "PBL2",
+      1.36
+     ],
+     [
+      "Q38834",
+      "RPP13L4",
+      3.37
+     ]
+    ],
+    "missing": [
+     "Q9SVY5"
+    ],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "cellulose-synthase",
+   "label": "Cellulose synthase",
+   "group": "surface",
+   "group_proposed": false,
+   "plain": "Spins chains of cellulose out through the cell membrane into the wall.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q94JQ6",
+      "CESA6",
+      "Cellulose synthase A catalytic subunit 6 [UDP-forming]",
+      "named",
+      [
+       "GO:0010330"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9SWW6",
+      "CESA7",
+      "Cellulose synthase A catalytic subunit 7 [UDP-forming]",
+      "named",
+      [
+       "GO:0010330"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "F4IIM1",
+      "CSI1",
+      "Protein CELLULOSE SYNTHASE INTERACTIVE 1",
+      "named",
+      [
+       "GO:0010330"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9C6Y4",
+      "CSI2",
+      "Protein CELLULOSE SYNTHASE INTERACTIVE 2",
+      "named",
+      [
+       "GO:0010330"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "F4I718",
+      "CSI3",
+      "Protein CELLULOSE SYNTHASE INTERACTIVE 3",
+      "named",
+      [
+       "GO:0010330"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q8LBX7",
+      "TED6",
+      "Protein TRACHEARY ELEMENT DIFFERENTIATION-RELATED 6",
+      "named",
+      [
+       "GO:0044568"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9FI79",
+      "TED7",
+      "Protein TRACHEARY ELEMENT DIFFERENTIATION-RELATED 7",
+      "named",
+      [
+       "GO:0044568"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 7
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/thalecress/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 0,
+    "parts_in_atlas": 0,
+    "held_by_entry": 0,
+    "all": 7,
+    "all_in_atlas": 7,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0010330",
+      "cellulose synthase complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 7,
+    "seed_text": null,
+    "text": "7 of the species' UniProt entries in its atlas carry the Gene Ontology's term cellulose synthase complex (GO:0010330) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": null,
+   "no_structure": "None in hand of the species' own: the best entry of RCSB's search of 2026-12-29, 1WEO, holds one of the 7 proteins sought, and an entry of one protein of a larger machine is not taken.",
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "3702-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "1343183694",
+    "dataset_name": "A.thaliana - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
   }
  ],
  "by_protein": {
@@ -27060,6 +29129,12 @@
     "tier": "part by keyword"
    }
   ],
+  "O04848": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "O05000": [
    {
     "machine": "complex-i",
@@ -27108,6 +29183,18 @@
     "tier": "part"
    }
   ],
+  "O23628": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "O23629": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "O23654": [
    {
     "machine": "v-atpase",
@@ -27130,6 +29217,12 @@
    {
     "machine": "rna-polymerase",
     "tier": "part by keyword"
+   }
+  ],
+  "O49839": [
+   {
+    "machine": "resistosome",
+    "tier": "part"
    }
   ],
   "O50061": [
@@ -27200,6 +29293,12 @@
     "tier": "part by keyword"
    }
   ],
+  "O81826": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "O82204": [
    {
     "machine": "ribosome",
@@ -27216,6 +29315,12 @@
    {
     "machine": "atp-synthase",
     "tier": "part by keyword"
+   }
+  ],
+  "O82264": [
+   {
+    "machine": "p97",
+    "tier": "part"
    }
   ],
   "O82628": [
@@ -27346,6 +29451,12 @@
    {
     "machine": "mitochondrial-ribosome",
     "tier": "part"
+   }
+  ],
+  "P40283": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
    }
   ],
   "P41127": [
@@ -27570,9 +29681,21 @@
     "tier": "part"
    }
   ],
+  "P54609": [
+   {
+    "machine": "p97",
+    "tier": "part"
+   }
+  ],
   "P57691": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "P59169": [
+   {
+    "machine": "nucleosome",
     "tier": "part by keyword"
    }
   ],
@@ -27585,6 +29708,12 @@
   "P59224": [
    {
     "machine": "ribosome",
+    "tier": "part"
+   }
+  ],
+  "P59226": [
+   {
+    "machine": "nucleosome",
     "tier": "part"
    }
   ],
@@ -27610,6 +29739,12 @@
    {
     "machine": "ribosome",
     "tier": "part by keyword"
+   }
+  ],
+  "P59259": [
+   {
+    "machine": "nucleosome",
+    "tier": "part"
    }
   ],
   "P59271": [
@@ -27753,6 +29888,12 @@
   "Q24JJ9": [
    {
     "machine": "nuclear-pore",
+    "tier": "part"
+   }
+  ],
+  "Q38834": [
+   {
+    "machine": "resistosome",
     "tier": "part"
    }
   ],
@@ -28070,6 +30211,12 @@
     "tier": "part by keyword"
    }
   ],
+  "Q8RVQ9": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q8RWA7": [
    {
     "machine": "complex-i",
@@ -28208,6 +30355,12 @@
     "tier": "part"
    }
   ],
+  "Q94F49": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q94JS0": [
    {
     "machine": "complex-iii",
@@ -28256,6 +30409,12 @@
     "tier": "part by keyword"
    }
   ],
+  "Q9C681": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9C6B3": [
    {
     "machine": "complex-i",
@@ -28288,6 +30447,12 @@
    {
     "machine": "ribosome",
     "tier": "part"
+   }
+  ],
+  "Q9C944": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
    }
   ],
   "Q9C9C5": [
@@ -28353,6 +30518,12 @@
   "Q9FF90": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9FFC0": [
+   {
+    "machine": "nucleosome",
     "tier": "part by keyword"
    }
   ],
@@ -28430,6 +30601,12 @@
     "tier": "part by keyword"
    }
   ],
+  "Q9FJE8": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9FJW4": [
    {
     "machine": "complex-i",
@@ -28445,6 +30622,12 @@
   "Q9FKC0": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9FKQ3": [
+   {
+    "machine": "nucleosome",
     "tier": "part by keyword"
    }
   ],
@@ -28516,6 +30699,18 @@
     "tier": "part"
    }
   ],
+  "Q9FX60": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9FXI7": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9FY64": [
    {
     "machine": "ribosome",
@@ -28558,6 +30753,12 @@
     "tier": "part"
    }
   ],
+  "Q9LD28": [
+   {
+    "machine": "nucleosome",
+    "tier": "part"
+   }
+  ],
   "Q9LD48": [
    {
     "machine": "ribosome",
@@ -28567,6 +30768,12 @@
   "Q9LF30": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9LFF6": [
+   {
+    "machine": "nucleosome",
     "tier": "part by keyword"
    }
   ],
@@ -28591,6 +30798,12 @@
   "Q9LHP1": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9LHQ5": [
+   {
+    "machine": "nucleosome",
     "tier": "part by keyword"
    }
   ],
@@ -28633,6 +30846,18 @@
   "Q9LPV3": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9LQQ4": [
+   {
+    "machine": "nucleosome",
+    "tier": "part"
+   }
+  ],
+  "Q9LR02": [
+   {
+    "machine": "nucleosome",
     "tier": "part by keyword"
    }
   ],
@@ -28738,6 +30963,12 @@
     "tier": "part by keyword"
    }
   ],
+  "Q9LXU8": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9LYK9": [
    {
     "machine": "ribosome",
@@ -28753,6 +30984,18 @@
   "Q9LZ41": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9LZ45": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9LZ46": [
+   {
+    "machine": "nucleosome",
     "tier": "part by keyword"
    }
   ],
@@ -28772,6 +31015,12 @@
    {
     "machine": "complex-i",
     "tier": "part"
+   }
+  ],
+  "Q9LZT0": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
    }
   ],
   "Q9M0D5": [
@@ -28900,6 +31149,12 @@
     "tier": "part"
    }
   ],
+  "Q9S9K7": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9S9P1": [
    {
     "machine": "ribosome",
@@ -28948,6 +31203,12 @@
     "tier": "part by keyword"
    }
   ],
+  "Q9SF55": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9SFU1": [
    {
     "machine": "ribosome",
@@ -28963,6 +31224,12 @@
   "Q9SGA6": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9SGE3": [
+   {
+    "machine": "nucleosome",
     "tier": "part by keyword"
    }
   ],
@@ -28982,9 +31249,21 @@
     "tier": "part"
    }
   ],
+  "Q9SI96": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9SIH0": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9SII0": [
+   {
+    "machine": "nucleosome",
     "tier": "part by keyword"
    }
   ],
@@ -29176,6 +31455,12 @@
     "tier": "part by keyword"
    }
   ],
+  "Q9SVY5": [
+   {
+    "machine": "resistosome",
+    "tier": "part"
+   }
+  ],
   "Q9SW09": [
    {
     "machine": "ribosome",
@@ -29226,6 +31511,12 @@
     "tier": "part"
    }
   ],
+  "Q9T0H7": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9XF89": [
    {
     "machine": "photosystem-ii",
@@ -29254,6 +31545,12 @@
    {
     "machine": "complex-iii",
     "tier": "part"
+   }
+  ],
+  "Q9ZUS0": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
    }
   ],
   "Q9ZUT9": [
@@ -29288,6 +31585,12 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
+  "pdb6j5t": {
+   "text": "Protein Data Bank entry 6J5T: Reconstitution and structure of a plant NLR resistosome conferring immunity. Electron microscopy, 3.4 Å.",
+   "url": "https://www.rcsb.org/structure/6J5T",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
   "pdb6xyw": {
    "text": "Protein Data Bank entry 6XYW: Structure of the plant mitochondrial ribosome. Electron microscopy, 3.86 Å.",
    "url": "https://www.rcsb.org/structure/6XYW",
@@ -29315,6 +31618,18 @@
   "pdb9i4t": {
    "text": "Protein Data Bank entry 9I4T: Photosystem II from Arabidopsis thaliana. Electron microscopy, 2.44 Å.",
    "url": "https://www.rcsb.org/structure/9I4T",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
+  "pdb9k40": {
+   "text": "Protein Data Bank entry 9K40: Cryo-EM structure of Arabidopsis thaliana H2A-nucleosome with Arabidopsis native 147bp DNA 15.2.2 (C2 symmetry). Electron microscopy, 3.15 Å.",
+   "url": "https://www.rcsb.org/structure/9K40",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
+  "pdb9m3z": {
+   "text": "Protein Data Bank entry 9M3Z: Arabidopsis thaliana CDC48A-NPL4-UFD1B (AtCNU) complex. Electron microscopy, 3.9 Å.",
+   "url": "https://www.rcsb.org/structure/9M3Z",
    "licence": "CC0 1.0",
    "class": "permissive"
   },

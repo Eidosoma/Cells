@@ -370,13 +370,14 @@ test("the stills: each card's still for each theme is a file of the stills' reco
   assert.ok(typeof record.renderer === "string" && record.renderer, "the record names its renderer");
   assert.match(record.page?.revision || "", /^[0-9a-f]{40}$/);
   assert.doesNotMatch(JSON.stringify(record), /\d{1,2}:\d{2}(:\d{2})?|\/mnt\/|\/home\//, "no clock time, no path of a machine");
-  const byFile = new Map(record.stills.map((still) => [still.file, still]));
+  // Two cards whose views draw the same picture, byte for byte, name one pair of files; the record has a row for each card.
+  const rowOf = (card, theme) => record.stills.find((still) => still.card === card.id && still.theme === theme);
   for (const card of named) {
     for (const dark of [false, true]) {
       const still = stillOf(card, dark);
       assert.ok(still, `${card.id}: its still for ${dark ? "dark" : "light"}`);
-      const kept = byFile.get(still.file);
-      assert.ok(kept && kept.card === card.id && kept.theme === (dark ? "dark" : "light"), `${card.id}: ${still.file} is in the record`);
+      const kept = rowOf(card, dark ? "dark" : "light");
+      assert.equal(kept?.file, still.file, `${card.id}: ${still.file} is in the record`);
       const bytes = readFileSync(path.join(ROOT, "data", "replays", still.file));
       assert.equal(bytes.length, kept.bytes, still.file);
       assert.ok(bytes.length < 60000, `${still.file}: well under 60 KB`);
@@ -393,7 +394,8 @@ test("the stills: each card's still for each theme is a file of the stills' reco
   // nothing else of the landing.
   const files = await landingFiles();
   assert.deepEqual(files.problems, []);
-  assert.deepEqual(files.files.map((file) => file.path).sort(), ["cards.details.json", "cards.json", ...record.stills.map((still) => still.file)].sort());
+  assert.deepEqual(files.files.map((file) => file.path).sort(), ["cards.details.json", "cards.json", ...new Set(record.stills.map((still) => still.file))].sort());
+  assert.equal(new Set(record.stills.map((still) => still.sha256)).size, new Set(record.stills.map((still) => still.file)).size, "a picture is published under one name");
 });
 
 test("the export publishes the experiments the landing lists, and the landing lists every experiment its replay cards open", () => {

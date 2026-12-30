@@ -559,7 +559,7 @@
       "replay": {
         "opens": { "experiment": "heredity-turnover-literature" },
         "experiments": ["heredity-turnover-literature"],
-        "still": {"light": "stills/turnover.light.jpg", "dark": "stills/turnover.dark.jpg", "width": 640, "height": 384}
+        "still": {"light": "stills/e07-v1.light.jpg", "dark": "stills/e07-v1.dark.jpg", "width": 640, "height": 384}
       }
     },
     {

@@ -101,7 +101,7 @@ function stand(known) {
   };
   const neutral = () => new THREE.MeshStandardMaterial();
   const chosen = new Map(); // scenery that can be chosen, by its id
-  return { parts, chosen, ctx: { part, scale: part, proteins: () => ({}), known: (name) => known.includes(name), neutral, neutralPoints: () => new THREE.PointsMaterial(), neutralLine: () => new THREE.LineBasicMaterial(), illustrate: () => {}, scenery: (object, id) => chosen.set(id, object), sprite: () => {} } };
+  return { parts, chosen, ctx: { part, scale: part, proteins: () => ({ add() {}, register: (surface) => surface }), known: (name) => known.includes(name), neutral, neutralPoints: () => new THREE.PointsMaterial(), neutralLine: () => new THREE.LineBasicMaterial(), illustrate: () => {}, scenery: (object, id) => chosen.set(id, object), sprite: () => {} } };
 }
 const built = (id, mode, known = ["nucleus", "chromatin", "golgi", "vesicles", "ribosomes", "er"]) => {
   const file = species(id), levels = Object.fromEntries(file.levels.map((level) => [level.id, level]));
@@ -451,8 +451,8 @@ test("what a frame pays for growth and the rotors stays under its ceiling", () =
   // Builder objects (each one a draw) and triangles, measured on 16 December 2026 when they were added, the triangles with a tenth
   // to spare: growth is its earlier outline as one shape and its arrows' shafts and heads as two instanced ones; the rotors one
   // instanced shape for each of the sign's three pieces, or dots to scale in a large cell, and on the mitochondria one more that
-  // draws nothing, the bodies a press reaches. Three or four draws each, however many copies: E. coli to scale stands at 99 of
-  // the 100 draws tests/cell_small_scale.test.mjs allows it.
+  // draws nothing, the bodies a press reaches. Three or four draws each, however many copies: E. coli to scale stands at 101 of
+  // the 105 draws tests/cell_small_scale.test.mjs allows it.
   const ceilings = {
     "human:schematic": { growth: [3, 560], rotor: [4, 40000] },
     "human:real": { growth: [3, 560], rotor: [1, 0] },
