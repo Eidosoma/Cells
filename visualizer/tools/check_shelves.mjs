@@ -1031,19 +1031,22 @@ try {
       return { turned, dealt: versions() - before };
     })()`);
     check("while the camera is turned, no body is written to the card again, and dealing them out anew is noticed", written.turned === 0 && written.dealt > 0, JSON.stringify(written));
-    // A frame that draws a shadow uses up the renderer's count of the next one: what is coloured after it must be in that next frame all the same.
+    // What is coloured after a shadow was drawn is in the very next frame. Up to three.js 0.170 such a frame used up the renderer's count of the next one (0.188 counts it in time),
+    // so that turning our remedy off no longer makes a frame late: the plant holds the new colours back from the card for one frame instead.
     const next = (plant) => evaluate(`(() => {
       const v = ${V}, view = ${L}.mounted, { stage } = v, { renderer, camera } = stage, gl = renderer.getContext(), [wide, high] = [gl.drawingBufferWidth, gl.drawingBufferHeight];
       const node = [...view.nodes.values()].filter((one) => one.item.type === "f" && one.item.side === "in").sort((a, b) => b.item.count - a.item.count)[0], at = node.top.clone().project(camera);
       const seen = () => { const px = new Uint8Array(4 * 24 * 12); gl.readPixels(Math.round(((at.x + 1) / 2) * wide) - 12, Math.round(((at.y + 1) / 2) * high) - 6, 24, 12, gl.RGBA, gl.UNSIGNED_BYTE, px); return px.reduce((sum, value, k) => (k % 4 < 3 ? sum + value : sum), 0) / (3 * 24 * 12); };
       const shadowed = () => { for (const lamp of [stage.sun, ...(v.current.finery?.suns || [])]) if (lamp?.shadow) lamp.shadow.needsUpdate = true; stage.draw(); };
-      const { written } = view;
+      const colours = () => { const all = []; view.root?.traverse?.((mesh) => mesh.instanceColor && all.push(mesh.instanceColor)); view.crowd.group.traverse((mesh) => mesh.instanceColor && !all.includes(mesh.instanceColor) && all.push(mesh.instanceColor)); return all; }, had = colours().map((one) => [one, one.version]);
       view.paint(); stage.draw(); shadowed();
       const before = seen();
-      if (${plant}) view.written = () => {};
-      view.isolate = "inside"; view.paint(); stage.draw();
+      view.isolate = "inside"; view.paint();
+      if (${plant}) for (const [one, version] of had) one.version = version;
+      stage.draw();
       const first = seen(); // of a colour of its own, now unlit
-      view.written = written; view.written(); stage.draw();
+      if (${plant}) for (const [one] of had) one.needsUpdate = true;
+      stage.draw();
       const settled = seen();
       view.isolate = null; view.paint();
       return { before: Math.round(before), first: Math.round(first), settled: Math.round(settled) };
