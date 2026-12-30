@@ -664,11 +664,12 @@ export class CellLens {
       yield* ofTheCard(heldByCard(renderer, camera, part.meshes.map(({ geometry }) => geometry)));
     } finally {
       this.crowdDue.pieces = null;
+      this.stage.invalidate(); // the frame in which they begin to grow: with nothing left to make and the cell standing, none would come
     }
   }
 
   /**
-   * At each frame until they stand: first they are made, before all else that is made ahead, with twice its share of the frame and between two of them; then they grow
+   * At each frame until they stand: first they are made, before all else that is made ahead, one piece in the frame itself and the most between two of them, so that neither takes long; then they grow
    * into the picture (`grow`, parts/proteins_crowd.js). The page is not at rest before that, and its bar says so. Returns whether they grow.
    */
   aheadOfCrowd() {
@@ -677,7 +678,7 @@ export class CellLens {
     if (due.pieces) {
       if (this.crowdAhead && !this.crowdAhead.gone) return false;
       const ahead = (this.crowdAhead = stage.meanwhile(due.pieces));
-      ahead.first(2 * PIECES_MS);
+      ahead.first(globalThis.requestIdleCallback ? 1 : 2 * PIECES_MS); // a browser that tells of no time left over (Safari) does all of it in the frames
       this.between(due.pieces, () => this.crowdAhead === ahead && Boolean(due.pieces));
       return false;
     }
