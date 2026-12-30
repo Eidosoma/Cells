@@ -95,6 +95,16 @@ Every individual change fits in binary64. So does the exact total change. [Lean 
 - **Will sequential accumulation find it?** Count ticks on a shared binary grid. If positive postings total at most 2⁵³ ticks and the magnitude of negative postings is also at most 2⁵³, [every order](../CellsProofs/Tissue/RoundedReturns.lean#L118) is exact for a representable final stock. The table exceeds this sufficient budget.
 - **What if we retain the low word?** Starting at S, apply each representable signed change with the existing two-word addition. If all withdrawals together can be funded and S plus all deposits is below 2¹⁰⁶ ticks, [all orders](../CellsProofs/Tissue/RoundedReturns.lean#L222) preserve the exact sum in two words. This needs finite operations and exact addition residuals. It cannot repair a change that lost information before entry. [CPU controls](../PROGRESS.md#d588-returns)
 
+<a id="split-returns"></a>
+
+**When is a second word needed?** Start each of four ports at 2⁵⁴ ticks and leave one tick at each port. Subtracting its starting stock from each endpoint gives −2⁵⁴ + 1. Nearest-even rounding yields −2⁵⁴. Even an exact sum of those four rounded debits leaves zero ticks. TwoSum also returns the omitted +1 for each port.
+
+For a staged amount *a* and returned amount *b*, write *b − a = h + l* with *h* rounded and *l* the exact residual. Because −*a* and *b* both fit in a word, *h* lies between them. [Lean proves](../CellsProofs/Tissue/SplitReturns.lean#L25) that the withdrawals in the two words total at most *a*, and the credits at most *b*. This holds even when the error has the opposite sign to the change.
+
+Post all nonpositive words to the two-word stock, then all positive words. A nonnegative unallocated reserve funds the updates together with the staged amounts. Every prefix stays between that reserve and the larger endpoint stock. With finite nearest arithmetic, exact TwoSum and both endpoint stocks below 2¹⁰⁶ ticks, [either pass can use any order](../CellsProofs/Tissue/SplitReturns.lean#L121). For [arbitrary interleaving](../CellsProofs/Tissue/SplitReturns.lean#L109), the initial stock plus all positive postings must fit the same sufficient budget. A temporary zero in this calculation is an arithmetic intermediate. The result says nothing about grid acceptance or heat.
+
+[Results and a counterexample](../PROGRESS.md#d591-split-returns) · [CPU command](CPU_REPLAYS.md#d591-split-returns)
+
 <a id="debit-pairing"></a>
 
 **Can regrouping the additions fix the result?** Suppose each of the eight shares ends at three ticks. Summing the eight identical debits one at a time leaves 16 ticks instead of 24. Changing the order does nothing. Pairing equal values for three rounds doubles a binary number at each step. That leaves 24 ticks exactly.
@@ -300,6 +310,30 @@ One way the sign can change is through the probability sum. For any projected co
 
 Even with exact arithmetic after storing the weights, [s > 1 + x + y](../CellsProofs/Chemistry/BindingCurvature.lean#L72) forces a negative result for these two releases. Rounding the matrix entries can cause further loss. A positive result on one direction checks a necessary condition. It leaves all other directions untested.
 
+<a id="binding-anchor"></a>
+
+#### Can we read a small positive response before storing the matrix?
+
+At free logs (−40, −40), the closest four matrix entries are ±¼ mM. They add to zero along the common direction, even though the free concentrations alone contribute a positive response. Project each form's count on the direction first. Both release forms then have count −1 and the base has count 0. The projected variance depends on the tiny base weight, which the four rounded entries lose.
+
+Let *pᵢ* be the stored weights, *S* their positive sum, *gᵢ* the projected counts and *m = Σ pᵢgᵢ / S*. Write *V = Σ pᵢ(gᵢ − m)²*. Subtract the anchor count *gⱼ* first and then the weighted sum of those differences. The resulting sum of weighted squares is
+
+    W = V + S (S − 1)² (gⱼ − m)².
+
+For a largest weight among *N* ≥ 2 forms, [Lean bounds W](../CellsProofs/Chemistry/BindingAnchor.lean#L92) between *V* and (1 + (*N* − 1)(*S* − 1)²) *V*. This compares two centers for the same stored weights. Scaling all weights, computing the probabilities and rounding the arithmetic can introduce other errors. With normalized exponential weights, [the projected derivative](../CellsProofs/Chemistry/BindingAnchor.lean#L142) is the free contribution plus binder total times *W*.
+
+[Seven inputs](../PROGRESS.md#d591-binding-anchor) · [CPU command](CPU_REPLAYS.md#d591-binding-anchor)
+
+<a id="binding-contrast"></a>
+
+#### When does subtracting the largest log weight come too late?
+
+Take a base form and three exclusive forms releasing 7 X, 9 Y or 11 Z from a 1 mM binder. Their log weights at a free concentration of 1 mM are all zero. At free log concentrations (−41, −62, z), the scores are 0, 287, 558 and −11z. With form probabilities pᵢ the [Y,Z entry](../CellsProofs/Chemistry/BindingContrast.lean#L30) is −99 p(Y) p(Z) mM. No form releases both ligands.
+
+Set z to −50 − j × 2⁻⁴⁷ for j = 1 or 2. Near 550 the binary64 spacing is 2⁻⁴³. The two exact Z scores lie 11/16 and 22/16 of one spacing above 550. [Both round](../CellsProofs/Chemistry/BindingContrast.lean#L85) to 550 + 2⁻⁴³. Subtracting 558 now gives identical inputs. But subtracting it **first** gives distinct values near −8.
+
+Lean bounds the increase in the Z weight and the resulting change in the squared partition sum. Even allowing 132 binary64 epsilons on each [response magnitude](../CellsProofs/Chemistry/BindingContrast.lean#L133), the intervals are disjoint. The [rounded-reference theorem](../CellsProofs/Chemistry/BindingContrast.lean#L167) covers the original 128-epsilon test with up to one epsilon of reference rounding. A method retaining more input information is outside this obstruction. [CPU result](../PROGRESS.md#d591-binding-contrast)
+
 <a id="binding-resolution"></a>
 
 **Would correctly rounding each entry fix the sign?** For two unit releases with weights 1, 1/x and 1/y, set D = x + y + xy. Here x and y are the free concentrations divided by 1 mM. The base probability is xy/D. Using this probability directly gives the [common response in mM](../CellsProofs/Chemistry/BindingResolution.lean#L22)
@@ -394,6 +428,26 @@ For each binder form f with signed counts nᶠ, its log weight changes at speed 
 
 - **Full step.** With max |dᵢ| ≤ ¼, every form range ≤ 1 and Q ≤ −1.25 eᵀd, h = 1 satisfies the Armijo test at coefficient 10⁻⁴. The [65-form example](../PROGRESS.md#d591-binding-ladder) shows why checking only the ligand step is insufficient.
 - **Tenth trial.** With a cap c in (0, 1], max |c dᵢ| ≤ 4 and at most 64 copies per form counting absolute multiplicities, the range at h = c/512 is at most one. A factor (1−η)(1−θ) ≥ ½ [suffices for decrease](../CellsProofs/Chemistry/BindingArmijo.lean#L246). This is an exact-arithmetic guarantee for a proposed step. Rounding the objective or taking another step can change the outcome.
+
+<a id="binding-guard"></a>
+
+#### Can the stored endpoint certify a full step?
+
+Write u for the initial log concentrations, v for the stored trial and w = v − u for their exact difference. The nominal prediction s = h eᵀd is negative. The [form range](../CellsProofs/Chemistry/BindingGuard.lean#L29) is the largest nᶠ⋅w minus the smallest among present forms of each binder. Changing the reference form translates both endpoints equally. For counts 0 through 64 the range is 64 |w|, so a unit range permits [at most 1/64](../CellsProofs/Chemistry/BindingGuard.lean#L64) in log concentration.
+
+Suppose every |wᵢ| and every form range is at most one, eᵀw ≤ s/2 and wᵀHw ≤ −5 eᵀw/4. The [increment bound](#binding-direction) gives
+
+```text
+Φ(v) − Φ(u) ≤ eᵀw + ¾ wᵀHw ≤ eᵀw/16 ≤ s/32 < s/10000.
+```
+
+This [sufficient test](../CellsProofs/Chemistry/BindingGuard.lean#L88) needs the descent and curvature bounds as well as the range. For the scalar 1 mM example one can independently check any requested change r, including s/10000. If B is the positive binder concentration in mM and Z the partition sum, [the equivalent test](../CellsProofs/Chemistry/BindingGuard.lean#L111) is
+
+```text
+Z(v)/Z(u) ≤ exp((r + v − u − (exp(v) − exp(u)))/B).
+```
+
+The [reader](../checks/binding_guard.py#L109) bounds both sides with rational intervals. It can resolve the sign even when rounding the two objectives separately hides the decrease. [CPU result](../PROGRESS.md#d591-binding-guard)
 
 <a id="binding-start"></a>
 

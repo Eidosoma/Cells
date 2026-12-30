@@ -13,13 +13,16 @@ import CellsProofs.Chemistry.BindingMargin
 import CellsProofs.Chemistry.BindingProjection
 import CellsProofs.Chemistry.BindingResponse
 import CellsProofs.Chemistry.BindingCurvature
+import CellsProofs.Chemistry.BindingAnchor
 import CellsProofs.Chemistry.BindingResolution
+import CellsProofs.Chemistry.BindingContrast
 import CellsProofs.Chemistry.BindingPivot
 import CellsProofs.Chemistry.BindingScale
 import CellsProofs.Chemistry.BindingDemand
 import CellsProofs.Chemistry.BindingTrial
 import CellsProofs.Chemistry.BindingStart
 import CellsProofs.Chemistry.BindingArmijo
+import CellsProofs.Chemistry.BindingGuard
 import CellsProofs.Chemistry.BindingVertices
 import CellsProofs.Chemistry.Enzyme
 import CellsProofs.Chemistry.GardCache
@@ -115,6 +118,7 @@ import CellsProofs.Tissue.FieldClock
 import CellsProofs.Tissue.FieldDepletion
 import CellsProofs.Tissue.PortReturns
 import CellsProofs.Tissue.RoundedReturns
+import CellsProofs.Tissue.SplitReturns
 import CellsProofs.Tissue.DebitPairing
 import CellsProofs.Tissue.FieldIncrement
 import CellsProofs.Tissue.CellGrowth

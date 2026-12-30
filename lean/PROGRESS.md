@@ -2,6 +2,59 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d591-split-returns"></a>
+
+## Keep the subtraction error when returning shares
+
+For four quarter-shares of 1 fmol with one tick left at each port, rounding each change discards all four ticks. A [separate arithmetic control](https://github.com/Eidosoma/Cells/blob/27b26b0aec1513b4db1a3c1e822df9dc818a0b72/lean/checks/field_depletion.py#L748-L868) used D591's TwoSum at subtraction and posted each part to the two-word stock. One tick in this example is 2⁻⁵⁶ fmol.
+
+| Order of posting | Exact final stocks per CPU mode |
+| --- | ---: |
+| Withdrawals first, both parts | 22/22 |
+| Credits first, both parts | 21/22 |
+| Withdrawals first, subtraction errors discarded | 17/22 |
+
+NumPy and compiled CPU JAX with supplied and captured inputs gave the same results. Posting withdrawals first recovered all 352 intermediate sums per mode, including padding. Each sum was checked in integer ticks. [Lean proves](CellsProofs/Tissue/SplitReturns.lean#L121) recovery in this order from just the initial and final stock budgets when the endpoint shares are representable and the unassigned reserve is nonnegative.
+
+The credit-first miss used two ports with no reserve and ticks of 2⁻¹⁰⁵ fmol. The staged shares were 1 and 2¹⁰⁵ ticks. The first port ended with 2¹⁰⁵ + 2⁵³ ticks and the second with one. Both stocks fit the budget, but the credit-first peak reached 2¹⁰⁶ + 2⁵³ + 2 ticks. The final stock was two ticks short. This checks posting arithmetic for one voxel. The [production scatter failure](#d589-pairing) stands.
+
+[Example](docs/EXAMPLES.md#split-returns) · [CPU command](docs/CPU_REPLAYS.md#d591-split-returns) · [Claim](claims/overlapping-field-exchange.md)
+
+<a id="d591-binding-anchor"></a>
+
+## Project the binding counts before computing a variance
+
+The [seven fixed inputs](#d589-binding-curvature) gave 13/21 positive responses from the stored matrices on D591. At (−40, −40) all three scalar calculations found about 1.06 × 10⁻¹⁷ mM. The closest matrix entries sum to zero.
+
+The [scalar control](https://github.com/Eidosoma/Cells/blob/27b26b0aec1513b4db1a3c1e822df9dc818a0b72/lean/checks/binding_contrast.py#L153) used D591's form fractions in two variance calculations (NumPy and compiled CPU JAX) and one CPU JAX derivative of the projected balance. **All 21 responses were positive**, with relative error below 5 × 10⁻¹⁶ against rational enclosures from pairs of forms. The reader also checked the [anchor bound](docs/EXAMPLES.md#binding-anchor) on the exact stored probabilities. The [original matrix check](#d589-binding-curvature) and [mixed-entry check](#d591-binding-contrast) still fail. Neither control solves for an equilibrium.
+
+[CPU command](docs/CPU_REPLAYS.md#d591-binding-anchor) · [Claim](claims/binding-ligand-response.md)
+
+<a id="d591-binding-contrast"></a>
+
+## Two inputs that one rounded binding score cannot distinguish
+
+For a 1 mM binder with three exclusive release forms, keep the first two free log concentrations at −41 and −62. The two values below are adjacent binary64 numbers. On D591 each of the three methods returned the same Y,Z response for both inputs.
+
+| Third log concentration | Reference (mM) | NumPy and compiled CPU JAX (mM) | Methods within tolerance |
+| --- | ---: | ---: | ---: |
+| −50 − 2⁻⁴⁷ | −0.03318852940489354 | −0.03318852940489647 | 0 of 3 |
+| −50 − 2 × 2⁻⁴⁷ | −0.03318852940489613 | −0.03318852940489647 | 3 of 3 |
+
+The third method differentiates the residual. Both matrix orders gave the same verdict. The [original three-ligand input](#d589-binding-curvature) passed this entry check on D591. The [new comparison](docs/CPU_REPLAYS.md#replaying-the-d591-checks) exits 1. The two allowed intervals are 7.09 × 10⁻¹⁶ mM apart. [Lean proves the separation](CellsProofs/Chemistry/BindingContrast.lean#L167) even with rounded references.
+
+In a separate control we supplied the engine's form and moment functions with [differences of log weights](docs/EXAMPLES.md#binding-contrast). Subtracting **after** rounding the individual log weights passed 0 of 12 entry checks. Subtracting **before** rounding passed all 12, using at most 0.74% of the allowance. These are three inputs in two matrix orders on two backends. This control covers the mixed entry only. The [directional sign test](#d589-binding-curvature) still fails separately.
+
+<a id="d591-binding-guard"></a>
+
+## Which binding steps can we accept after rounding?
+
+On the [three binder totals below](#d591-binding-ladder), a [separate reader](checks/binding_guard.py#L128) used D591's residuals, matrix solves and trial objectives. It kept the small-step shortcut only when the changes in form log weights spanned at most one unit. NumPy and compiled CPU JAX both reached tolerance in **4, 5 and 5 steps**. The middle case took fractions 1, ½, 1, 1, 1. For each backend rational bounds verified sufficient decrease at all 14 stored endpoints and rejection of all three skipped larger trials. The largest final relative residual was below 3.52 × 10⁻¹⁵. The production refusal stands.
+
+With the shortcut removed entirely the same three starts needed 4, 5 and 8 steps. Among [186 additional starts](docs/CPU_REPLAYS.md#replaying-the-d591-checks), the full step met the real decrease test at every point. The rounded comparison rejected it 15 times in NumPy and 21 times in compiled JAX.
+
+One [separately selected input](checks/binding_guard.py#L211) at 5/1024 mM makes the distinction decisive. At u = `-0x1.caa3af15208b0p-4` the residual was about 2.39 × 10⁻¹⁰ mM. All ten rounded objectives failed the test on both backends. All ten [partition comparisons](docs/EXAMPLES.md#binding-guard) passed. A full step reached tolerance. This is an injected scalar input from an exploratory search, with no evidence the parser visits it.
+
 <a id="d591-binding-ladder"></a>
 
 ## D591 refuses a feasible 65-form binder
