@@ -162,7 +162,8 @@ class Dress {
     for (const { material, mesh, kind, of } of this.layers) {
       const glass = of === "body" && (kind === "skin" || kind === "blade");
       material.opacity = material.userData.base * much * (glass ? clear : 1);
-      if (glass) mesh.visible = clear > 0.004;
+      // Its nearest faces hide what lies behind them (body_finish.js): where cells are seen through hardly any of it, they hide those as well, and no longer count.
+      if (glass) mesh.visible = clear > 0.004 && (material.colorWrite || clear === 1 || much * clear > 0.5);
     }
   }
 
