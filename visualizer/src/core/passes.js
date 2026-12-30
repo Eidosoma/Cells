@@ -320,19 +320,12 @@ export class Finish {
    * cuts. Only where it is on already: else it is made with its first picture.
    */
   *making(scene, camera, { samples, shared, corners, shadows }) {
-    const { renderer, contact } = this, { picture } = contact;
-    if (!picture || !(contact.size > 0)) return;
+    const { renderer, contact, spares } = this, { pass, picture } = contact;
+    if (!pass || !(contact.size > 0)) return;
     const solids = [];
     scene.traverseVisible((object) => object.isMesh && solid(object.material) && solids.push(asIf(object, this.facing.for(object.material, corners))));
     yield* shadersOf(renderer, solids, { scene: new THREE.Scene(), camera, target: picture, shadows }); // no light falls on them there (`redraw`)
-    if (shared && FineShade.can(renderer)) yield* (contact.fine ??= new FineShade(picture)).making(renderer, samples, { camera, shadows });
-    else yield* this.makingPass(camera, { samples, shadows });
-  }
-
-  /** The shaders of Standard's own way of working the shade out, for so many samples: another level's, or, where that has the other way, what it needs once something glows. */
-  *makingPass(camera, { samples, shadows }) {
-    const { renderer, spares, contact: { pass } } = this;
-    if (!pass) return;
+    if (shared && FineShade.can(renderer)) return yield* (contact.fine ??= new FineShade(picture)).making(renderer, samples, { camera, shadows });
     const places = { SAMPLE_VECTORS: generatePdSamplePointInitializer(samples, pass.pdRings, pass.pdRadiusExponent) }; // where the smoothing looks, written into its shader
     for (const [name, own, target, more] of [["shade", pass.gtaoMaterial, pass.gtaoRenderTarget], ["smoothing", pass.pdMaterial, pass.pdRenderTarget, places]]) {
       const key = `${name} ${samples}`;
@@ -455,7 +448,7 @@ export class Finish {
     const auto = renderer.autoClear;
     renderer.setRenderTarget(null);
     renderer.autoClear = false;
-    if (this.ready.contact === this.contact.fine && this.ready.contact) this.contact.fine.lay(renderer, this.contact.deep);
+    if (this.ready.contact && this.ready.contact === this.contact.fine) this.contact.fine.lay(renderer, this.contact.deep);
     else if (this.ready.contact) {
       const pass = this.contact.pass;
       // The pass's own way of laying its shade over a picture: the picture times the shade, its cover kept.

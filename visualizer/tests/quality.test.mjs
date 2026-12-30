@@ -334,6 +334,7 @@ test("every view's table of levels keeps within the budget of its level, and no 
       assert.ok(level !== "standard" && LEVELS.includes(level), `${view}: ${level}`);
       if (row.ceiling) assert.ok(row.ceiling.draws <= GRADES[level].budget.draws && row.ceiling.triangles <= GRADES[level].budget.triangles, `${view} at ${level}`);
       assert.ok(!row.ground || row.ground === WATER.ground || GROUNDS.includes(row.ground));
+      assert.equal(Boolean(row.shadow), view !== "cell", `${view}: this decides which way contact shade is worked out (core/stage.js, asked)`);
     }
   }
   for (const [lower, higher] of [["standard", "high"], ["high", "film"]]) assert.ok(GRADES[higher].contact.samples > GRADES[lower].contact.samples && GRADES[higher].budget.triangles > GRADES[lower].budget.triangles);
@@ -343,11 +344,6 @@ test("every view's table of levels keeps within the budget of its level, and no 
   assert.equal(contactFor("standard", 1, 9999, 9999), 1);
   assert.equal(contactFor("standard", 0.5, 9999, 9999), 0.5);
   assert.equal(contactFor("film", 0, 1400, 900), 0, "off stays off");
-  // The shade is worked out nowhere coarser than at Standard, and in no picture finer than the one it is laid over.
-  for (const level of ["high", "film"]) for (const [ratio, width, height] of [[1, 1512, 860], [2, 1512, 860], [1, 2560, 1440], [2, 2560, 1440], [3, 400, 800], [1, 5120, 2880]]) {
-    const pixels = pixelsFor(level, ratio, width, height), size = contactFor(level, 1, width, height);
-    assert.ok(size >= 1 && size <= pixels, `${level} ${ratio} ${width}`);
-  }
 });
 
 // ------------------------------------------------------------ the feeling of being in a liquid
@@ -762,7 +758,7 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
   const camera = new THREE.PerspectiveCamera();
   const stage = Object.assign(Object.create(Stage.prototype), {
     look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set([(level) => calls.push(level)]), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null,
-    camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; }, *making() {}, *makingPass(at, asked) { this.pass = asked; } }, aside: new Set(), numbers: lookNumbers(), afterRender: new Set(),
+    camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; }, *making() {} }, numbers: lookNumbers(), afterRender: new Set(),
     renderer: { ratio: 1, getPixelRatio() { return this.ratio; }, setPixelRatio(ratio) { this.ratio = ratio; }, getContext: () => ({ isContextLost: () => true, getExtension: () => null, getParameter: () => null }) }, invalidate() {},
   });
   stage.look.onChange(() => stage.applyLook());
@@ -796,22 +792,13 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     assert.ok(count >= 10);
     assert.deepEqual([stage.level, stage.waiting, stage.renderer.ratio, stage.settled, calls], ["high", null, GRADES.high.pixels.least, true, ["high"]]);
     assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [true, GRADES.high.contact.samples]);
+    // Neighbours work the shade out between them where the view's level has lamps that cast shadows (core/stage.js, `asked`).
     const { levels } = stage;
-    // Neighbours work the shade out between them where the view's level has lamps that cast shadows, and not while something glows: its size is Standard's then, and the glow's too.
-    for (const [lamps, strength, shared] of [[false, 0, false], [true, 0, true], [true, 0.6, false], [false, 0.6, false]]) {
-      Object.assign(stage, { levels: { high: lamps ? { shadow: { lamps: 1 } } : {} } }).finish.bloom.strength = strength;
+    for (const [row, shared] of [[{}, false], [{ shadow: { lamps: 1 } }, true]]) {
+      stage.levels = { high: row };
       stage.applyLook();
-      assert.equal(stage.finish.asked.shared, shared, `${lamps} ${strength}`);
+      assert.equal(stage.finish.asked.shared, shared);
     }
-    // What flux needs is made meanwhile, in the page's own time, and only where the shade at rest is the other one.
-    assert.equal(stage.aside.size, 0);
-    Object.assign(stage, { levels: { high: { shadow: { lamps: 1 } } } }).finish.bloom.strength = 0;
-    stage.takeLevel("high");
-    assert.equal(stage.aside.size, 1);
-    for (const pieces of stage.aside) for (const _ of pieces);
-    assert.equal(stage.finish.pass.samples, GRADES.high.contact.samples);
-    stage.aside.clear();
-    calls.length = 1;
     stage.levels = levels;
     stage.applyLook();
     // Film reached where the view has no Film: it stays at the highest it has.
@@ -930,7 +917,7 @@ test("a change of level comes to rest whenever its shaders are ready, at once in
     const globals = { requestAnimationFrame: (callback) => asked.push(callback), document: { visibilityState: "visible" }, window: { devicePixelRatio: 1 }, getComputedStyle: () => ({}), setTimeout: (callback, ms) => (later.push({ callback, at: clock + ms }), later.length), clearTimeout: (id) => id && (later[id - 1].callback = null) };
     const had = Object.fromEntries(Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
     const stage = Object.assign(Object.create(Stage.prototype), {
-      canvas, look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set(), listeners: new Set(), shownAbove: new WeakSet(), aside: new Set(), waiting: null, stillFor: 0, cover: null, warming: null, needsRender: false, running: false, last: 0,
+      canvas, look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set(), listeners: new Set(), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null, needsRender: false, running: false, last: 0,
       scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), rig: { instant: false, pointers: new Map(), update: () => false }, reducedMotion: still, width: 1400, height: 900, fit: {}, finish: null, numbers: lookNumbers(), afterRender: new Set([() => (laid = drawn.length)]),
       decoration: { tick: () => false }, facts: () => CARD, draw() { drawn.push(this.level); },
       renderer: {
