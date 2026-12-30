@@ -1815,10 +1815,11 @@ export class CellLens {
       const fade = (own ? veil : (!this.shows(zone) ? 0 : late && zone.name === "cell" ? 1 : this.reachOf(zone)) * (1 - veil)) * (this.pictureWeight ?? 1);
       if (own) this.machine?.applyFade(fade, force);
       const stood = zone.name === "tissue" && this.sheet && this.standSheet(fade);
-      if (!force && !stood && Math.abs(fade - zone.fade) < 0.004) continue;
+      const seen = fade > 0.01 && !(late && zone.name === "tissue");
+      if (!force && !stood && zone.root.visible === seen && Math.abs(fade - zone.fade) < 0.004) continue;
       changed = true;
       zone.fade = fade;
-      zone.root.visible = fade > 0.01 && !(late && zone.name === "tissue");
+      zone.root.visible = seen;
       showZone(zone, fade, this.dustFade, this.finery.inkOf(zone));
       for (const label of zone.labels) label.hidden = fade < 0.55 || !zone.root.visible;
     }
