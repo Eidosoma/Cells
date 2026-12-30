@@ -1939,7 +1939,8 @@ try {
       check(`at ${width} by ${height} with ${living ? "a living cell" : "a strip of life stages"}, ${over} ends ${beside ? "beside" : "over"} ${under}`, stands.clear, JSON.stringify(stands));
       await caught(`${over} ${beside ? "beside" : "over"} ${under}, read where it ended before`, async () => (await stood()).clear, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "${old}"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
     }
-    // E. coli on a phone upright. That it has no tissue, organ or body is said in the Scale's list and not on the picture, where the sentence lay on the cell.
+    // E. coli on a phone upright. That it has no tissue, organ or body is said in the Scale's list and not on the picture, where the sentence lay on the cell; and where the
+    // phone's camera takes 59 pixels at the top, which the document around the page leaves free, Scope's card still stands under the bar.
     await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
     await open(`${base}?lens=cell&species=ecoli&still=1`);
     await until(`${VIEWER}.current?.id === "cell"`, 60000);
@@ -1949,6 +1950,14 @@ try {
     const sentence = await lone();
     check("on a phone E. coli's sentence on its levels stands in the Scale's list, not over the cell", sentence.listed && sentence.over === "false", JSON.stringify(sentence));
     await caught("the sentence off the picture, read with it for every width", async () => (await lone()).over === "false", roomy(false), roomy(true));
+    await page("Emulation.setSafeAreaInsetsOverride", { insets: { top: 59, bottom: 34 } });
+    await atRest();
+    const headOf = () => evaluate(`(() => { const root = ${VIEWER}.shadowRoot, bar = root.querySelector(".switch").getBoundingClientRect(), card = root.querySelector(".view").getBoundingClientRect(); return { page: ${VIEWER}.getBoundingClientRect().top, bar: bar.bottom, card: card.top, under: card.height > 0 && bar.bottom <= card.top }; })()`);
+    const head = await headOf();
+    await picture("spatial-ecoli-phone");
+    check("on a phone with a camera at the top Scope's card stands under the bar", head.page === 59 && head.under, JSON.stringify(head));
+    await caught("the card under the bar, read with the camera's room left twice", async () => (await headOf()).under, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = ".bar { padding-block: max(8px, env(safe-area-inset-top, 0px)) 8px !important; }"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+    await page("Emulation.setSafeAreaInsetsOverride", { insets: {} });
     // Engine's stack on an upright tablet: the name of each of its layers stands in the picture, none under the card or the bar.
     await page("Emulation.setDeviceMetricsOverride", { width: 768, height: 1024, deviceScaleFactor: 1, mobile: false });
     await open(`${base}?lens=engine&still=1`);

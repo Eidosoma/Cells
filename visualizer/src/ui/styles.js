@@ -108,7 +108,7 @@ button.label-district:hover { background: var(--bg-raised); box-shadow: 0 0 0 1p
 .bar-end { margin-left: auto; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .stamp { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* What is waited for (src/core/waits.js): a thin bar at the page's top right, over everything and in nobody's way. */
-.wait { position: absolute; top: max(4px, env(safe-area-inset-top, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); z-index: 7; width: 132px; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--accent) 22%, transparent); pointer-events: none; }
+.wait { position: absolute; top: 4px; right: max(16px, env(safe-area-inset-right, 0px)); z-index: 7; width: 132px; height: 3px; border-radius: 2px; overflow: hidden; background: color-mix(in srgb, var(--accent) 22%, transparent); pointer-events: none; }
 .wait i { display: block; height: 100%; border-radius: inherit; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .2s ease-out; }
 .pill-button { padding: 6px 13px; border-radius: 999px; background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); font-weight: 500; }
 .pill-button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
@@ -856,7 +856,7 @@ cells-trace { display: grid; gap: 4px; }
   .card-marks { display: none; }
   .seg.seg-wide button { padding: 4px 3px; font-size: 12px; }
   .stamp { display: none; }
-  .bar { gap: 8px 10px; padding-block: max(8px, env(safe-area-inset-top, 0px)) 8px; }
+  .bar { gap: 8px 10px; padding-block: 8px; } /* a phone's room at the top is left by the document around the page (page.css) */
   .switch button { padding: 6px 11px; }
   /* A door into another view is a button of its own, its words wrapping inside it. */
   .panel-door .link-button { display: flex; width: 100%; padding: 8px 12px; border-radius: 9px; box-shadow: inset 0 0 0 1px var(--line); text-decoration: none; text-wrap: pretty; }
