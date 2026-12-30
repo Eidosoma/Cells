@@ -259,8 +259,8 @@ export class FineShade {
     this.shading = null; // the one now used
     // Laid on, it is the picture times the shade, its cover kept.
     const { DstColorFactor, ZeroFactor, DstAlphaFactor, AddEquation, CustomBlending } = THREE;
-    const over = { transparent: true, blending: CustomBlending, blendSrc: DstColorFactor, blendDst: ZeroFactor, blendEquation: AddEquation, blendSrcAlpha: DstAlphaFactor, blendDstAlpha: ZeroFactor, blendEquationAlpha: AddEquation };
-    this.laying = this.surface(lay, 1, { depthFunc: THREE.GreaterDepth, ...over });
+    const over = { depthFunc: THREE.GreaterDepth, transparent: true, blending: CustomBlending, blendSrc: DstColorFactor, blendDst: ZeroFactor, blendEquation: AddEquation, blendSrcAlpha: DstAlphaFactor, blendDstAlpha: ZeroFactor, blendEquationAlpha: AddEquation };
+    this.laying = this.surface(lay, 1, over);
     this.layingApart = this.surface(lay);
     this.stretching = this.surface(stretch, 1, over);
     this.quad = new FullScreenQuad(null);
@@ -341,8 +341,8 @@ export class FineShade {
   lay(renderer, strength, deep = false) {
     const u = this.uniforms, canvas = u.uPicture.value, { x: width, y: height } = u.uWhole.value;
     u.uStrength.value = strength;
+    this.laying.depthTest = this.stretching.depthTest = deep;
     if (!this.coarser(renderer)) {
-      this.laying.depthTest = deep;
       this.draw(renderer, this.laying, null);
       return;
     }

@@ -762,7 +762,7 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
   const camera = new THREE.PerspectiveCamera();
   const stage = Object.assign(Object.create(Stage.prototype), {
     look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set([(level) => calls.push(level)]), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null,
-    camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; }, *making() {} }, numbers: lookNumbers(), afterRender: new Set(),
+    camera, rig: { instant: false, pointers: new Map() }, reducedMotion: true, width: 1400, height: 900, fit: {}, finish: { bloom: { strength: 0 }, setContact(size, asked) { this.asked = asked; }, *making() {}, *makingPass(at, asked) { this.pass = asked; } }, aside: new Set(), numbers: lookNumbers(), afterRender: new Set(),
     renderer: { ratio: 1, getPixelRatio() { return this.ratio; }, setPixelRatio(ratio) { this.ratio = ratio; }, getContext: () => ({ isContextLost: () => true, getExtension: () => null, getParameter: () => null }) }, invalidate() {},
   });
   stage.look.onChange(() => stage.applyLook());
@@ -796,7 +796,11 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     assert.ok(count >= 10);
     assert.deepEqual([stage.level, stage.waiting, stage.renderer.ratio, stage.settled, calls], ["high", null, GRADES.high.pixels.least, true, ["high"]]);
     assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples, stage.finish.asked.points], [true, GRADES.high.contact.samples, GRADES.high.contact.points]);
-    // While something glows the shade has Standard's size (it is the glow's too), and Standard's way with it.
+    // While something glows the shade has Standard's size (it is the glow's too), and Standard's way with it: its shaders are made meanwhile, in the page's own time.
+    assert.equal(stage.aside.size, 1);
+    for (const pieces of stage.aside) for (const _ of pieces);
+    assert.equal(stage.finish.pass.samples, GRADES.high.contact.samples);
+    stage.aside.clear();
     for (const [strength, points] of [[0.6, null], [0, GRADES.high.contact.points]]) {
       stage.finish.bloom.strength = strength;
       stage.applyLook();
@@ -918,7 +922,7 @@ test("a change of level comes to rest whenever its shaders are ready, at once in
     const globals = { requestAnimationFrame: (callback) => asked.push(callback), document: { visibilityState: "visible" }, window: { devicePixelRatio: 1 }, getComputedStyle: () => ({}), setTimeout: (callback, ms) => (later.push({ callback, at: clock + ms }), later.length), clearTimeout: (id) => id && (later[id - 1].callback = null) };
     const had = Object.fromEntries(Object.keys(globals).map((name) => [name, Object.getOwnPropertyDescriptor(globalThis, name)]));
     const stage = Object.assign(Object.create(Stage.prototype), {
-      canvas, look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set(), listeners: new Set(), shownAbove: new WeakSet(), waiting: null, stillFor: 0, cover: null, warming: null, needsRender: false, running: false, last: 0,
+      canvas, look: new Look(), quality, levels: null, level: "standard", levelListeners: new Set(), listeners: new Set(), shownAbove: new WeakSet(), aside: new Set(), waiting: null, stillFor: 0, cover: null, warming: null, needsRender: false, running: false, last: 0,
       scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), rig: { instant: false, pointers: new Map(), update: () => false }, reducedMotion: still, width: 1400, height: 900, fit: {}, finish: null, numbers: lookNumbers(), afterRender: new Set([() => (laid = drawn.length)]),
       decoration: { tick: () => false }, facts: () => CARD, draw() { drawn.push(this.level); },
       renderer: {

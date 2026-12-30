@@ -992,7 +992,7 @@ test("above Standard the shade is worked out for as many points as Standard has,
   renderer.log.length = 0;
   finish.after();
   assert.deepEqual(renderer.log.map((entry) => entry.target), [fine.laid, null]);
-  assert.deepEqual([fine.laid.width, fine.laid.height, fine.laid.texture.magFilter, fine.layingApart.blending, fine.stretching.blendDst], [1282, 962, THREE.LinearFilter, THREE.NoBlending, THREE.ZeroFactor]);
+  assert.deepEqual([fine.laid.width, fine.laid.height, fine.laid.texture.magFilter, fine.layingApart.blending, fine.layingApart.depthTest, fine.stretching.blendDst, fine.stretching.depthTest], [1282, 962, THREE.LinearFilter, THREE.NoBlending, false, THREE.ZeroFactor, true]);
   assert.deepEqual([...u.uPicture.value], [1923, 1443]);
   finish.dispose();
   for (const [able, asked] of [[false, { points: 1 }], [true, { points: null }], [true, {}]]) {

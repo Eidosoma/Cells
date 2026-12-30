@@ -340,6 +340,8 @@ export class Stage {
     this.quality.restart();
     this.look.restart();
     if (!this.dressing) for (const callback of this.levelListeners) callback(level);
+    // What the shade needs once something glows (`asked`) is made now, in the page's own time: flux comes on without waiting for it.
+    if (this.finish && asked(level, this.finish).points) this.meanwhile(this.finish.makingPass(this.camera, { samples: GRADES[level].contact.samples, shadows: this.levels?.[level]?.shadow?.kind }));
     this.invalidate();
   }
 

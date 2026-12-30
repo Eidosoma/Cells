@@ -320,15 +320,18 @@ export class Finish {
    * cuts. Only where it is on already: else it is made with its first picture.
    */
   *making(scene, camera, { samples, points, corners, shadows }) {
-    const { renderer, contact, spares } = this, { pass, picture } = contact;
+    const { renderer, contact } = this, { picture } = contact;
     if (!picture || !(contact.size > 0)) return;
     const solids = [];
     scene.traverseVisible((object) => object.isMesh && solid(object.material) && solids.push(asIf(object, this.facing.for(object.material, corners))));
     yield* shadersOf(renderer, solids, { scene: new THREE.Scene(), camera, target: picture, shadows }); // no light falls on them there (`redraw`)
-    if (points && FineShade.can(renderer)) {
-      yield* (contact.fine ??= new FineShade(picture)).making(renderer, samples, { camera, shadows });
-      return;
-    }
+    if (points && FineShade.can(renderer)) yield* (contact.fine ??= new FineShade(picture)).making(renderer, samples, { camera, shadows });
+    else yield* this.makingPass(camera, { samples, shadows });
+  }
+
+  /** The shaders of Standard's own way of working the shade out, for so many samples: another level's, or, where that has the other way, what it needs once something glows. */
+  *makingPass(camera, { samples, shadows }) {
+    const { renderer, spares, contact: { pass } } = this;
     if (!pass) return;
     const places = { SAMPLE_VECTORS: generatePdSamplePointInitializer(samples, pass.pdRings, pass.pdRadiusExponent) }; // where the smoothing looks, written into its shader
     for (const [name, own, target, more] of [["shade", pass.gtaoMaterial, pass.gtaoRenderTarget], ["smoothing", pass.pdMaterial, pass.pdRenderTarget, places]]) {
