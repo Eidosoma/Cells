@@ -698,7 +698,7 @@ function sheetDressed(id, lens, finery, drawn) {
 }
 
 test("a living cell (`living=1`): who has one, how it says its time, and its road, which leads through every mark", () => {
-  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?living=0"), livingAsked("?living=1").slower > 1, livingAsked("?living=90&species=human")], [null, null, null, true, { slower: 90, shutter: 0.25 }]);
+  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?living=0"), livingAsked("?living=1").slower, livingAsked("?living=90&species=human")], [null, null, null, 5000, { slower: 90, shutter: 0.25 }]);
   // Whichever species is chosen has its road; its cell lives only where its file says how warm that is kept, from which the paces follow. Of any other nothing walks, no sentence says so, there is no switch, and what is said of its look is what is said without the word.
   // From the sheet outward nothing of a living cell is seen to move: no note says that anything does.
   const walks = [];

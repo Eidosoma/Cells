@@ -28,8 +28,8 @@ export function livingAsked(search = globalThis.location?.search) {
 }
 /** The road's own mark between the cell and its molecules. */
 export const ORGANELLE = "organelle";
-/** How many times slower than in the cell time goes, seen from the cell's stop. */
-const SLOWER = 1000;
+/** How many times slower than in the cell time goes, seen from the cell's stop: a second is 200 microseconds in the cell in a window of 1440 by 900. Five times slower than at first (30 December 2026, the owner's choice of the two). */
+const SLOWER = 5000;
 /** What is shown is where a thing was over about so long, in seconds, as a camera's open shutter sees it: what trembles too fast to be followed is smoothed, and no way is made shorter. */
 const SHUTTER = 0.25;
 /** The page's pixels to a micrometre at the cell's own stop. */
