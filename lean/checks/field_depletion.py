@@ -8,6 +8,7 @@ addition primitive with synthetic shares, independently of either runner.
 --debits requires exact final stock as well as rounded agreement for eight ports.
 --compensated applies the existing two-word primitive directly to those postings.
 --pairing distinguishes regrouping from changing the order of equal postings.
+--split keeps the error of each subtraction and posts withdrawals before credits.
 """
 
 import argparse
@@ -435,20 +436,21 @@ def recovery_inputs():
         assert seen == peak
 
 
-def pair_traces(initial, updates):
+def pair_trace(start, moves, xp):
     from cells.numerics.compensated_sum import pair_add
 
-    def fold(start, moves, xp):
-        current = (start[0], start[1])
-        history = []
-        for word in moves:
-            current = pair_add(current, (word, xp.zeros_like(word)), xp=xp)
-            history.append(xp.stack(current))
-        return xp.stack(history)
+    current = (start[0], start[1])
+    history = []
+    for word in moves:
+        current = pair_add(current, (word, xp.zeros_like(word)), xp=xp)
+        history.append(xp.stack(current))
+    return xp.stack(history)
 
-    native = jax.jit(lambda start, moves: fold(start, moves, jnp))
+
+def pair_traces(initial, updates):
+    native = jax.jit(lambda start, moves: pair_trace(start, moves, jnp))
     return {
-        "numpy": fold(initial, updates, np),
+        "numpy": pair_trace(initial, updates, np),
         "jax_cpu": np.asarray(native(initial, updates)),
     }
 
@@ -743,9 +745,135 @@ def compensated_report():
     )
 
 
+def split_inputs():
+    """Existing single-voxel endpoints plus the crossing with no reserve."""
+    yield from RECOVERY.items()
+    yield "crossing_without_reserve", (-105, 0, [(1, 2**105 + 2**53), (2**105, 1)])
+    for name, ticks in {**CASES, **EIGHTHS, **PAIRING, "mixed_slots": MIXED}.items():
+        share = 2**56 // len(ticks)
+        case = (-56, 0, [(share, x) for x in ticks])
+        if case not in RECOVERY.values():
+            yield name, case
+
+
+def split_traces(start, before, after, *, xp):
+    """Keep TwoSum and each subsequent pair_add in the same compiled calculation."""
+    from cells.numerics.compensated_sum import two_sum
+
+    def fold(moves):
+        return pair_trace(start, moves, xp)
+
+    high, low = two_sum(after, -before, xp=xp)
+    moves = xp.sort(xp.concatenate((high, low), axis=0), axis=0)
+    return high, low, fold(moves), fold(moves[::-1]), fold(xp.sort(high, axis=0))
+
+
+def split_case(name, case, output):
+    exponent, reserve, ports = case
+    initial = reserve + sum(a for a, _ in ports)
+    target = reserve + sum(b for _, b in ports)
+
+    def ticks(word):
+        value = Fraction(float(word)) / Fraction(2) ** exponent
+        assert value.denominator == 1
+        return int(value)
+
+    high, low, ascending, descending, dropped = output
+    hi, lo = list(map(ticks, high)), list(map(ticks, low))
+    for (a, b), x, y in zip(ports, hi, lo, strict=True):
+        assert x == int(float(b - a)) and x + y == b - a
+        assert max(-x, 0) + max(-y, 0) <= a and max(x, 0) + max(y, 0) <= b
+
+    def check(moves, trace):
+        exact = initial
+        peak = floor = initial
+        mismatches = 0
+        for change, (first, second) in zip(moves, trace, strict=True):
+            exact += change
+            peak, floor = max(peak, exact), min(floor, exact)
+            actual = ticks(first) + ticks(second)
+            mismatches += actual != exact
+        return dict(
+            peak_ticks=str(peak),
+            minimum_ticks=str(floor),
+            prefix_misses=mismatches,
+            error_ticks=str(actual - target),
+        )
+
+    ordered = sorted(hi + lo)
+    debit_first = check(ordered, ascending)
+    assert 0 <= int(debit_first["minimum_ticks"]) <= int(debit_first["peak_ticks"]) < 2**106
+    return dict(
+        case=name,
+        tick_exponent=exponent,
+        initial_ticks=str(initial),
+        target_ticks=str(target),
+        nonzero_low_ticks=[str(v) for v in lo if v],
+        debit_first=debit_first,
+        credit_first=check(ordered[::-1], descending),
+        omit_errors=check(sorted(hi), dropped),
+    )
+
+
+def split_report():
+    """Compare each posted prefix to the exact tick sum, including all low words."""
+    if not __debug__:
+        raise RuntimeError("the reference requires Python assertions")
+    cases = list(split_inputs())
+    assert len(cases) == len({(e, r, tuple(ports)) for _, (e, r, ports) in cases}) == 22
+    width = max(len(ports) for _, (_, _, ports) in cases)
+    inputs, padded = [], []
+    for name, (exponent, reserve, ports) in cases:
+        initial = reserve + sum(a for a, _ in ports)
+        target = reserve + sum(b for _, b in ports)
+        assert max(initial, target) < 2**106
+        assert all(0 <= t and int(float(t)) == t for p in ports for t in p)
+        slots = ports + [(0, 0)] * (width - len(ports))
+        before, after = zip(*slots, strict=True)
+        inputs.append(np.array([*words(initial), *before, *after], dtype=float) * 2.0**exponent)
+        padded.append((name, (exponent, reserve, slots)))
+    data = np.stack(inputs, axis=1)
+    args = data[:2], data[2 : 2 + width], data[2 + width :]
+
+    def device(*arrays):
+        return split_traces(*arrays, xp=jnp)
+
+    runs = {
+        "numpy": split_traces(*args, xp=np),
+        "jax_cpu": jax.jit(device)(*args),
+        "jax_cpu_captured": jax.jit(lambda: device(*args))(),
+    }
+    results = {}
+    for backend, parts in runs.items():
+        arrays = [np.asarray(x) for x in parts]
+        rows = [
+            split_case(name, case, [x[..., i] for x in arrays])
+            for i, (name, case) in enumerate(padded)
+        ]
+        paths = ("debit_first", "credit_first", "omit_errors")
+        hits = {key: sum(r[key]["error_ticks"] == "0" for r in rows) for key in paths}
+        # Credit-first can go outside the proof budget. Report its outcomes
+        # without requiring a future implementation to lose a particular tick.
+        results[backend] = dict(
+            exact_returns=hits,
+            rows=rows,
+            passed=hits["debit_first"] == len(rows)
+            and all(not r["debit_first"]["prefix_misses"] for r in rows)
+            and hits["omit_errors"] < len(rows),
+        )
+    return dict(
+        test="TwoSum of one-voxel endpoints followed by pair_add on each word",
+        distinct_cases=len(cases),
+        prefixes_per_case=2 * width,
+        results=results,
+        passed=all(r["passed"] for r in results.values()),
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--split", action="store_true", help="retain the subtraction errors")
     modes.add_argument("--compensated", action="store_true", help="retain both stock words")
     modes.add_argument("--pairing", action="store_true", help="compare sequential and paired sums")
     modes.add_argument("--debits", action="store_true", help="test eight exact debits")
@@ -758,8 +886,10 @@ def main():
     )
     args = parser.parse_args()
     assert jax.default_backend() == "cpu" and jax.config.x64_enabled
-    if args.recovery or args.debits or args.compensated or args.pairing:
-        if args.pairing:
+    if args.recovery or args.debits or args.compensated or args.pairing or args.split:
+        if args.split:
+            report = split_report()
+        elif args.pairing:
             report = pairing_report()
         elif args.compensated:
             report = compensated_report()

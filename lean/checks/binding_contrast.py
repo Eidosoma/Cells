@@ -4,12 +4,17 @@ Read the two Hessians and the differentiated residual at fixed log inputs.
 Compare with independent rational intervals before and after rounding the
 reference. A separate control feeds centered scores to the engine's form
 and moment helpers. This isolates one off-diagonal entry, with no Newton
-step, parser, or change to the engine's response.
+step, parser, or change to the engine's response. With --directions,
+observe the same seven directions as binding_response.py --curvature
+using a scalar variance and a differentiated scalar balance.
 """
 
+import argparse
 import json
 import math
 from fractions import Fraction as Q
+from functools import partial
+from itertools import combinations
 
 import binding_response as br
 import jax
@@ -145,9 +150,145 @@ def report():
     )
 
 
+def projected(u, total, copies, w, *, xp):
+    """A scalar control using the actual engine fractions and one integer direction."""
+    counts = xp.concatenate((xp.zeros((1, len(u))), -xp.diag(copies)))[None]
+    present = xp.ones(counts.shape[:2], dtype=bool)
+    _, _, p = kernel._forms(u, xp.zeros(present.shape), counts, present, xp=xp)
+    g = counts[0] @ w
+    # Remove the constant minimum in the projected balance. Its derivative is zero.
+    slack = g - xp.min(g)
+    x = xp.exp(u)
+    balance = w @ x + total * (p[0] @ slack)
+    # Form a single variance before any matrix storage. Keep the measured
+    # mass of the stored probabilities, even if their sum differs from one.
+    diff = g - g[xp.argmax(p[0])]
+    variance = p[0] @ ((diff - p[0] @ diff) ** 2)
+    return (w * w) @ x + total * variance, balance, p[0]
+
+
+def projected_jvp(u, total, copies, w):
+    def balance(logs):
+        return projected(logs, total, copies, w, xp=jnp)[1]
+
+    return jax.jvp(balance, (u,), (w,))[1]
+
+
+def projection_bounds(u, copies, w, total, divisor):
+    """Enclose the answer by summing unordered pairs, with no stored probabilities."""
+    scores = [Q(0)] + [-k * Q(x) for k, x in zip(copies, u, strict=True)]
+    g = [0] + [-k * y for k, y in zip(copies, w, strict=True)]
+    z = [exp_interval(s - max(scores)) for s in scores]
+    free = [exp_interval(Q(x)) for x in u]
+
+    def side(end):
+        pairs = sum(
+            z[i][end] * z[j][end] * (g[i] - g[j]) ** 2 for i, j in combinations(range(len(z)), 2)
+        )
+        denom = sum(t[1 - end] for t in z) ** 2
+        diagonal = sum(y**2 * t[end] for y, t in zip(w, free, strict=True))
+        return (diagonal + Q(total) * pairs / denom) / divisor**2
+
+    return side(0), side(1)
+
+
+def anchor_check(p, copies, w):
+    """Verify the variance bound on exact dyadics, separate from floating operations."""
+    weights = [Q(float(t)) for t in p]
+    mass = sum(weights)
+    assert min(weights) >= 0 and mass > 0
+    g = [0] + [-k * y for k, y in zip(copies, w, strict=True)]
+    index = weights.index(max(weights))
+    mean = sum(t * y for t, y in zip(weights, g, strict=True)) / mass
+    center = g[index] + sum(t * (y - g[index]) for t, y in zip(weights, g, strict=True))
+
+    def scatter(m):
+        return sum(t * (y - m) ** 2 for t, y in zip(weights, g, strict=True))
+
+    base = scatter(mean)
+    excess = scatter(center) - base
+    assert excess == mass * (mass - 1) ** 2 * (mean - g[index]) ** 2
+    assert 0 <= excess <= (len(weights) - 1) * (mass - 1) ** 2 * base
+    return dict(anchor=index, mass_error=str(mass - 1), extra_scatter=float(excess))
+
+
+def directions():
+    """Keep the original matrix verdict alongside the scalar readouts."""
+    dense = br.curvature()["rows"]
+    host = partial(projected, xp=np)
+    device = jax.jit(partial(projected, xp=jnp))
+    derivative = jax.jit(projected_jvp)
+    cases = []
+    for offset in range(0, len(dense), 3):
+        group = dense[offset : offset + 3]
+        row = group[0]
+        for key in (
+            "direction",
+            "log_free_over_1mM",
+            "binder_mM",
+            "release_counts",
+            "reference_mM",
+        ):
+            assert all(item[key] == row[key] for item in group)
+        v = list(map(Q, row["direction"]))
+        divisor = math.lcm(*(x.denominator for x in v))
+        w = [int(divisor * x) for x in v]
+        u, total, copies = row["log_free_over_1mM"], row["binder_mM"], row["release_counts"]
+        lo, hi = projection_bounds(u, copies, w, total, divisor)
+        assert 0 < lo <= hi and float(nearest(lo, hi)) == float(row["reference_mM"])
+        args = np.array(u), total, np.array(copies, dtype=float), np.array(w, dtype=float)
+        results = {}
+        weights = {}
+        for backend, run in (("numpy", host), ("jax_jit_cpu", device)):
+            value, _, p = run(*args)
+            results[backend] = value
+            weights[backend] = anchor_check(p, copies, w)
+        results["projected_jvp"] = derivative(*args)
+        readings = {}
+        for key, value in results.items():
+            response = float(value) / divisor**2
+            error = max(abs(Q(response) - lo), abs(Q(response) - hi)) / lo
+            # Apply the mixed entry's relative allowance to this scalar
+            # control only. Preserve the sign-only test for the matrices.
+            readings[key] = dict(
+                response_mM=response,
+                positive=response > 0,
+                within_allowance=error <= TOL,
+                relative_error_bound=math.nextafter(float(error), math.inf),
+            )
+        cases.append(
+            dict(
+                logs=u,
+                binder_mM=total,
+                release_counts=copies,
+                integer_direction=w,
+                divisor=divisor,
+                reference_mM=float(row["reference_mM"]),
+                weights=weights,
+                dense_mM={r["backend"]: r["quadratic_mM"] for r in group},
+                projected=readings,
+            )
+        )
+    all_readings = [r for item in cases for r in item["projected"].values()]
+    assert len(all_readings) == len(dense) == 21
+    return dict(
+        scope="seven prescribed directions at fixed inputs using the engine form fractions",
+        dense_positive=sum(r["positive"] for r in dense),
+        projected_positive=sum(r["positive"] for r in all_readings),
+        relative_allowance=float(TOL),
+        maximum_relative_error_bound=max(r["relative_error_bound"] for r in all_readings),
+        cases=cases,
+        passed=all(r["positive"] and r["within_allowance"] for r in all_readings),
+    )
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise RuntimeError("the reference requires Python assertions")
-    result = report()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--directions", action="store_true", help="check projected responses")
+    args = parser.parse_args()
+    assert jax.config.x64_enabled and jax.default_backend() == "cpu"
+    result = directions() if args.directions else report()
     print(json.dumps(result, indent=2, allow_nan=False))
     raise SystemExit(0 if result["passed"] else 1)
