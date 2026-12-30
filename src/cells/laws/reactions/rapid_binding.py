@@ -83,12 +83,14 @@ NEWTON_STEPS = 48  # Fixed: 2.5 x the worst first convergence (19) over 2471 swe
 LINE_STEPS = 10  # Armijo halvings evaluated at every iteration.
 STEP_CAP = 4.0  # The largest change of any ln x_L in one iteration.
 FULL_STEP = 0.25  # max |d| (ln units) at or below which the full Newton step is taken.
+FULL_STEP_FORM_SPAN = 1.0  # Max across-form log-weight shift span allowing the full-step shortcut.
 ARMIJO = 1e-4
 TINY_mM = 1e-300  # The start's floor for a free ligand, mM.
 SMALL_FORM_TAIL = 1e-8  # Below this, log1p and shifted Cov avoid 1 + s cancellation.
 RAY_CANCEL_RATIO = 0.05  # Below this M/G on a multi-ligand ray, adapt Newton to the ray.
 _EPS64 = float(np.finfo(np.float64).eps)
 _NORM_DRIFT_TOL = 8.0 * _EPS64  # Past this |sum(p) - 1| drift, switch to w/z and PSD Cov.
+_SCORE_COMP_SCALE = 64.0  # Above this max form-score magnitude, ULP >= 2^-45: compensate scores.
 _VELTKAMP_SPLIT = float((1 << 27) + 1)
 _CF_STEPS = 34  # Guarantees all continued-fraction convergents with q <= 2^20 (F_31 > 2^20).
 _CF_MAX_Q = float(1 << 20)
@@ -112,6 +114,57 @@ def _barrier(value, xp):
     import jax
 
     return jax.lax.optimization_barrier(value)
+
+
+def _stop_grad(value, xp):
+    """Stop AD through pure floating-point rounding-error terms (primal no-op, zero barriers)."""
+    if xp is np:
+        return value
+    import jax
+
+    return jax.lax.stop_gradient(value)
+
+
+def _two_sum_fast(a, b, *, xp):
+    """Barrier-free Knuth TwoSum (s, e) with s + e == a + b; safe inside JAX fori_loop and AD."""
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            s = a + b
+            v = s - a
+            e = (a - (s - v)) + (b - v)
+            ok = np.isfinite(s) & np.isfinite(e)
+            return s, np.where(ok, e, 0.0)
+    s = a + b
+    v = s - a
+    e = (a - (s - v)) + (b - v)
+    ok = xp.isfinite(s) & xp.isfinite(e)
+    return s, _stop_grad(xp.where(ok, e, 0.0), xp)
+
+
+def _two_prod_fast(a, b, *, xp):
+    """Barrier-free Dekker TwoProd (p, e) with p + e == a * b; safe inside JAX fori_loop and AD."""
+    if xp is np:
+        with np.errstate(invalid="ignore", over="ignore"):
+            p = a * b
+            ca = _VELTKAMP_SPLIT * a
+            ah = ca - (ca - a)
+            al = a - ah
+            cb = _VELTKAMP_SPLIT * b
+            bh = cb - (cb - b)
+            bl = b - bh
+            e = ((ah * bh - p) + ah * bl + al * bh) + al * bl
+            ok = np.isfinite(p) & np.isfinite(e)
+            return p, np.where(ok, e, 0.0)
+    p = a * b
+    ca = _VELTKAMP_SPLIT * a
+    ah = ca - (ca - a)
+    al = a - ah
+    cb = _VELTKAMP_SPLIT * b
+    bh = cb - (cb - b)
+    bl = b - bh
+    e = ((ah * bh - p) + ah * bl + al * bh) + al * bl
+    ok = xp.isfinite(p) & xp.isfinite(e)
+    return p, _stop_grad(xp.where(ok, e, 0.0), xp)
 
 
 def _two_sum(a, b, *, xp):
@@ -386,15 +439,95 @@ def _log_partition(a, mask, *, xp):
     return log_p, p
 
 
+def _forms_dd(u, lb, counts, mask, *, xp):
+    """Compensated (a_hi [B, F, ...], ln P [B, ...], p [B, F, ...]) preserving product and sum
+    rounding errors through anchor subtraction (Lean BindingContrast)."""
+    nb, nf, nl = counts.shape
+    tail = u.shape[1:]
+    shape = (1,) * len(tail)
+    a_hi = xp.broadcast_to(lb, (nb, nf) + tail)
+    a_lo = xp.zeros((nb, nf) + tail, dtype=u.dtype)
+    for lig in range(nl):
+        c_l = counts[:, :, lig].reshape((nb, nf) + shape)
+        u_eff = xp.where(c_l != 0.0, u[lig][None, None], 0.0)
+        p_l, e_l = _two_prod_fast(c_l, u_eff, xp=xp)
+        a_hi, s_err = _two_sum_fast(a_hi, p_l, xp=xp)
+        a_lo = a_lo + (s_err + e_l)
+    a_hi_m = xp.where(mask, a_hi, -xp.inf)
+    keep = mask & ~xp.isneginf(a_hi)
+    a_lo_m = xp.where(mask & xp.isfinite(a_hi), a_lo, 0.0)
+    idx = xp.argmax(a_hi_m, axis=1)
+    anchor = xp.arange(nf).reshape((1, nf) + shape) == idx[:, None]
+    anc_f = anchor.astype(u.dtype)
+    safe_hi = xp.where(keep, a_hi, 0.0)
+    top_hi = xp.einsum("bf...,bf...->b...", anc_f, safe_hi)
+    top_lo = xp.einsum("bf...,bf...->b...", anc_f, a_lo_m)
+    d_hi, d_err = _two_sum_fast(safe_hi, -top_hi[:, None], xp=xp)
+    delta = xp.where(keep, d_hi + (d_err + (a_lo_m - top_lo[:, None])), -xp.inf)
+    top2 = _stop_grad(xp.maximum(xp.max(delta, axis=1), 0.0), xp)
+    other = mask & ~anchor
+    rest = xp.sum(
+        xp.where(other, xp.exp(xp.where(other, delta - top2[:, None], -xp.inf)), 0.0), axis=1
+    )
+    small = (top2 == 0.0) & (rest < SMALL_FORM_TAIL)
+    log_offset = xp.log1p(xp.where(small, rest, 0.0))
+    shifted_all = xp.where(keep, delta - top2[:, None], -xp.inf)
+    w = xp.where(mask, xp.exp(shifted_all), 0.0)
+    z = xp.sum(w, axis=1)
+    log_p_std = top_hi + (top_lo + top2 + xp.log(z))
+    log_p = xp.where(small, top_hi + (top_lo + log_offset), log_p_std)
+    p = xp.where(
+        mask,
+        xp.where(
+            small[:, None],
+            xp.exp(xp.where(keep, delta - log_offset[:, None], -xp.inf)),
+            w / z[:, None],
+        ),
+        0.0,
+    )
+    return a_hi_m, log_p, p
+
+
 def _forms(u, log_beta, counts, present, *, xp):
     """(a [B, F, ...], ln P [B, ...], p [B, F, ...]): each form's log weight, the binding
     polynomial and the form fractions at u [L, ...]."""
     shape = (1,) * (u.ndim - 1)
-    a = log_beta.reshape(log_beta.shape + shape) + xp.einsum("bfl,l...->bf...", counts, u)
+    lb = log_beta.reshape(log_beta.shape + shape)
     mask = present.reshape(present.shape + shape)
-    a = xp.where(mask, a, -xp.inf)
-    log_p, p = _log_partition(a, mask, xp=xp)
-    return a, log_p, p
+    a_s = xp.where(mask, lb + xp.einsum("bfl,l...->bf...", counts, u), -xp.inf)
+    lp_s, p_s = _log_partition(a_s, mask, xp=xp)
+    u_fin = xp.where(xp.isfinite(u), xp.abs(u), 0.0)
+    score_scale = xp.max(
+        xp.where(mask, xp.abs(lb) + xp.einsum("bfl,l...->bf...", xp.abs(counts), u_fin), 0.0),
+        axis=1,
+    )
+    need_comp = score_scale > _SCORE_COMP_SCALE
+    if xp is np:
+        if not bool(np.any(need_comp)):
+            return a_s, lp_s, p_s
+        a_c, lp_c, p_c = _forms_dd(u, lb, counts, mask, xp=np)
+        return (
+            np.where(need_comp[:, None], a_c, a_s),
+            np.where(need_comp, lp_c, lp_s),
+            np.where(need_comp[:, None], p_c, p_s),
+        )
+    import jax
+
+    def refine(args):
+        u_in, lb_in, a0, lp0, p0 = args
+        a_c, lp_c, p_c = _forms_dd(u_in, lb_in, counts, mask, xp=xp)
+        return (
+            xp.where(need_comp[:, None], a_c, a0),
+            xp.where(need_comp, lp_c, lp0),
+            xp.where(need_comp[:, None], p_c, p0),
+        )
+
+    return jax.lax.cond(
+        xp.any(need_comp),
+        refine,
+        lambda args: (args[2], args[3], args[4]),
+        (u, lb, a_s, lp_s, p_s),
+    )
 
 
 def _cov_ldl_unsafe(cov, *, xp):
@@ -694,6 +827,16 @@ def _delta_phi_ray(x, p, anchor, mask, n_tilde, eff_t, total_binder, held, comp_
     )
 
 
+def _form_span(shift_bf, mask, comp_b, total_binder, *, xp):
+    """[C, ...]: largest across-present-form log-weight shift span among each component's
+    active binders (Lean BindingGuard.spread / BindingArmijo)."""
+    hi = xp.max(xp.where(mask, shift_bf, -xp.inf), axis=1)
+    lo = xp.min(xp.where(mask, shift_bf, xp.inf), axis=1)
+    span = hi - lo
+    active = (comp_b > 0.0) & (total_binder[None] > 0.0)
+    return xp.max(xp.where(active, span[None], 0.0), axis=1)
+
+
 def _newton_solve(total_ligand, total_binder, log_beta, counts, present, held, comp_l, comp_b,
                   *, floor_pre, vm, steps, xp):
     """Fixed-iteration dual Newton with hoisted floor/ray precomputations (0 exact sums in loop)."""
@@ -732,7 +875,10 @@ def _newton_solve(total_ligand, total_binder, log_beta, counts, present, held, c
             ok = (phi <= phi0 + ARMIJO * trial * slope) & ~found
             chosen = xp.where(ok, trial, chosen)
             found = found | ok
-        chosen = xp.where(size <= FULL_STEP, 1.0, chosen)
+        span = _form_span(
+            xp.einsum("bfl,l...->bf...", counts, d), floor_pre["mask"], comp_b, total_binder, xp=xp
+        )
+        chosen = xp.where((size <= FULL_STEP) & (span <= FULL_STEP_FORM_SPAN), 1.0, chosen)
         return u + xp.einsum("cl...,c...->l...", comp_l, chosen) * d
 
     def run_std(u_init):
@@ -785,7 +931,10 @@ def _newton_solve(total_ligand, total_binder, log_beta, counts, present, held, c
             ok = (dphi <= ARMIJO * trial * slope) & ~found
             chosen = xp.where(ok, trial, chosen)
             found = found | ok
-        chosen = xp.where(size <= FULL_STEP, 1.0, chosen)
+        span = _form_span(
+            xp.einsum("bfl...,l...->bf...", n_tilde, dz), mask, comp_b, total_binder, xp=xp
+        )
+        chosen = xp.where((size <= FULL_STEP) & (span <= FULL_STEP_FORM_SPAN), 1.0, chosen)
         return u + xp.einsum("cl...,c...->l...", comp_l, chosen) * du
 
     def run_ray(u_init):
