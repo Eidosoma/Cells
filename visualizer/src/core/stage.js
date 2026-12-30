@@ -468,7 +468,7 @@ export class Stage {
 
   /** Whether the picture stands at the level reached, with nothing on its way (what a check waits for). */
   get settled() {
-    return this.quality.met && !this.waiting && !this.asked && !this.warming && !this.cover;
+    return this.quality.met && !this.waiting && !this.asked && !this.warming && !this.cover && !waits.waiting;
   }
 
   /** The change that waits, made: the view's own, the level's, or both; from one picture to the other (`fadeOver`), or at once while the visitor moves the camera, which would end a fade anyway. */
