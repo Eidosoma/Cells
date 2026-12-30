@@ -586,25 +586,25 @@ cells-timeline.is-choosing { z-index: 4; }
 .tl-line .tl-read { min-width: 0; }
 .tl-about { flex: none; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--accent-text, var(--accent)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .tl-about[hidden] { display: none; }
-/* A life that plays (is-stages without no-play) has more stops than the strips that only stand: where their names would meet, the one shown keeps its own. */
-@container (max-width: 440px) { cells-timeline.is-stages:not(.no-play) .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
-@media (min-width: 761px) { .has-stages.has-panel cells-timeline { right: 392px; } } /* an open card is wider than the look's note */
+/* A drawn life (has-about, set where its view gives onRead) has more stops than the strips that only stand: where their names would meet, the one shown keeps its own. */
+@container (max-width: 440px) { cells-timeline.is-stages.has-about .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
+@media (min-width: 761px) { .has-panel cells-timeline.is-stages.has-about { right: 392px; } } /* an open card is wider than the look's note */
 /* In a narrow window, or beside an open card, the words need the room of the previous and the next: the stops are pressed themselves. */
-@media (max-width: 1120px) { cells-timeline.is-stages:not(.no-play) .tl-step { display: none; } cells-timeline.is-stages:not(.no-play) { grid-template-columns: auto minmax(0, 1fr) auto; } }
-@media (max-width: 1500px) { .has-panel cells-timeline.is-stages:not(.no-play) .tl-step { display: none; } .has-panel cells-timeline.is-stages:not(.no-play) { grid-template-columns: auto minmax(0, 1fr) auto; } }
+@media (max-width: 1120px) { cells-timeline.is-stages.has-about .tl-step { display: none; } cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
+@media (max-width: 1500px) { .has-panel cells-timeline.is-stages.has-about .tl-step { display: none; } .has-panel cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
 /* On a phone it takes the strip's whole width for the track, so that each stop has its 44 px, and the buttons and the words stand below it. The picture's words and the scale bar stand that much higher. */
 @media (max-width: 760px) {
   .tl-about { padding: 14px 6px; margin: -14px -6px; }
-  cells-timeline.is-stages:not(.no-play) { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; }
-  cells-timeline.is-stages:not(.no-play) .tl-body { display: contents; }
-  cells-timeline.is-stages:not(.no-play) .tl-track { grid-column: 1 / -1; grid-row: 1; margin: 0 14px; }
-  cells-timeline.is-stages:not(.no-play) .tl-line { display: block; min-height: 47px; align-content: center; font-size: 12px; line-height: 1.3; }
-  cells-timeline.is-stages:not(.no-play) .tl-read { display: inline; }
-  cells-timeline.is-stages:not(.no-play) .tl-read::after { content: "\\00a0  "; }
-  cells-timeline.is-stages:not(.no-play) .tl-about { display: inline-block; margin: -14px 0; padding: 14px 0; }
-  cells-timeline.is-stages:not(.no-play) .tl-about[hidden] { display: none; }
-  .has-stages:has(cells-timeline:not(.no-play)):not(.has-panel) .caveat { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); }
-  .has-stages:has(cells-timeline:not(.no-play)):not(.has-panel) .scalebar { bottom: calc(246px + env(safe-area-inset-bottom, 0px)); }
+  cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; }
+  cells-timeline.is-stages.has-about .tl-body { display: contents; }
+  cells-timeline.is-stages.has-about .tl-track { grid-column: 1 / -1; grid-row: 1; margin: 0 14px; }
+  cells-timeline.is-stages.has-about .tl-line { display: block; min-height: 47px; align-content: center; font-size: 12px; line-height: 1.3; }
+  cells-timeline.is-stages.has-about .tl-read { display: inline; }
+  cells-timeline.is-stages.has-about .tl-read::after { content: "\\00a0  "; }
+  cells-timeline.is-stages.has-about .tl-about { display: inline-block; margin: -14px 0; padding: 14px 0; }
+  cells-timeline.is-stages.has-about .tl-about[hidden] { display: none; }
+  .has-stages:has(cells-timeline.has-about):not(.has-panel) .caveat { bottom: calc(190px + env(safe-area-inset-bottom, 0px)); }
+  .has-stages:has(cells-timeline.has-about):not(.has-panel) .scalebar { bottom: calc(246px + env(safe-area-inset-bottom, 0px)); }
 }
 .has-timeline.has-panel .scalebar { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 .label-read { font-variant-numeric: tabular-nums; pointer-events: none; }

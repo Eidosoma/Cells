@@ -218,9 +218,19 @@ export class Lifetime {
     lens.enter();
     // The world is another, the picture the same: the eye is moved as the animal is, and goes to the stop's own place from there.
     if (end === "egg") this.stood = at;
-    if (to) { view.target.add(to).sub(this.was ?? to); rig.setView(view); if (this.still) rig.setView(at); else if (!this.free || this.neutral) { rig.flyTo(at, 700); this.own = rig.flight; } }
+    if (to) { view.target.add(to).sub(this.was ?? to); rig.setView(view); if (this.still || !this.free || this.neutral) { if (this.still) rig.setView(at); else { rig.flyTo(at, 700); this.own = rig.flight; } this.ends = at; } }
     this.hidden();
     this.tell();
+  }
+
+  /** Home. A flight ends a last digit beside its aim: the page's own place is taken itself. And the page's ring, which keeps the size it had on the way while that is near enough, is laid for it. */
+  settle() {
+    const { ends, lens, stage: { rig } } = this;
+    if (!ends || rig.flight) return;
+    this.ends = null;
+    if (Math.abs(rig.distance / ends.distance - 1) + Math.abs(rig.azimuth - ends.azimuth) + Math.abs(rig.polar - ends.polar) > 1e-9 || rig.target.distanceTo(ends.target) > 1e-9 * ends.distance) return; // a hand broke the flight off
+    rig.setView(ends);
+    if (lens.bodies.ring) lens.bodies.ring.shape = undefined;
   }
 
   /** Whether the eye is where the life put it, and not where a hand did. */
@@ -284,6 +294,7 @@ export class Lifetime {
     if (!this.placed && this.state === "egg" && this.egg?.worn) { this.placed = true; if (!rig.flight && this.untouched) rig.setView((this.stood = this.base(0))); }
     if (!this.idle && !this.asked) { this.asked = true; const later = globalThis.requestIdleCallback ?? ((done) => setTimeout(done, 400)); later(() => { this.idle = true; this.make(); }, { timeout: 2500 }); }
     if (!this.work) this.make();
+    this.settle();
     if (this.moves) {
       if (this.out && rig.flight) return true;
       this.out = false;

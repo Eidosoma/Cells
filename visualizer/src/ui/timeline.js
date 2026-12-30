@@ -122,6 +122,7 @@ class CellsTimeline extends HTMLElement {
     this.read = read;
     this.onRead = onRead;
     this.onStop = onStop;
+    this.classList.toggle("has-about", Boolean(onRead)); // a life drawn as one form (styles.js)
     if (this.built) this.aboutButton.hidden = !onRead;
     if (same && looks === this.looks) return;
     this.canPlay = play;
