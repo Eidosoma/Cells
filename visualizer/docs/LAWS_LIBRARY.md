@@ -430,7 +430,7 @@ the number and writes the mapping.
   kinds; "other process laws" are the constants whose name contains `LAW`, which may include
   things the lead would not call a law. The selection of 12 solvers and step methods is the page's.
 - **The three.js build.** The page loads the same address as the earlier ideas pages, the ES
-  module `three.module.min.js` from cdnjs, through `import`. three.js 0.170.0 ships no build that
+  module `three.module.min.js` from cdnjs, through `import`. three.js ships no build that
   defines a global, so the contract's "the build that defines a global" cannot be met with it; the
   data, the card and the list are in a classic script and in the markup, so the page is whole if
   the module never loads.

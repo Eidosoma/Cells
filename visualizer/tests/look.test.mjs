@@ -10,8 +10,10 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as THREE from "three";
 import { Look, Decoration, EFFECTS, STEPS, SLOW_MS, WINDOW, SETTLE, WINDOW_MS, SETTLE_MS, WINDOW_LEAST, SETTLE_LEAST, stepFor } from "../src/core/look.js";
-import { soften, enrich, jostle, lookNumbers, TEXTURES } from "../src/core/materials.js";
+import { soften, enrich, jostle, lookNumbers, roundedSlab, TEXTURES } from "../src/core/materials.js";
 import { solid, Finish, IN_SHADER } from "../src/core/passes.js";
+import { ShadowPatches } from "../src/core/shadow_patches.js";
+import { PATCH, PATCHES, PATCHES_ACROSS } from "../src/core/settled/light.js";
 import { makeEnvironment, makeStudio } from "../src/core/environment.js";
 import { Stage, disposeTree } from "../src/core/stage.js";
 import { CellLens, LOOK } from "../src/lenses/cell.js";
@@ -541,7 +543,6 @@ test("contact shade reaches a little way only, and never shades from far behind:
   finish.setSize(800, 600);
   finish.setContact(1, { reach: 0.3, strength: 0.5 });
   const pass = finish.contactPass(scene, camera);
-  assert.equal(pass.output, pass.constructor.OUTPUT.Off, "the pass lays nothing over anything itself");
   assert.deepEqual([finish.contact.picture.width, finish.contact.picture.height], [800, 600], "its pictures are the page's size");
   assert.ok(finish.contact.picture.depthTexture, "with the solid parts' depth beside their facing");
   const numbers = pass.gtaoMaterial.uniforms;
@@ -797,31 +798,66 @@ test("what three.js makes a lit surface's shader from is what it looks at itself
   const body = (name) => text.match(new RegExp(`\\n(\\t*)function ${name}\\(.*\\{\\n[\\s\\S]*?\\n\\1\\}`))?.[0] ?? assert.fail(`three.js has no ${name}`), read = (from, pattern) => sorted([...body(from).matchAll(pattern)].map((found) => found[1]));
   assert.ok(THREE.REVISION === THREE_VERSION.split(".")[1] && JSON.parse(readFileSync(path.join(ROOT, "node_modules", "three", "package.json"), "utf8")).version === THREE_VERSION, "the text read is the version the page is served with");
   // Of the surface. What is left out of the stage's list: fixed for its life; no lit surface has it (shown below); not in the shader's key, by which three.js finds a shader; or compared by three.js.
-  const FIXED = ["type", "isMeshStandardMaterial", "isRawShaderMaterial"], UNLIT = ["matcap", "sizeAttenuation", "depthPacking", "index0AttributeName", "extensions", "glslVersion"], KEYLESS = ["name"], COMPARED = ["toneMapped"], OWN = ["defines", "customProgramCacheKey"];
+  const FIXED = ["type", "isMeshStandardMaterial", "isMeshPhysicalMaterial", "isMeshLambertMaterial", "isMeshPhongMaterial", "isRawShaderMaterial"], UNLIT = ["matcap", "sizeAttenuation", "depthPacking", "index0AttributeName", "extensions", "glslVersion"], KEYLESS = ["name"], COMPARED = ["toneMapped"], OWN = ["defines", "customProgramCacheKey"];
   assert.deepEqual(read("getParameters", /\bmaterial\.(\w+)/g), sorted([...IN_SHADER.whole, ...IN_SHADER.maps, ...IN_SHADER.above, ...FIXED, ...UNLIT, ...KEYLESS, ...COMPARED, ...OWN].filter((name) => !["forceSinglePass", "clipIntersection", "onBeforeCompile"].includes(name))));
   for (const Kind of [THREE.MeshStandardMaterial, THREE.MeshPhysicalMaterial, THREE.MeshLambertMaterial, THREE.MeshPhongMaterial, THREE.MeshToonMaterial, THREE.ShadowMaterial]) assert.deepEqual(UNLIT.filter((name) => name in new Kind()), []);
   assert.deepEqual(read("materialNeedsLights", /\bmaterial\.(\w+)/g), ["isMeshLambertMaterial", "isMeshPhongMaterial", "isMeshStandardMaterial", "isMeshToonMaterial", "isShaderMaterial", "isShadowMaterial", "lights"]);
   // Of the thing drawn, its shape, the scene, the lamps, the cuts and the picture drawn into: three.js compares each before it draws, or it is set once for the page. The kind of shadow is the stage's to look for.
   assert.deepEqual(read("getParameters", /\b((?:object|geometry|scene|shadows|clipping|renderer)\.\w+)/g), ["clipping.numIntersection", "clipping.numPlanes", "geometry.attributes", "geometry.morphAttributes", "object.geometry", "object.instanceColor", "object.isBatchedMesh", "object.isInstancedMesh", "object.isPoints", "object.isSkinnedMesh", "object.morphTexture", "object._colorsTexture", "renderer.getRenderTarget", "renderer.outputColorSpace", "renderer.shadowMap", "renderer.state", "renderer.toneMapping", "scene.environment", "scene.fog", "shadows.length"].sort());
-  assert.deepEqual(read("setProgram", /materialProperties\.(\w+) [!=]==/g), ["batching", "batchingColor", "envMap", "fog", "instancing", "instancingColor", "instancingMorph", "lightsStateVersion", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClippingPlanes", "numIntersection", "outputColorSpace", "receiveShadow", "skinning", "toneMapping", "vertexAlphas", "vertexTangents"].sort());
+  assert.deepEqual(read("setProgram", /materialProperties\.(\w+) [!=]==/g), ["batching", "batchingColor", "envMap", "fog", "instancing", "instancingColor", "instancingMorph", "lightsStateVersion", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClippingPlanes", "numIntersection", "numLightProbeGrids", "outputColorSpace", "receiveShadow", "skinning", "toneMapping", "vertexAlphas", "vertexTangents"].sort());
   // One row of numbers for the lamps of all scenes: the same scene under its other name (`bare`) never has the same.
   assert.match(text, /^let nextVersion = 0;$/m);
   assert.match(text, /state\.version = nextVersion \+\+;/);
   // The shader's key: every word of it.
   const key = ["getProgramCacheKey", "getProgramCacheKeyParameters", "getProgramCacheKeyBooleans"].flatMap((name) => read(name, /\bparameters\.(\w+)/g)), uvs = IN_SHADER.maps.filter((name) => !["envMap", "gradientMap"].includes(name)).map((name) => `${name}Uv`);
   assert.deepEqual(sorted(key), sorted([
-    ...uvs, "alphaHash", "alphaTest", "alphaToCoverage", "anisotropy", "clearcoat", "combine", "customProgramCacheKey", "defines", "dispersion", "dithering", "doubleSided", "flatShading", "flipSided", "iridescence", "normalMapObjectSpace", "normalMapTangentSpace", "opaque", "precision", "premultipliedAlpha", "sheen", "shadowMapEnabled", "shadowMapType", "transmission", "useFog", "vertexColors", "vertexUv1s", "vertexUv2s", "vertexUv3s", // the stage's
-    "batching", "batchingColor", "envMap", "envMapCubeUVHeight", "envMapMode", "fog", "fogExp2", "instancing", "instancingColor", "instancingMorph", "morphAttributeCount", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClipIntersection", "numClippingPlanes", "outputColorSpace", "skinning", "toneMapping", "vertexAlphas", "vertexTangents", // three.js's
-    "numDirLights", "numPointLights", "numSpotLights", "numSpotLightMaps", "numHemiLights", "numRectAreaLights", "numDirLightShadows", "numPointLightShadows", "numSpotLightShadows", "numSpotLightShadowsWithMaps", "numLightProbes", // and by the lamps' count of changes
-    "customFragmentShaderID", "customVertexShaderID", "decodeVideoTexture", "decodeVideoTextureEmissive", "depthPacking", "isRawShaderMaterial", "logarithmicDepthBuffer", "matcap", "pointsUvs", "reverseDepthBuffer", "shaderID", "sizeAttenuation", "supportsVertexTextures", "useDepthPacking", // fixed, or no lit surface's here
+    ...uvs, "alphaHash", "alphaTest", "alphaToCoverage", "anisotropy", "clearcoat", "combine", "customProgramCacheKey", "defines", "diffuseRoughness", "dispersion", "dithering", "doubleSided", "flatShading", "flipSided", "iridescence", "normalMapObjectSpace", "normalMapTangentSpace", "opaque", "precision", "premultipliedAlpha", "retroreflection", "sheen", "shadowMapEnabled", "shadowMapType", "transmission", "useFog", "vertexColors", "vertexUv1s", "vertexUv2s", "vertexUv3s", // the stage's
+    "batching", "batchingColor", "envMap", "envMapMaxLod", "envMapPMREM", "envMapSize", "envMapMode", "fog", "fogExp2", "hasPositionAttribute", "instancing", "instancingColor", "instancingMorph", "morphColors", "morphNormals", "morphTargets", "morphTargetsCount", "numClipIntersection", "numClippingPlanes", "outputColorSpace", "skinning", "toneMapping", "vertexAlphas", "vertexNormals", "vertexTangents", // three.js's
+    "numDirLights", "numPointLights", "numSpotLights", "numSpotLightMaps", "numHemiLights", "numRectAreaLights", "numDirLightShadows", "numPointLightShadows", "numSpotLightShadows", "numSpotLightShadowsWithMaps", "numLightProbeGrids", "numSunLights", "numSunLightShadows", // and by the lamps' count of changes
+    "gradientMap", "packedNormalMap", "customFragmentShaderID", "customVertexShaderID", "decodeVideoTexture", "decodeVideoTextureEmissive", "depthPacking", "isRawShaderMaterial", "logarithmicDepthBuffer", "matcap", "pointsUvs", "reversedDepthBuffer", "shaderID", "sizeAttenuation", "useDepthPacking", // fixed, or no lit surface's here
   ]));
+});
+
+test("every text of three.js's that a surface's hook looks for stands in the version the page is served with: a hook that finds nothing draws on without its change and says nothing", () => {
+  const files = readdirSync(path.join(ROOT, "src"), { recursive: true }).map(String).filter((name) => name.endsWith(".js") && !name.includes("settled")).map((name) => [name, read(path.join("src", name))]);
+  const theirs = [...Object.values(THREE.ShaderLib).flatMap((lib) => [lib.vertexShader, lib.fragmentShader]), ...Object.values(THREE.ShaderChunk)].join("\n");
+  // What is looked for: what `.replace` is given first, and the first of a pair in a list of such, where it is a shader's words.
+  const LOOKED = /(?:\.replace\(\s*|\[\s*(?=["'`]#include))("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'|`(?:[^`\\$]|\\.)*`)\s*,/g, SHADER = /#include|#ifdef|gl_|void main|\bvec[234]\b|[a-z]\w* = .*;|\w\(.*\);/;
+  const lookedFor = ([name, text]) => [...text.matchAll(LOOKED)].map((found) => ({ name, words: Function(`return ${found[1]}`)(), written: found[1] })).filter(({ words }) => SHADER.test(words));
+  // Or it is a text of our own, which another hook put there: then it stands in our files beside where it is looked for.
+  const all = files.flatMap(lookedFor), ours = files.map(([, text]) => text).join("\n"), times = (text, part) => text.split(part).length - 1;
+  const missing = (list) => list.filter(({ words }) => !theirs.includes(words) && times(ours, words) <= list.filter((other) => other.words === words).length).map(({ name, words }) => `${name}: ${words}`);
+  assert.ok(all.length > 60, `${all.length} looked for: the way they are found has gone`);
+  assert.deepEqual(missing(all), []);
+  // And each piece a shader of ours takes in by name is one of three.js's.
+  assert.deepEqual(files.flatMap(([name, text]) => [...text.matchAll(/#include <(\w+)>/g)].filter((found) => !(found[1] in THREE.ShaderChunk)).map((found) => `${name}: ${found[1]}`)), []);
+  // Planted: a name three.js gave up after 0.170.
+  assert.deepEqual(missing([...all, ...lookedFor(["planted.js", 'shader.fragmentShader.replace("#include <lightprobes_fragment>", more)'])]), ["planted.js: #include <lightprobes_fragment>"]);
+});
+
+test("a press reaches a line and a point as far as it always did, however small or large the group they stand in is drawn", () => {
+  const caster = new THREE.Raycaster(), hits = (Kind, scale, threshold, up) => {
+    const group = new THREE.Group().add(new Kind(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-1, 0, 0), new THREE.Vector3(1, 0, 0)])));
+    group.scale.setScalar(scale); group.updateMatrixWorld(true);
+    caster.params.Line.threshold = caster.params.Points.threshold = threshold;
+    caster.set(new THREE.Vector3(Kind === THREE.Points ? scale : 0, up, 5), new THREE.Vector3(0, 0, -1));
+    return caster.intersectObject(group, true).length > 0;
+  };
+  // [what, the group's scale, the threshold, how far beside it the press is, whether it is found]; at a scale of 1 every version agrees.
+  for (const [Kind, scale, threshold, up, found] of [[THREE.Line, 1, 1, 0.9, true], [THREE.Line, 1, 1, 1.1, false], [THREE.Line, 0.05, 1, 0.04, true], [THREE.LineSegments, 0.05, 1, 0.5, false], [THREE.LineLoop, 0.05, 1, 0.5, false], [THREE.Points, 2.5, 0.15, 0.3, true], [THREE.Points, 0.05, 0.15, 0.1, false]])
+    assert.equal(hits(Kind, scale, threshold, up), found, `${Kind.name} at ${scale}, ${up} beside it`);
+});
+
+test("a slab's edges begin at the corner they always began at: the dashes along them are counted from there", () => {
+  const edges = new THREE.EdgesGeometry(roundedSlab(6, 4, 0.6), 30).attributes.position.array;
+  assert.deepEqual([...edges.slice(0, 6)].map((value) => Number(value.toFixed(3))), [2.402, 0.021, 2.049, 2.594, 0.021, 2.032]);
 });
 
 test("what a view held on the card is let go with it, the copies' places and colours among it, and is sent again to whatever still draws with them", async () => {
   const { WebGLAttributes } = await import("three/src/renderers/webgl/WebGLAttributes.js"), { WebGLObjects } = await import("three/src/renderers/webgl/WebGLObjects.js");
   let held = 0;
   const gl = { createBuffer: () => ((held += 1), {}), deleteBuffer: () => (held -= 1), bindBuffer() {}, bufferData() {}, FLOAT: 1 }, info = { render: { frame: 0 } };
-  const objects = WebGLObjects(gl, { get: (object, geometry) => geometry, update() {} }, WebGLAttributes(gl), info);
+  const objects = WebGLObjects(gl, { get: (object, geometry) => geometry, update() {} }, WebGLAttributes(gl), { releaseStatesOfObject() {} }, info);
   const draw = (...drawn) => ((info.render.frame += 1), drawn.forEach((object) => objects.update(object)));
   const root = new THREE.Group(), copies = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial(), 3), caster = new THREE.InstancedMesh(copies.geometry, new THREE.MeshBasicMaterial(), 0);
   copies.setColorAt(0, new THREE.Color());
@@ -917,4 +953,97 @@ test("a frame with the passes: contact shade is worked out first, then laid over
   finish.setBloom(0);
   assert.equal(finish.active, false);
   finish.dispose();
+});
+
+test("the shade neighbours work out between them has a point for every pixel of the solids' picture, and is laid on in the picture's own pass; a browser that cannot draw it has Standard's way", () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 4 / 3, 0.1, 100), box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), Object.assign(new THREE.MeshStandardMaterial(), { userData: { solidDepth: true } }));
+  scene.add(box);
+  const drawn = (able, asked) => {
+    const renderer = Object.assign(recorder(), { extensions: new Set(able ? ["EXT_color_buffer_float"] : []), getDrawingBufferSize: (into) => into.set(1283, 963) }), finish = new Finish(renderer);
+    finish.setSize(641, 481);
+    finish.setContact(2, { reach: 0.5, strength: 0.6, samples: 24, ...asked });
+    finish.before(scene, camera);
+    const targets = renderer.log.map((entry) => entry.target);
+    renderer.log.length = 0;
+    finish.after();
+    assert.deepEqual([renderer.log.length, renderer.log[0].target, renderer.autoClear], [1, null, true]);
+    return { finish, targets };
+  };
+  const { finish, targets } = drawn(true, { shared: true }), { fine, picture } = finish.contact, u = fine.uniforms;
+  assert.deepEqual(targets, [picture, fine.sizes, fine.shade]);
+  assert.deepEqual([picture.width, picture.height, fine.shade.width, fine.shade.height, fine.shading.defines.STEPS], [1282, 962, 1282, 962, 8]);
+  assert.deepEqual([fine.laying.blendSrc, fine.laying.blendDst, fine.laying.blendSrcAlpha, u.uStrength.value], [THREE.DstColorFactor, THREE.ZeroFactor, THREE.DstAlphaFactor, 0.6]);
+  assert.equal(finish.contact.pass, null, "Standard's own pass is not made for it");
+  // A page opened here, and another level pressed: what that one's shade is drawn with is asked for beforehand, whichever of the two it is.
+  const asks = [], made = { properties: { get: () => ({}) }, info: { programs: [] }, getContext: () => ({ isContextLost: () => true }), getRenderTarget: () => null, compile: ({ traverse }) => traverse(({ material }) => asks.push(material)) };
+  const ahead = (samples, shared) => ([...Object.assign(Object.create(finish), { renderer: Object.assign(Object.create(finish.renderer), made) }).making(scene, camera, { samples, shared })], asks.splice(0).filter((surface) => surface.isShaderMaterial));
+  assert.deepEqual(ahead(16, true), [fine.sizing, fine.shadingFor(16), fine.laying, fine.layingApart, fine.stretching]);
+  assert.equal(finish.contact.pass, null);
+  const plainly = ahead(12, false), { pass } = finish.contact;
+  assert.deepEqual([plainly[0] === pass.blendMaterial, ...plainly.slice(1).map(({ defines }) => defines.SAMPLES)], [true, 12, 12]);
+  finish.before(scene, camera);
+  assert.equal(finish.ready.contact, fine, "and the shade that stands is still its own");
+  // Each smaller size of the depth has a place of its own in their one picture, with a texel for every place of the whole.
+  const boxes = [0, 1, 2].map((k) => [...u.uSizes.value.slice(4 * k, 4 * k + 4)]);
+  for (const [k, [x, y, w, h]] of boxes.entries()) {
+    assert.ok(w * 2 ** (k + 2) >= 1282 && h * 2 ** (k + 2) >= 962 && x + w <= fine.sizes.width && y + h <= fine.sizes.height, `size ${k + 1}`);
+    for (const [a, b, c, d] of boxes.slice(k + 1)) assert.ok(x + w <= a || a + c <= x || y + h <= b || b + d <= y, `size ${k + 1} lies over another`);
+  }
+  // A pixel of the solids' picture and its depth give back the place it shows, also where the camera's middle lies to one side.
+  camera.setViewOffset(800, 600, 120, -40, 800, 600);
+  fine.set(camera, finish.contact);
+  const place = new THREE.Vector3(1.3, -0.7, -9), seen = place.clone().applyMatrix4(camera.projectionMatrix), slope = u.uSlope.value, at = [((seen.x + 1) / 2) * 1282, ((seen.y + 1) / 2) * 962];
+  assert.ok(Math.abs((at[0] * slope.x + slope.z) * 9 - 1.3) < 1e-9 && Math.abs((at[1] * slope.y + slope.w) * 9 + 0.7) < 1e-9);
+  camera.clearViewOffset();
+  // On a canvas finer than the solids' picture (High on a screen of two pixels for one) the shade is laid on in a picture of that size, and stretched softly: else each rim has steps.
+  const { renderer } = finish;
+  renderer.getDrawingBufferSize = (into) => into.set(1923, 1443);
+  // That picture is drawn before the canvas is begun, with the others: a card that draws in tiles would have to put the canvas by for it.
+  renderer.log.length = 0;
+  finish.before(scene, camera);
+  assert.deepEqual(renderer.log.splice(0).map((entry) => entry.target), [picture, fine.sizes, fine.shade, fine.laid]);
+  finish.after();
+  assert.deepEqual(renderer.log.map((entry) => entry.target), [null]);
+  assert.equal(fine.quad.material, fine.stretching);
+  assert.deepEqual([fine.laid.width, fine.laid.height, fine.laid.texture.magFilter, fine.layingApart.blending, fine.layingApart.depthTest, fine.stretching.blendDst, fine.stretching.depthTest], [1282, 962, THREE.LinearFilter, THREE.NoBlending, false, THREE.ZeroFactor, false]);
+  assert.deepEqual([...u.uPicture.value], [1923, 1443]);
+  finish.dispose();
+  for (const [able, asked] of [[false, { shared: true }], [true, { shared: false }], [true, {}]]) {
+    const { finish: plain, targets: three } = drawn(able, asked);
+    assert.deepEqual([three.length, three[1] === plain.contact.pass.gtaoRenderTarget, plain.contact.fine], [3, true, null]);
+    plain.dispose();
+  }
+});
+
+test("one look before seventeen: a lamp's patches are known only while its shadow stands, and blank in the picture that draws it anew", () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), renderer = Object.assign(recorder(), { extensions: new Set(["EXT_color_buffer_float"]), getRenderTarget() { return this.target; }, shadowMap: { enabled: true, autoUpdate: false, needsUpdate: false, type: THREE.BasicShadowMap } });
+  const lamps = [0, 1].map(() => Object.assign(new THREE.DirectionalLight(), { castShadow: true })), patches = new ShadowPatches(renderer);
+  scene.add(...lamps, new THREE.DirectionalLight()); // the last casts none, and has no place among them
+  const update = () => (patches.update(scene, camera), patches.tiles.map(Boolean).join()), draws = () => renderer.log.splice(0).length;
+  assert.deepEqual([update(), draws()], ["false,false", 0], "no shadow yet");
+  for (const { shadow } of lamps) {
+    shadow.mapSize.set(2048, 2048);
+    shadow.radius = 10;
+    shadow.map = new THREE.WebGLRenderTarget(2048, 2048, { depthTexture: new THREE.DepthTexture(2048, 2048) });
+    shadow.updateMatrices(lamps[0]);
+  }
+  assert.deepEqual([update(), draws(), PATCHES.width, PATCHES.height], ["true,true", 4, 128 * PATCHES_ACROSS, 128], "two passes for each");
+  assert.deepEqual([update(), draws()], ["true,true", 0], "and nothing more while they stand");
+  lamps[1].shadow.updateMatrices(lamps[1]); // drawn anew since, as three.js does it
+  assert.deepEqual([update(), draws()], ["true,true", 2]);
+  renderer.shadowMap.needsUpdate = true;
+  lamps[0].shadow.autoUpdate = false; // the picture that comes will draw the second's alone
+  assert.deepEqual([update(), draws()], ["true,false", 1], "blank");
+  assert.equal(patches.owes(), false, "one drawn in every picture is waited for by none");
+  // One that is kept is drawn anew: the picture after it is asked for, once, or the first turn at rest would make its patches.
+  lamps[1].shadow.autoUpdate = false;
+  assert.deepEqual([lamps[0].shadow.needsUpdate = true, update(), patches.owes()], [true, "false,true", false], "not drawn yet");
+  update();
+  lamps[0].shadow.needsUpdate = false; // three.js, once it is drawn
+  assert.deepEqual([patches.owes(), patches.owes(), update(), patches.owes()], [true, false, "true,true", false]);
+  draws();
+  renderer.shadowMap.needsUpdate = false;
+  lamps[0].shadow.radius = PATCH + 1; // looks farther than the patches round its own reach
+  assert.deepEqual([update(), draws()], ["false,true", 1]);
+  patches.dispose();
 });

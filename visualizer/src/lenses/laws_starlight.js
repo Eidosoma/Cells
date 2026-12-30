@@ -75,7 +75,7 @@ export class StarLight {
     this.glow = new THREE.ShaderMaterial({
       uniforms: { focal: { value: 800 }, pixelRatio: { value: 1 }, sweep: { value: -3 } },
       vertexShader: glowVertex, fragmentShader: glowFragment, vertexColors: true,
-      transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false,
+      transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendDst: THREE.OneFactor, toneMapped: false,
     });
     this.stars = new THREE.Points(new THREE.BufferGeometry(), this.glow);
     this.lines = new THREE.LineSegments(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ vertexColors: true, toneMapped: false }));

@@ -43,8 +43,8 @@ import { Liquid, WATER, liquidOf } from "../core/liquid.js";
  *   ceiling        the most a frame may draw, as `cost` counts it (tests/quality.test.mjs holds it to the level's budget).
  */
 const ROOM = { light: "#9fabb7", dark: "#33475a", studio: 0.2 };
-/** The kind of shadow whose edge can be set (three.js 0.170: the softer-named one has a fixed edge). */
-const EDGED = THREE.PCFShadowMap;
+/** The one kind of shadow there is here (src/core/settled/light.js): how wide its edge is follows from the radius that `soft` gives the lamp. */
+const EDGED = THREE.BasicShadowMap;
 export const MACHINES_LEVELS = {
   high: {
     reachOnScreen: 0.025,

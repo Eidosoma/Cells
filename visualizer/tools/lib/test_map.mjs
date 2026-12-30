@@ -24,7 +24,7 @@ const TOPS = new Set(["data", "tools", "schema", "docs", "src", "tests", "deploy
 const HUBS = new Set(["tools/lib/build_page.mjs", "tests/lib/test_cache.mjs", "tests/lib/quick_summary.mjs", "tools/lib/test_map.mjs"]);
 const PAGE_BUILDERS = new Set(["buildPage", "wrap", "bundle"]);
 // What a test may take from the page's builder and read nothing by: its constants.
-const CONSTANTS = new Set(["", "ROOT", "THREE_CDN", "THREE_VERSION", "THREE_LOCAL", "NAMES_FILE", "NAMES_FORMAT", "RUN_FILE_LIMIT", "DEFAULT_RUNS", "DEFAULT_SCENE",
+const CONSTANTS = new Set(["", "ROOT", "THREE_CDN", "THREE_VERSION", "THREE_LOCAL", "THREE_FILES", "threeBeside", "NAMES_FILE", "NAMES_FORMAT", "RUN_FILE_LIMIT", "DEFAULT_RUNS", "DEFAULT_SCENE",
   "SHAPE_PACK_FORMAT", "SHAPE_PACK_LIMIT", "SHAPE_PACK"]);
 
 /**

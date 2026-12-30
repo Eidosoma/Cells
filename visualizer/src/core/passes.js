@@ -3,8 +3,8 @@
 // as before, so glass blends as it always did and the screen's own smoothing of edges
 // stays. A view that asks for neither pays nothing: nothing here runs.
 //
-// Both use three.js's own add-on modules (MIT, three.js r170, examples/jsm), bundled into
-// the page by the build:
+// Both are three.js r170's own passes, kept here (MIT; core/settled), for later versions have
+// dropped the one and changed the other:
 //   GTAOPass         ground-truth ambient occlusion, with its Poisson denoise
 //   UnrealBloomPass  a chain of blurs at falling sizes
 //
@@ -29,11 +29,11 @@
 // up every lit surface again in every picture (`bare`, and `tellChanged` for what that hid).
 
 import * as THREE from "../three.js";
-import { GTAOPass } from "three/addons/postprocessing/GTAOPass.js";
-import { UnrealBloomPass } from "three/addons/postprocessing/UnrealBloomPass.js";
+import { GTAOPass, generatePdSamplePointInitializer } from "./settled/contact.js";
+import { UnrealBloomPass } from "./settled/glow.js";
+import { FineShade } from "./fine_shade.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { generatePdSamplePointInitializer } from "three/addons/shaders/PoissonDenoiseShader.js";
-import { asIf, shadersOf } from "./making.js";
+import { asIf, sheetOf, shadersOf } from "./making.js";
 
 // Layers used only while the extra pictures are drawn; no camera looks at them otherwise.
 const SOLIDS = 29, GLOW = 30;
@@ -45,14 +45,14 @@ const NO_CUT = {}; // the key for materials that are not cut
 // three.js's own text and fails where another version reads another thing.
 export const IN_SHADER = {
   /** Compared as they are. */
-  whole: ["transparent", "side", "forceSinglePass", "blending", "alphaToCoverage", "alphaHash", "premultipliedAlpha", "dithering", "vertexColors", "flatShading", "fog", "clipIntersection", "combine", "normalMapType", "precision", "vertexShader", "fragmentShader", "onBeforeCompile"],
+  whole: ["transparent", "side", "forceSinglePass", "blending", "alphaToCoverage", "alphaHash", "premultipliedAlpha", "dithering", "vertexColors", "flatShading", "wireframe", "fog", "clipIntersection", "combine", "normalMapType", "precision", "vertexShader", "fragmentShader", "onBeforeCompile"],
   /** Pictures laid on it: which one, and by which of the shape's places. */
   maps: [
     "envMap", "map", "alphaMap", "lightMap", "aoMap", "bumpMap", "normalMap", "displacementMap", "emissiveMap", "metalnessMap", "roughnessMap", "specularMap", "specularColorMap", "specularIntensityMap", "gradientMap",
-    "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "iridescenceMap", "iridescenceThicknessMap", "sheenColorMap", "sheenRoughnessMap", "transmissionMap", "thicknessMap", "anisotropyMap",
+    "clearcoatMap", "clearcoatNormalMap", "clearcoatRoughnessMap", "iridescenceMap", "iridescenceThicknessMap", "sheenColorMap", "sheenRoughnessMap", "transmissionMap", "thicknessMap", "anisotropyMap", "diffuseRoughnessMap",
   ],
   /** Numbers of which only counts whether they are above nothing. */
-  above: ["alphaTest", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy", "dispersion"],
+  above: ["alphaTest", "clearcoat", "transmission", "sheen", "iridescence", "anisotropy", "dispersion", "diffuseRoughness", "retroreflectivity"],
 };
 /** The word three.js tells a surface's own shader by where the surface gives none: the text of `onBeforeCompile`, which is compared as it is. */
 const NO_WORD = THREE.Material.prototype.customProgramCacheKey;
@@ -114,8 +114,8 @@ export class Finish {
     // another part in front, not a part touching. `strength` is how much of the shade is laid
     // over the picture (0 to 1), `power` how much the shade is deepened first (1 is as worked out).
     // `samples` is how many places round a point are looked at, and how many the smoothing after it takes. `corners`: whether
-    // a part cut by a corner is cut by it here too (StandIns).
-    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, samples: 12, corners: false, pass: null, picture: null, sized: "" };
+    // a part cut by a corner is cut by it here too (StandIns). `shared`: worked out by neighbours between them (core/fine_shade.js), where this browser can.
+    this.contact = { size: 0, strength: 0.6, reach: 1, power: 1, samples: 12, shared: false, corners: false, pass: null, fine: null, picture: null, deep: false, sized: "" };
     // Bloom. Off at 0. `radius` and `floor` are the pass's own: how wide the glow spreads,
     // and how bright a marked thing must be to shine at all.
     // `shared`: draw the marked things over the contact shade's depth where it is on (false draws the solid parts
@@ -142,12 +142,13 @@ export class Finish {
   }
 
   /** Contact shade at this size (1, 0.5, or 0 for off), reaching this far in the scene's units. */
-  setContact(size, { reach, strength, power, samples, corners } = {}) {
+  setContact(size, { reach, strength, power, samples, shared, corners } = {}) {
     this.contact.size = size > 0 ? size : 0;
     if (reach !== undefined) this.contact.reach = reach;
     if (strength !== undefined) this.contact.strength = strength;
     if (power !== undefined) this.contact.power = power;
     if (samples !== undefined) this.contact.samples = samples;
+    if (shared !== undefined) this.contact.shared = shared;
     if (corners !== undefined) this.contact.corners = corners;
     if (!this.active) this.known = new WeakMap();
   }
@@ -259,17 +260,38 @@ export class Finish {
     swapped.length = 0;
   }
 
-  contactPass(scene, camera) {
-    const contact = this.contact;
-    const width = Math.max(2, Math.round(this.width * contact.size)), height = Math.max(2, Math.round(this.height * contact.size));
-    if (!contact.pass) {
+  /** The solid parts' picture, of so many pixels: their facing, with their depth. */
+  solids(width, height) {
+    const { contact } = this;
+    if (!contact.picture) {
       const depth = new THREE.DepthTexture(width, height);
       depth.format = THREE.DepthStencilFormat;
       depth.type = THREE.UnsignedInt248Type;
       contact.picture = new THREE.WebGLRenderTarget(width, height, { minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter, type: THREE.HalfFloatType, depthTexture: depth });
-      contact.pass = new GTAOPass(scene, camera, width, height);
-      contact.pass.setGBuffer(depth, contact.picture.texture); // facing and depth come from the picture drawn here
-      contact.pass.output = GTAOPass.OUTPUT.Off; // it lays nothing over anything itself
+    }
+    return contact.picture;
+  }
+
+  /** The shade worked out by neighbours between them (core/fine_shade.js). */
+  finePass(camera) {
+    const { contact } = this, side = (length) => Math.max(2, Math.round(length * contact.size)), width = side(this.width), height = side(this.height);
+    const picture = this.solids(width, height), sized = `${width}x${height} shared`;
+    contact.fine ??= new FineShade(picture);
+    if (contact.sized !== sized) {
+      picture.setSize(width, height);
+      contact.fine.setSize(width, height);
+      contact.sized = sized;
+    }
+    contact.fine.set(camera, contact);
+    return contact.fine;
+  }
+
+  contactPass(scene, camera) {
+    const contact = this.contact;
+    const width = Math.max(2, Math.round(this.width * contact.size)), height = Math.max(2, Math.round(this.height * contact.size));
+    if (!contact.pass) {
+      const depth = this.solids(width, height).depthTexture;
+      contact.pass = new GTAOPass(camera, width, height, depth, contact.picture.texture); // facing and depth come from the picture drawn here
       contact.pass.blendMaterial.toneMapped = false; // a shade, no light: one shader, whatever curve the picture has
       contact.pass.updateGtaoMaterial({ distanceExponent: 1.4, distanceFallOff: 1, samples: 12, screenSpaceRadius: false });
       contact.pass.updatePdMaterial({ lumaPhi: 10, normalPhi: 3, radius: 6, radiusExponent: 2, rings: 2, samples: 12 });
@@ -281,7 +303,6 @@ export class Finish {
       contact.pass.setSize(width, height);
       contact.sized = sized;
     }
-    contact.pass.scene = scene;
     contact.pass.camera = camera;
     // What follows the scene's scale is set for each frame: these are plain numbers to the pass, no new shader.
     // (The number of samples is part of the shader: it is made again only where a quality level asks for another.)
@@ -296,14 +317,18 @@ export class Finish {
 
   /**
    * What contact shade needs at another level, as pieces (core/making.js): its shaders for so many samples, and those for the parts a corner
-   * cuts. Only where it is on already: else it is made with its first picture.
+   * cuts. Only where it is on already: else it is made with its first picture. A page opened at one level may never have drawn the shade another
+   * level has: whichever is asked for is begun here.
    */
-  *making(scene, camera, { samples, corners, shadows }) {
-    const { renderer, contact, spares } = this, { pass, picture } = contact;
-    if (!pass || !(contact.size > 0)) return;
+  *making(scene, camera, { samples, shared, corners, shadows }) {
+    const { renderer, contact, spares } = this, { picture } = contact;
+    if (!picture || !(contact.size > 0)) return;
     const solids = [];
     scene.traverseVisible((object) => object.isMesh && solid(object.material) && solids.push(asIf(object, this.facing.for(object.material, corners))));
     yield* shadersOf(renderer, solids, { scene: new THREE.Scene(), camera, target: picture, shadows }); // no light falls on them there (`redraw`)
+    if (shared && FineShade.can(renderer)) return yield* (contact.fine ??= new FineShade(picture)).making(renderer, samples, { camera, shadows });
+    const had = contact.pass, pass = had ?? this.contactPass(scene, camera);
+    if (!had) yield* shadersOf(renderer, [sheetOf(pass.blendMaterial)], { scene: sheetOf(pass.blendMaterial), camera, target: null, shadows });
     const places = { SAMPLE_VECTORS: generatePdSamplePointInitializer(samples, pass.pdRings, pass.pdRadiusExponent) }; // where the smoothing looks, written into its shader
     for (const [name, own, target, more] of [["shade", pass.gtaoMaterial, pass.gtaoRenderTarget], ["smoothing", pass.pdMaterial, pass.pdRenderTarget, places]]) {
       const key = `${name} ${samples}`;
@@ -311,7 +336,7 @@ export class Finish {
       const { uniforms, vertexShader, fragmentShader, blending, depthTest, depthWrite } = own, spare = new THREE.ShaderMaterial({ defines: { ...own.defines, SAMPLES: samples, ...more }, vertexShader, fragmentShader, blending, depthTest, depthWrite });
       spare.uniforms = uniforms; // the pass's own: nothing is drawn with this surface
       spares.set(key, spare);
-      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), spare);
+      const quad = sheetOf(spare);
       yield* shadersOf(renderer, [quad], { scene: quad, camera, target, shadows });
     }
   }
@@ -392,10 +417,16 @@ export class Finish {
     if (this.contact.size > 0 || (this.bloom.strength > 0 && this.sources.size)) this.tellChanged(scene);
     else this.known = new WeakMap(); // the picture is drawn alone: what its surfaces were told by then is not known here
     if (this.contact.size > 0) {
-      const pass = this.contactPass(scene, camera);
-      this.redraw(scene, camera, this.contact.picture, SOLIDS, (object) => (object.isMesh && solid(object.material) ? this.facing.for(object.material, this.contact.corners) : null), 0x7777ff, 1);
-      pass.render(renderer, null, null);
-      this.ready.contact = true;
+      const pass = this.contact.shared && FineShade.can(renderer) ? this.finePass(camera) : this.contactPass(scene, camera);
+      this.contact.deep = true;
+      this.redraw(scene, camera, this.contact.picture, SOLIDS, (object) => {
+        if (!object.isMesh || !solid(object.material)) return null;
+        this.contact.deep &&= object.material.depthWrite;
+        return this.facing.for(object.material, this.contact.corners);
+      }, 0x7777ff, 1);
+      if (pass === this.contact.fine) pass.render(renderer, this.contact.strength);
+      else pass.render(renderer, null, null);
+      this.ready.contact = pass;
     }
     if (this.bloom.strength > 0 && this.sources.size) {
       if (this.ready.contact && this.bloom.shared) {
@@ -420,7 +451,8 @@ export class Finish {
     const auto = renderer.autoClear;
     renderer.setRenderTarget(null);
     renderer.autoClear = false;
-    if (this.ready.contact) {
+    if (this.ready.contact && this.ready.contact === this.contact.fine) this.contact.fine.lay(renderer, this.contact.deep);
+    else if (this.ready.contact) {
       const pass = this.contact.pass;
       // The pass's own way of laying its shade over a picture: the picture times the shade, its cover kept.
       pass.blendMaterial.uniforms.intensity.value = this.contact.strength;
@@ -437,6 +469,7 @@ export class Finish {
 
   dispose() {
     this.contact.pass?.dispose();
+    this.contact.fine?.dispose();
     for (const spare of this.spares.values()) spare.dispose();
     this.contact.picture?.dispose();
     this.contact.picture?.depthTexture?.dispose();

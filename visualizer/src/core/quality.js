@@ -39,7 +39,7 @@ const NAMES = Object.fromEntries(CHOICES);
  *   pixels   the picture's own pixels for each of the page's: at least, at most, and how many in all at most
  *            (a very large window is drawn a little coarser rather than slower). More of them is also what
  *            smooths edges further: how many samples the browser's own antialiasing takes is fixed when the
- *            page's drawing surface is made and cannot be asked for in three.js 0.170 without another pass;
+ *            page's drawing surface is made and cannot be asked for in three.js without another pass;
  *   shadow   the shadow map's side, in texels, for each lamp a view makes its sun of (Film's are several);
  *   contact  contact shade: its pictures' pixels for each of the page's (against the look's own), its samples,
  *            and how many pixels in all at most;

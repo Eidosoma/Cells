@@ -320,7 +320,7 @@ The user: computers and phones with good graphics cards.
   Intel Macs in Firefox, were in progress. I could not confirm what has shipped since.
 - **What three.js offers.** Its documentation says the WebGPU renderer "tries to use a
   WebGPU backend if the browser supports WebGPU. If not, WebGPURenderer falls backs to a
-  WebGL 2 backend." At the viewer's version, 0.170.0, the source has that fallback, and
+  WebGL 2 backend." At the viewer's version of then, 0.170.0, the source has that fallback, and
   the renderer is a file of its own (`three.webgpu.min.js`) on cdnjs, the script host the
   page already uses (checked through the host's own list of files). Later versions are
   described by several blogs as ready for production; I did not verify that claim.
@@ -489,7 +489,7 @@ looked at and frames timed ("What a frame takes", below).
 - Once the page is idle, it looks at the machine. It stays at Standard by itself where the browser draws without a
   graphics card, lacks what a level needs, asks to save data or is a phone's, and where a program drives the browser.
   Everything else goes to **High**.
-- **Film** draws the most that three.js 0.170 gives without a pass of our own: more pixels, a sun made of eight lamps with a
+- **Film** draws the most that three.js gives without a pass of our own: more pixels, a sun made of eight lamps with a
   shadow map each, 24 samples of contact shade, the smoothest shapes. The page goes there by itself once at most, and only where the
   graphics card's own timer shows room to spare: the time between frames cannot show it. Where the browser has no such
   timer the page stays at High, and Film is chosen by hand.
@@ -528,6 +528,22 @@ looked at and frames timed ("What a frame takes", below).
   (`navigator.webdriver`), and such a page is at Standard unless its address says otherwise, whoever holds the graphics card.
   `tests/quality.test.mjs` holds each tool to that way of starting.
 
+### Whose light it is
+
+**The page runs on three.js 0.188 and is drawn in the light of its 0.170** (29 December 2026; `src/core/settled`). The pictures were made and
+liked with 0.170. Later versions changed how a rough or coated surface shines, how the sky lights it, how a shadow's edge is drawn, how the
+surroundings are stored and how the glow is spread, and dropped the pass the contact shade is made with. None of that is wrong, but it would have changed
+every picture at once, and a look here is changed on purpose. So the texts and passes that decide the picture are kept as they were, with three.js's own
+licence beside them, and `src/three.js` puts them in place before anything is drawn; the rest is the new library's. To follow three.js's
+own light again, leave `light.js` and `surroundings.js` out, give the shadows a soft kind of its own and read the surroundings' light in `body_finish.js`
+by its present name; then look at every view.
+
+Kept beside the light, though no picture shows it: how near a press must come to a line or a point (`reach.js`). Later versions measure that in the
+world, 0.170 in the thing's own units; a cell drawn to scale stands in a group of another size, and in *E. coli* nearly every press found the membrane.
+
+They stand for one version: another one is refused when the page is built and when it opens, until its shader texts have been read against ours.
+`tests/look.test.mjs` holds that whatever a surface of ours changes in a text of three.js's is still there to be changed.
+
 ### What a frame takes
 
 **A surface is set up once, not in every picture** (28 December 2026; `bare` and `tellChanged`, `src/core/passes.js`). The contact shade and the glow draw the
@@ -538,7 +554,25 @@ surfaces in a picture where it was 77, the sheet 8 for 43, *E. coli* 8 for 34, a
 three.js sets up twice itself. No change of the 3D picture was found (29 December 2026): 112 views at each of the three levels, held still, have every
 pixel of it as before, but for the last step of one fade, which ends in one of two ways before and after. The tables below are from before it.
 
-Measured on 24 December 2026, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
+**Contact shade on the benches and shelves above Standard, and their lamps' shadows, ask far less of the card** (30 December 2026;
+`src/core/fine_shade.js`, `src/core/shadow_patches.js`). On a bench at Film contact shade took three quarters of a frame. Every pixel looked at 48 places
+round it, and those lay up to 90 pixels off, where a card finds few of them in its texture memory: the same reads took 1.9 ms from a small picture and 4.5
+from the whole one. Now places 32 pixels off and farther are read from smaller sizes of the depth; each pixel looks along two lines for three, but sixteen
+neighbours look along lines of their own; and the mean of those on one surface, by depth and by facing, is taken while the shade is laid on, with no pass of
+its own. Where the solid parts' picture is coarser than the page's canvas (High on a screen of two pixels for one) the shade is laid on in a picture of that
+size and stretched softly, for laid on at once it gave every rim steps and light specks. The formula, the reach, the strength and the steps along a line are
+the same. A machine near by, one of the dearest views, took 9.1 ms of a server's card in a picture of 3,024 by 1,720 and now takes 3.7; at High 3.0 and 1.6.
+Measured against the shade looked at in 60 ways, a still picture is nearer than before, on the open bench as near: it has less grain.
+
+- It is so where a level's row has lamps that cast shadows (`shadow` in the view's table: the benches, the shelves, Proteins). There solid things fill the
+  picture. In the cells, the tissue and the body the shade costs far less, and would gain little; it stays as it was there; so does Standard, to the pixel, and a page with flux on. A view
+  has one or the other whatever the zoom and the window, so nothing changes over while it moves.
+- The shade is worked out for every pixel. One point for four pixels cost a third less again, and still pictures were not to be told apart; but folds one
+  pixel wide went dark and light while the camera moved (`fine_shade.js` says why). Such a thing shows only in pictures slid by a part of a pixel.
+- A lit surface looked 17 times into the shadow of each lamp, 136 times at Film. It now looks once at the nearest and farthest depth round the place, and 17
+  times only along a shadow's edge. No pixel of any picture is changed by that.
+
+Measured on 24 December 2026, before that, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
 frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 40 on 32), and the card
 ran at a tenth of its full clock, 210 of 2,040 MHz, for it was asked for little: these are times of a dozing card. In brackets, the
 time between frames in the same window.

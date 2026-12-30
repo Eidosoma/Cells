@@ -18,7 +18,8 @@ import { finer, finerTimes } from "../src/core/finer.js";
 import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
-import { LATER, PIECES_MS, shadersOf } from "../src/core/making.js";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { LATER, PIECES_MS, sheetOf, shadersOf } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
@@ -339,6 +340,7 @@ test("every view's table of levels keeps within the budget of its level, and no 
       assert.ok(level !== "standard" && LEVELS.includes(level), `${view}: ${level}`);
       if (row.ceiling) assert.ok(row.ceiling.draws <= GRADES[level].budget.draws && row.ceiling.triangles <= GRADES[level].budget.triangles, `${view} at ${level}`);
       assert.ok(!row.ground || row.ground === WATER.ground || GROUNDS.includes(row.ground));
+      assert.equal(Boolean(row.shadow), view !== "cell", `${view}: this decides which way contact shade is worked out (core/stage.js, asked)`);
     }
   }
   for (const [lower, higher] of [["standard", "high"], ["high", "film"]]) assert.ok(GRADES[higher].contact.samples > GRADES[lower].contact.samples && GRADES[higher].budget.triangles > GRADES[lower].budget.triangles);
@@ -866,6 +868,15 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     assert.ok(count >= 10);
     assert.deepEqual([stage.level, stage.waiting, stage.renderer.ratio, stage.settled, calls], ["high", null, GRADES.high.pixels.least, true, ["high"]]);
     assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [true, GRADES.high.contact.samples]);
+    // Neighbours work the shade out between them where the view's level has lamps that cast shadows (core/stage.js, `asked`).
+    const { levels } = stage;
+    for (const [row, shared] of [[{}, false], [{ shadow: { lamps: 1 } }, true]]) {
+      stage.levels = { high: row };
+      stage.applyLook();
+      assert.equal(stage.finish.asked.shared, shared);
+    }
+    stage.levels = levels;
+    stage.applyLook();
     // Film reached where the view has no Film: it stays at the highest it has.
     quality.reach("film");
     assert.deepEqual([stage.level, stage.waiting], ["high", null]);
@@ -935,6 +946,12 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
       while (left && !pieces.next().done) left -= 1;
       assert.equal(left > 0, over, `${answer}`);
     }
+    // three.js knows a shader by the facts of the shape too: a sheet is of the kind the passes draw with, and one surface on two kinds of shape has two.
+    const surface = new THREE.MeshBasicMaterial(), asks = [], { attributes } = new FullScreenQuad(surface)._mesh.geometry, facts = (shape) => Object.entries(shape).map(([name, { itemSize }]) => `${name} ${itemSize}`).join();
+    assert.equal(facts(sheetOf(surface).geometry.attributes), facts(attributes));
+    const cards = { info: { programs: [] }, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: ({ traverse }) => traverse((thing) => asks.push(Boolean(thing.geometry.attributes.normal))), properties: { get: () => ({}) }, getContext: () => ({ isContextLost: () => true }) };
+    assert.ok([...shadersOf(cards, [sheetOf(surface), sheetOf(surface), new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface)], { scene: new THREE.Scene(), camera })].length);
+    assert.deepEqual(asks, [false, true]);
     const said = (level) => level === "high" && done.push(level);
     stage.levelListeners.add(said);
     // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before; and what somebody has come to wait for, before those.

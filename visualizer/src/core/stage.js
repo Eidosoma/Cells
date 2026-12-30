@@ -7,12 +7,20 @@ import { readPalette, watchTheme } from "./theme.js";
 import { Look, Decoration } from "./look.js";
 import { Finish } from "./passes.js";
 import { lookNumbers } from "./materials.js";
+import { ShadowPatches } from "./shadow_patches.js";
 import { Quality, LEVELS, GRADES, GROUNDS, RULES, pixelsFor, contactFor } from "./quality.js";
 import { GpuTimer } from "./gpu_timer.js";
 import { coverOf } from "./cover.js";
 import { asIf, LATER, PIECES_MS, shadersOf } from "./making.js";
 import { drawGuarded } from "./frame_guard.js";
 import { waits } from "./waits.js";
+
+/**
+ * What a level asks of contact shade, as the passes take it: its samples (core/quality.js, GRADES), and whether neighbours work it out between them
+ * (core/fine_shade.js). They do where the view's level has lamps that cast shadows, as things on a table have: solid things fill the picture there, and
+ * the shade was most of what it cost. Elsewhere it stays as it was. (Nothing glows in a view with such lamps.)
+ */
+const asked = (level, levels) => ({ samples: GRADES[level].contact.samples, shared: Boolean(levels?.[level]?.shadow) });
 
 // What a view that asks for nothing gets of the look at rest: nothing (see dress()).
 const FIT = { rich: false, filmic: true, exposure: 1.08, contact: true, reach: 1, shade: 0.6 };
@@ -45,6 +53,12 @@ export function frameTimes(gap) {
   return { dt, real: passed > PAUSE_MS ? dt : passed };
 }
 
+/**
+ * The order solid things are drawn in: by surface, and the things of one surface from near to far. three.js's own puts copies (instances) after
+ * single things of the same surface before it looks at how near they are; where two lie equally deep, that changes which of them is seen.
+ */
+const inOrder = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
+
 export class Stage {
   constructor({ canvas, host }) {
     this.canvas = canvas;
@@ -55,7 +69,8 @@ export class Stage {
     this.renderer.toneMapping = THREE.NoToneMapping;
     this.renderer.localClippingEnabled = true;
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.BasicShadowMap; // the edge is drawn by core/settled/light.js
+    this.renderer.setOpaqueSort(inOrder);
 
     this.scene = new THREE.Scene();
     this.camera = new THREE.PerspectiveCamera(34, 1, 0.1, 5000);
@@ -105,6 +120,7 @@ export class Stage {
     this.shownAbove = new WeakSet(); // the views' tables already drawn above Standard in this page
     this.quality.onChange(() => this.applyLook());
     this.finish = null; // the finishing passes (core/passes.js), made when first asked for
+    this.patches = new ShadowPatches(this.renderer); // what one look tells of a lamp's shadow (core/shadow_patches.js)
     this.moving = false;
     this.look.onChange(() => this.applyLook());
     // A visitor may ask for less motion while the page is open: what the page says of the look follows.
@@ -230,6 +246,7 @@ export class Stage {
       // A level taken after the draw gave the canvas other pixels and so emptied it: drawn again before the browser shows it, or in the next
       // frame where the old picture's copy lies over it.
       if (this.level !== level && !this.warming && !this.cover) drawGuarded(() => this.draw(), () => this.renderer.getContext().isContextLost());
+      if (!this.warming && this.patches?.owes()) this.needsRender = true; // one more, also at rest: the first turn then finds all of it made
       // A frame asked for within this one, after its picture was drawn (a level taken, the old picture let go), is given too: `invalidate`
       // asks the browser for none while a frame runs, so it would be owed for good.
       more = !this.disposed && (animating || this.needsRender) && document.visibilityState === "visible";
@@ -242,6 +259,7 @@ export class Stage {
   /** One picture: the scene as it always was drawn, with the finishing passes over it where a view asked for them. */
   draw() {
     if (this.beforeDraw) for (const callback of this.beforeDraw) callback();
+    this.patches?.update(this.scene, this.camera);
     const finish = this.finish?.active ? this.finish : null;
     if (!finish) {
       this.renderer.render(this.scene, this.camera);
@@ -444,7 +462,8 @@ export class Stage {
 
   *pieces(level) {
     if (this.maker) yield* this.maker(level);
-    if (this.finish) yield* this.finish.making(this.scene, this.camera, { samples: GRADES[level].contact.samples, corners: level !== "standard", shadows: this.levels?.[level]?.shadow?.kind });
+    if (this.levels?.[level]?.shadow) yield* this.patches.making(this.camera);
+    if (this.finish) yield* this.finish.making(this.scene, this.camera, { ...asked(level, this.levels), corners: level !== "standard", shadows: this.levels?.[level]?.shadow?.kind });
   }
 
   /** Whether the picture stands at the level reached, with nothing on its way (what a check waits for). */
@@ -622,7 +641,7 @@ export class Stage {
       const { level = "standard" } = this;
       // The bloom takes its pictures' size from contact shade's, and glows wider or narrower with it: with flux on, Standard's size.
       const drawn = this.finish.bloom.strength > 0 ? size : contactFor(level, size, this.width, this.height);
-      this.finish.setContact(drawn, { reach: fit.reach, strength: fit.shade, samples: GRADES[level].contact.samples, corners: level !== "standard" });
+      this.finish.setContact(drawn, { reach: fit.reach, strength: fit.shade, ...asked(level, this.levels), corners: level !== "standard" });
     }
     this.invalidate();
   }
@@ -799,6 +818,7 @@ export class Stage {
     this.uncover();
     this.motion.removeEventListener("change", this.onMotion);
     this.finish?.dispose();
+    this.patches.dispose();
     this.rig.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();

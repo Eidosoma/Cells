@@ -666,11 +666,11 @@ try {
     const levelled = async () => {
       for (let tries = 0; tries < 240 && !(await evaluate(`${S}.settled`)); tries++) await sleep(250);
       return evaluate(`(() => {
-        const v = ${V}, s = v.stage, root = v.shadowRoot, sun = s.sun, contact = s.finish?.contact, box = root.querySelector(".graphics-pick:not([hidden])") ?? root.querySelector(".graphics-switch"), words = [...(box?.querySelectorAll(".graphics-list button, .seg button") || [])];
+        const v = ${V}, s = v.stage, root = v.shadowRoot, sun = s.sun, contact = s.finish?.contact, shade = contact?.shared && contact.fine ? contact.fine.shading : contact?.pass?.gtaoMaterial, box = root.querySelector(".graphics-pick:not([hidden])") ?? root.querySelector(".graphics-switch"), words = [...(box?.querySelectorAll(".graphics-list button, .seg button") || [])];
         return {
           settled: s.settled, level: s.level, reached: s.quality.level, choice: s.quality.choice, out: s.quality.out, driven: s.quality.driven, says: box?.querySelector(".graphics-note:not([hidden])")?.textContent ?? null,
           row: box ? words.map((b) => b.textContent + (b.getAttribute("aria-pressed") === "true" ? "*" : "")).join(" | ") : null, folded: Boolean(box?.matches(".graphics-pick")),
-          pixels: s.renderer.getPixelRatio(), sun: sun.castShadow, map: sun.shadow.map?.width ?? 0, lamps: s.scene.children.filter((object) => object.isDirectionalLight && object.castShadow).length, samples: contact?.pass?.gtaoMaterial.defines.SAMPLES ?? null, ground: v.frame.dataset.ground ?? null,
+          pixels: s.renderer.getPixelRatio(), sun: sun.castShadow, map: sun.shadow.map?.width ?? 0, lamps: s.scene.children.filter((object) => object.isDirectionalLight && object.castShadow).length, steps: shade ? shade.defines.STEPS ?? Math.floor((shade.defines.SAMPLES + 2) / 3) : null, ground: v.frame.dataset.ground ?? null,
           address: new URLSearchParams(location.search).get("quality"),
         };
       })()`);
@@ -716,14 +716,14 @@ try {
     const drawnBy = await evaluate(`(() => { const gl = ${V}.stage.renderer.getContext(), info = gl.getExtension("WEBGL_debug_renderer_info"); return String(info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : gl.getParameter(gl.RENDERER)); })()`);
     exact = /swiftshader/i.test(drawnBy);
     let q = await levelled();
-    check("a browser that a program drives, with no word in the address: Standard, and nothing said of it", q.settled && q.driven && q.level === "standard" && q.choice === "auto" && q.out === "driven" && q.says === null && !q.sun && !q.map && q.ground === null && q.samples === 12, JSON.stringify(q));
+    check("a browser that a program drives, with no word in the address: Standard, and nothing said of it", q.settled && q.driven && q.level === "standard" && q.choice === "auto" && q.out === "driven" && q.says === null && !q.sun && !q.map && q.ground === null && q.steps === 4, JSON.stringify(q));
     check("the switch stands on the view that has levels, with Auto pressed", q.row === "Auto* | Standard | High | Film", String(q.row));
     const plain = await atRest(), plainRims = await rims();
     await shot("quality-standard");
     for (const [word, name, map, lamps] of [["high", "High", 4096, 1], ["film", "Film", 2048, 8]]) {
       await pressLevel(name);
       q = await levelled();
-      check(`${name}, pressed: shadows, a finer picture, its ground`, q.settled && q.level === word && q.choice === word && q.sun && q.map > 0 && q.map <= map && q.lamps === lamps && q.pixels > 1 && q.samples > 12 && q.ground === "slate", JSON.stringify(q));
+      check(`${name}, pressed: shadows, a finer picture, its ground`, q.settled && q.level === word && q.choice === word && q.sun && q.map > 0 && q.map <= map && q.lamps === lamps && q.pixels > 1 && q.steps > 4 && q.ground === "slate", JSON.stringify(q));
       const seen = await rims(), apart = seen.map((along, tray) => {
         const by = along.map((colour, at) => colour && Math.max(...[0, 1, 2].map((channel) => Math.abs(colour[channel] - plainRims[tray][at][channel])))).filter((value) => value !== null).sort((a, b) => a - b);
         return by[by.length >> 2] ?? Infinity;
