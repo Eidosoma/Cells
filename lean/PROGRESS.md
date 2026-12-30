@@ -2,6 +2,24 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d597-mixed"></a>
+
+## D597 restores both mixed derivatives at large log differences
+
+For J = s(exp F − exp R) at fixed scale s, changing R leaves the F slope of J unchanged. [Lean proves](CellsProofs/Chemistry/FluxCurvature.lean) that both mixed derivatives of J vanish and both mixed derivatives of J² equal −2s² exp(F + R). This gives a zero and a nonzero check with the same inputs.
+
+The [compiled CPU JAX reader](docs/CPU_REPLAYS.md#replaying-the-d597-checks) compares both 2 × 2 log Hessians. Each of 13 inputs runs in four combinations of forward and reverse differentiation. A case passes only if all four agree with the reference within the stated tolerances.
+
+| Check | D596 | D597 |
+| --- | ---: | ---: |
+| Both mixed entries of J exactly zero | 24/52 | 52/52 |
+| All four entries for J² within tolerance | 36/52 | 52/52 |
+| Both matrices pass in every mode | 5/13 | 13/13 |
+
+At (F, R, s) = (350, 0, 1), D596 returned 1 and 0 for the two mixed entries of J in forward-over-forward mode. One mixed entry of J² vanished. [D597](https://github.com/Eidosoma/Cells/blob/0e0912284c8d66ecde5ae1b2961ffb2688779d7d/src/cells/laws/reactions/mass_action.py#L62-L118) gave two zeros for J and about −2.014 × 10¹⁵² for each mixed entry of J². The tests include both orders of the inputs immediately below, at and immediately above the switch at |F − R| = 1. The largest relative error among nonzero entries on D597 was below 5.6 × 10⁻¹⁶.
+
+All nine [earlier derivative commands](docs/CPU_REPLAYS.md#d589-derivatives) also passed on D597. This includes 24 rate and squared-rate cases, 52 joint potential cases and all 208 directional bounds. The common-shift check still passed 9/9 in forward mode and only 3/9 for the diagnostic reverse sums. The six remaining sums were the nearest values on the grid of the stored partials. The three non-normal curvature references and 16 unresolved ordering intervals remain outside the score.
+
 <a id="d596-field"></a>
 
 ## D596 agrees on the return order but still loses small amounts

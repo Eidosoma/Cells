@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,20 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+### Replaying the D597 checks
+
+Use the [mixed derivative reader](https://github.com/Eidosoma/Cells/blob/7db49297e7dca9a1915f959865dfcd4acd0ea8c1/lean/checks/flux_curvature.py#L225) with the [CPU environment](#environment). Run the same reader first against [D596](https://github.com/Eidosoma/Cells/tree/cf1e3122a4c7ef73dcde57cfcec44ff408839f2a) and then against [D597](https://github.com/Eidosoma/Cells/tree/0e0912284c8d66ecde5ae1b2961ffb2688779d7d), selecting each engine with `PYTHONPATH`.
+
+```bash
+"$cells_python" -B checks/flux_curvature.py --mixed
+```
+
+The input triples are (forward log F, reverse log R, scale s in fmol/s). Use zero bias and hold s fixed while differentiating the entry-based rate. Test (0, 0, 1) and both log orders of (x, 0, 3) for x = 1 and its immediate binary64 neighbors, (2, 1, 3), (350, 0, 1) and (354, −355, 1). All tested derivatives fit in binary64.
+
+The reader compares each entry of the log Hessians of J and J² with an 80-digit decimal calculation rounded to binary64. Allow relative error 2 × 10⁻¹³ on nonzero entries. For the two zero entries of J, allow absolute error 2 × 10⁻¹² fmol/s when |F − R| < 1 and require exact zeros elsewhere. The four modes use forward or reverse differentiation at each level. Expect [5/13 cases on D596 and 13/13 on D597](../PROGRESS.md#d597-mixed), exits 1 and 0 respectively.
+
+On D597 also run all [nine earlier commands](#d589-derivatives) with the unchanged readers from [D596](https://github.com/Eidosoma/Cells/tree/cf1e3122a4c7ef73dcde57cfcec44ff408839f2a/lean/checks). All nine exit 0. The new rate reader gives byte-identical output for the default and `--resolution` commands on D597. The reverse common-shift sums remain diagnostic.
 
 ### Replaying the D596 checks
 
