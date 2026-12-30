@@ -9,7 +9,7 @@
 
 import * as THREE from "../three.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { shadersOf } from "./making.js";
+import { sheetOf, shadersOf } from "./making.js";
 import { PATCH, PATCHES, PATCHES_ACROSS } from "./settled/light.js";
 
 const pass = (uniforms, body) => new THREE.ShaderMaterial({ uniforms, vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: body, blending: THREE.NoBlending, depthTest: false, depthWrite: false, toneMapped: false });
@@ -68,7 +68,7 @@ void main() {
   /** The pieces that make its two shaders ready (core/making.js). */
   *making(camera) {
     for (const [surface, target] of [[this.seen, this.rough], [this.round, PATCHES]]) {
-      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface);
+      const quad = sheetOf(surface);
       yield* shadersOf(this.renderer, [quad], { scene: quad, camera, target });
     }
   }

@@ -17,7 +17,8 @@ import { finer, finerTimes } from "../src/core/finer.js";
 import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
-import { LATER, PIECES_MS, shadersOf } from "../src/core/making.js";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { LATER, PIECES_MS, sheetOf, shadersOf } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
@@ -870,6 +871,12 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
       while (left && !pieces.next().done) left -= 1;
       assert.equal(left > 0, over, `${answer}`);
     }
+    // three.js knows a shader by the facts of the shape too: a sheet is of the kind the passes draw with, and one surface on two kinds of shape has two.
+    const surface = new THREE.MeshBasicMaterial(), asks = [], { attributes } = new FullScreenQuad(surface)._mesh.geometry, facts = (shape) => Object.entries(shape).map(([name, { itemSize }]) => `${name} ${itemSize}`).join();
+    assert.equal(facts(sheetOf(surface).geometry.attributes), facts(attributes));
+    const cards = { info: { programs: [] }, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: ({ traverse }) => traverse((thing) => asks.push(Boolean(thing.geometry.attributes.normal))), properties: { get: () => ({}) }, getContext: () => ({ isContextLost: () => true }) };
+    assert.ok([...shadersOf(cards, [sheetOf(surface), sheetOf(surface), new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface)], { scene: new THREE.Scene(), camera })].length);
+    assert.deepEqual(asks, [false, true]);
     const said = (level) => level === "high" && done.push(level);
     stage.levelListeners.add(said);
     // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before; and what somebody has come to wait for, before those.

@@ -25,7 +25,7 @@
 
 import * as THREE from "../three.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { shadersOf } from "./making.js";
+import { sheetOf, shadersOf } from "./making.js";
 
 /** How many lines a pixel looks along; how many steps it takes on each, both ways, at a level of so many samples (settled/contact.js, whose lines are three); and how far the mean of its neighbours goes. The pattern of ways comes again after four pixels: ROUND 2 evens out just that. */
 const LINES = 2, ROUND = 2, stepsFor = (samples) => Math.floor((samples + 2) / 3);
@@ -242,7 +242,7 @@ export class FineShade {
   /** The pieces that make its shaders ready for a level of so many samples (core/making.js). */
   *making(renderer, samples, how) {
     for (const [surface, target] of [[this.sizing, this.sizes], [this.shadingFor(samples), this.shade], [this.laying, null], [this.layingApart, this.laid], [this.stretching, null]]) {
-      const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface);
+      const quad = sheetOf(surface);
       yield* shadersOf(renderer, [quad], { ...how, scene: quad, target });
     }
   }

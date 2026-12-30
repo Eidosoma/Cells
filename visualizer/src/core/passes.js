@@ -33,7 +33,7 @@ import { GTAOPass, generatePdSamplePointInitializer } from "./settled/contact.js
 import { UnrealBloomPass } from "./settled/glow.js";
 import { FineShade } from "./fine_shade.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { asIf, shadersOf } from "./making.js";
+import { asIf, sheetOf, shadersOf } from "./making.js";
 
 // Layers used only while the extra pictures are drawn; no camera looks at them otherwise.
 const SOLIDS = 29, GLOW = 30;
@@ -327,8 +327,8 @@ export class Finish {
     scene.traverseVisible((object) => object.isMesh && solid(object.material) && solids.push(asIf(object, this.facing.for(object.material, corners))));
     yield* shadersOf(renderer, solids, { scene: new THREE.Scene(), camera, target: picture, shadows }); // no light falls on them there (`redraw`)
     if (shared && FineShade.can(renderer)) return yield* (contact.fine ??= new FineShade(picture)).making(renderer, samples, { camera, shadows });
-    const had = contact.pass, pass = had ?? this.contactPass(scene, camera), over = (surface) => new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface);
-    if (!had) yield* shadersOf(renderer, [over(pass.blendMaterial)], { scene: over(pass.blendMaterial), camera, target: null, shadows });
+    const had = contact.pass, pass = had ?? this.contactPass(scene, camera);
+    if (!had) yield* shadersOf(renderer, [sheetOf(pass.blendMaterial)], { scene: sheetOf(pass.blendMaterial), camera, target: null, shadows });
     const places = { SAMPLE_VECTORS: generatePdSamplePointInitializer(samples, pass.pdRings, pass.pdRadiusExponent) }; // where the smoothing looks, written into its shader
     for (const [name, own, target, more] of [["shade", pass.gtaoMaterial, pass.gtaoRenderTarget], ["smoothing", pass.pdMaterial, pass.pdRenderTarget, places]]) {
       const key = `${name} ${samples}`;
@@ -336,7 +336,7 @@ export class Finish {
       const { uniforms, vertexShader, fragmentShader, blending, depthTest, depthWrite } = own, spare = new THREE.ShaderMaterial({ defines: { ...own.defines, SAMPLES: samples, ...more }, vertexShader, fragmentShader, blending, depthTest, depthWrite });
       spare.uniforms = uniforms; // the pass's own: nothing is drawn with this surface
       spares.set(key, spare);
-      const quad = over(spare);
+      const quad = sheetOf(spare);
       yield* shadersOf(renderer, [quad], { scene: quad, camera, target, shadows });
     }
   }
