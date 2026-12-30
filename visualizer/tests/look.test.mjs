@@ -986,6 +986,14 @@ test("above Standard the shade is worked out for as many points as Standard has,
   const place = new THREE.Vector3(1.3, -0.7, -9), seen = place.clone().applyMatrix4(camera.projectionMatrix), slope = u.uSlope.value, at = [((seen.x + 1) / 2) * 1282, ((seen.y + 1) / 2) * 962];
   assert.ok(Math.abs((at[0] * slope.x + slope.z) * 9 - 1.3) < 1e-9 && Math.abs((at[1] * slope.y + slope.w) * 9 + 0.7) < 1e-9);
   camera.clearViewOffset();
+  // On a canvas finer than the solids' picture (High on a screen of two pixels for one) the shade is laid on in a picture of that size, and stretched softly: else each rim has steps.
+  const { renderer } = finish;
+  renderer.getDrawingBufferSize = (into) => into.set(1923, 1443);
+  renderer.log.length = 0;
+  finish.after();
+  assert.deepEqual(renderer.log.map((entry) => entry.target), [fine.laid, null]);
+  assert.deepEqual([fine.laid.width, fine.laid.height, fine.laid.texture.magFilter, fine.layingApart.blending, fine.stretching.blendDst], [1282, 962, THREE.LinearFilter, THREE.NoBlending, THREE.ZeroFactor]);
+  assert.deepEqual([...u.uPicture.value], [1923, 1443]);
   finish.dispose();
   for (const [able, asked] of [[false, { points: 1 }], [true, { points: null }], [true, {}]]) {
     const { finish: plain, targets: three } = drawn(able, asked);

@@ -795,7 +795,13 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     while (stage.watchLevel(16)) assert.ok((count += 1) < 40);
     assert.ok(count >= 10);
     assert.deepEqual([stage.level, stage.waiting, stage.renderer.ratio, stage.settled, calls], ["high", null, GRADES.high.pixels.least, true, ["high"]]);
-    assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [true, GRADES.high.contact.samples]);
+    assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples, stage.finish.asked.points], [true, GRADES.high.contact.samples, GRADES.high.contact.points]);
+    // While something glows the shade has Standard's size (it is the glow's too), and Standard's way with it.
+    for (const [strength, points] of [[0.6, null], [0, GRADES.high.contact.points]]) {
+      stage.finish.bloom.strength = strength;
+      stage.applyLook();
+      assert.equal(stage.finish.asked.points, points);
+    }
     // Film reached where the view has no Film: it stays at the highest it has.
     quality.reach("film");
     assert.deepEqual([stage.level, stage.waiting], ["high", null]);

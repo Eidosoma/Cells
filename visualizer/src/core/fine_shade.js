@@ -14,8 +14,11 @@
 //   smooth   takes the mean of the points round each, on its own surface, the outermost by half: each of the four ways then counts the same, and
 //            what differs by the way each looked is gone, not only less. ROUND says how far: two points each way, for with
 //            one the picture was sharper by nothing one could see, and soft blots came and went in narrow folds while it moved;
-//   lay      gives each pixel of the picture the shade of the points round it that lie on its own surface, by depth and by facing, while it
-//            lays it over the picture: of the four nearest, and at a rim of the sixteen nearest.
+//   lay      gives each pixel of the solid parts' picture the shade of the points round it that lie on its own surface, by depth and by facing: of
+//            the four nearest, and at a rim of the sixteen nearest. Where that picture is as fine as the page's own canvas, this is done
+//            while the shade is laid over it. Where it is coarser (High on a screen of two pixels for one, a very large window) it is
+//            done in a picture of its own, and that is stretched over the canvas, softly, as Standard's is: laid on at once, each rim
+//            had steps, and light specks where a pixel took the shade of the wrong side.
 //
 // Standard keeps core/settled/contact.js, to the pixel. Where the browser cannot draw into a picture of whole numbers' precision
 // (`FineShade.can`), so does every level.
@@ -188,7 +191,7 @@ void main() {
   vec2 at = gl_FragCoord.xy / uPicture * vec2(uWhole);
   ivec2 pixel = min(ivec2(at), uWhole - 1);
   float depth = texelFetch(tDepth, pixel, 0).x;
-  if (depth >= 1.0) discard;
+  if (depth >= 1.0) { gl_FragColor = vec4(1.0); return; }
   float away = awayOf(depth);
   vec3 place = placeOf(vec2(pixel) + 0.5, away), facing = unpackRGBToNormal(texelFetch(tNormal, pixel, 0).rgb);
   vec2 among = (at - floor(0.5 * uStep) - 0.5) / uStep, part = fract(among);
@@ -217,6 +220,13 @@ void main() {
 }`,
 };
 
+/** What `lay` made in a picture of its own, stretched over the canvas. */
+const stretch = {
+  fragmentShader: /* glsl */ `
+uniform sampler2D tLaid; uniform vec2 uPicture;
+void main() { gl_FragColor = vec4(texture2D(tLaid, gl_FragCoord.xy / uPicture).rrr, 1.0); }`,
+};
+
 export class FineShade {
   /** Whether this browser can draw into what it needs. */
   static can(renderer) {
@@ -230,9 +240,11 @@ export class FineShade {
     this.sizes = own(THREE.FloatType, THREE.RedFormat);
     this.points = own(THREE.HalfFloatType, THREE.RGBAFormat);
     this.smoothed = own(THREE.HalfFloatType, THREE.RGBAFormat);
+    this.laid = own(THREE.HalfFloatType, THREE.RedFormat); // of the solids' picture's size, once it is needed
+    this.laid.texture.minFilter = this.laid.texture.magFilter = THREE.LinearFilter;
     const value = (given) => ({ value: given });
     this.uniforms = {
-      tDepth: value(solids.depthTexture), tNormal: value(solids.texture), tSizes: value(this.sizes.texture), tShade: value(this.points.texture),
+      tDepth: value(solids.depthTexture), tNormal: value(solids.texture), tSizes: value(this.sizes.texture), tShade: value(this.points.texture), tLaid: value(this.laid.texture),
       uRoom: value(new THREE.Vector2()), uSlope: value(new THREE.Vector4()), uWhole: value(new THREE.Vector2()), uStep: value(new THREE.Vector2(1, 1)), uPoints: value(new THREE.Vector2()), uPicture: value(new THREE.Vector2()),
       uPixels: value(new THREE.Vector2()), uSizes: value(new Int32Array(4 * SIZES)), uReach: value(1), uPower: value(1), uStrength: value(1),
     };
@@ -247,7 +259,10 @@ export class FineShade {
     this.shading = null; // the one now used
     // Laid on, it is the picture times the shade, its cover kept.
     const { DstColorFactor, ZeroFactor, DstAlphaFactor, AddEquation, CustomBlending } = THREE;
-    this.laying = this.surface(lay, 1, { depthFunc: THREE.GreaterDepth, transparent: true, blending: CustomBlending, blendSrc: DstColorFactor, blendDst: ZeroFactor, blendEquation: AddEquation, blendSrcAlpha: DstAlphaFactor, blendDstAlpha: ZeroFactor, blendEquationAlpha: AddEquation });
+    const over = { transparent: true, blending: CustomBlending, blendSrc: DstColorFactor, blendDst: ZeroFactor, blendEquation: AddEquation, blendSrcAlpha: DstAlphaFactor, blendDstAlpha: ZeroFactor, blendEquationAlpha: AddEquation };
+    this.laying = this.surface(lay, 1, { depthFunc: THREE.GreaterDepth, ...over });
+    this.layingApart = this.surface(lay);
+    this.stretching = this.surface(stretch, 1, over);
     this.quad = new FullScreenQuad(null);
   }
 
@@ -292,7 +307,7 @@ export class FineShade {
 
   /** The pieces that make its shaders ready for so many samples (core/making.js). */
   *making(renderer, samples, how) {
-    for (const [surface, target] of [[this.sizing, this.sizes], [this.forSamples(samples), this.points], [this.smoothing, this.smoothed], [this.laying, null]]) {
+    for (const [surface, target] of [[this.sizing, this.sizes], [this.forSamples(samples), this.points], [this.smoothing, this.smoothed], [this.laying, null], [this.layingApart, this.laid], [this.stretching, null]]) {
       const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface);
       yield* shadersOf(renderer, [quad], { ...how, scene: quad, target });
     }
@@ -316,16 +331,29 @@ export class FineShade {
     renderer.autoClear = auto;
   }
 
+  /** Whether the solids' picture has fewer pixels than the page's own canvas (one more or less each way is the rounding). */
+  coarser(renderer, { width, height } = this.solids) {
+    const { x, y } = renderer.getDrawingBufferSize(this.uniforms.uPicture.value);
+    return width < x - 1 || height < y - 1;
+  }
+
   /** Lays it over the picture on the page's own canvas, as dark as `strength` says. `deep`: whether every solid part has left its depth there, so that the card may pass over the empty ground by itself. */
   lay(renderer, strength, deep = false) {
-    const u = this.uniforms;
-    this.laying.depthTest = deep;
-    renderer.getDrawingBufferSize(u.uPicture.value);
+    const u = this.uniforms, canvas = u.uPicture.value, { x: width, y: height } = u.uWhole.value;
     u.uStrength.value = strength;
-    this.draw(renderer, this.laying, null);
+    if (!this.coarser(renderer)) {
+      this.laying.depthTest = deep;
+      this.draw(renderer, this.laying, null);
+      return;
+    }
+    this.laid.setSize(width, height);
+    canvas.set(width, height); // laid on for the pixels of the solids' own picture
+    this.draw(renderer, this.layingApart, this.laid);
+    renderer.getDrawingBufferSize(canvas);
+    this.draw(renderer, this.stretching, null);
   }
 
   dispose() {
-    for (const thing of [this.sizes, this.points, this.smoothed, this.sizing, this.smoothing, this.laying, this.quad, ...this.bySteps.values()]) thing.dispose();
+    for (const thing of [this.sizes, this.points, this.smoothed, this.laid, this.sizing, this.smoothing, this.laying, this.layingApart, this.stretching, this.quad, ...this.bySteps.values()]) thing.dispose();
   }
 }

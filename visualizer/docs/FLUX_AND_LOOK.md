@@ -559,7 +559,9 @@ pixel of it as before, but for the last step of one fade, which ends in one of t
 up to 90 pixels off, where a card finds few of them in its texture memory: the same reads took 1.9 ms from a small picture and 4.5 from the whole one.
 Now the shade is worked out for as many points as Standard has, at no level for fewer; places 32 pixels off and farther are read from smaller sizes of the depth; and
 each pixel takes the shade of the points round it on its own surface, by depth and by facing. At a rim it asks the sixteen nearest points, and
-where none of them lies on its surface it takes that of those nearest to it in depth. The formula, the reach and the strength are the same, Standard keeps
+where none of them lies on its surface it takes that of those nearest to it in depth. Where the solid parts' picture is coarser than the page's
+canvas (High on a screen of two pixels for one) the shade is laid on in a picture of that size and stretched softly, for laid on at once it gave
+every rim steps and light specks. With flux on the shade has Standard's size at every level, and is worked out as at Standard too. The formula, the reach and the strength are the same, Standard keeps
 its own pass to the pixel, and a browser that cannot draw into such pictures has the old way at every level.
 A lit surface looked 17 times into the shadow of each lamp, 136 times at Film. It now looks once at the nearest and farthest depth round the place, and 17 times only
 along a shadow's edge. No pixel of any picture is changed by that.
