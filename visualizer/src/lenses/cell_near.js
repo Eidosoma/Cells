@@ -54,7 +54,7 @@ const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a
 
 const vertexShader = /* glsl */ `
 attribute vec3 iAt; attribute vec4 iTurn; attribute vec3 iLook;
-uniform vec4 uBalls[BALLS]; uniform float uRound, uPixel, uThin, uHole; uniform vec3 uMiddle, uBefore[2];
+uniform vec4 uBalls[BALLS]; uniform float uRound, uPixel, uThin, uHole, uMuch; uniform vec3 uMiddle, uBefore[2];
 varying vec2 vSpot; varying vec3 vBall[BALLS]; varying vec3 vView; varying float vSize, vTone, vMuch, vLow;
 void main() {
   float size = iLook.x, much = 1.0 - smoothstep(0.55, 1.0, length(iAt - uMiddle) / uThin);
@@ -79,7 +79,7 @@ void main() {
   vMuch = much * (round_ * round_) / (wide * wide);
   vLow = iAt.y;
   vView = middle.xyz;
-  gl_Position = much > 0.0 ? projectionMatrix * vec4(middle.xy + vSpot, middle.z, 1.0) : vec4(0.0, 0.0, 2.0, 1.0);
+  gl_Position = much * uMuch > 0.0 ? projectionMatrix * vec4(middle.xy + vSpot, middle.z, 1.0) : vec4(0.0, 0.0, 2.0, 1.0);
 }`;
 const fragmentShader = /* glsl */ `
 uniform vec4 uBalls[BALLS]; uniform float uRound, uMuch; uniform vec3 uColour, uFloor, uSun, uSky; uniform vec2 uHeights; uniform mat4 projectionMatrix;
@@ -371,16 +371,19 @@ export class Near {
     for (const dots of this.dots) dots.visible = shows && on > 0;
     this.on = shows ? on : 0;
     if (!shows) return this.giveWay({});
-    const share = {};
+    // What a kind needs of the card for its first picture is made while the eye rests, one kind a picture, with nothing of it seen: on the way in it would hold the page.
+    const share = {}, rests = this.from === rig.distance, first = rests ? this.kinds.find(({ balls }) => !balls.drawn) : null;
+    this.from = rig.distance;
     VIEW.setFromMatrix4(camera.matrixWorldInverse);
     for (const { name, crowd, balls, source } of this.kinds) {
       const [from, to, across] = SEEN[name], much = cell * smooth(from, to, (across * NM) / perPixel), { uniforms, mesh } = balls;
       if (crowd) crowd.zone.fade = much;
       share[name] = much;
       if (name === "protein") this.much = much;
-      mesh.visible = much > 0.01;
+      mesh.visible = much > 0.01 || balls === first?.balls;
       if (!mesh.visible) continue;
-      uniforms.uMuch.value = much * (source?.part?.dim ? 0.3 : 1);
+      balls.drawn = true;
+      uniforms.uMuch.value = much > 0.01 ? much * (source?.part?.dim ? 0.3 : 1) : 0;
       uniforms.uPixel.value = perPixel / rig.distance;
       uniforms.uColour.value.copy(source.material.color).lerp(WHITE, PALER[name] ?? 0); // a dot's colour is made to be seen small
       uniforms.uFloor.value.copy(source.floor?.color ?? source.material.color);
