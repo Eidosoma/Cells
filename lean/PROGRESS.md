@@ -2,6 +2,53 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d591-binding-ladder"></a>
+
+## D591 refuses a feasible 65-form binder
+
+A 1 mM ligand binds in counts 0 through 64. All intermediates are present. The [three preparations](docs/CPU_REPLAYS.md#replaying-the-d591-checks) differ only in binder concentration. [Lean proves existence and uniqueness](CellsProofs/Chemistry/BindingArmijo.lean#L276) for the middle case. Independent rational enclosures around each root give the free concentration below.
+
+| Binder (mM) | Free ligand (mM) | NumPy | Compiled CPU JAX | Tissue read |
+| ---: | ---: | --- | --- | --- |
+| 1/1024 | 0.9416347774252091 | Pass | Pass | Pass |
+| 3/1024 | 0.9041023217286553 | Invalid at step 48 | Invalid at step 48 | Refused at parse |
+| 5/1024 | 0.8940688374023945 | Pass | Pass | Pass |
+
+At step two of the middle case the [D591 override](https://github.com/Eidosoma/Cells/blob/ade52d638607669530408355dfb4a07a3f0d5420/src/cells/laws/reactions/rapid_binding.py#L202-L219) takes the full step because the log change is only +0.1869. Across the forms the log weights change by as much as **11.96 relative to one another**. The full step increases the objective by 0.003681 mM. Half a step decreases it by 0.008708 mM and satisfies the decrease test.
+
+Using 32 rational subintervals per range, the [reader](checks/binding_ladder.py#L78) verifies that undamped Newton sends [−0.001, 0.005] into [−0.185, −0.183] and back. The step stays below 0.19 and the absolute residual stays above 0.16 mM. [Lean proves the resulting alternation](CellsProofs/Chemistry/BindingArmijo.lean#L288) given those bounds. More iterations of the same real update cannot reach the root from zero. The observed engine refusal occurred at initialization, before any trajectory.
+
+<a id="d591-binding-trial"></a>
+
+## Checking a direction before equilibrium
+
+We sampled eight iteration counts for each of the [five signed mixtures](#d589-weighted-release) on both backends. Each backend produced 30 finite log vectors out of 40, including invalid intermediate results. On each backend, **19 vectors** met the [reference hypotheses](docs/EXAMPLES.md#binding-direction). For all 38 the lower bound on spare binder was inconclusive when using separate absolute residuals. Projecting the balance first gave a positive lower bound.
+
+For every eligible vector the independent calculation certified a downhill direction and sufficient decrease at the tenth trial. Reversing the direction failed the test. None of these 38 directions met the sufficient full-step conditions. In contrast, all five [constructed starts](docs/EXAMPLES.md#binding-start) met them. One reference step reduced the largest absolute log error across the five from 0.05665 to 0.001013. The (1, 18, 26) mixture still has a free concentration that rounds to zero in binary64. The [reader](checks/binding_trial.py#L153) uses a separate matrix and solve. These results leave the engine failures in place.
+
+<a id="tube-certificate"></a>
+
+## A sealed tube can have an exactly known rate and an unresolved pressure check
+
+The [pressure bound](docs/EXAMPLES.md#tube-certificate) encloses each wall rate using the residuals of its component. With one wall and no pressure port the rate also equals the sum of injections. The [sealed check](checks/tube_bench.py#L243) uses this identity at a scale taken from the [latex volume labels](#fr67-wall). It tests a numerical decision with artificial sealed conditions.
+
+| Inputs | Exact result | Development host |
+| --- | --- | --- |
+| 58.7 mL, one wall alone or with two rigid neighbors, 1 s | Zero rate | Both refused |
+| Same, 9094.94701772928 s | Zero rate | Both refused |
+| Same, next binary64 step size above | Zero rate | Both accepted |
+| 58.9 mL control at 1 s | Zero rate | Both accepted |
+
+The [pressure discrepancy](CellsProofs/Tissue/TubeCertificate.lean#L136) at 58.7 mL is only 5/27 of a binary64 spacing. Its implied rate interval at 1 s extends 9.095 × 10⁻⁷ pL/s from zero, beyond the 10⁻¹⁰ pL/s limit. This explains all four conservative refusals. The pressure port, second wall, injection and depletion controls passed. The [other 54 controls](docs/CPU_REPLAYS.md#tube-bench) also passed, including the [decay-rate bounds](CellsProofs/Tissue/TubeDecay.lean#L74). All four FR-67 numerical comparisons remain open. D591 lacks both host modules.
+
+<a id="tube-observed"></a>
+
+## What a measured phase transfer can tell us about withdrawals
+
+[Beckett et al., Table 3](https://doi.org/10.1017/jfm.2011.264) give 0.185 mL/s for one phase in experiment 20 at zero net volume flow. Taking their ±15% as a range, **at least 0.15725 mL/s crosses in each direction**. [The same phase net permits larger gross rates](CellsProofs/Tissue/TubeObserved.lean#L41). A one-second step with a half-stock cap would require at least 0.3145 mL in each donor. These step and cap choices belong to the control. The experiment does not test admission.
+
+[Jamadarkhani et al., Fig. 5g–h and Table 2](https://doi.org/10.3389/frwa.2025.1586916) measured 18.98 L leaving a tank while its inlet was open. The two outlet estimates fall short by 0.66 and 0.33 L. This is one independent example of measuring the outgoing volume separately from the level change. Neither study reports all the old stocks, gross withdrawals and receipts for the same discrete step. [Measurements and limits](claims/tube-donor-reserve.md#biological-evidence)
+
 <a id="d589-binding-curvature"></a>
 
 ## D589 loses a positive direction in the binding response

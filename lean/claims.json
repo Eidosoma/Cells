@@ -42,6 +42,75 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d591-binding-ladder": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "ade52d638607669530408355dfb4a07a3f0d5420",
+      "record_revision": "ad39fc63e3268fa20a176395ffb649fe50023fe5",
+      "sources": {
+        "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102",
+        "Form fractions and raw covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and held response matrix": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Step controls": "src/cells/laws/reactions/rapid_binding.py#L80-L87",
+        "Solve, objective and line search": "src/cells/laws/reactions/rapid_binding.py#L145-L229",
+        "Tissue fixture": "tests/unit/test_proton_buffer_kind.py#L49-L91",
+        "General binder declaration": "tests/unit/test_rapid_binding_world.py#L62-L82",
+        "Bound tissue state": "tests/unit/test_proton_buffer_kind.py#L92",
+        "Tissue domain": "src/cells/kinds/proton_buffer.py#L91-L104",
+        "Tissue stage read": "src/cells/kinds/proton_buffer.py#L383"
+      },
+      "record_inputs": {
+        "Direct and compiled solvers": "lean/checks/binding_feasibility.py#L23-L29",
+        "Rational exponential enclosure": "lean/checks/binding_pivot.py#L24-L39",
+        "Potential and step bounds": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+        "Relative tolerances and tissue read": "lean/checks/binding_reference.py#L30-L46",
+        "Parser and readout": "lean/checks/binding_reference.py#L171-L183"
+      },
+      "driver": "lean/checks/binding_ladder.py",
+      "record": "lean/PROGRESS.md#d591-binding-ladder"
+    },
+    "d591-binding-trial": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "ade52d638607669530408355dfb4a07a3f0d5420",
+      "record_revision": "ad39fc63e3268fa20a176395ffb649fe50023fe5",
+      "sources": {
+        "Solver and strict sign test": "src/cells/laws/reactions/rapid_binding.py#L230-L260",
+        "Joint margin": "src/cells/laws/reactions/rapid_binding.py#L261-L277",
+        "Binder layout": "src/cells/laws/reactions/rapid_binding.py#L546",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102",
+        "Form fractions and raw covariance": "src/cells/laws/reactions/rapid_binding.py#L100-L119",
+        "Residual and held response matrix": "src/cells/laws/reactions/rapid_binding.py#L122-L142",
+        "Step controls": "src/cells/laws/reactions/rapid_binding.py#L80-L87",
+        "Solve, objective and line search": "src/cells/laws/reactions/rapid_binding.py#L145-L229"
+      },
+      "record_inputs": {
+        "Direct and compiled solvers": "lean/checks/binding_feasibility.py#L23-L29",
+        "Rational exponential enclosure": "lean/checks/binding_pivot.py#L24-L39",
+        "Potential and step bounds": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+        "Signs, determinant and adjacent values": "lean/checks/binding_pivot.py",
+        "Signed mixtures and equilibrium enclosures": "lean/checks/binding_demand.py",
+        "Exponential bounds for both signs": "lean/checks/binding_ladder.py#L33-L41",
+        "Projected spare and signed solve defect": "lean/CellsProofs/Chemistry/BindingTrial.lean",
+        "Input scales at balance": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+        "Explicit start": "lean/CellsProofs/Chemistry/BindingStart.lean"
+      },
+      "driver": "lean/checks/binding_trial.py",
+      "record": "lean/PROGRESS.md#d591-binding-trial"
+    },
     "d589-binding-demand": {
       "kind": "engine",
       "models": [],
@@ -13193,7 +13262,7 @@
       "id": "tube-pressure-flow",
       "category": "tissue-and-conservation",
       "title": "Pressure solvability, unique edge flows and liquid power",
-      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique.\n\nTotal storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.\n\nWith fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.\n\nFor a standpipe of area S feeding a linear conductor of area A, length L and hydraulic conductivity K, the product RC equals (S/A)(L/K).",
+      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique.\n\nTotal storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.\n\nWith fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.\n\nFor a standpipe of area S feeding a linear conductor of area A, length L and hydraulic conductivity K, the product RC equals (S/A)(L/K). The sum of positive wall rate corrections is bounded by the positive residual sum on the component. Negation gives the lower bound. With one wall and no pressure port the exact rate is the total prescribed injection.",
       "assumptions": [
         "The finite graph may contain parallel edges and isolated nodes. Each edge has conductance g > 0 and carries Q = g times the tail-to-head pressure drop. The positive quadratic form concerns pressure changes with all pressure ports held fixed.",
         "Each free node has a fixed injection. A rigid node has zero storage. A wall stores at rate k times pressure above a fixed load, with k = 1/(η + h/(2C)) for positive step h and compliance C and nonnegative drag η. Solvability of the linear equations leaves positive final volumes and floating-point resolution to separate checks.",
@@ -13201,7 +13270,8 @@
         "Only the circular-tube specialization assumes fully developed, Newtonian laminar flow with a parabolic profile. Integrating speed over area gives g = 10¹⁵πr⁴/(8μL) pL/(Pa s) with SI radius, viscosity and length. For positive mean speed the Darcy friction factor times Reynolds number is 64.",
         "The bridge has conductances 2, 3, 1, 1 and 4 pL/(Pa s) on AB, AC, CB, BD and CD. A and D are pressure ports. B stores liquid and C is rigid. Neither interior node has a separate injection.",
         "All edges share one time-dependent factor multiplying fixed positive conductances. At each node the integrated injection vanishes or the factor-weighted pressure integral equals a common reference. Each node returns to its initial storage.",
-        "For the standpipe only, use a fixed outlet reference, positive water head H and weight per volume w. Excess pressure is wH, storage per unit pressure is S/w, and steady discharge is KAH/L. All dimensions and K are positive."
+        "For the standpipe only, use a fixed outlet reference, positive water head H and weight per volume w. Excess pressure is wH, storage per unit pressure is S/w, and steady discharge is KAH/L. All dimensions and K are positive.",
+        "For the [rate enclosure](../docs/EXAMPLES.md#tube-certificate), the approximate pressure honors every pin. Recompute residuals at the original loads over a closed set of nodes, taking the pin residual as zero. For the exact sum, only the distinguished wall may have a nonzero storage coefficient. The isolated wall witness has zero injection and zero drag."
       ],
       "uses": [
         "reservoir-face-balance"
@@ -13238,7 +13308,13 @@
           "CellsProofs.Tissue.TubeCycle.liquid_floor": "lean/CellsProofs/Tissue/TubeCycle.lean",
           "CellsProofs.Tissue.TubeCycle.port_split": "lean/CellsProofs/Tissue/TubeCycle.lean",
           "CellsProofs.Tissue.TubeCycle.switched_volume": "lean/CellsProofs/Tissue/TubeCycle.lean",
-          "CellsProofs.Tissue.TubeReadout.standpipe": "lean/CellsProofs/Tissue/TubeReadout.lean"
+          "CellsProofs.Tissue.TubeReadout.standpipe": "lean/CellsProofs/Tissue/TubeReadout.lean",
+          "CellsProofs.Tissue.TubeCertificate.cut": "lean/CellsProofs/Tissue/TubeCertificate.lean",
+          "CellsProofs.Tissue.TubeCertificate.positive": "lean/CellsProofs/Tissue/TubeCertificate.lean",
+          "CellsProofs.Tissue.TubeCertificate.enclosure": "lean/CellsProofs/Tissue/TubeCertificate.lean",
+          "CellsProofs.Tissue.TubeCertificate.sole_wall": "lean/CellsProofs/Tissue/TubeCertificate.lean",
+          "CellsProofs.Tissue.TubeCertificate.sealed_test": "lean/CellsProofs/Tissue/TubeCertificate.lean",
+          "CellsProofs.Tissue.TubeCertificate.sealed_witness": "lean/CellsProofs/Tissue/TubeCertificate.lean"
         },
         "about": [],
         "sources": {
@@ -13256,13 +13332,16 @@
           "Imported Mathlib Finset.sum_comm for time and node sums": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Sigma.lean#L117",
           "Imported Mathlib Finset.mul_sum for integrated conductance": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51",
           "Imported Mathlib Finset.sq_sum_div_le_sum_sq_div for dissipation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L218",
-          "Local cancellation of initial head and water weight in the standpipe time constant": "https://github.com/Eidosoma/Cells/blob/e20a60a42fe5e454fc6e455527e9cd1bad4af86c/lean/CellsProofs/Tissue/TubeReadout.lean#L85"
+          "Local cancellation of initial head and water weight in the standpipe time constant": "https://github.com/Eidosoma/Cells/blob/e20a60a42fe5e454fc6e455527e9cd1bad4af86c/lean/CellsProofs/Tissue/TubeReadout.lean#L85",
+          "Local specialization of face_power to the positive pressure error set and the sole-wall identity": "https://github.com/Eidosoma/Cells/blob/fb470247080822db03ad8a0eac927acaad89e33e/lean/CellsProofs/Tissue/TubeCertificate.lean#L22-L115",
+          "Mathlib Finset.single_le_sum, imported to bound one correction by the sum of positive parts": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L163",
+          "Mathlib Finset.sum_eq_single_of_mem, imported with only one storage term": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L302-L305"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [disconnected network check](../PROGRESS.md#fr67-pressure-existence) tests separate balances, pressure references and real port flows. The [host driver](../checks/tube_network.py) checks SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) compares constant and switched conductance shares, integrated flow and a lower bound on dissipation."
+        "result": "The [disconnected network check](../PROGRESS.md#fr67-pressure-existence) tests separate balances, pressure references and real port flows. The [host driver](../checks/tube_network.py) checks SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) compares constant and switched conductance shares, integrated flow and a lower bound on dissipation. In a [development comparison](../PROGRESS.md#tube-certificate) the general interval refused four sealed cases where the sharper balance gives zero rate. Pressure ports, two walls, supplied and dry controls passed. D591 lacks the host solver."
       },
       "biology": {
         "status": "mixed",
@@ -13369,7 +13448,7 @@
       "id": "tube-wall-work",
       "category": "tissue-and-conservation",
       "title": "Pressure work with a moving rest volume",
-      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion.\n\nWith fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate.\n\nOver a closed storage cycle the elastic increments cancel. For a single wall with fixed compliance C and drag η, τ = C(R + η) implies τ/C ≥ R. A second distinct resistance determines C from the change in τ. The signed ratio of final to initial departures from equilibrium determines the time constant of a midpoint step, even after crossing equilibrium. Two loads predict a third. With identical chambers discharging equally into one outlet, the time constant is affine in the chamber count.\n\nFor a single exponential, the time to reach a fixed fraction of the peak is independent of peak height. If some injected volume has already drained, dividing the full injection by the elastic pressure rise overestimates compliance.\n\nDuring continuous discharge, time to a fixed fraction f equals −log(f) times an intermediate relaxation time. Nonnegative added drag cannot shorten the time below −log(f) RC. Under constant coefficients the time is affine in outlet length, or in standpipe area when only storage varies. Observation intervals bound how closely one line can describe a series.",
+      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion.\n\nWith fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate.\n\nOver a closed storage cycle the elastic increments cancel. For a single wall with fixed compliance C and drag η, τ = C(R + η) implies τ/C ≥ R. A second distinct resistance determines C from the change in τ. The signed ratio of final to initial departures from equilibrium determines the time constant of a midpoint step, even after crossing equilibrium. Two loads predict a third. With identical chambers discharging equally into one outlet, the time constant is affine in the chamber count.\n\nFor a single exponential, the time to reach a fixed fraction of the peak is independent of peak height. If some injected volume has already drained, dividing the full injection by the elastic pressure rise overestimates compliance.\n\nDuring continuous discharge, time to a fixed fraction f equals −log(f) times an intermediate relaxation time. Nonnegative added drag cannot shorten the time below −log(f) RC. Under constant coefficients the time is affine in outlet length, or in standpipe area when only storage varies. Observation intervals bound how closely one line can describe a series. For n equal midpoint steps the apparent exponential decay rate is high. Its relative excess lies strictly between x²/3 and x²/(3(1−x²)) for x = h/(2τ) in (0, 1).",
       "assumptions": [
         "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. An accepted step must keep the volume positive. The two-port test checks this condition before acceptance.",
         "Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).",
@@ -13380,7 +13459,8 @@
         "Each load starts away from equilibrium. The step length is positive. Parallel chambers have the same pressure, share outlet flow equally and retain the same compliance and local drag.",
         "For the capillary comparison assume a common resistance per unit length, a common wall and a single exponential decay of excess pressure after pumping stops. The fraction f of the initial peak is positive (0.37 for a 63% drop). A common added resistance can be included with the drag. For the storage estimate assume a constant compliance, an initially relaxed chamber, a positive elastic pressure rise and positive outflow during filling.",
         "Allow continuous positive excess pressure, differentiable inside the observed interval with p′ = −p/τ and τ > 0. The endpoint ratio f lies strictly between 0 and 1. The lower bound assumes τ = C(R + η) with C and R fixed positive and η nonnegative at every time.",
-        "For an affine series, one factor in RC is fixed and the other is a positive slope times the geometry variable plus a nonnegative offset. Use length or squared standpipe diameter and the same pressure fraction throughout a series. Treat each printed interval separately, widening both time limits by the same allowance. No probability model is imposed."
+        "For an affine series, one factor in RC is fixed and the other is a positive slope times the geometry variable plus a nonnegative offset. Use length or squared standpipe diameter and the same pressure fraction throughout a series. Treat each printed interval separately, widening both time limits by the same allowance. No probability model is imposed.",
+        "The [decay estimate](../docs/EXAMPLES.md#tube-certificate) uses constant positive τ, a fixed equilibrium and a ratio of two nonzero endpoint displacements over n ≥ 1 equal steps. The endpoints follow the exact discrete rule."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -13414,7 +13494,10 @@
           "CellsProofs.Tissue.TubeReadout.affine_crossing": "lean/CellsProofs/Tissue/TubeReadout.lean",
           "CellsProofs.Tissue.TubeReadout.meets_iff": "lean/CellsProofs/Tissue/TubeReadout.lean",
           "CellsProofs.Tissue.TubeReadout.chord_allowance": "lean/CellsProofs/Tissue/TubeReadout.lean",
-          "CellsProofs.Tissue.TubeReadout.ratio_allowance": "lean/CellsProofs/Tissue/TubeReadout.lean"
+          "CellsProofs.Tissue.TubeReadout.ratio_allowance": "lean/CellsProofs/Tissue/TubeReadout.lean",
+          "CellsProofs.Tissue.TubeDecay.remainder": "lean/CellsProofs/Tissue/TubeDecay.lean",
+          "CellsProofs.Tissue.TubeDecay.rate_bias": "lean/CellsProofs/Tissue/TubeDecay.lean",
+          "CellsProofs.Tissue.TubeDecay.endpoint_rate": "lean/CellsProofs/Tissue/TubeDecay.lean"
         },
         "about": [],
         "sources": {
@@ -13441,13 +13524,16 @@
           "Imported Mathlib Real.log_mul to remove the starting pressure": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L125",
           "Imported Mathlib Real.log_neg for a fraction below one": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L180",
           "Imported Mathlib intermediate_value_Icc for a line crossing an observation interval": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/IntermediateValue.lean#L472",
-          "Imported Mathlib mul_le_mul_of_nonneg_left for the timing bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L196"
+          "Imported Mathlib mul_le_mul_of_nonneg_left for the timing bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L196",
+          "Mathlib Cauchy mean value theorem, specialized to the log decrement remainder and the cubic": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L79-L90",
+          "Mathlib Real.log_pow, imported to compare pressure endpoints across repeated equal steps": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L270",
+          "Local finite-step decay bounds": "https://github.com/Eidosoma/Cells/blob/fb470247080822db03ad8a0eac927acaad89e33e/lean/CellsProofs/Tissue/TubeDecay.lean#L21-L86"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. The [endpoint section](../PROGRESS.md#fr67-wall-endpoints) checks exact depletion, common pressure offsets and cancellation of elastic and active loads. A published engine replay is pending. The [cycle and load checks](../PROGRESS.md#fr67-cycle) compare closed work and predict a third relaxation time from two loads. The inverse step maps adjacent binary64 volumes to an interval of times."
+        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. The [endpoint section](../PROGRESS.md#fr67-wall-endpoints) checks exact depletion, common pressure offsets and cancellation of elastic and active loads. A published engine replay is pending. The [cycle and load checks](../PROGRESS.md#fr67-cycle) compare closed work and predict a third relaxation time from two loads. The inverse step maps adjacent binary64 volumes to an interval of times. The [bench-scale development checks](../PROGRESS.md#tube-certificate) cover a static wall and eight pressure decays. The analytic reference checks both stored volume and liquid heat at each discharge endpoint. No empirical wall heat is inferred."
       },
       "biology": {
         "status": "open",
@@ -13660,7 +13746,7 @@
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [carriage and gradients sections](../checks/tube_network.py) compare uniform and unequal concentrations in a mixed reservoir and two changing layers, with both flow directions and at rest. The [pulse section](../PROGRESS.md#fr67-pulse) checks each bin before and after reversal and distinguishes a layer swap on the outward stroke. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) measures tracer export after the liquid volume returns. The [counterflow check](../PROGRESS.md#fr67-counterflow) compares a net discharge and a symmetric exchange with the two independent withdrawals. It prescribes both rates."
+        "result": "The [carriage and gradients sections](../checks/tube_network.py) compare uniform and unequal concentrations in a mixed reservoir and two changing layers, with both flow directions and at rest. The [pulse section](../PROGRESS.md#fr67-pulse) checks each bin before and after reversal and distinguishes a layer swap on the outward stroke. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) measures tracer export after the liquid volume returns. The [counterflow check](../PROGRESS.md#fr67-counterflow) compares a net discharge and a symmetric exchange with the two independent withdrawals. It prescribes both rates. The [bench-scale check](../docs/CPU_REPLAYS.md#tube-bench) also tests both directions at the nominal pump flow with an artificial uniform tracer. The measured speed does not identify the layer discharges."
       },
       "biology": {
         "status": "open",
@@ -13779,14 +13865,15 @@
       "id": "tube-donor-reserve",
       "category": "tissue-and-conservation",
       "title": "Gross withdrawal limits before credits",
-      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools.\n\nThe product and ratio guards are equivalent in exact arithmetic. With the binary64 inputs called 2.7, 3 and 0.9, the debit exceeds the allowed product by 2⁻⁵³. With a common integer denominator, the guard and final stock can use unrounded integer numerators. If x − t, x and x + t round to x, that rounded debit alone cannot distinguish a legal remainder from exact depletion or an overdraft.\n\nA reserve rule that sees only u − v cannot decide the gross debit for arbitrary opposing withdrawals. Restoring min(u,v) to each one-way part recovers both withdrawals.",
+      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools.\n\nThe product and ratio guards are equivalent in exact arithmetic. With the binary64 inputs called 2.7, 3 and 0.9, the debit exceeds the allowed product by 2⁻⁵³. With a common integer denominator, the guard and final stock can use unrounded integer numerators. If x − t, x and x + t round to x, that rounded debit alone cannot distinguish a legal remainder from exact depletion or an overdraft.\n\nA reserve rule that sees only u − v cannot decide the gross debit for arbitrary opposing withdrawals. Restoring min(u,v) to each one-way part recovers both withdrawals. If a phase net in [l, u] is observed with absolute whole-pipe net at most δ ≤ l, the common exchange can be any rate at least l−δ. For some compatible withdrawals to pass both caps the minimum required debits are h l and h(l−δ) respectively.",
       "assumptions": [
         "The gross debit sums outward packets from the old state. Check liquid against old volume and each solute against its own old amount. Incoming credits are nonnegative.",
         "The cap is the maximum fraction that can leave, between zero and one. A cap of one permits exact depletion. Local transfers use the same molecular units on both sides.",
         "The order proof applies to an unchanged multiset of packet values. Binary64 additions may round before the test.",
         "The ratio form requires positive stock. The product witness uses the exact rational values of the three binary64 inputs.",
         "Use the same positive denominator for step, rates, cap and stock. Compare products before rounding. In the last-tick example x > 0, t = x/2⁵⁴, the cap is one and the credit is fixed. The collision result assumes equality of the rounded gross amounts. Each packet and each legal final balance is separately representable in the replay.",
-        "For the indistinguishable net flows, fix positive stock and a nonnegative cap. Opposing packets may vary independently, even when their net is zero. The cap is applied before any incoming credit."
+        "For the indistinguishable net flows, fix positive stock and a nonnegative cap. Opposing packets may vary independently, even when their net is zero. The cap is applied before any incoming credit.",
+        "Orient the phase net downwards. Use four nonnegative one-way rates, two for each liquid group, at one section over the same interval. Assume 0 ≤ δ ≤ l ≤ u. No profile, phase purity, or bound on return flow is imposed. Passing the two minimum tests only establishes possibility."
       ],
       "uses": [
         "transfer-inventory"
@@ -13806,7 +13893,12 @@
           "CellsProofs.Tissue.TubeTransport.rounded_gross_collision": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.last_tick": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.gross_from_net": "lean/CellsProofs/Tissue/TubeTransport.lean",
-          "CellsProofs.Tissue.TubeTransport.reserve_not_from_net": "lean/CellsProofs/Tissue/TubeTransport.lean"
+          "CellsProofs.Tissue.TubeTransport.reserve_not_from_net": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeObserved.region": "lean/CellsProofs/Tissue/TubeObserved.lean",
+          "CellsProofs.Tissue.TubeObserved.common_exchange": "lean/CellsProofs/Tissue/TubeObserved.lean",
+          "CellsProofs.Tissue.TubeObserved.exchange_range": "lean/CellsProofs/Tissue/TubeObserved.lean",
+          "CellsProofs.Tissue.TubeObserved.possible_reserve": "lean/CellsProofs/Tissue/TubeObserved.lean",
+          "CellsProofs.Tissue.TubeObserved.unbounded": "lean/CellsProofs/Tissue/TubeObserved.lean"
         },
         "about": [],
         "sources": {
@@ -13819,19 +13911,47 @@
           "Local proof of indistinguishable rounded debits and a one-tick remainder": "https://github.com/Eidosoma/Cells/blob/2cf9601ff2408368736532b7cdfd20a633a690e6/lean/CellsProofs/Tissue/TubeTransport.lean#L260",
           "Imported Mathlib List.sum_map_mul_left and List.sum_map_mul_right for scaled packet sums": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/List.lean#L77",
           "Imported Mathlib Int.cast_list_sum for exact conversion of the total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L346",
-          "Local gross withdrawal reconstruction and impossibility of a test using only net flow": "https://github.com/Eidosoma/Cells/blob/e6bf53fe0135af40d3cb2256de8cc063f2420e9d/lean/CellsProofs/Tissue/TubeTransport.lean#L295"
+          "Local gross withdrawal reconstruction and impossibility of a test using only net flow": "https://github.com/Eidosoma/Cells/blob/e6bf53fe0135af40d3cb2256de8cc063f2420e9d/lean/CellsProofs/Tissue/TubeTransport.lean#L295",
+          "Local identification region, sharp exchange range and reserve conditions": "https://github.com/Eidosoma/Cells/blob/fb470247080822db03ad8a0eac927acaad89e33e/lean/CellsProofs/Tissue/TubeObserved.lean#L21-L81",
+          "Mathlib mul_le_mul_of_nonneg_left, imported to turn rate bounds into debits for a nonnegative interval": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L196"
         }
       },
       "numerical": {
         "status": "open",
         "comparisons": [],
-        "result": "The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending. The [products check](../PROGRESS.md#fr67-cycle) tests both the reaction and axial paths on either side of the exact product. The [remainder check](../PROGRESS.md#tube-remainders) compares every pool after admission and requires refusal before credit for a one-tick overdraft. Development runs do not close the published comparison. The [counterflow check](../PROGRESS.md#fr67-counterflow) keeps net volume fixed on either side of the half-volume cap, including with zero tracer."
+        "result": "The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending. The [products check](../PROGRESS.md#fr67-cycle) tests both the reaction and axial paths on either side of the exact product. The [remainder check](../PROGRESS.md#tube-remainders) compares every pool after admission and requires refusal before credit for a one-tick overdraft. Development runs do not close the published comparison. The [counterflow check](../PROGRESS.md#fr67-counterflow) keeps net volume fixed on either side of the half-volume cap, including with zero tracer. At [three phase transfer scales](../PROGRESS.md#tube-observed), 36 development decisions matched the old-stock reference, including same-net returns and unlabelled controls."
       },
       "biology": {
         "status": "open",
         "observable": "The numerical cap is a step safeguard. Physical transport would require simultaneous observations of old stock and gross outflow, with credits recorded separately.",
-        "unit": "pL or amol",
-        "evidence": []
+        "unit": "pL or amol for stock, m³/s for measured phase flow and L for collected outlet volume",
+        "evidence": [
+          {
+            "dataset_id": "beckett2011_exchange@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Beckett et al. (2011)",
+            "url": "https://doi.org/10.1017/jfm.2011.264",
+            "locator": "Eq. 2.1 and the volume method on p. 658, Tables 2–3, Fig. 3a, experiment 20.",
+            "context": "The upper reservoir lost dense liquid at a reported rate of 1.85 × 10⁻⁷ m³/s. Equal opposite phase flux follows from the zero net volume condition. The velocity profile shows some lighter fluid returning downward near the interface.",
+            "uncertainty": "Table 3 reports ±15% from volume and timing errors for this run. Using that range as an interval is a sensitivity calculation. The profile and reservoir measurement need not be simultaneous.",
+            "assessment": "The dense phase net gives a lower limit on the gross discharge in either direction at zero total net. Return flow can raise both withdrawals. The experiment gives no upper limit from that net alone and no donor step or threshold.",
+            "role": "descriptive",
+            "report": "lean/PROGRESS.md#tube-observed"
+          },
+          {
+            "dataset_id": "jamadarkhani2025_tank@1",
+            "manifest": "lean/checks/data/tube_observations.json",
+            "citation": "Jamadarkhani et al. (2025)",
+            "url": "https://doi.org/10.3389/frwa.2025.1586916",
+            "locator": "§3.1, Figs. 4 and 5g–h, Table 2, experiment 3.",
+            "context": "While the inlet stayed open the outlet went from half to fully open. The outlet meter recorded 18.98 L over the experiment. The predefined and dynamic methods estimated 18.32 and 18.65 L respectively.",
+            "uncertainty": "There is one cumulative value for this run, without a reported interval in Table 2. Both estimates concern the same metered discharge.",
+            "assessment": "The instrumented tank separates outflow from net level change. The table does not give the simultaneous inlet integral and starting stock for each step. A storage calculation using the outlet total must specify those inputs separately.",
+            "role": "descriptive",
+            "report": "lean/PROGRESS.md#tube-observed"
+          }
+        ],
+        "finding": "One phase net bounds gross withdrawal from below. The tank records a separate outlet total. Neither measurement gives all pre-step stocks and gross packets at both ends."
       }
     },
     {
@@ -24226,7 +24346,7 @@
       "id": "binding-ligand-response",
       "category": "reactions-and-binding",
       "title": "Total ligand increases with its own free concentration",
-      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.\n\nEvery nonzero direction v must give vᵀHv > 0. For a 1 mM binder with a base form and two alternatives that each release one ligand, the response along (1, 1) in mM is x + y + s(1 − s), where x and y are free concentrations in mM and s is the sum of the two release probabilities. When both logs are at most −40 in this unit-weight example, any four binary64 entries with magnitudes above 1/8 mM give at least 100% relative error in their exact sum. At (−40, −40) and (−40, −41) individually nearest entries sum to zero. Replacing column j of the identity by a fixed nonzero direction w maximizes the transformed determinant divided by the product of its diagonal entries precisely when wⱼ²Hⱼⱼ is maximal. For exclusive releases, two share bounds give an interval for the quadratic response in every direction and a relative error bound from scaled entry errors. At a positive equilibrium with nonpositive signed totals, the largest required binder fraction gives a sufficient lower bound using only the inputs to select the column.",
+      "statement": "At fixed binder totals and other free ligand concentrations, increasing one free ligand strictly increases its total. The matrix of derivatives of totals with respect to free log concentrations is symmetric positive definite. Filling unheld coordinates with the engine’s identity block preserves this property. With the same binder totals and other free ligands fixed, the increase in total ligand is at least the increase between any two positive free concentrations.\n\nEvery nonzero direction v must give vᵀHv > 0. For a 1 mM binder with a base form and two alternatives that each release one ligand, the response along (1, 1) in mM is x + y + s(1 − s), where x and y are free concentrations in mM and s is the sum of the two release probabilities. When both logs are at most −40 in this unit-weight example, any four binary64 entries with magnitudes above 1/8 mM give at least 100% relative error in their exact sum. At (−40, −40) and (−40, −41) individually nearest entries sum to zero. Replacing column j of the identity by a fixed nonzero direction w maximizes the transformed determinant divided by the product of its diagonal entries precisely when wⱼ²Hⱼⱼ is maximal. For exclusive releases, two share bounds give an interval for the quadratic response in every direction and a relative error bound from scaled entry errors. At a positive equilibrium with nonpositive signed totals, the largest required binder fraction gives a sufficient lower bound using only the inputs to select the column. Before equilibrium, a projected residual bound can certify the response in the same coordinates. An upper bound on the signed linear-solve defect then guarantees descent and a sufficient step size.",
       "uses": [
         "binding-form-ensemble"
       ],
@@ -24237,7 +24357,9 @@
         "The [storage limit](../docs/EXAMPLES.md#binding-resolution) uses weights 1, 1/x and 1/y for free concentrations relative to 1 mM. The signed 53-bit word model allows any integer exponent. The result concerns the exact sum after storing four entries. A direct calculation along the chosen direction can retain more information.",
         "The [coordinate comparison](../docs/EXAMPLES.md#binding-pivot) uses BᵀHB for a positive definite response H and an invertible basis B. It orders normalized determinants in exact arithmetic. The separate interval test requires symmetry, three coordinates and strict pairwise inequalities.",
         "For the [all-direction error bound](../docs/EXAMPLES.md#binding-scale), one binder has a base and one release per ligand. The products kᵢwᵢ equal M > 0. For 0 < γ < 1 the replaced ligand needs release probability at least γ and free share at least γ(2 − γ). Entry errors squared must be at most ε² times the product of their two scale coefficients. Then nε/γ bounds the relative error for every nonzero direction in n dimensions at this state.",
-        "For the [choice by signed totals](../docs/EXAMPLES.md#binding-demand), one binder of concentration T > 0 has a base and n exclusive releases with positive integer counts kᵢ. Each total tᵢ ≤ 0. Choose j with dⱼ = −tⱼ/(T kⱼ) ≥ q > 0 and a common direction kᵢwᵢ = M > 0. If every input scale bound reaches ρ ≥ 0 and entry errors are at most ε max(ρ, |Rᵢₗ|) in this basis, the relative error in any nonzero quadratic response is at most 4nε/q. This uses equilibrium balance."
+        "For the [choice by signed totals](../docs/EXAMPLES.md#binding-demand), one binder of concentration T > 0 has a base and n exclusive releases with positive integer counts kᵢ. Each total tᵢ ≤ 0. Choose j with dⱼ = −tⱼ/(T kⱼ) ≥ q > 0 and a common direction kᵢwᵢ = M > 0. If every input scale bound reaches ρ ≥ 0 and entry errors are at most ε max(ρ, |Rᵢₗ|) in this basis, the relative error in any nonzero quadratic response is at most 4nε/q. This uses equilibrium balance.",
+        "For a [trial](../docs/EXAMPLES.md#binding-direction) with residual e = inventory − target, use upper bounds bᵢ ≥ eᵢ with tᵢ + bᵢ ≤ 0 and a separate lower bound on T p₀ + Σ xᵢ/kᵢ. Apply the preceding scale limits with those bounds. The stored quadratic error θ and signed solve defect η must be below one.",
+        "For the tenth trial require (1−η)(1−θ) ≥ ½, positive exact directional curvature, cap c in (0, 1], maximum capped log change 4 and total absolute count at most 64 per form. For an undamped step require negative slope, curvature at most 1.25 times its magnitude, maximum log step ¼ and range of log-weight changes at most one for each binder. The Armijo coefficient is 10⁻⁴. These are sufficient real-arithmetic conditions on a single step."
       ],
       "formal": {
         "status": "proved",
@@ -24307,7 +24429,18 @@
           "CellsProofs.Chemistry.BindingDemand.input_error": "lean/CellsProofs/Chemistry/BindingDemand.lean",
           "CellsProofs.Chemistry.BindingDemand.entry": "lean/CellsProofs/Chemistry/BindingDemand.lean",
           "CellsProofs.Chemistry.BindingDemand.with_floor": "lean/CellsProofs/Chemistry/BindingDemand.lean",
-          "CellsProofs.Chemistry.BindingDemand.controls": "lean/CellsProofs/Chemistry/BindingDemand.lean"
+          "CellsProofs.Chemistry.BindingDemand.controls": "lean/CellsProofs/Chemistry/BindingDemand.lean",
+          "CellsProofs.Chemistry.BindingTrial.recenter": "lean/CellsProofs/Chemistry/BindingTrial.lean",
+          "CellsProofs.Chemistry.BindingTrial.projected": "lean/CellsProofs/Chemistry/BindingTrial.lean",
+          "CellsProofs.Chemistry.BindingTrial.demand_le": "lean/CellsProofs/Chemistry/BindingTrial.lean",
+          "CellsProofs.Chemistry.BindingTrial.allowance_le": "lean/CellsProofs/Chemistry/BindingTrial.lean",
+          "CellsProofs.Chemistry.BindingTrial.response": "lean/CellsProofs/Chemistry/BindingTrial.lean",
+          "CellsProofs.Chemistry.BindingTrial.descent": "lean/CellsProofs/Chemistry/BindingTrial.lean",
+          "CellsProofs.Chemistry.BindingArmijo.log_bound": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+          "CellsProofs.Chemistry.BindingArmijo.increment": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+          "CellsProofs.Chemistry.BindingArmijo.tenth": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+          "CellsProofs.Chemistry.BindingArmijo.full_step": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+          "CellsProofs.Chemistry.BindingArmijo.inexact": "lean/CellsProofs/Chemistry/BindingArmijo.lean"
         },
         "sources": {
           "Mathlib positive definite diagonal, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L362-L370",
@@ -24343,12 +24476,18 @@
           "Mathlib Finset.sum_le_card_nsmul, imported to bound the sum by the largest demand": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L177-L181",
           "Mathlib Matrix.PosSemidef.conjTranspose_mul_mul_same, imported for the common change of coordinates": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L69-L76",
           "Mathlib Matrix.posSemidef_iff_eq_transpose_mul_self, imported to factor the transformed response": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L295-L300",
-          "Mathlib Finset.sum_mul_sq_le_sq_mul_sq, imported for the entry bound. The equilibrium scale and error estimates are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L208-L212"
+          "Mathlib Finset.sum_mul_sq_le_sq_mul_sq, imported for the entry bound. The equilibrium scale and error estimates are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Ring/Finset.lean#L208-L212",
+          "Mathlib dotProduct_add, imported for the signed solve defect": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Matrix/Mul.lean#L137",
+          "Mathlib Real.exp_approx_end, specialized to a quadratic remainder for log changes of magnitude at most one": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/Exponential.lean#L574-L578",
+          "Mathlib Real.log_le_sub_one_of_pos, imported to bound the log partition increment": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L288",
+          "Local trial scale, projected spare and descent estimates": "https://github.com/Eidosoma/Cells/blob/9d2eade3ad49c0be90ef7d88f8a71af1370b64aa/lean/CellsProofs/Chemistry/BindingTrial.lean#L25-L106",
+          "Local variance bound and sufficient conditions for the full and tenth steps": "https://github.com/Eidosoma/Cells/blob/9d2eade3ad49c0be90ef7d88f8a71af1370b64aa/lean/CellsProofs/Chemistry/BindingArmijo.lean#L154-L273"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d591-binding-trial",
           "d589-binding-curvature",
           "d589-binding-resolution",
           "d589-binding-pivot",
@@ -24357,7 +24496,7 @@
           "binding-ligand-response",
           "binding-finite-increment"
         ],
-        "result": "[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
+        "result": "At [38 of 80 D591 iteration samples](../PROGRESS.md#d591-binding-trial), the conditions certified the separately assembled reference step. Twenty samples had nonfinite logs and 22 finite samples lacked the sufficient bounds. No reference calculation repairs the stored engine matrices.\n\n[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
       },
       "biology": {
         "status": "open",
@@ -24514,7 +24653,7 @@
       "id": "binding-equilibrium-feasibility",
       "category": "reactions-and-binding",
       "title": "Which ligand totals admit a positive binding equilibrium?",
-      "statement": "A finite binding ensemble has exactly one positive equilibrium if and only if every normalized nonnegative weighting of the held ligands leaves strictly positive room above the lowest projected binder inventories. Fixing the unheld activities gives the same criterion on the held rows. Positive held totals guarantee feasibility whenever each binder has a zero-count base form. For a single binder with mutually exclusive releases, filling each ligand deficit to a common level gives the exact normalized margin.",
+      "statement": "A finite binding ensemble has exactly one positive equilibrium if and only if every normalized nonnegative weighting of the held ligands leaves strictly positive room above the lowest projected binder inventories. Fixing the unheld activities gives the same criterion on the held rows. Positive held totals guarantee feasibility whenever each binder has a zero-count base form. For a single binder with mutually exclusive releases, filling each ligand deficit to a common level gives the exact normalized margin. With counts 0 through 64, the given positive totals admit a unique equilibrium. A small-step rule can still trap Newton in two disjoint intervals.",
       "uses": [
         "binding-equilibrium-unique"
       ],
@@ -24523,7 +24662,8 @@
         "Free concentrations are exponentials of finite real log concentrations in a common mM frame. Each unheld free concentration is fixed and positive.",
         "The existence proof uses every nonnegative direction in the unit simplex. The finite vertex claim proves the reduction for one and two ligands and for common lowest forms in any dimension. Engine enumeration and the finite Newton budget receive separate implementation checks.",
         "For the signed release example each binder has a zero-count form and a −1 form. The strict test uses exact integer ticks of one common unit. The concentration bracket also assumes a common release weight K and a nonpositive total H.",
-        "The [level formula](../docs/EXAMPLES.md#binding-margin) uses a nonempty finite set of held ligands, one positive binder inventory, a base form and one form per ligand that releases a positive integer number of copies of that ligand alone. Totals may be signed and form log weights may be any finite reals."
+        "The [level formula](../docs/EXAMPLES.md#binding-margin) uses a nonempty finite set of held ligands, one positive binder inventory, a base form and one form per ligand that releases a positive integer number of copies of that ligand alone. Totals may be signed and form log weights may be any finite reals.",
+        "The [65-form witness](../PROGRESS.md#d591-binding-ladder) has ligand total 1 mM, binder total 3/1024 mM and log weights 0, −8 for counts 1 through 63, then 6.5 at 1 mM. The alternation theorem assumes the reader’s interval inclusions, residual bounds and an undamped update when the log step is at most ¼. The rational enclosure runs outside Lean."
       ],
       "formal": {
         "status": "proved",
@@ -24551,7 +24691,9 @@
           "CellsProofs.Chemistry.BindingMargin.three_normalized": "lean/CellsProofs/Chemistry/BindingMargin.lean",
           "CellsProofs.Chemistry.BindingMargin.raw_lower": "lean/CellsProofs/Chemistry/BindingMargin.lean",
           "CellsProofs.Chemistry.BindingMargin.raw_axis": "lean/CellsProofs/Chemistry/BindingMargin.lean",
-          "CellsProofs.Chemistry.BindingMargin.raw_minimizer": "lean/CellsProofs/Chemistry/BindingMargin.lean"
+          "CellsProofs.Chemistry.BindingMargin.raw_minimizer": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+          "CellsProofs.Chemistry.BindingArmijo.ladder_equilibrium": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+          "CellsProofs.Chemistry.BindingArmijo.trapped": "lean/CellsProofs/Chemistry/BindingArmijo.lean"
         },
         "sources": {
           "Mathlib compactness of the ligand simplex, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Convex/Topology.lean#L74-L79",
@@ -24565,12 +24707,14 @@
           "Mathlib intermediate_value_Icc, imported to find a level using the full inventory": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/Order/IntermediateValue.lean#L472-L474",
           "Mathlib Finset.single_le_sum, imported to bound the required inventory from below by one term": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L165",
           "Mathlib Finset.le_inf' and Finset.inf'_le, imported for the projected form bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L864-L868",
-          "Mathlib IsLeast.unique, imported for level uniqueness. The normalized minimizer and scaling counterexample are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Order/Bounds/Basic.lean#L861-L862"
+          "Mathlib IsLeast.unique, imported for level uniqueness. The normalized minimizer and scaling counterexample are local": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Order/Bounds/Basic.lean#L861-L862",
+          "Local specialization of positive-total feasibility and conditional iteration of the two intervals": "https://github.com/Eidosoma/Cells/blob/9d2eade3ad49c0be90ef7d88f8a71af1370b64aa/lean/CellsProofs/Chemistry/BindingArmijo.lean#L276-L313"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d591-binding-ladder",
           "d589-weighted-release",
           "d589-binding-margin",
           "d589-binding-budget",
@@ -24580,7 +24724,7 @@
           "d582-binding-feasibility",
           "binding-equilibrium-feasibility"
         ],
-        "result": "On [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
+        "result": "For the [D591 binder with all 65 counts present](../PROGRESS.md#d591-binding-ladder), both CPU paths returned invalid after 48 iterations and the tissue parser refused a positive root of 0.9041023217 mM. All three paths passed the two flanking controls.\n\nOn [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
       },
       "biology": {
         "status": "open",
@@ -24717,7 +24861,7 @@
       "id": "binding-shared-release",
       "category": "reactions-and-binding",
       "title": "Several ligands compete for one release budget",
-      "statement": "Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test. For one binder, a shared inventory bound can be tightened using only the targets and release coefficients.\n\nGiven a trial vector, the exact base concentration lies between the smallest and largest estimates obtained from the remaining stock and the individual release equations. A narrow positive interval certifies each excess. For negative targets, a relative tolerance on all free concentrations also constrains the reconstructed inventory and the spread of the individual base estimates.\n\nWhen form i releases kᵢ copies, one binder with unit concentration and zero log weights has a unique positive equilibrium for negative targets exactly when R = 1 + Σ Hᵢ/kᵢ > 0. The base concentration plus Σ xᵢ/kᵢ equals R, where xᵢ is free ligand i. The weighted sum can disprove an accuracy claim. A common bracket for the base concentration can certify all components.\n\nAt a boundary with strictly negative targets, a direction detects zero exactly when all products of its weights and release counts are equal. With separately rounded products there are cases where even relaxed projected and component balances force a large error in at least one free concentration.",
+      "statement": "Suppose each binder has a base form and one form that releases one unit of ligand j for each j. For positive total binder B, a unique positive equilibrium exists exactly when B + Σⱼ min(Hⱼ, 0) > 0. At equilibrium B + Σⱼ Hⱼ equals total free ligand plus the base-form concentrations. Multiplying a test direction by a positive common denominator preserves the strict margin test. For one binder, a shared inventory bound can be tightened using only the targets and release coefficients.\n\nGiven a trial vector, the exact base concentration lies between the smallest and largest estimates obtained from the remaining stock and the individual release equations. A narrow positive interval certifies each excess. For negative targets, a relative tolerance on all free concentrations also constrains the reconstructed inventory and the spread of the individual base estimates.\n\nWhen form i releases kᵢ copies, one binder with unit concentration and zero log weights has a unique positive equilibrium for negative targets exactly when R = 1 + Σ Hᵢ/kᵢ > 0. The base concentration plus Σ xᵢ/kᵢ equals R, where xᵢ is free ligand i. The weighted sum can disprove an accuracy claim. A common bracket for the base concentration can certify all components.\n\nAt a boundary with strictly negative targets, a direction detects zero exactly when all products of its weights and release counts are equal. With separately rounded products there are cases where even relaxed projected and component balances force a large error in at least one free concentration. At a constructed starting point for n positive release demands, each absolute residual is at most kᵢ R and the projected spare lies between R and (n+1)R.",
       "uses": [
         "binding-reference-shift",
         "binding-margin-vertices"
@@ -24730,7 +24874,8 @@
         "The [projected balance](../docs/EXAMPLES.md#projected-binding-balance) also holds for arbitrary finite form sets. Where the directional margin is positive, a relative error allowance on that balance implies a necessary upper bound on projected free concentration.",
         "The [saved-output test](../docs/EXAMPLES.md#binding-trial-check) uses one binder, positive release coefficients, strictly negative targets and positive concentrations. Free concentration then equals excess. The numerical example uses 1 mM of binder, three unit coefficients and relative tolerance 10⁻¹¹. A wide interval alone leaves the result unresolved.",
         "The [unequal release counts](../docs/EXAMPLES.md#weighted-release) are positive integers. Each alternative releases just one ligand species. Concentrations are numerical values in mM, the standard concentration is 1 mM and the signed totals are strictly negative. The component certificate uses a positive trial and a base upper bound smaller than R. The binary64 range example assumes rounding to nearest.",
-        "The [projection bounds](../docs/EXAMPLES.md#binding-projection) take the direction and its products as separate inputs. The examples use the two specified triples of dyadic coefficients, nonnegative free and base concentrations, component residuals at most 10⁻⁹ mM after division by the release counts, and the corresponding one-sided relative allowance on projected stock. These are real inequalities on a trial. Floating-point execution is checked separately."
+        "The [projection bounds](../docs/EXAMPLES.md#binding-projection) take the direction and its products as separate inputs. The examples use the two specified triples of dyadic coefficients, nonnegative free and base concentrations, component residuals at most 10⁻⁹ mM after division by the release counts, and the corresponding one-sided relative allowance on projected stock. These are real inequalities on a trial. Floating-point execution is checked separately.",
+        "For the [starting point](../docs/EXAMPLES.md#binding-start), use unit binder and form constants in the mM frame. Each sᵢ = −tᵢ/kᵢ is positive, R = 1 − Σsᵢ > 0 and b is the minimum of R and every sᵢ(kᵢ R)^kᵢ. The exact result assumes no rounding of R."
       ],
       "formal": {
         "status": "proved",
@@ -24772,7 +24917,13 @@
           "CellsProofs.Chemistry.BindingProjection.projected_cap": "lean/CellsProofs/Chemistry/BindingProjection.lean",
           "CellsProofs.Chemistry.BindingProjection.incompatible": "lean/CellsProofs/Chemistry/BindingProjection.lean",
           "CellsProofs.Chemistry.BindingProjection.forces_error_257": "lean/CellsProofs/Chemistry/BindingProjection.lean",
-          "CellsProofs.Chemistry.BindingProjection.forces_error_271": "lean/CellsProofs/Chemistry/BindingProjection.lean"
+          "CellsProofs.Chemistry.BindingProjection.forces_error_271": "lean/CellsProofs/Chemistry/BindingProjection.lean",
+          "CellsProofs.Chemistry.BindingStart.choose": "lean/CellsProofs/Chemistry/BindingStart.lean",
+          "CellsProofs.Chemistry.BindingStart.free_iff": "lean/CellsProofs/Chemistry/BindingStart.lean",
+          "CellsProofs.Chemistry.BindingStart.fractions": "lean/CellsProofs/Chemistry/BindingStart.lean",
+          "CellsProofs.Chemistry.BindingStart.shares": "lean/CellsProofs/Chemistry/BindingStart.lean",
+          "CellsProofs.Chemistry.BindingStart.reserve": "lean/CellsProofs/Chemistry/BindingStart.lean",
+          "CellsProofs.Chemistry.BindingStart.residual": "lean/CellsProofs/Chemistry/BindingStart.lean"
         },
         "sources": {
           "Mathlib mapping a finite infimum, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Lattice/Fold.lean#L893-L895",
@@ -24799,19 +24950,24 @@
           "Cells derives the tie test and component error bounds locally": "lean/CellsProofs/Chemistry/BindingProjection.lean#L31-L107",
           "Mathlib Finset.sum_eq_zero_iff_of_nonneg, imported to characterize a zero margin": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145-L152",
           "Mathlib Finset.sum_le_sum, imported to bound both parts of the projected inventory": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104-L107",
-          "Mathlib Finset.mul_sum, imported to expand a weighted total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51-L52"
+          "Mathlib Finset.mul_sum, imported to expand a weighted total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L51-L52",
+          "Mathlib Finset.exists_min_image, imported to choose an attained upper limit on the base weight": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Finset/Max.lean#L513",
+          "Mathlib Real.exp_log, imported to recover positive weights": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L54",
+          "Mathlib le_of_pow_le_pow_left₀, imported to recover a free ligand bound from its power": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L655",
+          "Local starting point and residual bounds": "https://github.com/Eidosoma/Cells/blob/303108cd18ea98bf387d22dc0ab8a9e5b5a21aec/lean/CellsProofs/Chemistry/BindingStart.lean#L30-L180"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d591-binding-trial",
           "d589-binding-projection",
           "d589-weighted-release",
           "d589-binding-budget",
           "d583-shared-release",
           "d585-binding-budget"
         ],
-        "result": "[D589](../PROGRESS.md#d589-weighted-release) got 25/30 strict signs right with unequal release counts. It refused all 30 cases, including eight positive roots within range. The two below-range cases require a positive margin and refusal. The combined check passed 20/30. The [projection diagnostic](../docs/CPU_REPLAYS.md#binding-products) used exact rational arithmetic on normalized binary64 weights. At the 257 and 271 boundaries both directions missed zero. D589 refused all four corresponding higher-neighbor cases, so the conditional bounds have no returned concentrations to score there. With unit counts the separate inventory check certified two trials and contradicted one. Five positive cases were refused and 14 nonpositive cases were correctly refused.\n\n[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
+        "result": "The [five reference starts on D591 inputs](../PROGRESS.md#d591-binding-trial) met the sufficient full-step conditions. One independent step reduced the maximum absolute log error for each mixture. A positive real free concentration in one mixture still rounds to zero.\n\n[D589](../PROGRESS.md#d589-weighted-release) got 25/30 strict signs right with unequal release counts. It refused all 30 cases, including eight positive roots within range. The two below-range cases require a positive margin and refusal. The combined check passed 20/30. The [projection diagnostic](../docs/CPU_REPLAYS.md#binding-products) used exact rational arithmetic on normalized binary64 weights. At the 257 and 271 boundaries both directions missed zero. D589 refused all four corresponding higher-neighbor cases, so the conditional bounds have no returned concentrations to score there. With unit counts the separate inventory check certified two trials and contradicted one. Five positive cases were refused and 14 nonpositive cases were correctly refused.\n\n[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
       },
       "biology": {
         "status": "open",
