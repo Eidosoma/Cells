@@ -17,7 +17,7 @@
 
 import * as THREE from "../three.js";
 import { disposeTree, CURVES } from "../core/stage.js";
-import { heldByCard, PIECES_MS, shadersOf } from "../core/making.js";
+import { heldByCard, LATER, PIECES_MS, shadersOf, together } from "../core/making.js";
 import { waits } from "../core/waits.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
@@ -649,33 +649,43 @@ export class CellLens {
 
   // ------------------------------------------------------------ the proteins of the first picture
 
-  /** The tens of thousands of proteins that the page's first picture did not wait for, in pieces (core/making.js): each put in its place, all held by the card, and their shader made. */
+  /** The tens of thousands of proteins that the page's first picture did not wait for, in pieces (core/making.js): each put in its place while their shader is made, then all held by the card. */
   *crowdOf(crowd) {
     const { renderer, camera } = this.stage, { part } = crowd;
+    const ofTheCard = function* (pieces) {
+      try {
+        yield* pieces;
+      } catch (error) {
+        if (!renderer.getContext().isContextLost()) throw error; // lost meanwhile: it is given them with the picture, once it is back
+      }
+    };
     try {
-      yield* crowd.coming;
-      yield* heldByCard(renderer, camera, part.meshes.map(({ geometry }) => geometry));
-      yield* shadersOf(renderer, part.group.children, this.drawnHow);
+      yield* together(crowd.coming, ofTheCard(shadersOf(renderer, part.group.children, this.drawnHow)));
+      yield* ofTheCard(heldByCard(renderer, camera, part.meshes.map(({ geometry }) => geometry)));
     } finally {
-      this.crowdDue.pieces = null; // also where the card was lost meanwhile: it is given them with the picture then
+      this.crowdDue.pieces = null;
     }
   }
 
   /**
-   * At each frame until they stand: first they are made, before all else that is made ahead and with twice its share of the frame; then they grow into the picture,
-   * which goes on moving (`grow`, parts/proteins_crowd.js). The page is not at rest before that, and its bar says so.
+   * At each frame until they stand: first they are made, before all else that is made ahead, with twice its share of the frame and between two of them; then they grow
+   * into the picture (`grow`, parts/proteins_crowd.js). The page is not at rest before that, and its bar says so. Returns whether they grow.
    */
   aheadOfCrowd() {
     const { crowdDue: due, stage } = this;
     this.crowdWait ??= waits.begin("the cell's proteins");
     if (due.pieces) {
-      if (!this.crowdAhead || this.crowdAhead.gone) (this.crowdAhead = stage.meanwhile(due.pieces)).first(2 * PIECES_MS);
-      return;
+      if (this.crowdAhead && !this.crowdAhead.gone) return false;
+      const ahead = (this.crowdAhead = stage.meanwhile(due.pieces));
+      ahead.first(2 * PIECES_MS);
+      this.between(due.pieces, () => this.crowdAhead === ahead && Boolean(due.pieces));
+      return false;
     }
-    if (due.crowd.part.grow(stage.reducedMotion || stage.rig.instant)) return;
+    if (due.crowd.part.grow(stage.reducedMotion || stage.rig.instant)) return true;
     this.crowdDue = null;
     this.leaveCrowd();
     if (this.selected === "scale.cell") this.onPanel?.(); // it says how many stand
+    return true;
   }
 
   leaveCrowd() {
@@ -714,14 +724,19 @@ export class CellLens {
   aheadOfSize() {
     if (this.sizeAhead?.gone) this.sizeAhead = null; // the card was lost under it: gone on with
     if (this.sizeAhead) return;
-    const { pieces } = this.unmade, ahead = (this.sizeAhead = this.stage.meanwhile(pieces)), wanted = () => this.sizeAhead === ahead && this.unmade?.pieces === pieces;
-    const between = (idle) => {
-      const until = idle.didTimeout ? performance.now() + PIECES_MS : 0; // the frames leave no time over
-      while (wanted() && (idle.timeRemaining() > 1 || performance.now() < until)) pieces.next();
+    const { pieces } = this.unmade, ahead = (this.sizeAhead = this.stage.meanwhile(pieces));
+    ahead.first?.(this.sizeAsked ? ASKED_MS : undefined);
+    this.between(pieces, () => this.sizeAhead === ahead && this.unmade?.pieces === pieces);
+  }
+
+  /** Goes on with `pieces` in the time that two frames leave between them, and a little where they leave none, for as long as they are `wanted`. */
+  between(pieces, wanted) {
+    const later = () => wanted() && globalThis.requestIdleCallback?.(work, { timeout: PIECES_MS });
+    const work = (idle) => {
+      const until = idle.didTimeout ? performance.now() + PIECES_MS : 0;
+      while (wanted() && (idle.timeRemaining() > 1 || performance.now() < until) && pieces.next().value !== LATER);
       later();
     };
-    const later = () => wanted() && globalThis.requestIdleCallback?.(between, { timeout: PIECES_MS });
-    ahead.first?.(this.sizeAsked ? ASKED_MS : undefined);
     later();
   }
 
@@ -1918,9 +1933,9 @@ export class CellLens {
     // A species' stages: the plain change under way, and a run's span playing on the strip.
     const staging = this.change ? this.stepChange(real) : (this.lifetime?.update(real) ?? false);
     const playing = this.stagePlayer?.playing ? this.stagePlayer.tick(real) : false;
-    const coming = Boolean(this.crowdDue);
-    if (coming) this.aheadOfCrowd();
-    const changed = this.fades() || (this.bodies?.update(real) ?? false) || staging || playing || coming;
+    // While its proteins are put in their places the cell stands in its first picture, unless the camera moves: they are there in half the time.
+    const coming = Boolean(this.crowdDue), stands = Boolean(this.crowdAhead && this.crowdDue?.pieces), growing = coming && this.aheadOfCrowd();
+    const changed = this.fades() || (this.bodies?.update(real) ?? false) || staging || playing || growing;
     const turning = this.machine?.update(dt, time, real) ?? false; // a machine's rotor turns by the time that really passed
     const flowing = this.flux.frame() || turning; // beads keep their own time
     // A flux, a run or a machine's closer view began or ended. What says something comes at once; the look comes back once it is made.
@@ -1932,7 +1947,7 @@ export class CellLens {
     }
     if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the lines above, which begin a fade from the picture as it was)
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
-    if (!near) return changed || flowing;
+    if (!near || stands) return changed || flowing;
     if (this.stage.reducedMotion) {
       this.animate(0.35);
       return changed;

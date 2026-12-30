@@ -858,6 +858,12 @@ test("a size chosen before it is drawn: the one shown stands and moves on until 
     assert.deepEqual([`${size},${unmade}`, asked, waiting], [then, null, false], String(act));
   }
   assert.ok(!waits.waiting);
+  // The proteins that the page's first picture did not wait for (`crowdOf`): it is drawn, stands while they are put in their places, and moves on with them.
+  Object.assign(lens, { zones: [{ mode: lens.sizeMode, fade: 1 }], animate() {}, flux: { frame: () => false, still: () => false }, crowdDue: { pieces: [], crowd: { part: { grow: () => true } } } });
+  const moves = [lens.update(16, 0), lens.update(16, 0)];
+  lens.crowdDue.pieces = null;
+  assert.deepEqual([...moves, lens.update(16, 0)], [true, false, true]);
+  lens.leaveSize();
 });
 
 test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {

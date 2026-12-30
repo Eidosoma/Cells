@@ -520,6 +520,10 @@ looked at and frames timed ("What a frame takes", below).
   that comes sooner does not stop the page: the switch says at once what was chosen, the size shown stands and moves on, the rest is made first and with
   more of each frame (`ASKED_MS`, `src/lenses/cell.js`), and then the picture changes. Pressed back before that, nothing changes. Another cell chosen
   meanwhile is drawn in the size chosen; a flight to a level or a part of the cell has the rest made at once, since it goes by where things stand in it.
+- **An address that opens a crowded cell to scale shows it before its proteins** (E. coli, 30 December 2026; `crowdOf`, `src/lenses/cell.js`). The first picture has the
+  membranes, the ribosomes, the chromosome and the key; the tens of thousands of proteins are then put in their places, a little in each frame and between frames, while the
+  cell stands still, and grow to their size in 0.45 s, each where it stands (`grow`, `src/lenses/parts/proteins_crowd.js`; at once with less motion). The page is not at rest
+  before that: its bar says so, and what waits by `tools/lib/page_waits.mjs` waits for them. A cell chosen from inside the page comes whole, as before.
 - **Three thresholds rest on measurements**, those of the card's own time; the others are arithmetic and judgement, and no ordinary
   laptop has been measured. `RULES.measured` says so, and is to be changed with the numbers, their date and place.
 - **What more antialiasing means here.** How many samples the browser's own antialiasing takes is fixed when the drawing
