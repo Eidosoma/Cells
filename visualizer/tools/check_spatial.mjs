@@ -468,7 +468,8 @@ const values = () => evaluate(`Object.fromEntries([...${VIEWER}.shadowRoot.query
 const playhead = () => evaluate(`({ time: ${LENS}.player.time, side: ${LENS}.player.side, playing: ${LENS}.player.playing })`);
 const atRest = async () => {
   // And no chrome asked for soon still to be built (a read that ended asks for it after the next frame: section 18.23).
-  await until(`${LENS}.built && !${LENS}.waiting && !${VIEWER}.chromeLater`, 30000);
+  // Engine's view keeps no word of being built: `settled` alone waits for it.
+  await until(`(${LENS}.built || ${LENS}.id === "engine") && !${LENS}.waiting && !${VIEWER}.chromeLater`, 30000);
   await settled({ moving: "auto" });
 };
 
