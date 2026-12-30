@@ -1939,6 +1939,16 @@ try {
       check(`at ${width} by ${height} with ${living ? "a living cell" : "a strip of life stages"}, ${over} ends ${beside ? "beside" : "over"} ${under}`, stands.clear, JSON.stringify(stands));
       await caught(`${over} ${beside ? "beside" : "over"} ${under}, read where it ended before`, async () => (await stood()).clear, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "${old}"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
     }
+    // E. coli on a phone upright. That it has no tissue, organ or body is said in the Scale's list and not on the picture, where the sentence lay on the cell.
+    await page("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+    await open(`${base}?lens=cell&species=ecoli&still=1`);
+    await until(`${VIEWER}.current?.id === "cell"`, 60000);
+    await settled({ moving: "auto" });
+    const lone = () => evaluate(`(() => { const said = /single-celled/; return { listed: said.test(${VIEWER}.shadowRoot.querySelector(".rail-note")?.textContent), over: ${LENS}.labels.labels.filter((label) => said.test(label.text)).map((label) => label.shown).join() }; })()`);
+    const roomy = (yes) => `(async () => { for (const label of ${LENS}.labels.labels) if (/single-celled/.test(label.text)) label.roomy = ${yes}; ${VIEWER}.stage.invalidate(); await new Promise((done) => setTimeout(done, 400)); })()`;
+    const sentence = await lone();
+    check("on a phone E. coli's sentence on its levels stands in the Scale's list, not over the cell", sentence.listed && sentence.over === "false", JSON.stringify(sentence));
+    await caught("the sentence off the picture, read with it for every width", async () => (await lone()).over === "false", roomy(false), roomy(true));
     // Engine's stack on an upright tablet: the name of each of its layers stands in the picture, none under the card or the bar.
     await page("Emulation.setDeviceMetricsOverride", { width: 768, height: 1024, deviceScaleFactor: 1, mobile: false });
     await open(`${base}?lens=engine&still=1`);

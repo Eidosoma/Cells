@@ -2110,6 +2110,14 @@ test("names are measured all at once when the first size is asked for: a new one
     assert.deepEqual(at({ width: 1280, y: 130 }), [104, false, true], "a wide window as it was: the planted one");
     // And it ends before a panel at the right, which would cover it; planted: the window with no word of the panel.
     assert.deepEqual([{ right: 460 }, undefined].map((insets) => at({ width: 667, y: 300, insets, along: true })), [667 - 460 - 4 - 40, 180], "before the panel, and over its point where none is open");
+    // A sentence for a wide screen (`roomy`) goes when the phone is turned upright, and comes back; planted: one with no such word stays.
+    const turned = (roomy) => {
+      const words = Object.assign(layer.add({ text: "alone", roomy, anchor: {} }), { width: 40, height: 16 });
+      Object.assign(words.element, { style: { setProperty() {} } }).classList.toggle = () => {};
+      Object.assign(layer, { labels: [words], blocked: () => [], scratch: {} });
+      return [844, 390, 844].map((width) => (Object.assign(layer, { stage: { width, height: 390, project: (_, to) => Object.assign(to, { x: 200, y: 200, z: 0 }) } }), layer.layout(), words.shown));
+    };
+    assert.deepEqual([turned(true), turned(undefined)], [[true, false, true], [true, true, true]]);
   } finally {
     globalThis.document = before;
   }

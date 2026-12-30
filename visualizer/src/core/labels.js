@@ -157,7 +157,7 @@ export class LabelLayer {
     const frame = this.calloutFrame ? this.calloutFrame() : null;
     const inPlace = [], callouts = [];
     for (const label of this.labels) {
-      if (label.hidden) {
+      if (label.hidden || (label.roomy && width < 600)) { // `roomy`: a sentence shown only while the screen is wide enough for it (a phone may be turned)
         this.show(label, false);
         continue;
       }
