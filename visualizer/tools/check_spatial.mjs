@@ -1926,7 +1926,7 @@ try {
       [667, 375, ".rail-toggle", ".look-switch", ".has-stages .scalebar { bottom: calc(var(--over) + 58px) !important; }", "xenopus&life=1&still=1"],
       [844, 390, ".rail-toggle", ".look-switch", ".frame:not(.has-panel) .picks { top: auto !important; bottom: 16px !important; right: 172px !important; }", "human&living=1&look=full"],
       [844, 390, ".legend-pace", ".legend-lead:not(.legend-pace)", ".legend-pace { display: none; }", "human&living=1&look=full"]]) {
-      const beside = width === 1024, living = species.startsWith("human"); // at 1024 the scale bar stands in the strip's own row, off the names over it
+      const beside = width === 1024, living = species.startsWith("human"), what = living ? "a living cell" : species.includes("life=1") ? "a drawn life's strip" : ""; // at 1024 the scale bar stands in the strip's own row, off the names over it
       if (openHere !== `${width} ${species}`) {
         await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
         await open(`${base}?lens=cell&species=${species}`);
@@ -1937,8 +1937,8 @@ try {
       const stood = () => evaluate(`(() => { const box = (name) => ${VIEWER}.shadowRoot.querySelector(name)?.getBoundingClientRect() ?? { width: 0, height: 0 }, a = box("${over}"), b = box("${under}"); return { foot: a.bottom, top: b.top, clear: a.height > 0 && b.width > 0 && (${beside} ? a.right <= b.left && Math.abs(a.bottom - b.bottom) < 8 : a.bottom <= b.top) }; })()`);
       const stands = await stood();
       await picture(`spatial-stages-${width}${living ? "-living" : species.includes("life=1") ? "-life" : ""}`);
-      check(`at ${width} by ${height} with ${living ? "a living cell" : "a strip of life stages"}, ${over} ends ${beside ? "beside" : "over"} ${under}`, stands.clear, JSON.stringify(stands));
-      await caught(`${over} ${beside ? "beside" : "over"} ${under}, read where it ended before`, async () => (await stood()).clear, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "${old}"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
+      check(`at ${width} by ${height} with ${what || "a strip of life stages"}, ${over} ends ${beside ? "beside" : "over"} ${under}`, stands.clear, JSON.stringify(stands));
+      await caught(`${over} ${beside ? "beside" : "over"} ${under}${what ? ` with ${what}` : ""}, read where it ended before`, async () => (await stood()).clear, `(() => { const style = document.createElement("style"); style.id = "planted"; style.textContent = "${old}"; ${VIEWER}.shadowRoot.append(style); })()`, `${VIEWER}.shadowRoot.querySelector("#planted").remove()`);
     }
     // E. coli on a phone upright. That it has no tissue, organ or body is said in the Scale's list and not on the picture, where the sentence lay on the cell; and where the
     // phone's camera takes 59 pixels at the top, which the document around the page leaves free, Scope's card still stands under the bar.
