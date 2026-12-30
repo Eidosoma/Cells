@@ -4349,6 +4349,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-endpoint-returns-20261230/qualification`):**
   - Re-verified exact-tip `lean-ready.sh` against D594 `origin/main` (`850af0d0b`): **`GO`** (`gate done = 0` on `42b01aea07f0`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1178 s` (`prelock` `106 s` + `tiers` `1072 s`), `ruff` `0` issues, `jax_cache_entries: 0`, empty patch, clean trial merge, `17` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `7` commits and messages).
 
+## D596: Fail-closed decoupled motor audit and `DirectionTapeBundle.initial_motor_states` preservation in `cuda_fused/` (`2dab4ec07` → `068b3f8d8`) landed
+
+2026-12-30.
+
+- **Scope (`cuda-fused-d595-audit-replay-20261230`, `2dab4ec071b8` → `068b3f8d8009`, `5` files: `src/cells/execution/cuda_fused/{graph_ir,hooks,engine,session}.py`, `tests/unit/test_cuda_fused_backend.py`, `0` CUDA ABI changes, `+0` pytest IDs: `12583 == 12583`):**
+  - **Fail-closed decoupled motor audit (`graph_ir.py`, closing D595 review #1):** Adds optional `final_native_ring_states` and `decoupled_native_ring` kwargs to `FusedGraphIR.audit_batch` and `verify_planted_fault`, refuses disagreement when both `final_motor_states` and `final_native_ring_states` are supplied, and disallows fallback to physical `final_view[:, motor{j}]` whenever `decoupled_native_ring is True` or `policies` includes `PolicyMode.IMPOSED_DIRECTION_TAPE` (unless `decoupled_native_ring is False`), marking `"cooperative_ring_potential_pJ"` unmeasured and `switch_phys_ok = False` in both `study` and `quick` modes so erased `0/0` heat can never pass while keeping coupled `REVERSIBLE_MARK_SWITCH` callers backward-compatible.
+  - **Direction recordings preserve independent starting directions (`hooks.py`, `engine.py`, `session.py`, closing D595 review #3):** Adds validated optional `initial_motor_states: np.ndarray | None = None` to `DirectionTapeBundle` (`to_dict`/`from_dict`/`select`/`concat` with fail-closed mixed presence), records effective starting motor states matching `k_init_cells` on both `direction_tape` and `native_direction_tape` in `FusedCudaEngine.run_trajectories` and `FusedCudaSession.finish()`, preserves them through chunking and `MultiGpuFusedEngine` sharding, synthesizes mixed-batch-safe `init_motors_arr` on replay when `initial_motor_states is None`, and fails closed (`ValueError`) on mismatch with explicit `initial_motor_states` or on `SwitchTableMode.DIRECTION` with `d0 != s0`.
+- **Independent audit & full `src/` Gate (`/mnt/workspaces/Cells/stack-d596-cuda-fused-audit-replay-20261230/out`):**
+  - Independent Adversarial Audit **`APPROVE`** (`0` blockers; `55 passed, 10 skipped` across `test_cuda_fused_backend.py`, `test_gpu_swimmer_gates.py`, and `test_gpu_zero_overhead_replay.py`; `ruff` `0` issues).
+  - Passed **`done = 0`** on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `209 s` (`ruff` `0` issues, `12583 == 12583` IDs, `8/8` prelock files), `crossrev` **`11/11` identical** (`119 s`), Tiers 1+2 **`537/537` (`529` ran, `8` reused, `0` changed, `1688 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `264 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
+
 
 
 
