@@ -23,8 +23,12 @@
    "data/catalogue/measures/animals.cav3-3.json",
    "data/catalogue/measures/animals.connexin-channel.json",
    "data/catalogue/measures/animals.cx50-channel.json",
+   "data/catalogue/measures/animals.fruitfly-apoptosome.json",
    "data/catalogue/measures/animals.fruitfly-cmg-helicase.json",
    "data/catalogue/measures/animals.fruitfly-complex-i.json",
+   "data/catalogue/measures/animals.fruitfly-dicer.json",
+   "data/catalogue/measures/animals.fruitfly-kinesin.json",
+   "data/catalogue/measures/animals.fruitfly-nucleosome.json",
    "data/catalogue/measures/animals.fruitfly-origin-recognition-complex.json",
    "data/catalogue/measures/animals.fruitfly-rna-polymerase.json",
    "data/catalogue/measures/animals.fruitfly-tom-complex.json",
@@ -42,6 +46,12 @@
    "data/catalogue/measures/animals.mouse-complex-i.json",
    "data/catalogue/measures/animals.mouse-complex-iii.json",
    "data/catalogue/measures/animals.mouse-complex-iv.json",
+   "data/catalogue/measures/animals.mouse-dicer.json",
+   "data/catalogue/measures/animals.mouse-g-protein-receptor.json",
+   "data/catalogue/measures/animals.mouse-nucleosome.json",
+   "data/catalogue/measures/animals.mouse-p97.json",
+   "data/catalogue/measures/animals.mouse-piezo.json",
+   "data/catalogue/measures/animals.mouse-ryanodine-receptor.json",
    "data/catalogue/measures/animals.mouse-v-atpase.json",
    "data/catalogue/measures/animals.nav1-2.json",
    "data/catalogue/measures/animals.nav1-3.json",
@@ -49,12 +59,14 @@
    "data/catalogue/measures/animals.ncx.json",
    "data/catalogue/measures/animals.nkcc1.json",
    "data/catalogue/measures/animals.pmca.json",
+   "data/catalogue/measures/animals.rat-kinesin.json",
    "data/catalogue/measures/animals.ribosome.json",
    "data/catalogue/measures/animals.serca.json",
    "data/catalogue/measures/animals.sodium-pump.json",
    "data/catalogue/measures/chlamydomonas.axonemal-dynein.json",
    "data/catalogue/measures/ecoli.atp-synthase.json",
    "data/catalogue/measures/ecoli.bam-complex.json",
+   "data/catalogue/measures/ecoli.cascade.json",
    "data/catalogue/measures/ecoli.chaperonin.json",
    "data/catalogue/measures/ecoli.chemoreceptor-array.json",
    "data/catalogue/measures/ecoli.clpxp.json",
@@ -62,7 +74,9 @@
    "data/catalogue/measures/ecoli.complex-ii.json",
    "data/catalogue/measures/ecoli.cytochrome-bo3.json",
    "data/catalogue/measures/ecoli.degradosome.json",
+   "data/catalogue/measures/ecoli.dna-gyrase.json",
    "data/catalogue/measures/ecoli.dna-polymerase-iii.json",
+   "data/catalogue/measures/ecoli.drug-efflux-pump.json",
    "data/catalogue/measures/ecoli.ftsh-cytosolic.json",
    "data/catalogue/measures/ecoli.ftsh.json",
    "data/catalogue/measures/ecoli.ftsz.json",
@@ -95,6 +109,7 @@
    "data/catalogue/measures/haloferax.trm112-hvo0019.json",
    "data/catalogue/measures/haloferax.wor83.json",
    "data/catalogue/measures/human.actin-filament.json",
+   "data/catalogue/measures/human.apoptosome.json",
    "data/catalogue/measures/human.atp-synthase.json",
    "data/catalogue/measures/human.cct.json",
    "data/catalogue/measures/human.cmg-helicase.json",
@@ -105,21 +120,29 @@
    "data/catalogue/measures/human.complex-iv.json",
    "data/catalogue/measures/human.condensin.json",
    "data/catalogue/measures/human.cytoplasmic-dynein.json",
+   "data/catalogue/measures/human.dicer.json",
    "data/catalogue/measures/human.dynactin.json",
    "data/catalogue/measures/human.emc.json",
+   "data/catalogue/measures/human.g-protein-receptor.json",
+   "data/catalogue/measures/human.gamma-tubulin-ring.json",
    "data/catalogue/measures/human.mediator.json",
    "data/catalogue/measures/human.microtubule.json",
    "data/catalogue/measures/human.mitochondrial-ribosome.json",
    "data/catalogue/measures/human.myosin-ii.json",
+   "data/catalogue/measures/human.nicotinic-receptor.json",
    "data/catalogue/measures/human.nuclear-pore.json",
+   "data/catalogue/measures/human.nucleosome.json",
    "data/catalogue/measures/human.oligosaccharyltransferase.json",
    "data/catalogue/measures/human.origin-recognition-complex.json",
+   "data/catalogue/measures/human.p97.json",
+   "data/catalogue/measures/human.piezo.json",
    "data/catalogue/measures/human.proteasome.json",
    "data/catalogue/measures/human.protein-translocon.json",
    "data/catalogue/measures/human.rna-exosome.json",
    "data/catalogue/measures/human.rna-polymerase-i.json",
    "data/catalogue/measures/human.rna-polymerase-iii.json",
    "data/catalogue/measures/human.rna-polymerase.json",
+   "data/catalogue/measures/human.ryanodine-receptor.json",
    "data/catalogue/measures/human.signal-recognition-particle.json",
    "data/catalogue/measures/human.spliceosome.json",
    "data/catalogue/measures/human.tim22.json",
@@ -137,14 +160,19 @@
    "data/catalogue/measures/physarum.myosin-ii-regulatory-domain.json",
    "data/catalogue/measures/physarum.spherulin-3a.json",
    "data/catalogue/measures/plants.mustard-plastid-ribosome.json",
+   "data/catalogue/measures/plants.poplar-cellulose-synthase.json",
    "data/catalogue/measures/plants.spinach-chloroplast-atp-synthase.json",
    "data/catalogue/measures/plants.spinach-cytochrome-b6f.json",
    "data/catalogue/measures/plants.thalecress-complex-i.json",
    "data/catalogue/measures/plants.thalecress-complex-iii.json",
    "data/catalogue/measures/plants.thalecress-mitochondrial-ribosome.json",
    "data/catalogue/measures/plants.thalecress-nuclear-pore.json",
+   "data/catalogue/measures/plants.thalecress-nucleosome.json",
+   "data/catalogue/measures/plants.thalecress-p97.json",
    "data/catalogue/measures/plants.thalecress-photosystem-i.json",
    "data/catalogue/measures/plants.thalecress-photosystem-ii.json",
+   "data/catalogue/measures/plants.thalecress-resistosome.json",
+   "data/catalogue/measures/plants.thalecress-ribosome.json",
    "data/catalogue/measures/plants.thalecress-rubisco.json",
    "data/catalogue/measures/plants.thalecress-v-atpase.json",
    "data/catalogue/overlay.json",
@@ -158,8 +186,12 @@
    "data/catalogue/shapes/animals.cav3-3.json",
    "data/catalogue/shapes/animals.connexin-channel.json",
    "data/catalogue/shapes/animals.cx50-channel.json",
+   "data/catalogue/shapes/animals.fruitfly-apoptosome.json",
    "data/catalogue/shapes/animals.fruitfly-cmg-helicase.json",
    "data/catalogue/shapes/animals.fruitfly-complex-i.json",
+   "data/catalogue/shapes/animals.fruitfly-dicer.json",
+   "data/catalogue/shapes/animals.fruitfly-kinesin.json",
+   "data/catalogue/shapes/animals.fruitfly-nucleosome.json",
    "data/catalogue/shapes/animals.fruitfly-origin-recognition-complex.json",
    "data/catalogue/shapes/animals.fruitfly-rna-polymerase.json",
    "data/catalogue/shapes/animals.fruitfly-tom-complex.json",
@@ -177,6 +209,12 @@
    "data/catalogue/shapes/animals.mouse-complex-i.json",
    "data/catalogue/shapes/animals.mouse-complex-iii.json",
    "data/catalogue/shapes/animals.mouse-complex-iv.json",
+   "data/catalogue/shapes/animals.mouse-dicer.json",
+   "data/catalogue/shapes/animals.mouse-g-protein-receptor.json",
+   "data/catalogue/shapes/animals.mouse-nucleosome.json",
+   "data/catalogue/shapes/animals.mouse-p97.json",
+   "data/catalogue/shapes/animals.mouse-piezo.json",
+   "data/catalogue/shapes/animals.mouse-ryanodine-receptor.json",
    "data/catalogue/shapes/animals.mouse-v-atpase.json",
    "data/catalogue/shapes/animals.nav1-2.json",
    "data/catalogue/shapes/animals.nav1-3.json",
@@ -184,12 +222,14 @@
    "data/catalogue/shapes/animals.ncx.json",
    "data/catalogue/shapes/animals.nkcc1.json",
    "data/catalogue/shapes/animals.pmca.json",
+   "data/catalogue/shapes/animals.rat-kinesin.json",
    "data/catalogue/shapes/animals.ribosome.json",
    "data/catalogue/shapes/animals.serca.json",
    "data/catalogue/shapes/animals.sodium-pump.json",
    "data/catalogue/shapes/chlamydomonas.axonemal-dynein.json",
    "data/catalogue/shapes/ecoli.atp-synthase.json",
    "data/catalogue/shapes/ecoli.bam-complex.json",
+   "data/catalogue/shapes/ecoli.cascade.json",
    "data/catalogue/shapes/ecoli.chaperonin.json",
    "data/catalogue/shapes/ecoli.chemoreceptor-array.json",
    "data/catalogue/shapes/ecoli.clpxp.json",
@@ -197,7 +237,9 @@
    "data/catalogue/shapes/ecoli.complex-ii.json",
    "data/catalogue/shapes/ecoli.cytochrome-bo3.json",
    "data/catalogue/shapes/ecoli.degradosome.json",
+   "data/catalogue/shapes/ecoli.dna-gyrase.json",
    "data/catalogue/shapes/ecoli.dna-polymerase-iii.json",
+   "data/catalogue/shapes/ecoli.drug-efflux-pump.json",
    "data/catalogue/shapes/ecoli.ftsh-cytosolic.json",
    "data/catalogue/shapes/ecoli.ftsh.json",
    "data/catalogue/shapes/ecoli.ftsz.json",
@@ -230,6 +272,7 @@
    "data/catalogue/shapes/haloferax.samp2.json",
    "data/catalogue/shapes/haloferax.trm112-hvo0019.json",
    "data/catalogue/shapes/haloferax.wor83.json",
+   "data/catalogue/shapes/human.apoptosome.json",
    "data/catalogue/shapes/human.atp-synthase.json",
    "data/catalogue/shapes/human.cct.json",
    "data/catalogue/shapes/human.cmg-helicase.json",
@@ -240,19 +283,27 @@
    "data/catalogue/shapes/human.complex-iv.json",
    "data/catalogue/shapes/human.condensin.json",
    "data/catalogue/shapes/human.cytoplasmic-dynein.json",
+   "data/catalogue/shapes/human.dicer.json",
    "data/catalogue/shapes/human.dynactin.json",
    "data/catalogue/shapes/human.emc.json",
+   "data/catalogue/shapes/human.g-protein-receptor.json",
+   "data/catalogue/shapes/human.gamma-tubulin-ring.json",
    "data/catalogue/shapes/human.mediator.json",
    "data/catalogue/shapes/human.mitochondrial-ribosome.json",
    "data/catalogue/shapes/human.myosin-ii.json",
+   "data/catalogue/shapes/human.nicotinic-receptor.json",
+   "data/catalogue/shapes/human.nucleosome.json",
    "data/catalogue/shapes/human.oligosaccharyltransferase.json",
    "data/catalogue/shapes/human.origin-recognition-complex.json",
+   "data/catalogue/shapes/human.p97.json",
+   "data/catalogue/shapes/human.piezo.json",
    "data/catalogue/shapes/human.proteasome.json",
    "data/catalogue/shapes/human.protein-translocon.json",
    "data/catalogue/shapes/human.rna-exosome.json",
    "data/catalogue/shapes/human.rna-polymerase-i.json",
    "data/catalogue/shapes/human.rna-polymerase-iii.json",
    "data/catalogue/shapes/human.rna-polymerase.json",
+   "data/catalogue/shapes/human.ryanodine-receptor.json",
    "data/catalogue/shapes/human.signal-recognition-particle.json",
    "data/catalogue/shapes/human.spliceosome.json",
    "data/catalogue/shapes/human.tim22.json",
@@ -270,13 +321,18 @@
    "data/catalogue/shapes/physarum.myosin-ii-regulatory-domain.json",
    "data/catalogue/shapes/physarum.spherulin-3a.json",
    "data/catalogue/shapes/plants.mustard-plastid-ribosome.json",
+   "data/catalogue/shapes/plants.poplar-cellulose-synthase.json",
    "data/catalogue/shapes/plants.spinach-chloroplast-atp-synthase.json",
    "data/catalogue/shapes/plants.spinach-cytochrome-b6f.json",
    "data/catalogue/shapes/plants.thalecress-complex-i.json",
    "data/catalogue/shapes/plants.thalecress-complex-iii.json",
    "data/catalogue/shapes/plants.thalecress-mitochondrial-ribosome.json",
+   "data/catalogue/shapes/plants.thalecress-nucleosome.json",
+   "data/catalogue/shapes/plants.thalecress-p97.json",
    "data/catalogue/shapes/plants.thalecress-photosystem-i.json",
    "data/catalogue/shapes/plants.thalecress-photosystem-ii.json",
+   "data/catalogue/shapes/plants.thalecress-resistosome.json",
+   "data/catalogue/shapes/plants.thalecress-ribosome.json",
    "data/catalogue/shapes/plants.thalecress-rubisco.json",
    "data/catalogue/shapes/plants.thalecress-v-atpase.json",
    "data/catalogue/structures/haloferax.json",
@@ -337,6 +393,11 @@
    "plain": "Channels, pumps, exchangers and junctions: the units of the engine's law inventory that are protein assemblies, as the Protein atlas lists them. A unit's panel says which of its laws an active model declares."
   },
   {
+   "id": "gates",
+   "label": "Gates, receptors and drug pumps",
+   "plain": "Proteins in a membrane that open to a signal, pass one on, or push something out of the cell. The engine's law inventory has no unit for them."
+  },
+  {
    "id": "membranes",
    "label": "Putting proteins into membranes",
    "plain": "Channels that thread new proteins across a membrane or set them into it."
@@ -365,6 +426,11 @@
    "id": "surface",
    "label": "Cell surface",
    "plain": "Structures that coat the cell or extend from its surface."
+  },
+  {
+   "id": "defence",
+   "label": "Defence against viruses and germs",
+   "plain": "Machines that find an invader's DNA, or a germ's work inside the cell, and set off the answer to it."
   },
   {
    "id": "tagging",
@@ -1510,6 +1576,47 @@
    ]
   },
   {
+   "id": "dna-gyrase",
+   "label": "DNA gyrase",
+   "group": "dna",
+   "plain": "Cuts both strands of DNA, passes another stretch through the gap and joins them again, which takes out the twist that copying and reading put in.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "syn3a",
+    "mpneumoniae",
+    "ecoli"
+   ]
+  },
+  {
+   "id": "cascade",
+   "label": "CRISPR surveillance complex (Cascade)",
+   "group": "defence",
+   "plain": "Carries an RNA copied from the cell's record of past viruses, and holds on to DNA that matches it so that the DNA is cut.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
+   "id": "drug-efflux-pump",
+   "label": "Multidrug efflux pump",
+   "group": "gates",
+   "plain": "Pushes drugs and other poisons out of a bacterium through both of its membranes.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "ecoli"
+   ]
+  },
+  {
    "id": "mitochondrial-ribosome",
    "label": "Mitochondrial ribosome",
    "group": "proteins",
@@ -1883,6 +1990,168 @@
    ]
   },
   {
+   "id": "nucleosome",
+   "label": "Nucleosome",
+   "group": "dna",
+   "plain": "A core of eight histone proteins with DNA wound round it, the first step in packing a chromosome.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "dicer",
+   "label": "Dicer",
+   "group": "genes",
+   "plain": "Cuts long or folded RNA into the short pieces that silence genes.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "fruitfly"
+   ]
+  },
+  {
+   "id": "p97",
+   "label": "p97 (VCP)",
+   "group": "breaking",
+   "plain": "A ring of six that pulls proteins out of membranes and assemblies and unfolds them, often on their way to the proteasome.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "apoptosome",
+   "label": "Apoptosome",
+   "group": "breaking",
+   "plain": "A wheel that comes together when a cell is to die, and switches on the enzymes that take it apart.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly"
+   ]
+  },
+  {
+   "id": "gamma-tubulin-ring",
+   "label": "Gamma-tubulin ring complex",
+   "group": "skeleton",
+   "plain": "The ring a new microtubule starts to grow from.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly",
+    "thalecress"
+   ]
+  },
+  {
+   "id": "kinesin",
+   "label": "Kinesin",
+   "group": "traffic",
+   "plain": "Walks along a microtubule on two heads, most kinds toward its fast-growing end, and carries cargo.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly"
+   ]
+  },
+  {
+   "id": "nicotinic-receptor",
+   "label": "Nicotinic acetylcholine receptor",
+   "group": "gates",
+   "plain": "A channel that opens when the messenger acetylcholine binds to it, as where a nerve meets a muscle.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly"
+   ]
+  },
+  {
+   "id": "ryanodine-receptor",
+   "label": "Ryanodine receptor",
+   "group": "gates",
+   "plain": "The channel that lets calcium out of a muscle cell's store, so that the muscle contracts.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly"
+   ]
+  },
+  {
+   "id": "g-protein-receptor",
+   "label": "Receptor with its G protein",
+   "group": "gates",
+   "plain": "A receptor in the cell membrane that takes up a messenger outside, and the G protein it switches on inside.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly"
+   ]
+  },
+  {
+   "id": "piezo",
+   "label": "Piezo channel",
+   "group": "gates",
+   "plain": "A channel that opens when the membrane is stretched or pressed: touch is felt through it.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "human",
+    "mouse",
+    "planarian",
+    "fruitfly"
+   ]
+  },
+  {
    "id": "vault",
    "label": "Vault",
    "group": "unknown",
@@ -2002,6 +2271,32 @@
    "label": "Rubisco",
    "group": "light",
    "plain": "The enzyme that fixes carbon dioxide from the air into sugar.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "thalecress"
+   ]
+  },
+  {
+   "id": "resistosome",
+   "label": "Resistosome",
+   "group": "defence",
+   "plain": "A wheel of disease-resistance proteins that a plant cell builds when it finds a germ's work inside it.",
+   "records": [
+    "fr13"
+   ],
+   "from": "gather",
+   "species": [
+    "thalecress"
+   ]
+  },
+  {
+   "id": "cellulose-synthase",
+   "label": "Cellulose synthase",
+   "group": "surface",
+   "plain": "Spins chains of cellulose out through the cell membrane into the wall.",
    "records": [
     "fr13"
    ],
@@ -8957,6 +9252,14 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-hslv/1G4B-assembly1.cif.gz"
   },
+  "catalogue:pdb21cb": {
+   "text": "Protein Data Bank entry 21CB: Cryo-EM structure of DICER with pre-mir-517a-GU in pre-dicing state. Electron microscopy, 3.00 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/21CB",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-dicer-g/21CB.cif.gz"
+  },
   "catalogue:pdb25ii": {
    "text": "Protein Data Bank entry 25II: Cryo-EM structure of human Nav1.6 in complex with Iota-Conotoxin RXIA. Electron microscopy, 2.5 Å; Homo sapiens (the chains measured), by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/25II",
@@ -8980,6 +9283,14 @@
    "class": "permissive",
    "accessed": "2026-12-13",
    "saved": "ecoli/wwpdb-porin-m/2J1N-assembly1.cif.gz"
+  },
+  "catalogue:pdb2nqb": {
+   "text": "Protein Data Bank entry 2NQB: Drosophila Nucleosome Structure. X-ray diffraction, 2.30 Å; Drosophila melanogaster (the histones) and Homo sapiens (the DNA), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/2NQB",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "fruitfly/wwpdb-nucleosome-g/2NQB.cif.gz"
   },
   "catalogue:pdb2omf": {
    "text": "Protein Data Bank entry 2OMF: OmpF porin. X-ray diffraction, 2.4 Å; its first biological assembly; Escherichia coli, by the entry's own source records.",
@@ -9005,6 +9316,22 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-signal-recognition-particle-g/2XXA-assembly1.cif.gz"
   },
+  "catalogue:pdb2y5w": {
+   "text": "Protein Data Bank entry 2Y5W: Crystal structure of Drosophila melanogaster kinesin-1 motor domain dimer. X-ray diffraction, 2.70 Å; Drosophila melanogaster, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/2Y5W",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "fruitfly/wwpdb-kinesin-g/2Y5W.cif.gz"
+  },
+  "catalogue:pdb31on": {
+   "text": "Protein Data Bank entry 31ON: CryoEM structure of substrate engaged p97 in complex with Ufd1/Npl4 and C-terminal FAF1-State I. Electron microscopy, 3.20 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/31ON",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-p97-g/31ON.cif.gz"
+  },
   "catalogue:pdb31vk": {
    "text": "Protein Data Bank entry 31VK: Chloroplast 70S ribosome (Sinapis alba). Electron microscopy, 1.76 Å; Sinapis alba, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/31VK",
@@ -9020,6 +9347,30 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "thalecress/wwpdb-v-atpase-g/36QU.cif.gz"
+  },
+  "catalogue:pdb3cf2": {
+   "text": "Protein Data Bank entry 3CF2: Structure of P97/vcp in complex with ADP/AMP-PNP. X-ray diffraction, 3.50 Å; Mus musculus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/3CF2",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "mouse/wwpdb-p97-g/3CF2-assembly1.cif.gz"
+  },
+  "catalogue:pdb3j9k": {
+   "text": "Protein Data Bank entry 3J9K: Structure of Dark apoptosome in complex with Dronc CARD domain. Electron microscopy, 4.1 Å; Drosophila melanogaster, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/3J9K",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "fruitfly/wwpdb-apoptosome-g/3J9K.cif.gz"
+  },
+  "catalogue:pdb3kin": {
+   "text": "Protein Data Bank entry 3KIN: KINESIN (DIMERIC) FROM RATTUS NORVEGICUS. X-ray diffraction, 3.1 Å; Rattus norvegicus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/3KIN",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-kinesin-m/3KIN.cif.gz"
   },
   "catalogue:pdb3lut": {
    "text": "Protein Data Bank entry 3LUT: A Structural Model for the Full-length Shaker Potassium Channel Kv1.2. X-ray diffraction, 2.9 Å; its first biological assembly; Rattus norvegicus, by the entry's own source records.",
@@ -9037,6 +9388,14 @@
    "accessed": "2026-12-16",
    "saved": "planarian/wwpdb-nuclear-pore-m/5A9Q.cif.gz"
   },
+  "catalogue:pdb5b1m": {
+   "text": "Protein Data Bank entry 5B1M: The mouse nucleosome structure containing H3.1. X-ray diffraction, 2.34 Å; Mus musculus (the histones) and Homo sapiens (the DNA), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/5B1M",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "mouse/wwpdb-nucleosome-g/5B1M.cif.gz"
+  },
   "catalogue:pdb5h1r": {
    "text": "Protein Data Bank entry 5H1R: C. elegans INX-6 gap junction channel. Electron microscopy, 3.6 Å; Caenorhabditis elegans, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/5H1R",
@@ -9044,6 +9403,22 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "planarian/wwpdb-innexin-channel/5H1R.cif.gz"
+  },
+  "catalogue:pdb5h9f": {
+   "text": "Protein Data Bank entry 5H9F: Crystal structure of E. coli Cascade bound to a PAM-containing dsDNA target at 2.45 angstrom resolution. X-ray diffraction, 2.45 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/5H9F",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "ecoli/wwpdb-cascade-g/5H9F.cif.gz"
+  },
+  "catalogue:pdb5juy": {
+   "text": "Protein Data Bank entry 5JUY: Active human apoptosome with procaspase-9. Electron microscopy, 4.1 Å; Homo sapiens (APAF1 and caspase-9) and Bos taurus (cytochrome c), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/5JUY",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-apoptosome-g/5JUY.cif.gz"
   },
   "catalogue:pdb5u6o": {
    "text": "Protein Data Bank entry 5U6O: Structure of the human HCN1 hyperpolarization-activated cyclic nucleotide-gated ion channel. Electron microscopy, 3.50 Å; Homo sapiens, by the entry's own source records.",
@@ -9060,6 +9435,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-complex-iii-g/5XTE.cif.gz"
+  },
+  "catalogue:pdb5y0c": {
+   "text": "Protein Data Bank entry 5Y0C: Crystal Structure of the human nucleosome at 2.09 angstrom resolution. X-ray diffraction, 2.09 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/5Y0C",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-nucleosome-g/5Y0C.cif.gz"
   },
   "catalogue:pdb6a69": {
    "text": "Protein Data Bank entry 6A69: Cryo-EM structure of a P-type ATPase. Electron microscopy, 4.11 Å; Homo sapiens, by the entry's own source records.",
@@ -9124,6 +9507,14 @@
    "class": "permissive",
    "accessed": "2026-12-13",
    "saved": "planarian/wwpdb-units-m/6GYN.cif.gz"
+  },
+  "catalogue:pdb6j5t": {
+   "text": "Protein Data Bank entry 6J5T: Reconstitution and structure of a plant NLR resistosome conferring immunity. Electron microscopy, 3.4 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/6J5T",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "thalecress/wwpdb-resistosome-g/6J5T.cif.gz"
   },
   "catalogue:pdb6j8e": {
    "text": "Protein Data Bank entry 6J8E: Human Nav1.2-beta2-KIIIA ternary complex. Electron microscopy, 3.0 Å; Homo sapiens (the chains measured), by the entry's own source records.",
@@ -9397,6 +9788,14 @@
    "accessed": "2026-12-13",
    "saved": "planarian/wwpdb-units-m/7SSX.cif.gz"
   },
+  "catalogue:pdb7ua5": {
+   "text": "Protein Data Bank entry 7UA5: Structure of dephosphorylated human RyR2 in the closed state. Electron microscopy, 2.83 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7UA5",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-ryanodine-receptor-g/7UA5.cif.gz"
+  },
   "catalogue:pdb7uhg": {
    "text": "Protein Data Bank entry 7UHG: Human L-type voltage-gated calcium channel Cav1.3 at 3.0 Angstrom resolution. Electron microscopy, 3.0 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/7UHG",
@@ -9445,6 +9844,14 @@
    "accessed": "2026-12-13",
    "saved": "planarian/wwpdb-units-m/7WLI.cif.gz"
   },
+  "catalogue:pdb7wlt": {
+   "text": "Protein Data Bank entry 7WLT: the Curved Structure of mPIEZO1 in Lipid Bilayer. Electron microscopy, 3.46 Å; Mus musculus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7WLT",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "mouse/wwpdb-piezo-g/7WLT.cif.gz"
+  },
   "catalogue:pdb7xlq": {
    "text": "Protein Data Bank entry 7XLQ: Structure of human R-type voltage-gated CaV2.3-alpha2/delta1-beta1 channel complex in the ligand-free (apo) state. Electron microscopy, 3.1 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/7XLQ",
@@ -9476,6 +9883,14 @@
    "class": "permissive",
    "accessed": "2026-12-22",
    "saved": "planarian/wwpdb-units-h/7ZDZ.cif.gz"
+  },
+  "catalogue:pdb7zpk": {
+   "text": "Protein Data Bank entry 7ZPK: Mammalian Dicer in the \"pre-dicing state\" with pre-miR-15a substrate and TARBP2 subunit. Electron microscopy, 3.81 Å; Mus musculus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/7ZPK",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "mouse/wwpdb-dicer-g/7ZPK.cif.gz"
   },
   "catalogue:pdb8b9z": {
    "text": "Protein Data Bank entry 8B9Z: Drosophila melanogaster complex I in the Active state (Dm1). Electron microscopy, 3.28 Å; Drosophila melanogaster, by the entry's own source records.",
@@ -9509,6 +9924,14 @@
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-chemoreceptor-array-g/8C5V.cif.gz"
   },
+  "catalogue:pdb8dfv": {
+   "text": "Protein Data Bank entry 8DFV: Structural Basis of MicroRNA Biogenesis by Dicer-1 and Its Partner Protein Loqs-PB - complex IIa. Electron microscopy, 3.06 Å; Drosophila melanogaster, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8DFV",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "fruitfly/wwpdb-dicer-g/8DFV.cif.gz"
+  },
   "catalogue:pdb8dnv": {
    "text": "Protein Data Bank entry 8DNV: Cryo-EM structure of the human Sec61 complex in a partially-open apo state (Class 1). Electron microscopy, 3.03 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/8DNV",
@@ -9524,6 +9947,22 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-clpxp-g/8E91.cif.gz"
+  },
+  "catalogue:pdb8g27": {
+   "text": "Protein Data Bank entry 8G27: Hybrid aspen cellulose synthase-8 bound to UDP. Electron microscopy, 3.3 Å; Populus tremula x Populus tremuloides, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8G27",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "thalecress/wwpdb-cellulose-synthase-m/8G27.cif.gz"
+  },
+  "catalogue:pdb8ggf": {
+   "text": "Protein Data Bank entry 8GGF: CryoEM structure of beta-2-adrenergic receptor in complex with GTP-bound Gs heterotrimer (transition intermediate #20 of 20). Electron microscopy, 3.6 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8GGF",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-g-protein-receptor-g/8GGF.cif.gz"
   },
   "catalogue:pdb8h9t": {
    "text": "Protein Data Bank entry 8H9T: Human ATP synthase state 2 (combined). Electron microscopy, 2.77 Å; Homo sapiens, by the entry's own source records.",
@@ -9563,6 +10002,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "mouse/wwpdb-complex-iv-g/8PW6.cif.gz"
+  },
+  "catalogue:pdb8rx1": {
+   "text": "Protein Data Bank entry 8RX1: CryoEM structure of the gTuRC-CM1dim complex. Electron microscopy, 3.57 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8RX1",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-gamma-tubulin-ring-g/8RX1.cif.gz"
   },
   "catalogue:pdb8s0d": {
    "text": "Protein Data Bank entry 8S0D: H. sapiens MCM bound to double stranded DNA and ORC1-6. Electron microscopy, 3.6 Å; Homo sapiens (the chains measured), by the entry's own source records.",
@@ -9620,6 +10067,14 @@
    "accessed": "2026-12-13",
    "saved": "planarian/wwpdb-units-m/8X90.cif.gz"
   },
+  "catalogue:pdb8yez": {
+   "text": "Protein Data Bank entry 8YEZ: Human PIEZO1. Electron microscopy, 3.3 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/8YEZ",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-piezo-g/8YEZ.cif.gz"
+  },
   "catalogue:pdb8yop": {
    "text": "Protein Data Bank entry 8YOP: Cryo-EM structure of the human 80S ribosome with 4 um Tigecycline. Electron microscopy, 2.2 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/8YOP",
@@ -9660,6 +10115,14 @@
    "accessed": "2026-12-22",
    "saved": "planarian/wwpdb-units-h/9C0H.cif.gz"
   },
+  "catalogue:pdb9dmg": {
+   "text": "Protein Data Bank entry 9DMG: Human muscle nAChR apo state. Electron microscopy, 2.05 Å; Homo sapiens, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9DMG",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "human/wwpdb-nicotinic-receptor-g/9DMG.cif.gz"
+  },
   "catalogue:pdb9dzz": {
    "text": "Protein Data Bank entry 9DZZ: Cryo-EM structure of a TatBC complex from Escherichia coli. Electron microscopy, 3.1 Å; Escherichia coli, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/9DZZ",
@@ -9691,6 +10154,22 @@
    "class": "permissive",
    "accessed": "2026-12-13",
    "saved": "ecoli/wwpdb-uvrabc-m/9GA4.cif.gz"
+  },
+  "catalogue:pdb9gbv": {
+   "text": "Protein Data Bank entry 9GBV: E.coli gyrase holocomplex with chirally wrapped 217 bp DNA fragment. Electron microscopy, 2.32 Å; Escherichia coli (the two proteins) and Escherichia phage Mu (the DNA), by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9GBV",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "ecoli/wwpdb-dna-gyrase-g/9GBV.cif.gz"
+  },
+  "catalogue:pdb9h3g": {
+   "text": "Protein Data Bank entry 9H3G: Structure of the Arabidopsis thaliana 80S ribosome in complex with P- and E-site tRNAs and mRNA. Electron microscopy, 1.82 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9H3G",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "thalecress/wwpdb-ribosome-g/9H3G.cif.gz"
   },
   "catalogue:pdb9h89": {
    "text": "Protein Data Bank entry 9H89: BAM-hinge (LVPR) suppressor (T434A). Electron microscopy, 4.0 Å; Escherichia coli, by the entry's own source records.",
@@ -9724,6 +10203,14 @@
    "accessed": "2026-11-17",
    "saved": "human/wwpdb-complex-iv-g/9I7U.cif.gz"
   },
+  "catalogue:pdb9k40": {
+   "text": "Protein Data Bank entry 9K40: Cryo-EM structure of Arabidopsis thaliana H2A-nucleosome with Arabidopsis native 147bp DNA 15.2.2 (C2 symmetry). Electron microscopy, 3.15 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9K40",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "thalecress/wwpdb-nucleosome-g/9K40.cif.gz"
+  },
   "catalogue:pdb9kc4": {
    "text": "Protein Data Bank entry 9KC4: The Cryo-EM structure of human succinate dehydrogenase in complex with Benzovindiflupyr. Electron microscopy, 2.65 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/9KC4",
@@ -9739,6 +10226,14 @@
    "class": "permissive",
    "accessed": "2026-12-22",
    "saved": "thalecress/wwpdb-relatives-h/9L58.cif.gz"
+  },
+  "catalogue:pdb9m3z": {
+   "text": "Protein Data Bank entry 9M3Z: Arabidopsis thaliana CDC48A-NPL4-UFD1B (AtCNU) complex. Electron microscopy, 3.9 Å; Arabidopsis thaliana, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9M3Z",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "thalecress/wwpdb-p97-g/9M3Z.cif.gz"
   },
   "catalogue:pdb9mu7": {
    "text": "Protein Data Bank entry 9MU7: Structure of a native Drosophila melanogaster Pol II Elongation Complex with a well-defined Rpb4/Rpb7 stalk. Electron microscopy, 3.44 Å; Drosophila melanogaster, by the entry's own source records.",
@@ -9756,6 +10251,14 @@
    "accessed": "2026-11-19",
    "saved": "vault/wwpdb-vault-9mxv-e1/9MXV-assembly1.cif.gz"
   },
+  "catalogue:pdb9nmo": {
+   "text": "Protein Data Bank entry 9NMO: Structure of mouse RyR1 (Ca2+/CFF/ATP dataset; closed pore). Electron microscopy, 2.4 Å; Mus musculus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9NMO",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "mouse/wwpdb-ryanodine-receptor-g/9NMO.cif.gz"
+  },
   "catalogue:pdb9o10": {
    "text": "Protein Data Bank entry 9O10: Kv2.1 with voltage sensor in the up conformation under high potassium. Electron microscopy, 3 Å; Homo sapiens, by the entry's own source records.",
    "url": "https://www.rcsb.org/structure/9O10",
@@ -9771,6 +10274,14 @@
    "class": "permissive",
    "accessed": "2026-11-17",
    "saved": "ecoli/wwpdb-dna-polymerase-iii-g/9OYH.cif.gz"
+  },
+  "catalogue:pdb9pws": {
+   "text": "Protein Data Bank entry 9PWS: Native metabotropic glutamate receptor from mouse brain, ACC state R2R2 homodimer in complex with native GoA heterotrimer. Electron microscopy, 3.78 Å; Mus musculus, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9PWS",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "mouse/wwpdb-g-protein-receptor-g/9PWS.cif.gz"
   },
   "catalogue:pdb9rbf": {
    "text": "Protein Data Bank entry 9RBF: Structure of a stalled E. coli 70S RNC-NuoK-86 in complex with the membrane protein insertase SecYEG-YidC. Electron microscopy, 2.44 Å; Escherichia coli, by the entry's own source records.",
@@ -9803,6 +10314,14 @@
    "class": "permissive",
    "accessed": "2026-12-22",
    "saved": "thalecress/wwpdb-relatives-h/9SOB.cif.gz"
+  },
+  "catalogue:pdb9tg4": {
+   "text": "Protein Data Bank entry 9TG4: Structure of the YbjP lipoprotein bound to the AcrABZ-TolC efflux pump. Electron microscopy, 3.17 Å; Escherichia coli, by the entry's own source records.",
+   "url": "https://www.rcsb.org/structure/9TG4",
+   "licence": "CC0 1.0",
+   "class": "permissive",
+   "accessed": "2026-12-29",
+   "saved": "ecoli/wwpdb-drug-efflux-pump-g/9TG4.cif.gz"
   },
   "catalogue:pdb9tsz": {
    "text": "Protein Data Bank entry 9TSZ: Human condensin II bound to ADP-BeF3 in autoinhibited conformation. Electron microscopy, 4.6 Å; Homo sapiens, by the entry's own source records.",
@@ -9943,7 +10462,7 @@
    "accessed": "2026-11-15"
   },
   "ecoli:zhu2020": {
-   "text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group. Read as Europe PMC full text PMC7298701.",
+   "text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group; and its Fig. 2 and the text on it, where the DNA, the RNA polymerases and the ribosomes stand in growing cells. Read as Europe PMC full text PMC7298701.",
    "doi": "10.1128/mBio.00143-20",
    "licence": "CC BY 4.0, as the article states",
    "class": "permissive",
@@ -10066,6 +10585,12 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
+  "gathered:ecoli:pdb5h9f": {
+   "text": "Protein Data Bank entry 5H9F: Crystal structure of E. coli Cascade bound to a PAM-containing dsDNA target at 2.45 angstrom resolution.. X-ray diffraction, 2.45 Å.",
+   "url": "https://www.rcsb.org/structure/5H9F",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
   "gathered:ecoli:pdb6bu8": {
    "text": "Protein Data Bank entry 6BU8: 70S ribosome with S1 domains 1 and 2 (Class 1). Electron microscopy, 3.5 Å.",
    "url": "https://www.rcsb.org/structure/6BU8",
@@ -10183,9 +10708,21 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
+  "gathered:human:pdb8ge5": {
+   "text": "Protein Data Bank entry 8GE5: CryoEM structure of beta-2-adrenergic receptor in complex with nucleotide-free Gs heterotrimer (#6 of 20). Electron microscopy, 3.2 Å.",
+   "url": "https://www.rcsb.org/structure/8GE5",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
   "gathered:human:pdb8j07": {
    "text": "Protein Data Bank entry 8J07: 96nm repeat of human respiratory doublet microtubule and associated axonemal complexes. Electron microscopy, 4.1 Å.",
    "url": "https://www.rcsb.org/structure/8J07",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
+  "gathered:human:pdb8yez": {
+   "text": "Protein Data Bank entry 8YEZ: Human PIEZO1. Electron microscopy, 3.3 Å.",
+   "url": "https://www.rcsb.org/structure/8YEZ",
    "licence": "CC0 1.0",
    "class": "permissive"
   },
@@ -10265,6 +10802,12 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
+  "gathered:mouse:pdb7wlt": {
+   "text": "Protein Data Bank entry 7WLT: the Curved Structure of mPIEZO1 in Lipid Bilayer. Electron microscopy, 3.46 Å.",
+   "url": "https://www.rcsb.org/structure/7WLT",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
   "gathered:mouse:pdb8q6t": {
    "text": "Protein Data Bank entry 8Q6T: Helical reconstruction of the relaxed thick filament from FIB milled left ventricular mouse myofibrils. Electron microscopy, 18.0 Å.",
    "url": "https://www.rcsb.org/structure/8Q6T",
@@ -10286,6 +10829,12 @@
   "gathered:mouse:pdb9hch": {
    "text": "Protein Data Bank entry 9HCH: Mouse mitoribosome large subunit assembly intermediate bound to NSUN4, METRF4, GTPBP7 and the MALSU1-L0R8F8-mt-ACP complex, State C1 (SAMC knock-out). Electron microscopy, 2.85 Å.",
    "url": "https://www.rcsb.org/structure/9HCH",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
+  "gathered:mouse:pdb9pws": {
+   "text": "Protein Data Bank entry 9PWS: Native metabotropic glutamate receptor from mouse brain, ACC state R2R2 homodimer in complex with native GoA heterotrimer. Electron microscopy, 3.78 Å.",
+   "url": "https://www.rcsb.org/structure/9PWS",
    "licence": "CC0 1.0",
    "class": "permissive"
   },
@@ -10447,9 +10996,9 @@
    "licence": "CC BY 4.0, as PaxDb's home page declares for the database; saved in human/terms-paxdb-g",
    "class": "permissive"
   },
-  "gathered:thalecress:pdb9h3g": {
-   "text": "Protein Data Bank entry 9H3G: Structure of the Arabidopsis thaliana 80S ribosome in complex with P- and E-site tRNAs and mRNA. Electron microscopy, 1.82 Å.",
-   "url": "https://www.rcsb.org/structure/9H3G",
+  "gathered:thalecress:pdb6j5t": {
+   "text": "Protein Data Bank entry 6J5T: Reconstitution and structure of a plant NLR resistosome conferring immunity. Electron microscopy, 3.4 Å.",
+   "url": "https://www.rcsb.org/structure/6J5T",
    "licence": "CC0 1.0",
    "class": "permissive"
   },
@@ -11011,51 +11560,51 @@
  "benches": {
   "syn3a": {
    "file": "catalogue/syn3a.json",
-   "machines": 9,
+   "machines": 10,
    "organelles": 1,
    "shelf_label": "Cell structures",
    "shelf_plain": "The one structure here with a size in hand. Its DNA is not drawn: it spreads through the whole cell and has no body of its own to draw."
   },
   "mpneumoniae": {
    "file": "catalogue/mpneumoniae.json",
-   "machines": 11,
+   "machines": 12,
    "organelles": 1,
    "shelf_label": "Cell structures",
    "shelf_plain": "The one structure here with a measured size that is not on the bench. Its attachment organelle is on the bench, and its DNA is not drawn: it takes up most of the room in the cell, with no defined nucleoid in the middle (Trussart and others 2017)."
   },
   "ecoli": {
    "file": "catalogue/ecoli.json",
-   "machines": 24,
+   "machines": 27,
    "organelles": 3,
    "shelf_label": "Cell structures",
    "shelf_plain": "Structures of its whole cell, and none of the bench's machines: the motor at a flagellum's foot, the type 1 pilus and the chemoreceptor array are on the bench."
   },
   "human": {
    "file": "catalogue/human.json",
-   "machines": 35,
+   "machines": 45,
    "organelles": 11,
    "shelf_whole": true
   },
   "mouse": {
    "file": "catalogue/mouse.json",
-   "machines": 35,
+   "machines": 45,
    "organelles": 8,
    "shelf_whole": true
   },
   "planarian": {
    "file": "catalogue/planarian.json",
-   "machines": 34,
+   "machines": 43,
    "organelles": 5,
    "shelf_whole": true
   },
   "fruitfly": {
    "file": "catalogue/fruitfly.json",
-   "machines": 34,
+   "machines": 44,
    "organelles": 5
   },
   "thalecress": {
    "file": "catalogue/thalecress.json",
-   "machines": 40,
+   "machines": 45,
    "organelles": 8
   },
   "physarum": {

@@ -320,7 +320,7 @@ The user: computers and phones with good graphics cards.
   Intel Macs in Firefox, were in progress. I could not confirm what has shipped since.
 - **What three.js offers.** Its documentation says the WebGPU renderer "tries to use a
   WebGPU backend if the browser supports WebGPU. If not, WebGPURenderer falls backs to a
-  WebGL 2 backend." At the viewer's version, 0.170.0, the source has that fallback, and
+  WebGL 2 backend." At the viewer's version of then, 0.170.0, the source has that fallback, and
   the renderer is a file of its own (`three.webgpu.min.js`) on cdnjs, the script host the
   page already uses (checked through the host's own list of files). Later versions are
   described by several blogs as ready for production; I did not verify that claim.
@@ -489,7 +489,7 @@ looked at and frames timed ("What a frame takes", below).
 - Once the page is idle, it looks at the machine. It stays at Standard by itself where the browser draws without a
   graphics card, lacks what a level needs, asks to save data or is a phone's, and where a program drives the browser.
   Everything else goes to **High**.
-- **Film** draws the most that three.js 0.170 gives without a pass of our own: more pixels, a sun made of eight lamps with a
+- **Film** draws the most that three.js gives without a pass of our own: more pixels, a sun made of eight lamps with a
   shadow map each, 24 samples of contact shade, the smoothest shapes. The page goes there by itself once at most, and only where the
   graphics card's own timer shows room to spare: the time between frames cannot show it. Where the browser has no such
   timer the page stays at High, and Film is chosen by hand.
@@ -520,6 +520,10 @@ looked at and frames timed ("What a frame takes", below).
   that comes sooner does not stop the page: the switch says at once what was chosen, the size shown stands and moves on, the rest is made first and with
   more of each frame (`ASKED_MS`, `src/lenses/cell.js`), and then the picture changes. Pressed back before that, nothing changes. Another cell chosen
   meanwhile is drawn in the size chosen; a flight to a level or a part of the cell has the rest made at once, since it goes by where things stand in it.
+- **An address that opens a crowded cell to scale shows it before its proteins** (E. coli, 30 December 2026; `crowdOf`, `src/lenses/cell.js`). The first picture has the
+  membranes, the ribosomes, the chromosome and the key; the tens of thousands of proteins are then put in their places, a little in each frame and between frames, while the
+  cell stands still, and grow to their size in 0.45 s, each where it stands (`grow`, `src/lenses/parts/proteins_crowd.js`; at once with less motion). The page is not at rest
+  before that: its bar says so, and what waits by `tools/lib/page_waits.mjs` waits for them. A cell chosen from inside the page comes whole, as before.
 - **Three thresholds rest on measurements**, those of the card's own time; the others are arithmetic and judgement, and no ordinary
   laptop has been measured. `RULES.measured` says so, and is to be changed with the numbers, their date and place.
 - **What more antialiasing means here.** How many samples the browser's own antialiasing takes is fixed when the drawing
@@ -527,6 +531,22 @@ looked at and frames timed ("What a frame takes", below).
 - **Checks stay at Standard.** Every tool that starts a browser starts it so that the browser says it is driven
   (`navigator.webdriver`), and such a page is at Standard unless its address says otherwise, whoever holds the graphics card.
   `tests/quality.test.mjs` holds each tool to that way of starting.
+
+### Whose light it is
+
+**The page runs on three.js 0.188 and is drawn in the light of its 0.170** (29 December 2026; `src/core/settled`). The pictures were made and
+liked with 0.170. Later versions changed how a rough or coated surface shines, how the sky lights it, how a shadow's edge is drawn, how the
+surroundings are stored and how the glow is spread, and dropped the pass the contact shade is made with. None of that is wrong, but it would have changed
+every picture at once, and a look here is changed on purpose. So the texts and passes that decide the picture are kept as they were, with three.js's own
+licence beside them, and `src/three.js` puts them in place before anything is drawn; the rest is the new library's. To follow three.js's
+own light again, leave `light.js` and `surroundings.js` out, give the shadows a soft kind of its own and read the surroundings' light in `body_finish.js`
+by its present name; then look at every view.
+
+Kept beside the light, though no picture shows it: how near a press must come to a line or a point (`reach.js`). Later versions measure that in the
+world, 0.170 in the thing's own units; a cell drawn to scale stands in a group of another size, and in *E. coli* nearly every press found the membrane.
+
+They stand for one version: another one is refused when the page is built and when it opens, until its shader texts have been read against ours.
+`tests/look.test.mjs` holds that whatever a surface of ours changes in a text of three.js's is still there to be changed.
 
 ### What a frame takes
 
@@ -538,7 +558,25 @@ surfaces in a picture where it was 77, the sheet 8 for 43, *E. coli* 8 for 34, a
 three.js sets up twice itself. No change of the 3D picture was found (29 December 2026): 112 views at each of the three levels, held still, have every
 pixel of it as before, but for the last step of one fade, which ends in one of two ways before and after. The tables below are from before it.
 
-Measured on 24 December 2026, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
+**Contact shade on the benches and shelves above Standard, and their lamps' shadows, ask far less of the card** (30 December 2026;
+`src/core/fine_shade.js`, `src/core/shadow_patches.js`). On a bench at Film contact shade took three quarters of a frame. Every pixel looked at 48 places
+round it, and those lay up to 90 pixels off, where a card finds few of them in its texture memory: the same reads took 1.9 ms from a small picture and 4.5
+from the whole one. Now places 32 pixels off and farther are read from smaller sizes of the depth; each pixel looks along two lines for three, but sixteen
+neighbours look along lines of their own; and the mean of those on one surface, by depth and by facing, is taken while the shade is laid on, with no pass of
+its own. Where the solid parts' picture is coarser than the page's canvas (High on a screen of two pixels for one) the shade is laid on in a picture of that
+size and stretched softly, for laid on at once it gave every rim steps and light specks. The formula, the reach, the strength and the steps along a line are
+the same. A machine near by, one of the dearest views, took 9.1 ms of a server's card in a picture of 3,024 by 1,720 and now takes 3.7; at High 3.0 and 1.6.
+Measured against the shade looked at in 60 ways, a still picture is nearer than before, on the open bench as near: it has less grain.
+
+- It is so where a level's row has lamps that cast shadows (`shadow` in the view's table: the benches, the shelves, Proteins). There solid things fill the
+  picture. In the cells, the tissue and the body the shade costs far less, and would gain little; it stays as it was there; so does Standard, to the pixel, and a page with flux on. A view
+  has one or the other whatever the zoom and the window, so nothing changes over while it moves.
+- The shade is worked out for every pixel. One point for four pixels cost a third less again, and still pictures were not to be told apart; but folds one
+  pixel wide went dark and light while the camera moved (`fine_shade.js` says why). Such a thing shows only in pictures slid by a part of a pixel.
+- A lit surface looked 17 times into the shadow of each lamp, 136 times at Film. It now looks once at the nearest and farthest depth round the place, and 17
+  times only along a shadow's edge. No pixel of any picture is changed by that.
+
+Measured on 24 December 2026, before that, on one strong card of a server, in a browser with no window, while the view turned: the middle of 45 to 90
 frames, in milliseconds of the card's own timer. The machine's processors were busy with other work (a load of 30 to 40 on 32), and the card
 ran at a tenth of its full clock, 210 of 2,040 MHz, for it was asked for little: these are times of a dozing card. In brackets, the
 time between frames in the same window.
@@ -582,6 +620,13 @@ other work between the frames), a window of 1600 × 900, the middle of 80 frames
 | Syn3A at its cell's stop, plain shape, then finer | 0.8, 1.2 | 1.5, 2.0 | 0.5 to 1.3, then 1.0 to 2.3 |
 | Syn3A in the close-up, plain shape, then finer | 1.3, 1.5 | 2.9, 3.1 | 0.2 to 0.8, then 0.9 to 1.3 |
 | *E. coli* at its cell's stop, for comparison | 1.5 to 2.1 | 2.9 | 0 to 0.5 |
+
+***E. coli* drawn to scale has a budget of its own: 105 draws, where it was 100** (29 December 2026; the count of what its builders make for the cell's stop,
+held by `tests/cell_small_scale.test.mjs`). It draws 101 of them, where it was 99, since a slice of it is filled with some 64,500 proteins and 720 ribosomes. One
+draw is new, for all the proteins together, one triangle each. The ribosomes take four for two: the 15 near the close-up's place keep all their faces, the others
+have few. One is gone, the thread that strung some ribosomes in fives. The other four of the 105 are room, as the other cells have it. Its triangles went from 666,000
+to 433,000. On the page, a picture of the cell at rest has 184 draws for 182 at Standard, 183 for 181 at High and 185 for 183
+at Film. In a window of 1440 × 900, old and new in turn, it took as long as before, within what two rounds differ by, on a card that dozed at 210 to 645 MHz.
 
 ### The Machines shelves above Standard
 
@@ -658,6 +703,19 @@ the strip and in a machine's closer view it is off, whole, and the level keeps i
 
 No crowd, fluid, concentration or optical property is modelled by any of it, and nothing in it moves. The page says beside the look's switch
 that the light, its shadows and the gel are scenery.
+
+### A living cell, by its address
+
+Added on 30 December 2026 (`src/lenses/cell_living.js`, `cell_walk.js`, `cell_rooms.js`, `cell_near.js`, `cell_field.js`), behind `living=1`; without that word the page is as it was. In the human, mouse, planarian, fruit
+fly and thale cress cells what is loose goes about as heat drives it: proteins, fuel, ions, signals, vesicles, free ribosomes and the membrane's lipids each take independent random steps, at the pace measured for their kind,
+in the rooms that the membrane, the organelles and the cut leave them. It holds at every level, Standard too, and in both Sizes.
+
+- **It is an illustration at measured paces, not a run of Cells**, and the page says so beside how much time goes by. The walkers do not push one another and bind nothing. Organelles, channels, pumps and machines stand: at
+  this clock they would move less than a pixel in a second.
+- **Its clock** is slowed 5,000 times at One cell, the slower of two the owner was shown, and further with the square of how much nearer the eye comes. A larger number in the word (`living=1000`) sets another.
+- **How warm each cell is** is the picture's choice where it is not a warm-blooded one (`kept`, `schema/SPECIES_SHAPES.md`), and the paces follow from it. *E. coli* and the frog say none, and their cells stand as before.
+- **The paces** and their papers are in the comments of `cell_living.js`. Each rests on one study or a few and is an indication. The page shows a value only where its paper is openly licensed.
+- `tests/cell_walk.test.mjs` holds the steps as physics: a mean square way of 2 D t on each axis, no drift, nothing through a wall, the same at every frame rate.
 
 ### The sheet of cells, at every level
 
@@ -747,6 +805,8 @@ A visitor who stops between the cell and its sheet can have more in one picture 
 The way from the cell to its sheet stands still for less than half as long as before at Standard in five of the six species, though more is drawn there. **From the sheet to the organ it now stands longer at Standard and High than it did**, by one to four pictures of a screen: two outlines of thin lines crossed there before, and now a sheet of cells and
 a figure do, both drawn for about a quarter of a second. Nothing is left to be made in that time, no shader and no shape; the time goes to the drawing itself and to the page's own words, set anew as the stop changes. This crossing takes more
 triangles than was aimed at before it was measured: 350,000 at Standard, 600,000 at High and 1.5 million at Film. No check holds these numbers; they are what was measured at `4767ff7fb`.
+
+The frog's life (`life=1`, 30 December 2026) draws at most 143,000 triangles in one picture at Standard, 521,000 at High and 717,000 at Film. High's were to be 500,000: they pass it from second 38 to 52, the stop Legs among them, and are kept for the shape of the feet.
 
 Since then the flights between the sheet, an organ and a body keep the ring in the window (above). Flown again for human and fruit fly at `841c5b543`: 67 to 83 ms from sheet to organ at Standard, 133 to 150 at High and 100 to 117 at Film, and 33 to 83 from organ to body,
 all within the table. From the cell to its sheet, whose flight is as it was, 67 to 83 at Standard and 150 to 217 above it, somewhat longer than in the table; other work came and went on the machine that hour.

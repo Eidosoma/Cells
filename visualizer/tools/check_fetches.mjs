@@ -33,7 +33,7 @@ import http from "node:http";
 import path from "node:path";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { launchPage } from "./lib/browser_page.mjs";
-import { ROOT, DEFAULT_RUNS, THREE_CDN, THREE_LOCAL, contentSecurityPolicy, wrap } from "./lib/build_page.mjs";
+import { ROOT, DEFAULT_RUNS, THREE_CDN, THREE_LOCAL, contentSecurityPolicy, threeBeside, threeFiles, wrap } from "./lib/build_page.mjs";
 import { addressesOf, judge, tableProblems } from "./lib/fetch_budget.mjs";
 
 const OUT = path.resolve(process.argv[2] || path.join(ROOT, "out", "check-fetches"));
@@ -98,7 +98,7 @@ check("every experiment the page carries has a budget", !problems.length, proble
 for (const line of skipped) note(`not loaded: ${line}`);
 
 // ---------------------------------------------------------------- served as published
-const page = wrap(content.replaceAll(THREE_CDN, THREE_LOCAL));
+const page = wrap(threeBeside(THREE_CDN).reduce((text, address, k) => text.replaceAll(address, threeBeside(THREE_LOCAL)[k]), content));
 const asked = [];
 const server = http.createServer(async (request, response) => {
   const url = new URL(request.url, "http://localhost");
@@ -106,8 +106,8 @@ const server = http.createServer(async (request, response) => {
     response.writeHead(200, { "content-type": "text/html; charset=utf-8", "content-security-policy": contentSecurityPolicy({ local: true }), "cache-control": "no-store" }).end(page);
     return;
   }
-  if (url.pathname === THREE_LOCAL) {
-    response.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end(await readFile(path.join(ROOT, "node_modules", "three", "build", "three.module.min.js")));
+  if (threeBeside(THREE_LOCAL).includes(url.pathname)) {
+    response.writeHead(200, { "content-type": "text/javascript", "cache-control": "no-store" }).end((await threeFiles())[path.posix.basename(url.pathname)]);
     return;
   }
   if (url.pathname === "/favicon.ico") return response.writeHead(404).end();

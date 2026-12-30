@@ -13,20 +13,27 @@ import { ROOT } from "../tools/lib/build_page.mjs";
 import { LEAST, declaredSizes } from "../tools/lib/seen_text.mjs";
 import { LEVELS, GRADES, GROUNDS, RULES, CHOICES, Quality, ruledOut, pixelsFor, contactFor } from "../src/core/quality.js";
 import { GpuTimer } from "../src/core/gpu_timer.js";
+import { OrbitRig } from "../src/core/controls.js";
 import { finer, finerTimes } from "../src/core/finer.js";
 import { Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
-import { LATER, PIECES_MS, shadersOf } from "../src/core/making.js";
+import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { LATER, PIECES_MS, sheetOf, shadersOf } from "../src/core/making.js";
 import { fitShadow, keepSun } from "../src/core/shadow.js";
 import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
 import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
+import { Living, livingAsked, timeWords } from "../src/lenses/cell_living.js";
+import { Field, ORDER } from "../src/lenses/cell_field.js";
+import { lampsOf, surfacesOf } from "../src/lenses/body_finish.js";
+import { Road, besides, counted } from "../src/lenses/cell_road.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { showZone } from "../src/lenses/cell_dress.js";
+import { proteinKey, proteinPanel } from "../src/lenses/protein_words.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
 import { PROTEINS_LEVELS } from "../src/lenses/proteins_levels.js";
 
@@ -334,6 +341,7 @@ test("every view's table of levels keeps within the budget of its level, and no 
       assert.ok(level !== "standard" && LEVELS.includes(level), `${view}: ${level}`);
       if (row.ceiling) assert.ok(row.ceiling.draws <= GRADES[level].budget.draws && row.ceiling.triangles <= GRADES[level].budget.triangles, `${view} at ${level}`);
       assert.ok(!row.ground || row.ground === WATER.ground || GROUNDS.includes(row.ground));
+      assert.equal(Boolean(row.shadow), view !== "cell", `${view}: this decides which way contact shade is worked out (core/stage.js, asked)`);
     }
   }
   for (const [lower, higher] of [["standard", "high"], ["high", "film"]]) assert.ok(GRADES[higher].contact.samples > GRADES[lower].contact.samples && GRADES[higher].budget.triangles > GRADES[lower].budget.triangles);
@@ -555,6 +563,38 @@ function otherSizeWaits(id, lens) {
   assert.deepEqual([zones.map(({ parts }) => parts.length), parts(lens)], [turned.zones.map(({ parts }) => parts.length), parts(turned)], id);
   assert.deepEqual(Object.keys(lens.cells.real).sort(), known, `${id}: all that a cell hands on can be asked for before it is drawn`);
   for (const { cells } of [lens, turned]) for (const cell of Object.values(cells)) assert.ok(Object.values(Object.getOwnPropertyDescriptors(cell)).every(({ get }) => !get), `${id}: nothing of a cell that is drawn is still to come`);
+  if (id === "ecoli") proteinsComeLater(lens, turned, far);
+}
+
+/** The page's first picture of a crowded cell (`build(true)`): all of it but its proteins, which come after it, the same ones at the same places; the page says that it waits for them, and calls them off with the view or the cell. */
+function proteinsComeLater(lens, drawnAtOnce, far) {
+  const { stage } = lens, had = { meanwhile: stage.meanwhile, reducedMotion: stage.reducedMotion, invalidate: stage.invalidate, renderer: stage.renderer, look: stage.look }, listed = [];
+  let frames = 0; // asked for
+  Object.assign(stage, { look: new Look(), reducedMotion: true, renderer: { getContext: () => ({ isContextLost: () => true }) }, invalidate: () => (frames += 1), meanwhile: (pieces) => (listed.push(pieces), Object.assign(() => listed.splice(listed.indexOf(pieces), 1), { first: (share) => (pieces.share = share) })) });
+  const opened = Object.assign(Object.create(CellLens.prototype), lens, { sizeMode: "real", root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), onPanel: () => (opened.told = true) });
+  opened.bodies = new Bodies(opened);
+  opened.build(true);
+  const { crowd } = opened.cells.real, { crowd: whole } = drawnAtOnce.cells.real, [mesh] = crowd.part.meshes, size = opened.unmade, said = () => proteinPanel(crowd, opened.species.cell.parts, opened.species.sources);
+  assert.ok(crowd.coming && !mesh.visible && size.zones.every((zone) => !zone.parts.length), "neither the proteins nor the other size are waited for");
+  crowd.part.colour(stage.palette);
+  assert.equal(proteinKey(opened).words, proteinKey(Object.assign(Object.create(drawnAtOnce), { cells: { real: { crowd: { ...whole, part: crowd.part } } } })).words, "their key is there from the first picture");
+  assert.equal(said().length, 1);
+  opened.selected = "scale.cell";
+  opened.aheadOfCrowd();
+  opened.aheadOfCrowd();
+  assert.ok(listed.length === 1 && listed[0].share > PIECES_MS && waits.waiting, "made before all else, and waited for");
+  opened.leaveSize();
+  assert.ok(!listed.length && !waits.waiting && opened.crowdDue, "the view is left: nobody waits, and nothing is lost");
+  opened.aheadOfCrowd();
+  frames = 0;
+  while (opened.crowdDue.pieces) opened.crowdDue.pieces.next();
+  assert.ok(!crowd.coming && !opened.crowdDue.pieces && frames, "all of them are placed, though the card was lost meanwhile, and the frame in which they begin to grow is asked for");
+  opened.aheadOfCrowd();
+  assert.ok(mesh.visible && opened.told && !opened.crowdDue && !waits.waiting && said().length > 1, "with less motion they stand at once, and the open panel says how many");
+  assert.ok(whole.loose === crowd.loose && whole.many.at.every((value, index) => value === crowd.many.at[index]), "the same proteins at the same places");
+  opened.finishSize();
+  assert.equal(opened.maxDistance, far, "the camera goes as far out as both sizes ask");
+  Object.assign(stage, had);
 }
 
 /** The same of the cell's tissue (sheet_levels.js), whose dress is made in pieces and put on whole: what stands where, how large and how clear is Standard's, and its finer shapes wait until the finished cell has gone. */
@@ -590,6 +630,9 @@ function sheetDressed(id, lens, finery, drawn) {
   assert.deepEqual(seen(), [true, false, true], `${id}: not before the change itself`);
   stage.asked();
   assert.deepEqual([seen(), sheet.ready, cell.fade], [[false, true, false], true, 0], `${id}: there`);
+  // Where the picture stands while the sheet is waited for, or comes, no distance tells it to change: it does all the same.
+  const stood = [true, false].map((late) => (Object.defineProperty(lens, "late", { value: late, configurable: true }), lens.fades(), root.visible));
+  assert.deepEqual([stood, delete lens.late], [[false, true], true], id);
   rig.distance = stop("cell");
   assert.deepEqual(seen(), [false, false, true], `${id}: and back`);
   delete lens.redress;
@@ -653,6 +696,73 @@ function sheetDressed(id, lens, finery, drawn) {
   finery.strip();
   assert.ok(same() && !sheetFinery.kits.size, `${id}: taken off`);
 }
+
+test("a living cell (`living=1`): who has one, how it says its time, and its road, which leads through every mark", () => {
+  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?living=0"), livingAsked("?living=1").slower, livingAsked("?living=90&species=human")], [null, null, null, 5000, { slower: 90, shutter: 0.25 }]);
+  // Whichever species is chosen has its road; its cell lives only where its file says how warm that is kept, from which the paces follow. Of any other nothing walks, no sentence says so, there is no switch, and what is said of its look is what is said without the word.
+  // From the sheet outward nothing of a living cell is seen to move: no note says that anything does.
+  const walks = [];
+  for (const file of readdirSync(path.join(ROOT, "data/species")).filter((name) => name.endsWith(".json"))) {
+    const species = JSON.parse(text(`data/species/${file}`)), stage = { level: "film", height: 900, camera: { fov: 35 }, rig: { distance: 50 }, look: { rich: true, on: () => true, says: () => null }, decoration: { still: false } };
+    const lens = Object.assign(Object.create(CellLens.prototype), { species, stage, colourBy: "biology", flux: {}, finery: { row: {} }, zones: [], u: 1 }), notes = (activeStop) => Object.assign(lens, { activeStop }).lookChrome().notes.map((note) => note.textContent ?? note).join(" ");
+    const without = ["cell", "tissue"].map(notes), living = (lens.living = Object.assign(new Living(lens, livingAsked("?living=1")), { says: {} })), [cell, tissue] = ["cell", "tissue"].map(notes);
+    assert.match(without[0], /jostling/);
+    const facts = [living.on, Boolean(living.motion), !living.stands, living.walks({ userData: { moves: "atp" } }), /at measured paces/.test(cell), !/jostling|shimmer|paces/.test(tissue)];
+    if (facts[0]) walks.push(species.id);
+    else assert.deepEqual([facts.join(), cell, tissue], ["false,false,true,false,false,false", ...without], species.id);
+    assert.ok(new Set(facts).size === 1 || !facts[0], `${species.id}: ${facts}`);
+  }
+  assert.deepEqual(walks.sort(), ["fruitfly", "human", "mouse", "planarian", "thalecress"]);
+  // The page's own words for how fast time goes there: one figure, two where one would be off by more than a tenth, and one of a thing is one.
+  for (const [seconds, words] of [[2e-3, "2 milliseconds"], [1e-3, "1 millisecond"], [9.7e-4, "1 millisecond"], [2.5e-4, "250 microseconds"], [3.3e-9, "3 nanoseconds"], [1.2e-8, "12 nanoseconds"], [9.6e-10, "1 nanosecond"], [3e-10, "300 picoseconds"]]) assert.equal(timeWords(seconds), words);
+  // Standard has no dress and lives too, but where a device gave its crowd's drift up or a colour says a status. A level taken sets the look's own drift going again: before each picture it is off while all walks, and already while the walk is made; where nothing walks it is as the look has it, and so when the view is left.
+  for (const [level, drifts, colourBy, lives] of [["standard", true, "biology", true], ["standard", false, "biology", false], ["standard", true, "status", false], ["high", true, "biology", false]]) for (const roaming of [{ crowds: [] }, null]) {
+    const stage = { level, look: { on: () => drifts }, numbers: { drift: { value: 1 } }, rig: {}, decoration: { pause() {}, resume() {} } }, lens = { active: true, species: { levels: [{ id: "cell", kept: {} }] }, cells: {}, colourBy, flux: {}, finery: { row: null }, stage };
+    const living = (lens.living = Object.assign(new Living(lens, livingAsked("?living=1")), { roaming, field: { follow() {} } }));
+    living.follow();
+    const shown = stage.numbers.drift.value;
+    lens.active = false;
+    living.leave();
+    assert.deepEqual([living.dressed, shown, stage.numbers.drift.value], [lives, Number(drifts && !lives && !roaming), Number(drifts)], `${level}, ${colourBy}`);
+  }
+  // The road, on the human cell's own stops: at each mark it looks where the stop does, a distance and its place are one, and the nearer mark is never out of the window.
+  const at = (id, distance, ...target) => ({ id, distance, target: new THREE.Vector3(...target) });
+  const road = new Road([at("cell", 50.7, 0.8, -1, 0.2), at("molecule", 5.89, 2.41, 1.6, 8.69), at("organism", 3.03e6, 144000, -111000, 76500), at("tissue", 390, 0, -6, 0), at("organ", 402000, -70000, -68800, 11000)]);
+  assert.deepEqual(road.marks.map(({ id }) => id), ["molecule", "cell", "tissue", "organ", "organism"]);
+  for (const { id, distance, target } of road.marks) assert.ok(road.at(distance).distanceTo(target) < 1e-6 * distance && road.nearest(distance) === id && road.holds(target, distance), id);
+  for (let place = 0; place <= 4; place += 0.01) {
+    const distance = road.distanceAt(place);
+    assert.ok(Math.abs(road.placeOf(distance) - place) < 1e-9 && road.at(distance).distanceTo(road.marks[Math.min(3, Math.floor(place))].target) < Math.tan((17.5 * Math.PI) / 180) * distance, `at ${place.toFixed(2)}`);
+  }
+  // The knob stands beside the name of the mark the camera is at, also where the card names a place that is not on the road (a bacterium's motor), and leads back to the same place.
+  for (const [names, marks, spots] of [[["molecule", "motor", "cell"], ["molecule", "cell"], [0, 2]], [["molecule", "organelle", "cell", "tissue"], ["molecule", "organelle", "cell", "tissue"], [0, 1, 2, 3]]]) {
+    const beside = besides(names, marks.map((id) => ({ id }))), own = beside.map((_, k) => k);
+    assert.deepEqual(beside, spots);
+    for (let place = 0; place <= marks.length - 1; place += 0.125) assert.ok(Math.abs(counted(counted(place, own, beside), beside, own) - place) < 1e-9 && (place % 1 || counted(place, own, beside) === names.indexOf(marks[place])), `${names} ${place}`);
+  }
+  // The field of cells: on the way between the sheet and an organ there is always some of it where nothing else is, and at the stops none. Distances like those of the human cell and heart.
+  const stops = [["cell", 50.7], ["tissue", 390], ["organ", 402000], ["organism", 3.03e6]].map(([id, distance]) => ({ id, distance })), field = new Field({ sheet: {}, bodies: { stops: [{}] }, currentStops: stops, stopView: (stop) => stop, ranges: { tissue: { out: [1200, 3600] }, organ: { in: [72000, 144000] } } });
+  for (const { distance } of stops) assert.equal(field.shareAt(distance), 0, `${distance}`);
+  for (let distance = 1300; distance < 72000; distance *= 1.2) assert.ok(field.shareAt(distance) > 0.95, `${distance}`);
+  // It is drawn over the organ it lies on, and before the body's glass, which writes its depth: that cut it along a straight line.
+  const laid = (order) => ["standard", "high", "film"].every((level) => [["organ", "organ"], ["organ", "tube"], ["organ", "blade"], ["body", "skin"], ["body", "blade"]].every(([of, kind]) => surfacesOf(level, { of, kind, lamps: lampsOf(), shade: { defines: {}, uniforms: {} } }).every((one) => (of === "organ" ? one.order < order : one.order > order))));
+  assert.ok(laid(ORDER) && !laid(5.5));
+  // The camera on it: after a drag has moved the aim aside at the organ, the wheel still leads into the cell and stops at the road's end; and the first frame after a rest, which has no time in it, does not end the way.
+  const had = globalThis.matchMedia;
+  globalThis.matchMedia = () => ({ matches: false });
+  try {
+    const rig = new OrbitRig(new THREE.PerspectiveCamera(35, 1.6), { addEventListener() {}, removeEventListener() {}, style: {} }, () => {});
+    rig.limits = { ...rig.limits, minDistance: 0.03, maxDistance: 1e7 };
+    rig.road = () => road;
+    rig.setView({ distance: 402000, target: road.at(402000).add(new THREE.Vector3(60000, 20000, 0)), azimuth: 0.5, polar: 0.8 });
+    rig.travel = 40; // what a drag leaves behind
+    for (let k = 0; k < 90; k++) rig.zoom(0.82), rig.update(0), rig.update(16), rig.update(200);
+    assert.ok(Math.abs(rig.distance / road.end - 1) < 0.01 && rig.goal === null && rig.target.distanceTo(road.at(rig.distance)) < 0.05 * rig.distance, `${rig.distance}, ${rig.target.toArray()}`);
+  } finally {
+    if (had) globalThis.matchMedia = had;
+    else delete globalThis.matchMedia;
+  }
+});
 
 test("a change of species above Standard goes from one whole picture to the other: the old one stands until all the new one wears is made, and anybody who cannot wait meets the new one", () => {
   const done = [], timers = [], touched = new Map(), had = { set: globalThis.setTimeout, clear: globalThis.clearTimeout, add: globalThis.addEventListener, remove: globalThis.removeEventListener };
@@ -750,6 +860,12 @@ test("a size chosen before it is drawn: the one shown stands and moves on until 
     assert.deepEqual([`${size},${unmade}`, asked, waiting], [then, null, false], String(act));
   }
   assert.ok(!waits.waiting);
+  // The proteins that the page's first picture did not wait for (`crowdOf`): it is drawn, stands while they are put in their places, and moves on with them.
+  Object.assign(lens, { zones: [{ mode: lens.sizeMode, fade: 1 }], animate() {}, flux: { frame: () => false, still: () => false }, crowdDue: { pieces: [], crowd: { part: { grow: () => true } } } });
+  const moves = [lens.update(16, 0), lens.update(16, 0)];
+  lens.crowdDue.pieces = null;
+  assert.deepEqual([...moves, lens.update(16, 0)], [true, false, true]);
+  lens.leaveSize();
 });
 
 test("the stage: a view opens at Standard, changes once the camera is still, goes down at once, and is Standard with the plain look", () => {
@@ -791,6 +907,15 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
     assert.ok(count >= 10);
     assert.deepEqual([stage.level, stage.waiting, stage.renderer.ratio, stage.settled, calls], ["high", null, GRADES.high.pixels.least, true, ["high"]]);
     assert.deepEqual([stage.finish.asked.corners, stage.finish.asked.samples], [true, GRADES.high.contact.samples]);
+    // Neighbours work the shade out between them where the view's level has lamps that cast shadows (core/stage.js, `asked`).
+    const { levels } = stage;
+    for (const [row, shared] of [[{}, false], [{ shadow: { lamps: 1 } }, true]]) {
+      stage.levels = { high: row };
+      stage.applyLook();
+      assert.equal(stage.finish.asked.shared, shared);
+    }
+    stage.levels = levels;
+    stage.applyLook();
     // Film reached where the view has no Film: it stays at the highest it has.
     quality.reach("film");
     assert.deepEqual([stage.level, stage.waiting], ["high", null]);
@@ -860,6 +985,12 @@ test("the stage: a view opens at Standard, changes once the camera is still, goe
       while (left && !pieces.next().done) left -= 1;
       assert.equal(left > 0, over, `${answer}`);
     }
+    // three.js knows a shader by the facts of the shape too: a sheet is of the kind the passes draw with, and one surface on two kinds of shape has two.
+    const surface = new THREE.MeshBasicMaterial(), asks = [], { attributes } = new FullScreenQuad(surface)._mesh.geometry, facts = (shape) => Object.entries(shape).map(([name, { itemSize }]) => `${name} ${itemSize}`).join();
+    assert.equal(facts(sheetOf(surface).geometry.attributes), facts(attributes));
+    const cards = { info: { programs: [] }, getRenderTarget: () => null, setRenderTarget() {}, render() {}, compile: ({ traverse }) => traverse((thing) => asks.push(Boolean(thing.geometry.attributes.normal))), properties: { get: () => ({}) }, getContext: () => ({ isContextLost: () => true }) };
+    assert.ok([...shadersOf(cards, [sheetOf(surface), sheetOf(surface), new THREE.Mesh(new THREE.PlaneGeometry(2, 2), surface)], { scene: new THREE.Scene(), camera })].length);
+    assert.deepEqual(asks, [false, true]);
     const said = (level) => level === "high" && done.push(level);
     stage.levelListeners.add(said);
     // A level the page goes to by itself comes after them; one the visitor chose, and a change of the view's own, before; and what somebody has come to wait for, before those.

@@ -49,6 +49,7 @@ import html
 import json
 import re
 import sys
+import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
 
@@ -56,6 +57,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
 sys.path.insert(0, str(HERE))
 import build_mpneumoniae_atlas as M  # noqa: E402  the families asked of every species, read and never changed
+from lib import protein_copies as COPIES  # noqa: E402  how many of each protein a cell holds, from a paper's own table
 from lib import proteome_shelves as P  # noqa: E402  the shelves' machinery: vocabulary, placement, families, districts, lines
 from lib import ribosome as RIBOSOME  # noqa: E402  the ribosome's size, the viewer's own measure of two PDB entries (schema/SPECIES_SHAPES.md)
 
@@ -63,6 +65,8 @@ SNAPSHOT = ROOT / "data" / "proteins" / "inventory.snapshot.json"
 SPECIES_FILE = ROOT / "data" / "species" / "ecoli.json"
 ATLAS_FILE = ROOT / "data" / "proteins" / "atlases" / "ecoli.json"
 OUT_DIR = ROOT / "data" / "proteins" / "ecoli"
+MEASURES = ROOT / "data" / "catalogue" / "measures"  # the machines' measures, and the sources they are cited by (schema/MACHINE_CATALOGUE.md)
+MACHINE_SOURCES = ROOT / "data" / "catalogue" / "overlay.json"
 PATHS = re.compile(r"/(?:home|mnt|Users|tmp)/")
 MINE = "the visualizer's E. coli agent"
 TOOL = "tools/build_ecoli_atlas.py"  # named in the MANIFEST of what it downloads
@@ -87,6 +91,8 @@ HUMAN_KB = "human/uniprot-human-reviewed-proteome"   # read only: the signatures
 KB_DOCS = "human/uniprot-docs-and-terms"            # read only: UniProt's vocabulary, licence and help pages
 IPR = "human/interpro-entries-tree-and-go"          # read only
 GO = "human/geneontology-go-basic"                  # read only
+COPIES_AT = "ecoli/protein-copies"                   # one paper's table of copies per cell, and two studies' shares by PaxDb to set beside it
+PAXDB_TERMS = "human/terms-paxdb-g"                 # read only: PaxDb's home page, which names its licence
 GENBANK_TERMS = (NCBI, "terms_ncbi_genbank.html")  # NCBI's own statement on the use of GenBank data
 PLACES_FILE = f"uniprotkb_{PROTEOME}_reviewed_places.json.gz"
 SIGNATURES_FILE = f"uniprotkb_{PROTEOME}_reviewed_signatures.tsv.gz"
@@ -105,7 +111,25 @@ PAPERS = {
             r"cell width to be condition-independent \(1\.26 µm ±0\.16 µm\)",
             r"obtaining a volume range from 1\.5 to 4\.4 fl",
         ],
+        # Its Table 1, the row for growth on glucose in the minimal medium (`COUNTED_CELL`).
+        "tables": [r"growth condition growth rate \[h −1 \] cell length \[µm\] cell width \[µm\] single cell volume \[fl\]", r"galactose 0\.17±0\.02 2\.0±0\.5 1\.1±0\.1 1\.9±1\.2 19\.9±2\.0 3\.8 glucose 0\.60±0\.05 3\.0±0\.7 1\.4±0\.2 3\.2±1\.2 "],
     },
+    # How many of each protein a cell holds (`protein_counts`): the paper whose table the cell drawn to scale is filled from, and an estimate of how
+    # many proteins a volume of cell holds, by another way, to set beside its sum.
+    "soufi2015": {
+        "pmc": "PMC4332353", "doi": "10.3389/fmicb.2015.00103", "licence": "CC BY",
+        "holds": [
+            r"The E\. coli BW25113 strain was employed in all experiments conducted in this study",
+            r"E\. coli cells were grown in minimal M9 media supplemented with 0\.5% glucose at an OD600 = 0\.5 \(TP3\) and 1\.0 \(TP5\)",
+            r"The total number of cells counted via FACS \(N ?cells ?\), was used to calculate the absolute protein copy numb",
+            r"Elongation factor Tu1 was found to be the most abundant protein with 327,934 and 301,731 ?copies per cell at TP3 and TP5",
+        ],
+    },
+    "milo2013": {"pmc": "PMC3910158", "doi": "10.1002/bies.201300066", "licence": "CC BY",
+                 "holds": [r"we estimate a range of 2–4 million proteins per cubic micron \(i\.e\. 1 fL\) in bacteria, yeast, and mammalian cells"]},
+    "dolgalev2023": {"pmc": "PMC9916689", "doi": "10.3390/ijms24032081", "licence": "CC BY",
+                     "text": "Dolgalev GV, Safonov TA, Arzumanian VA, Kiseleva OI, Poverennaya EV (2023) Estimating total quantitative protein content in Escherichia coli and in cells of two other kinds (the title shortened here; doi:10.3390/ijms24032081). International journal of molecular sciences 24:2081.",
+                     "holds": [r"with 7 studies for each model organism", r"cells contain from one to three million protein molecules per µm ?3"]},
     "urich2008": {
         "pmc": "PMC2424134", "doi": "10.1371/journal.pone.0002527", "licence": "CC BY",
         "text": "Urich T, Lanzén A, Qi J, Huson DH, Schleper C, Schuster SC (2008) Simultaneous assessment of soil microbial community structure and function through analysis of the meta-transcriptome. PLoS One 3:e2527.",
@@ -145,6 +169,31 @@ PAPERS = {
                      "holds": [r"Diameters of the LP ring complex, the S ring, the M ring, and the C ring are ~25 nm, ~24\.5 nm, ~30 nm, and ~45 nm, respectively, in Salmonella", r"can accommodate about 10 stator units around a rotor in E\. coli and Salmonella",
                                r"The Salmonella hook is formed by about 120 copies of the hook protein FlgE", r"The MS ring is composed of the transmembrane protein FliF", r"FliG, FliM, and FliN form the C ring on the cytoplasmic face of the MS ring", r"with a 12 FliH to 6 FliI to 1 FliJ stoichiometry"]},
 }
+# The table of copies: the paper's supplement, its table S2, the column of the growing cells (the third time point, OD600 0.5). The headers of that
+# sheet do not all say what stands under them, so the column is held to two numbers the paper gives elsewhere: the sum of its table S5 for that
+# time, and the copies of EF-Tu in the text.
+SOUFI = {"file": "soufi2015_supplement.zip", "book": ("DataSheet1.ZIP", "Supplementary_Tables S1-S9.xlsx"), "sheet": "S2", "ids": 0, "copies": 19, "header": "CN (Avg) Rep2AvgLog", "sums": ("S5", "TP3"), "pinned": ("P0CE47", 327934)}
+# The cell that the copies stand for, as another paper measured the same strain in the same medium at the same density (Volkmer and Heinemann 2011, Table 1, "glucose").
+# The machines whose chains stand together in the slice of the cell drawn to scale, each at the places that the viewer's own measure of a Protein
+# Data Bank entry gives them (data/catalogue/measures): those with a count for every chain of the piece. The entry's entities, as genes. Left out:
+# the ATP synthase and the efflux pump, for which the table has no count of a part that the whole does not stand without (the ring, AcrB).
+TOGETHER = [
+    {"id": "rna-polymerase", "label": "RNA polymerase", "plural": "RNA polymerases", "piece": "two alpha chains, beta and beta'", "measure": "ecoli.rna-polymerase.json", "entry": "6P1K", "genes": {"1": "rpoA", "2": "rpoB", "3": "rpoC"}},
+    {"id": "chaperonin", "label": "GroEL with GroES", "plural": "chaperonins of GroEL with GroES", "piece": "capped at both ends", "measure": "ecoli.chaperonin.json", "entry": "8BKZ", "genes": {"1": "groEL", "2": "groES"}},
+    {"id": "clpxp", "label": "ClpXP protease", "plural": "ClpXP proteases", "piece": "one ring of ClpX", "measure": "ecoli.clpxp.json", "entry": "8E91", "genes": {"1": "clpX", "2": "clpP"}},
+    {"id": "dna-gyrase", "label": "DNA gyrase", "plural": "DNA gyrases", "piece": "without DNA", "measure": "ecoli.dna-gyrase.json", "entry": "9GBV", "genes": {"1": "gyrA", "2": "gyrB"}},
+    {"id": "lon", "label": "Lon protease", "plural": "Lon proteases", "piece": "a ring of six", "measure": "ecoli.lon.json", "entry": "6U5Z", "genes": {"1": "lon"}},
+    {"id": "porin-f", "label": "OmpF porin", "plural": "OmpF porins", "piece": "three barrels", "measure": "ecoli.porin.json", "entry": "2OMF-assembly1", "genes": {"1": "ompF"}, "up": [0, 0, 1]},
+    {"id": "porin-c", "label": "OmpC porin", "plural": "OmpC porins", "piece": "three barrels", "measure": "ecoli.porin.json", "entry": "2J1N-assembly1", "genes": {"1": "ompC"}, "up": [0, 0, 1]},
+]
+# Which side of the chromosome's region they keep to, as one paper saw it in growing cells.
+NUCLEOID = {"outside": ["ribosomes"], "inside": ["rna-polymerase"], "sources": ["zhu2020"]}
+COUNTED_CELL = {"strain": "K-12 BW25113", "medium": "a minimal medium (M9) with 0.5% glucose", "when": "while they grew, at an optical density (OD600) of 0.5", "volume_um3": 3.2, "length_um": 3.0, "across_um": 1.4, "growth_per_hour": 0.6, "sources": ["soufi2015", "volkmer2011"]}
+# Two other studies, of cells grown otherwise, whose shares alone PaxDb gives: set beside the table, and nothing of them kept but how far they lie from it.
+BESIDE = {
+    "arike2012": {"file": "511145-Ecoli_iBAQ_arike_2012.txt", "who": "Arike and others (2012)", "cells": "grown at a held rate in a chemostat", "text": "Arike and others (2012) Comparison and applications of label-free absolute proteome quantification methods on Escherichia coli. J Proteomics 75:5437–5448. Read as PaxDb's dataset of it (release 6.1)", "doi": "10.1016/j.jprot.2012.06.020"},
+    "wisniewski2014": {"file": "511145-E_coli_Wisniewski_2014_cpc.txt", "who": "Wiśniewski and Rakus (2014)", "cells": "at rest, their growth over", "text": "Wiśniewski and Rakus (2014) Multi-enzyme digestion FASP and the 'Total Protein Approach'-based absolute quantification of the Escherichia coli proteome. J Proteomics 109:322–331. Read as PaxDb's dataset of it (release 6.1)", "doi": "10.1016/j.jprot.2014.07.012"},
+}
 RIBOSOMES_DRAWN = 6800  # the low end of the range the paper gives
 
 # Open papers whose numbers alone the species file takes, by the user's ruling of 16 November 2026
@@ -183,7 +232,7 @@ SHELF_FACTS = [
     {"label": "Nucleoid's size", "value": "in cells of strain SM6 growing very slowly at 30 °C (a doubling time of 147 minutes), from where single molecules of the DNA's packing protein HU were seen: a rod with round ends, 1.7 µm long from tip to tip and of 0.18 µm radius, and so 0.36 µm across, fitted to the average of cells 2.3 to 2.5 µm long; after two days without growth, 1.2 µm long and of 0.21 µm radius. The paper names the strain and not which E. coli it was made from", "sources": ["zhu2020"]},
 ]
 SHELF_SOURCES = {
-    "zhu2020": {"text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group. Read as Europe PMC full text PMC7298701.", "doi": "10.1128/mBio.00143-20", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
+    "zhu2020": {"text": "Zhu, Mustafi and Weisshaar (2020) Biophysical Properties of Escherichia coli Cytoplasm in Stationary Phase by Superresolution Fluorescence Microscopy. mBio 11(3):e00143-20. Its Fig. 7 and the table of the nucleoid's parameters; the slowly growing cells are of an earlier study of the same group; and its Fig. 2 and the text on it, where the DNA, the RNA polymerases and the ribosomes stand in growing cells. Read as Europe PMC full text PMC7298701.", "doi": "10.1128/mBio.00143-20", "licence": "CC BY 4.0, as the article states", "class": "permissive", "accessed": "2026-12-23"},
 }
 
 SOURCES = {
@@ -192,6 +241,7 @@ SOURCES = {
         "licence": "CC BY 4.0",
     },
     NCBI: {"what": f"NCBI's summary of the genome record {GENOME} (Escherichia coli K-12 substrain MG1655): its title, length and topology; and GenBank's statement on the use of its data. No sequence was downloaded", "licence": "NCBI places no restrictions on the use or distribution of the GenBank data"},
+    COPIES_AT: {"what": "How many of each protein an E. coli cell holds: the supplement of Soufi and others 2015 from Europe PMC, and PaxDb's datasets (release 6.1) of two other studies, for their shares alone", "licence": "CC BY for the paper and its supplement, as its record at Europe PMC states; CC BY 4.0 for PaxDb, as its home page declares"},
     TERMS: {"what": "The pages on which two databases of this organism state their terms, read before deciding that nothing is taken from them: BioCyc's page on downloads (for EcoCyc) and the front page of STEPdb", "licence": "Each page is its owner's: kept as the record of what was read"},
     PAPERS_AT: {"what": "Open papers from Europe PMC, each as its record there (with its licence) and its full text: for the cell's size and volume, the number of its ribosomes, its flagella and its fimbriae, and the parts of the flagellar motor", "licence": "CC BY, each as its record at Europe PMC states"},
 }
@@ -326,6 +376,9 @@ def requests():
     for key, paper in PAPERS.items():
         add(PAPERS_AT, f"{key}_record.json", f"{EPMC}/search?format=json&resultType=core&query=PMCID:{paper['pmc']}", "the paper's record at Europe PMC, with its licence", contains=paper["pmc"])
         add(PAPERS_AT, f"{key}_fulltext.xml", f"{EPMC}/{paper['pmc']}/fullTextXML", "the paper's full text", contains="<article")
+    add(COPIES_AT, SOUFI["file"], f"{EPMC}/{PAPERS['soufi2015']['pmc']}/supplementaryFiles?includeInlineImage=false", "the paper's supplement, which holds its table S2 of copies per cell")
+    for study in BESIDE.values():
+        add(COPIES_AT, study["file"], f"https://pax-db.org/downloads/latest/datasets/511145/{study['file']}", "PaxDb's dataset of the study: each protein's share, in parts per million", contains="#name:")
     return out
 
 
@@ -355,6 +408,105 @@ def paper_tables(d, key):
         if not re.search(pattern, text):
             raise SystemExit(f"{key}: the saved tables no longer hold what a number rests on ({pattern})")
     return text
+
+
+def side_of(place):
+    """Where a kind stands in the cell drawn to scale (schema/SPECIES_SHAPES.md, "The cell's proteins by kind"), from its shelf and side. This file's
+    reading: one stated at the outer membrane with no side is set on that membrane's inner face."""
+    shelf, side = place["shelf"], place["side"]
+    if shelf == "outer":
+        return {"in": "outer", "outside": "outside"}.get(side, "on outer")
+    if shelf is None or side == "not known":
+        return "not known"
+    return {"in": "in", "inside": "inside", "outside": "between"}[side]
+
+
+def protein_counts(d, entries, placed, filing, locus, gene):
+    """`cell.parts.proteins`: how many of each kind a growing cell holds by one paper's table, which cell that was, and how far two other
+    studies' shares lie from it. Also what was counted, for the notes."""
+    COPIES.terms_checked(filing.terms)
+    # PaxDb names its licence in the page's machine-readable description, which is no running text.
+    if not re.search(r'"license":\s*"https://creativecommons\.org/licenses/by/4\.0/?"', d.text(PAXDB_TERMS, "paxdb_home.html")):
+        raise SystemExit("PaxDb's home page no longer names the licence of its data as it was read")
+    path = d.path(COPIES_AT, SOUFI["file"])
+    header, *rows = COPIES.sheet(path, SOUFI["sheet"], inside=SOUFI["book"])
+    ids, value = SOUFI["ids"], SOUFI["copies"]
+    if header[ids] != "Protein IDs" or header[value] != SOUFI["header"]:
+        raise SystemExit(f"the table of copies has other columns: {header[ids]!r}, {header[value]!r}")
+    where, when = SOUFI["sums"]
+    stated = next(float(row[1]) for row in COPIES.sheet(path, where, inside=SOUFI["book"]) if row and row[0] == when)
+    total = sum(COPIES.number(row[value] if len(row) > value else None) or 0 for row in rows)
+    if abs(total - stated) > 1:
+        raise SystemExit(f"the column of copies sums to {total:,.0f}, and the paper's table {where} says {stated:,.0f} for that time")
+    copies, left = COPIES.joined(rows, set(entries), ids, value)
+    accession, pinned = SOUFI["pinned"]
+    if round(copies[accession]) != pinned:
+        raise SystemExit(f"the table gives {copies[accession]:,.0f} copies of {gene(accession)}, and the paper's text {pinned:,}")
+    terms = {}
+    for accession in entries:
+        terms[accession] = set()
+        for term in filing.entry_terms[accession]:
+            usable = filing.usable(term)
+            if usable:
+                terms[accession] |= filing.up(usable)
+    ribosomal = [a for a in entries if re.match(r"(Large|Small) ribosomal subunit protein ", entries[a]["name"])]
+    named = lambda a: f"{entries[a]['name']} ({entries[a]['gene']})" if entries[a]["gene"] else entries[a]["name"]
+    kinds = COPIES.kinds(entries, copies, lambda a: side_of(placed[a]), terms.__getitem__, ribosomal, named)
+    kinds["ribosomal"].update({"drawn": "median", "sources": ["soufi2015"]})
+    by_locus = {name: accession for accession, name in locus.items() if name}
+    beside = []
+    for key, study in BESIDE.items():
+        lines = [line.split("\t") for line in d.text(COPIES_AT, study["file"]).splitlines() if line.strip() and not line.startswith("#")]
+        shares = {by_locus[row[1].split(".")[-1]]: float(row[2]) for row in lines if row[1].split(".")[-1] in by_locus}
+        beside.append({"source": key, "who": study["who"], "cells": study["cells"], **COPIES.compared(copies, shares)})
+    of_gene = {entries[a]["gene"]: a for a in entries if entries[a]["gene"]}
+    kinds.update({"together": COPIES.together(TOGETHER, kinds["rows"], lambda name: named(of_gene[name]), MEASURES), "nucleoid": NUCLEOID, "compared": beside, "sources": ["soufi2015"]})
+    at = lambda *sides: round(sum(row[1] for row in kinds["rows"] if row[4] in sides))
+    volume = COUNTED_CELL["volume_um3"]
+    return {
+        "count": round(sum(copies.values())),
+        "membrane": at("in"),
+        "outer": at("outer", "on outer", "outside"),
+        "membrane_from": "the proteins that the species' own shelves place in the inner membrane; those placed in the outer membrane, on it or outside it; one stated at the outer membrane with no side is set on its inner face",
+        "counted_in": COUNTED_CELL,
+        "totals": totals_of(d),
+        "sources": ["soufi2015"],
+        "kinds": kinds,
+    }, {"rows": len(rows), "joined": len(copies), "copies": sum(copies.values()), "table": total, "left": left, "per_um3": sum(copies.values()) / volume, "jobs": {job["id"]: at_job(kinds, job["id"]) for job in kinds["jobs"]}, "sides": {side: [sum(1 for row in kinds["rows"] if row[4] == side), at(side)] for side in sorted({row[4] for row in kinds["rows"]})}, "beside": beside, "ribosomal": kinds["ribosomal"]}
+
+
+def totals_of(d):
+    """What a review's Table 1 gives as the total copies of protein in one E. coli cell: a row for each study it sets side by side."""
+    root = ET.fromstring(d.text(PAPERS_AT, "dolgalev2023_fulltext.xml"))
+    words = lambda item: re.sub(r"\s+", " ", "".join(item.itertext())).strip()
+    table = next(item for item in root.iter("table-wrap") if words(item.find("label")) == "Table 1")
+    header = [words(cell) for cell in table.find(".//thead").iter() if cell.tag in ("td", "th")]
+    study, total, found, organism = header.index("Study"), header.index("Total Protein Copies per Cell"), [], None
+    for row in table.find(".//tbody").iter("tr"):
+        cells = [words(cell) for cell in row if cell.tag in ("td", "th")]
+        if len(cells) == len(header):
+            organism = cells.pop(0) # it stands once for all of its rows
+        elif len(cells) == 1:
+            organism = cells[0]
+            continue
+        if organism == "E. coli":
+            found.append((cells[study - 1], int(cells[total - 1].replace(",", ""))))
+    if len(found) != 7 or max(found, key=lambda item: item[1])[0] != "Soufi et al., 2015":
+        raise SystemExit(f"the review's table is not as it was read: {found}")
+    return {"source": "dolgalev2023", "studies": len(found), "least": min(total for _, total in found), "most": max(total for _, total in found), "this": "the most"}
+
+
+def copies_said(proteins, counted):
+    """The cell's protein molecules in words: the count, the cell it was made in, and what stands beside it."""
+    cell, beside = proteins["counted_in"], proteins["kinds"]["compared"]
+    return (f"about {proteins['count'] / 1e6:.1f} million in one cell of strain {cell['strain'].split()[-1]} grown in {cell['medium']}, counted {cell['when']}: the sum of the estimates that one study gives for {counted['joined']:,} of the {proteins['kinds']['of']:,} proteins. "
+            f"Another study measured such cells at {cell['volume_um3']} femtolitres, {cell['length_um']:g} by {cell['across_um']} µm, growing at {cell['growth_per_hour']:g} an hour; that makes {counted['per_um3'] / 1e6:.1f} million in a cubic micrometre, where one review works out 2 to 4 million from what cells are made of, and another 1 to 3 million. "
+            f"One study is an indication, and this one counts the most of the {proteins['totals']['studies']} that the second review sets side by side: from about {proteins['totals']['least']:,} to {proteins['totals']['most'] / 1e6:.1f} million in a cell, in other strains and media and by other ways of counting. For single proteins, two others give shares that differ from it by {beside[0]['median_fold']:g} and {beside[1]['median_fold']:g} times at the middle, and by up to {beside[0]['nine_in_ten_fold']:g} and {beside[1]['nine_in_ten_fold']:g} times for nine in ten")
+
+
+def at_job(kinds, job):
+    rows = [row for row in kinds["rows"] if row[3] == job]
+    return [len(rows), round(sum(row[1] for row in rows))]
 
 
 def check_terms(d):
@@ -727,6 +879,13 @@ def build(datasets_folder, snapshot):
         **RIBOSOME.sources(),
         **SHELF_SOURCES,
     }
+    # The proteins by kind that the cell drawn to scale is filled with (schema/SPECIES_SHAPES.md, "The cell's proteins by kind").
+    proteins, counted = protein_counts(d, entries, placed, filing, locus, gene)
+    machine_sources = json.loads(MACHINE_SOURCES.read_text(encoding="utf-8"))["sources"]
+    for item in proteins["kinds"]["together"]:
+        species_sources.update({key_: {name: value for name, value in machine_sources[key_].items() if name != "saved"} for key_ in item["sources"]})
+    for key_, study in BESIDE.items():
+        species_sources[key_] = {"text": study["text"], "doi": study["doi"], "url": "https://pax-db.org/", "licence": "CC BY 4.0, as PaxDb's home page declares for its data", "class": "permissive", "accessed": d.day(COPIES_AT, study["file"])}
     # The envelope's widths (schema/SPECIES_SHAPES.md, `envelope`): numbers alone, each with where it stands in the paper.
     envelope = {**ENVELOPE, "sources": ["matias2003"], "read": {"source": "matias2003", "where": "Table 1, the row for E. coli K-12: the thickness of the plasma membrane, the peptidoglycan and the outer membrane, the periplasmic width, and the distance between the peptidoglycan and the outer membrane, each the mean of eight measurements made on the least deformed regions of the sections; that the last two run between the facing surfaces is this viewer's reading"}}
     # The appendages (schema/SPECIES.md): each number is a fact below, with its source.
@@ -789,7 +948,7 @@ def build(datasets_folder, snapshot):
         "group": "Bacteria",
         "order": 50,
         "default": False,
-        "made": made,
+        "made": d.last_day(), # with the copies, which the other files do not hold
         "modelled": {"state": "proposed", "text": "The project's record adds it as a data-only organism, for a proposed track whose first stage is bacterial chemotaxis in a well-mixed cell; the track is on hold (decision D179, 15 November 2026). Nothing of it is in the engine: no organism definition, no model and no run.", "record": [{"path": "docs/history/DECISIONS_D001_D400.md", "where": "D179: The FEP track's decisions: on hold, E. coli as data only"}]},  # the record behind the word (schema/ENTRIES.md)
         "levels": [
             {"id": "molecules"},
@@ -805,6 +964,7 @@ def build(datasets_folder, snapshot):
                 {"label": "Inside", "value": "a bacterium, with no nucleus: its chromosome lies in a region of the cytoplasm that no membrane surrounds", "sources": ["uniprot"]},
                 {"label": "Chromosome", "value": f"one circle of {genome_length:,} base pairs", "sources": ["genbank"]},
                 {"label": "Proteins", "value": f"{len(entries):,} in UniProt's reference proteome of strain K-12, every one with a reviewed entry", "sources": ["uniprot"]},
+                {"label": "Protein molecules", "value": copies_said(proteins, counted), "sources": ["soufi2015", "volkmer2011", "milo2013", "dolgalev2023", *BESIDE]},
                 {"label": "Ribosome's size", "value": RIBOSOME.fact(own=True), "sources": list(RIBOSOME.sources())},
                 {"label": "Ribosomes", "value": "between 6,800 and 72,000 in a cell, depending on its phase of growth, as one open paper sums up earlier estimates", "sources": ["urich2008"]},
                 {"label": "Movement", "value": "swims with flagella that grow all over its surface, or does not move", "sources": ["uniprot"]},
@@ -821,13 +981,13 @@ def build(datasets_folder, snapshot):
                 *SHELF_FACTS,
             ],
             # `shelf`: what the Machines view's shelf of cell structures holds; the Cell view does not read it.
-            "parts": {"membranes": 2, "wall": True, "nucleus": False, "chromosome_kbp": round(genome_length / 1000), "ribosomes": RIBOSOMES_DRAWN, "appendages": appendages, "envelope": envelope, "ribosome": RIBOSOME.part(), "shelf": ["nucleoid", "flagella", "envelope"]},
+            "parts": {"membranes": 2, "wall": True, "nucleus": False, "chromosome_kbp": round(genome_length / 1000), "ribosomes": RIBOSOMES_DRAWN, "appendages": appendages, "envelope": envelope, "proteins": proteins, "ribosome": RIBOSOME.part(), "shelf": ["nucleoid", "flagella", "envelope"]},
             "capabilities": capabilities,
         },
         "capability_sources": {key_: ["uniprot"] for key_ in capabilities if key_ not in ("cap.grn", "cap.replacement", "cap.mechanics", "cap.sheet", "cap.repair", "cap.junctions")} | {"cap.junctions": ["uniprot"]},
         "sources": species_sources,
     }
-    species_text = json.dumps(species, indent=1, ensure_ascii=False) + "\n"
+    species_text = COPIES.dump_rows(species, proteins["kinds"]["rows"], lambda mark: {**species, "cell": {**species["cell"], "parts": {**species["cell"]["parts"], "proteins": {**proteins, "kinds": {**proteins["kinds"], "rows": mark}}}}}, "species' kinds of protein")
 
     # --- the atlas file -----------------------------------------------------------------------
     findings = Counter(unit["finding"] for unit in units.values())
@@ -870,7 +1030,7 @@ f"{len(M.BACTERIAL_CHANNELS)} further signatures, of the channels a bacterium co
         "channels": channel_hits, "p_type": own["p_type"], "proteasome": by_gene(proteasome), "control": control, "genome_length": genome_length,
         "moved": {"proteins": by_gene(moved), "behind": dict(moved_behind), "lipid_anchors_first_stated_at": dict(anchored), "cell_membrane_on_inner": plain_words, "membrane_not_named": unnamed},
         "beside": {gene(accession): [family["of"], asked_by] for accession, (family, asked_by) in beside.items()}, "highlights": len(highlight_rows),
-        "pointers": pointers, "two_component": two_component, "f_plasmid_genes": f_plasmid, "papers": {key_: paper_cite(d, key_) for key_ in PAPERS}, "isoforms": {gene(a): entry["isoforms"] for a, entry in entries.items() if entry["isoforms"] > 1},
+        "protein_copies": counted, "pointers": pointers, "two_component": two_component, "f_plasmid_genes": f_plasmid, "papers": {key_: paper_cite(d, key_) for key_ in PAPERS}, "isoforms": {gene(a): entry["isoforms"] for a, entry in entries.items() if entry["isoforms"] > 1},
         "per_protein": {protein: [key(placed[protein]["shelf"]), placed[protein]["side"], placed[protein]["basis"], placed[protein]["rule"]] for protein in sequence},
     }
     files_out = {"shelves": body, "table": table, "species": species_text, "atlas": atlas_text}

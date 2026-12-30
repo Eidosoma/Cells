@@ -17,11 +17,13 @@
 
 import * as THREE from "../three.js";
 import { disposeTree, CURVES } from "../core/stage.js";
-import { heldByCard, PIECES_MS, shadersOf } from "../core/making.js";
+import { heldByCard, LATER, PIECES_MS, shadersOf, together } from "../core/making.js";
 import { waits } from "../core/waits.js";
 import { makeEnvironment, makeStudio } from "../core/environment.js";
 import { LookTrial } from "../core/look_trial.js";
 import { CELL_LEVELS, CellFinery } from "./cell_levels.js";
+import { Living, livingAsked, ORGANELLE } from "./cell_living.js";
+import { RoadKnob, takes } from "./cell_road.js";
 import { R, CUT } from "./cell_parts.js";
 import { Hold, patience } from "./cell_hold.js";
 import { CellSize } from "./cell_sizes.js";
@@ -33,6 +35,7 @@ import { proteinJobs, proteinKey, proteinNamed, proteinPanel } from "./protein_w
 import { REF, cellAcross } from "./shapes.js";
 import { buildOutline } from "./outline_parts.js";
 import { Bodies } from "./body_stops.js";
+import { hasLife, Lifetime, lifetimeOf } from "./life_play.js";
 import { middle, words } from "./cell_scenery.js";
 import { structureAbsence, structureDoors } from "./cell_structures.js";
 import { CellFlux, FLUX_SWITCH } from "../layers/cellflux.js";
@@ -165,11 +168,13 @@ export class CellLens {
     this.together = null;
     this.colourBy = "biology";
     this.sizeMode = SIZE_MODES.includes(size) ? size : SIZE_MODES[0];
+    this.addressed = Boolean(size); // whether the page's address says how it opens: its first picture is then the page's own
     this.built = false; // whether anything is drawn
     this.unmade = null; // the size of the cell not shown (cell_sizes.js), until all of it is drawn
     this.sizeAhead = null; // how to call off its drawing (`aheadOfSize`), or null
     this.sizeAsked = null; // that size, where the visitor chose it before it was drawn (`askSize`), or null
     this.sizeWait = null; // and what the page's bar is told of it (core/waits.js)
+    this.crowdDue = null; // the proteins that the page's first picture did not wait for (`crowdOf`), until they stand
     this.held = null; // while the picture of the species before still stands (cell_hold.js), or null
     this.activeStop = "cell";
     this.dustFade = 1;
@@ -194,15 +199,20 @@ export class CellLens {
     });
     // The quality level may change while the lens is shown (core/quality.js): what it adds to this view is the cell's dress (cell_levels.js).
     this.finery = new CellFinery(this);
+    // A living cell, where the address asks for one (cell_living.js).
+    const living = livingAsked();
+    this.living = living && new Living(this, living);
     this.stopLevel = stage.onLevel?.(() => this.active && (this.redress(), this.bodies.settle()));
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
     this.sheetAhead = null; // how to call off what is being made of the sheet before anybody goes there (`aheadOfSheet`), or null
+    this.hurried = null; // that same, once it has been put before the rest
     this.arrival = null; // the change to the sheet that a visitor waits for there, or null
     this.wayOut = null; // the picture of the finished cell whose way out is made ready (`holdWay`), or null
     this.maker = (level) => this.making(level);
     // The way out past the sheet: the organ and the body as figures, where there are any, and the ring that says where the sheet lies (body_stops.js).
     this.bodies = new Bodies(this);
+    this.lifetime = lifetimeOf(this); // the frog's life as one changing form, only where the address asks for it: it answers for the lens where it has an answer (life_play.js, `speaks`)
     this.fill = new THREE.DirectionalLight(0xffffff, 0.7);
     this.fill.position.set(-70, 25, -40);
     this.root.add(this.fill);
@@ -281,6 +291,40 @@ export class CellLens {
   /** The stage shown, or the one a plain change under way is going to. */
   get stageShown() {
     return this.change?.to ?? this.stageId;
+  }
+
+  /** Where the visitor stands, for the browser's back to bring back (viewer.js): the stage, the eye and the flux; of the species' life its second. */
+  get place() {
+    const { rig } = this.stage;
+    return this.lifetime?.on ? { life: this.lifetime.at } : { stage: this.stageShown, stop: this.change?.level ?? this.activeStop, view: this.change || this.machine?.open ? null : (rig.flight?.to ?? rig.view()), flux: this.flux.on };
+  }
+
+  /** Stand there again: at the stop itself where no eye was kept, and at the stage the species opens on where none is named. */
+  setPlace({ stage = null, stop = "cell", view = null, flux = false } = {}) {
+    const next = stage ?? openingStage(this.file);
+    this.activeStop = stop;
+    this.change = null;
+    this.pictureWeight = 1;
+    if (next !== this.stageId) this.enterStage(next);
+    else {
+      this.seekStrip(next);
+      if (this.active) this.enter();
+    }
+    if (this.active && view) {
+      this.stage.rig.limits.minDistance = 0.03 * Math.min(1, this.u); // as on the way to a stop: what holds the eye off is worked out where it stands
+      this.stage.rig.setView(view);
+    }
+    if (!this.active) return;
+    this.flux.setOn(flux);
+    this.fades(true);
+  }
+
+  /** The species' whole life as one changing form, begun or left as the page asks (viewer.js; life_play.js): made at the first asking. */
+  setLife(on, { play = false, stage = null, place = null } = {}) {
+    if (!on) return void this.lifetime?.leaveFor(place);
+    this.lifetime ??= new Lifetime(this);
+    if (play) this.lifetime.from = place;
+    this.lifetime.begin(place?.life ?? stage, play);
   }
 
   /** Build the species at a stage now, keeping the visitor's cell type where the stage has it; `seek`: the strip's playhead goes there too. */
@@ -472,7 +516,7 @@ export class CellLens {
     if (this.sizeAsked) this.sizeMode = this.sizeAsked; // chosen for the cell before, and not there yet: this one is drawn in it
     this.askSize(null);
     this.clear();
-    this.build();
+    this.build(opening && this.addressed);
     // A view that opens to scale has the schematic cell's beads as they are in a view that opens on them, and so the same rounder shapes for them.
     if (opening && this.sizeMode !== this.modes[0]) this.unmade ? (this.unmade.moved = true) : this.animate(0, 0.35, this.cells[this.modes[0]]);
     // Stay at the same level where the species has it; else at its largest.
@@ -563,7 +607,7 @@ export class CellLens {
     this.flux.clear();
     this.leaveSheet();
     this.leaveSize();
-    this.unmade = null;
+    this.unmade = this.crowdDue = null;
     this.wayOut = null;
     this.sheetFinery?.clear();
     this.finery.clear();
@@ -592,7 +636,8 @@ export class CellLens {
     return cellContext(this, zone);
   }
 
-  build() {
+  /** `first`: for the page's first picture, which does not wait for all of a crowded cell. */
+  build(first = false) {
     const species = this.species, u = this.u;
     const notesOf = (level) => (level?.notes || []).map((item) => (typeof item === "string" ? { text: item } : item));
     // The cell, in each size mode it is drawn in: at once in the one shown. It is built in its own frame and scaled to its size.
@@ -602,9 +647,13 @@ export class CellLens {
     const sizes = this.modes.map((mode) => new CellSize(this, mode, cell));
     this.cells = Object.fromEntries(sizes.map(({ mode, handles }) => [mode, handles]));
     for (const size of sizes) {
-      if (size.mode === this.sizeMode) whole(size.drawing());
-      else this.unmade = Object.assign(size, { pieces: this.otherSize(size) });
+      if (size.mode === this.sizeMode) {
+        whole(size.drawing(first));
+        const { crowd } = size.handles;
+        if (crowd?.coming) this.crowdDue = { crowd, pieces: this.crowdOf(crowd) };
+      } else this.unmade = Object.assign(size, { pieces: this.otherSize(size) });
     }
+    if (first) this.unmade?.borrow("reach", this.cells[this.sizeMode]); // how far out the camera may go is asked of both sizes: one with threads was else drawn twice before the first picture
     // A sheet of the species' own cells, where it forms one.
     this.sheet = null;
     const tissue = this.levels.tissue;
@@ -632,12 +681,66 @@ export class CellLens {
     this.flux.build();
   }
 
+  // ------------------------------------------------------------ the proteins of the first picture
+
+  /** The tens of thousands of proteins that the page's first picture did not wait for, in pieces (core/making.js): each put in its place while their shader is made, then all held by the card. */
+  *crowdOf(crowd) {
+    const { renderer, camera } = this.stage, { part } = crowd;
+    const ofTheCard = function* (pieces) {
+      try {
+        yield* pieces;
+      } catch (error) {
+        if (!renderer.getContext().isContextLost()) throw error; // lost meanwhile: it is given them with the picture, once it is back
+      }
+    };
+    try {
+      yield* together(crowd.coming, ofTheCard(shadersOf(renderer, part.group.children, this.drawnHow)));
+      yield* ofTheCard(heldByCard(renderer, camera, part.meshes.map(({ geometry }) => geometry)));
+    } finally {
+      this.crowdDue.pieces = null;
+      this.stage.invalidate(); // the frame in which they begin to grow: with nothing left to make and the cell standing, none would come
+    }
+  }
+
+  /**
+   * At each frame until they stand: first they are made, before all else that is made ahead, in the frames and between them; then they grow
+   * into the picture (`grow`, parts/proteins_crowd.js). The page is not at rest before that, and its bar says so. Returns whether they grow.
+   */
+  aheadOfCrowd() {
+    const { crowdDue: due, stage } = this;
+    this.crowdWait ??= waits.begin("the cell's proteins");
+    if (due.pieces) {
+      if (!this.crowdAhead || this.crowdAhead.gone) {
+        const ahead = (this.crowdAhead = stage.meanwhile(due.pieces));
+        this.between(due.pieces, () => this.crowdAhead === ahead && Boolean(due.pieces));
+      }
+      // A frame that draws nothing has time for them. One that draws would be long with them: there the time between two frames has to do, where the browser tells of it (Safari does not).
+      this.crowdAhead.first(globalThis.requestIdleCallback && (stage.moving || stage.needsRender) ? 1 : 2 * PIECES_MS);
+      return false;
+    }
+    if (due.crowd.part.grow(stage.reducedMotion || stage.rig.instant)) return true;
+    this.crowdDue = null;
+    this.leaveCrowd();
+    if (this.selected === "scale.cell") this.onPanel?.(); // it says how many stand
+    return true;
+  }
+
+  leaveCrowd() {
+    this.crowdAhead?.();
+    this.crowdWait?.end();
+    this.crowdAhead = this.crowdWait = null;
+  }
+
   // ------------------------------------------------------------ the size not shown, made ahead
 
   /** The size not shown in pieces (core/making.js): drawn, and then as the one shown is, in the page's colours and the level's dress. It shows nowhere: its zones have no strength. */
   *otherSize(size) {
     const { byEntity, modes, finery, stage } = this;
     yield* size.drawing();
+    if (size.borrowed) {
+      this.setRanges();
+      if (this.active) stage.rig.limits.maxDistance = this.maxDistance;
+    }
     if (this.painted) {
       for (const zone of size.zones) colourZone(zone, this.painted, this.colourBy);
       if (size.moved) this.animate(0, 0.35, size.handles); // `draw`
@@ -658,14 +761,19 @@ export class CellLens {
   aheadOfSize() {
     if (this.sizeAhead?.gone) this.sizeAhead = null; // the card was lost under it: gone on with
     if (this.sizeAhead) return;
-    const { pieces } = this.unmade, ahead = (this.sizeAhead = this.stage.meanwhile(pieces)), wanted = () => this.sizeAhead === ahead && this.unmade?.pieces === pieces;
-    const between = (idle) => {
-      const until = idle.didTimeout ? performance.now() + PIECES_MS : 0; // the frames leave no time over
-      while (wanted() && (idle.timeRemaining() > 1 || performance.now() < until)) pieces.next();
+    const { pieces } = this.unmade, ahead = (this.sizeAhead = this.stage.meanwhile(pieces));
+    ahead.first?.(this.sizeAsked ? ASKED_MS : undefined);
+    this.between(pieces, () => this.sizeAhead === ahead && this.unmade?.pieces === pieces);
+  }
+
+  /** Goes on with `pieces` in the time that two frames leave between them, and a little where they leave none, for as long as they are `wanted`. */
+  between(pieces, wanted) {
+    const later = () => wanted() && globalThis.requestIdleCallback?.(work, { timeout: PIECES_MS });
+    const work = (idle) => {
+      const until = idle.didTimeout ? performance.now() + PIECES_MS : 0;
+      while (wanted() && (idle.timeRemaining() > 1 || performance.now() < until) && pieces.next().value !== LATER);
       later();
     };
-    const later = () => wanted() && globalThis.requestIdleCallback?.(between, { timeout: PIECES_MS });
-    ahead.first?.(this.sizeAsked ? ASKED_MS : undefined);
     later();
   }
 
@@ -692,12 +800,14 @@ export class CellLens {
   leaveSize() {
     this.sizeAhead?.();
     this.sizeAhead = null;
+    this.leaveCrowd();
   }
 
   /** What is still to be drawn of it drawn at once: something of it is asked for. */
   finishSize() {
     if (this.unmade) whole(this.unmade.pieces);
-    this.leaveSize();
+    this.sizeAhead?.();
+    this.sizeAhead = null;
   }
 
   // ------------------------------------------------------------ the sheet, made ahead
@@ -738,13 +848,16 @@ export class CellLens {
     if (this.sheetAhead?.gone) this.sheetAhead = null; // the card was lost under it: begun anew
     if (there) {
       if (sheet.ready && !sheetFinery.due) return;
+      if (this.living && sheet.ready && sheet.drawn && stage.rig.instant) return void (this.sheetAhead ??= stage.meanwhile(this.dressSheet())); // with transitions off a change waits for nothing that is made: its dress would never come
       this.leaveSheet();
       if (!stage.asked) stage.changeWhenMade((this.arrival = () => this.arrive()));
     } else if (!sheet.ready) {
       sheet.coming = true;
       this.sheetAhead ??= stage.meanwhile(this.holdSheet());
-    } else if (sheetFinery.due) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
+    } else if (this.living && this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay()); // the sheet's dress is waited for with the picture standing; the cell's shaders would hold the page up
+    else if (sheetFinery.due) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
     else if (this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay());
+    if (this.living && this.late && this.hurried !== this.sheetAhead) (this.hurried = this.sheetAhead)?.first(); // somebody waits for the sheet: before all else that is made ahead
   }
 
   /** Whether the visitor is at the sheet before it is made: until it is, the finished cell stands as it did (`fades`). */
@@ -760,6 +873,7 @@ export class CellLens {
     }
     this.redress();
     this.fades(true);
+    if (this.living && this.sheetFinery.due) this.heldNext(); // its dress is still to be made, and is begun from a frame
   }
 
   /** Which picture of the finished cell is shown: its Sizes, its look and whether its colour says a status, whose sketches are other surfaces. */
@@ -770,7 +884,13 @@ export class CellLens {
   *holdSheet() {
     yield* this.sheetPieces();
     this.sheet.ready = true;
+    this.heldNext();
+  }
+
+  /** One list is made. The next is begun from a frame, and a page at rest has none: the living page asks for one. */
+  heldNext() {
     this.sheetAhead = null;
+    if (this.living) this.stage.invalidate();
   }
 
   /** The sheet comes after both sizes of the cell, as it lies in the picture: of two clear things equally far away, the one made first is drawn first. */
@@ -786,17 +906,23 @@ export class CellLens {
 
   /** A solid part has another shader as soon as it is seen through: without this the page stands still for all of them at the first step out, or in where it opened farther out. */
   *holdWay() {
-    const { pictured } = this, shown = [];
-    for (const child of this.cellZone?.root.children ?? []) child.traverseVisible((object) => object.material && !Array.isArray(object.material) && shown.push(object));
-    yield* shadersOf(this.stage.renderer, shown, this.drawnHow);
+    const { pictured, living, stage: { renderer, camera, finish } } = this, shown = [];
+    for (const { root } of living ? this.zones.filter((zone) => zone !== this.sheetZone && this.shows(zone)) : [this.cellZone].filter(Boolean))
+      for (const child of root.children) child.traverseVisible((object) => object.material && !Array.isArray(object.material) && shown.push(object));
+    if (living) {
+      // Somebody who comes in from outside sees it whole first, with its contact shade; what is hidden still is made for no picture before that.
+      yield* shadersOf(renderer, shown, { ...this.drawnHow, turns: undefined });
+      if (finish) yield* finish.making({ traverseVisible: (each) => shown.forEach(each) }, camera, finish.contact);
+    }
+    yield* shadersOf(renderer, shown, this.drawnHow);
     this.wayOut = pictured;
-    this.sheetAhead = null;
+    this.heldNext();
   }
 
   *dressSheet() {
     yield* this.sheetFinery.making(this.stage.level);
     this.sheetFinery.dress();
-    this.sheetAhead = null;
+    this.heldNext();
   }
 
   /** What a shader made ahead depends on, beside its surface (`shadersOf`, core/making.js). */
@@ -1088,7 +1214,7 @@ export class CellLens {
     const species = this.species;
     // What has no place in this species' cell, in the map's own names, each with the species' reason.
     const absent = [...this.absent].map(([id, why]) => ({ entity: this.model.get(id), why })).filter((item) => item.entity?.kind === "capability").map((item) => ({ label: item.entity.label, why: item.why }));
-    return {
+    const said = {
       // Of a species (or a cell type of its own file) that is proposed, planned or designed, nothing is in the engine
       // (the ladder's meaning of those words, schema/ENTRIES.md), so the picture says that in place of the map's caveat about runs.
       // A species' life stages: the strip is the page's one timeline, bound to its journey; while a stage gives way to
@@ -1096,9 +1222,11 @@ export class CellLens {
       timeline: this.journey ? this.stripChrome() : null,
       caveat: this.stageWords() || this.partsWords() || (notInEngine(this.cellType && !this.cellType.own ? this.cellType.modelled : species.modelled) ? `${this.cellType && !this.cellType.own ? `${species.label}, ${this.cellType.label}` : species.label}: nothing of it is in the engine. The picture shows where the capabilities of Cells would have a place in it.` : this.model.raw.caveat),
       // A machine's closer view stands among the levels, below one cell (machine_view.js).
-      rail: this.currentStops.flatMap((stop) => [{ id: stop.id, label: stop.label, title: stop.entity?.plain }, ...(stop.id === "molecule" ? (this.machine?.railStops() ?? []) : [])]),
-      railActive: this.machine?.open && !this.machine?.leaving ? MACHINE_STOP : this.activeStop,
+      road: this.living && (this.living.knob ??= new RoadKnob(this)), // where one stands between them, in a living cell
+      rail: (this.living?.marks ?? this.currentStops).flatMap((stop) => [{ id: stop.id, label: stop.label, title: stop.entity?.plain }, ...(stop.id === "molecule" ? (this.machine?.railStops() ?? []) : [])]),
+      railActive: this.machine?.open && !this.machine?.leaving ? MACHINE_STOP : (this.mark ?? this.activeStop),
       // Where the species has no tissue, organ or body, the rail says so in the species' words.
+      motion: this.living?.motion, // the switch of a living cell's motion, in the Scale card
       railNote: LEVELS.every(({ id }) => this.levels[id]) ? null : species.no_further_levels || null,
       together: (this.model.raw.model_groups || []).map((group) => ({ id: group.id, label: group.label, title: group.description })),
       togetherActive: this.together,
@@ -1129,12 +1257,13 @@ export class CellLens {
           : null,
       },
     };
+    return this.lifetime?.chrome(said) ?? said;
   }
 
-  /** What the strip's timeline is bound with: the journey's Player, its stops and words, and play only where a run fills a span. */
+  /** What the strip's timeline is bound with: the journey's Player, its stops and words, and play only where a run fills a span, or for the species' whole life, where it has one drawn (life_play.js). */
   stripChrome() {
     const player = this.stagePlayer, journey = this.journey;
-    return { player, eventWord: "stage", stops: true, named: this.stage.width >= 760, label: "Life stage", play: player.playing || journey.stretchEnd(player.time) !== null, read: (time) => journey.read(time), onStop: (event) => this.pressStage(event) };
+    return { player, eventWord: "stage", stops: true, named: this.stage.width >= 760, label: "Life stage", play: player.playing || journey.stretchEnd(player.time) !== null, film: !journey.playable && this.onLife && hasLife(this.file) ? { label: `Play the ${this.file.label.toLowerCase()}'s life, drawn as one changing form`, play: () => this.onLife(true) } : null, read: (time) => journey.read(time), onStop: (event) => this.pressStage(event) };
   }
 
   /** The words that stand on the picture while one stage gives way to another, a run's span plays, or the playhead rests on a stage not drawn. */
@@ -1295,7 +1424,7 @@ export class CellLens {
       const enlarged = thin
         ? `Parts are enlarged and few, so each can be seen. In a cell this thin its membrane, its membrane proteins and its ribosomes are drawn near their own size${theirs}; only ions and small molecules are enlarged. The two pictures differ mainly in the crowd of proteins and the small molecules.`
         : `Parts are enlarged and few, so each can be seen: here the membrane is drawn ${times(band)} as thick as it is and its proteins ${times(protein)} their size, and ions and small molecules more; ${drawnRibosomes}${theirs}.`;
-      return [["Schematic", enlarged], ["To scale", scale], ...(crowd?.kinds ? proteinPanel(crowd, this.cellType?.parts || this.species.cell.parts) : [["In a slab under the cut, to scale", slab]])];
+      return [["Schematic", enlarged], ["To scale", scale], ...(crowd?.kinds ? proteinPanel(crowd, this.cellType?.parts || this.species.cell.parts, this.species.sources) : [["In a slab under the cut, to scale", slab]])];
     };
     return {
       card: {
@@ -1346,6 +1475,7 @@ export class CellLens {
     const { stage } = this;
     if (!this.built) this.draw();
     this.active = true;
+    this.living?.enter();
     stage.scene.add(this.root);
     stage.sun.castShadow = false;
     stage.sun.position.set(55, 100, 80);
@@ -1460,18 +1590,22 @@ export class CellLens {
    * is held still for a visitor who asks for less of it.
    */
   lookChrome() {
-    const look = this.stage.look, still = this.stage.decoration.still;
+    const look = this.stage.look, still = this.stage.decoration.still, walks = this.living?.may ? this.living : null, near = ["cell", "molecule"].includes(this.activeStop) ? walks : null, trembling = near?.note() ?? null;
+    const far = Boolean(walks) && !near; // from the sheet outward a living cell stands: nothing of it is seen to move
+    const drifts = !still && !trembling && !near?.stands && !far, shimmers = !still && !near?.stands && !far;
     const notes = [];
     if (look.rich) {
       const { row, gel } = this.finery ?? {};
-      const scenery = this.bodies?.seen ? ["the glass", "the light", row ? "its shadows" : null].filter(Boolean) : [look.on("texture") ? "surface texture" : null, ...(row ? ["the light", "its shadows", gel ? "the gel" : null] : []), look.on("drift") && !still ? "the crowd's slow jostling" : null, look.on("shimmer") && !still ? "the membrane's shimmer" : null].filter(Boolean);
+      const scenery = this.bodies?.seen ? ["the glass", "the light", row ? "its shadows" : null].filter(Boolean) : [look.on("texture") ? "surface texture" : null, ...(row ? ["the light", "its shadows", gel ? "the gel" : null] : []), look.on("drift") && drifts ? "the crowd's slow jostling" : null, look.on("shimmer") && shimmers ? "the membrane's shimmer" : null].filter(Boolean);
       if (scenery.length) {
         const list = scenery.length > 1 ? `${scenery.slice(0, -1).join(", ")} and ${scenery.at(-1)}` : scenery[0];
         notes.push(`${list[0].toUpperCase()}${list.slice(1)} ${scenery.length > 1 ? "are" : "is"} scenery.`);
       }
+      if (trembling) notes.push(trembling);
       if (look.says()) notes.push(look.says());
       if (still && (look.on("drift") || look.on("shimmer"))) notes.push("The crowd and the membrane are held still: this device asks for less motion.");
     }
+    if (this.living?.field.said) notes.push("The field of cells is scenery.");
     return { active: look.choice, notes };
   }
 
@@ -1482,6 +1616,7 @@ export class CellLens {
     stage.rig.limits = { minDistance: 0.03 * Math.min(1, this.u), maxDistance: this.maxDistance, minPolar: 0.1, maxPolar: 2.35 };
     this.stood = { id: this.activeStop, view: this.stopView(this.currentStops.find((stop) => stop.id === this.activeStop)) };
     stage.rig.scales = () => this.wayIn();
+    stage.rig.road = () => (this.active && this.built && !this.machine?.open ? (this.living?.road() ?? null) : null);
     stage.rig.setView(this.stood.view);
     this.buildLabels();
     this.fades(true);
@@ -1497,7 +1632,8 @@ export class CellLens {
   deactivate() {
     this.showNow?.();
     this.active = false;
-    this.stage.rig.scales = null;
+    this.stage.rig.scales = this.stage.rig.road = this.stage.rig.goal = null;
+    this.living?.leave();
     this.stagePlayer.pause(); // a run's span on the strip does not play on behind another view
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);
@@ -1566,11 +1702,10 @@ export class CellLens {
       zoneOf(stop.zone).labels.push(labels.add({ id: stop.entity.id, text: stop.label, anchor: stop.anchor, priority: 300, kind: "scale", lift: 4 }));
     }
     // Notes beside the drawing: what the cell and the sheet stand for, and what the
-    // placeholder outlines are. A narrow screen gets the short form, or none if it is "roomy".
+    // placeholder outlines are. A narrow screen gets the short form, or shows none if it is "roomy" (core/labels.js).
     const narrow = this.stage.width < 600;
     const note = (zoneName, item) => {
-      if (item.roomy && narrow) return;
-      zoneOf(zoneName).labels.push(labels.add({ text: narrow && item.short ? item.short : item.text, anchor: item.anchor, priority: item.priority ?? 280, kind: "note", lift: item.lift ?? 0 }));
+      zoneOf(zoneName).labels.push(labels.add({ text: narrow && item.short ? item.short : item.text, anchor: item.anchor, priority: item.priority ?? 280, kind: "note", lift: item.lift ?? 0, roomy: item.roomy }));
     };
     // What the cell and the sheet stand for sits just under each stop's name: 3 px under it, and each line 4 px under the
     // one before, by the notes' own measured height (their size follows the window: styles.js). These two notes give way
@@ -1590,8 +1725,8 @@ export class CellLens {
       zoneOf("molecules").labels.push(labels.add({ text: `${said}: the close-up shows a pump`, anchor: beside, priority: 289, kind: "note", lift: (label) => -(label.height + 4) }));
     }
     this.machine?.label(labels); // the names of a machine's parts, in its closer view
-    // Past the cell of a species with no further levels: its own sentence, where they would be.
-    if (zoneOf("beyond")) note("beyond", { text: this.species.no_further_levels, anchor: new THREE.Vector3(0, 0, R * 1.9 * u), priority: 290 });
+    // Past the cell of a species with no further levels: its own sentence, where they would be. A narrow screen has it in the Scale's list alone (`railNote`): over the picture it lay on the cell.
+    if (zoneOf("beyond")) note("beyond", { text: this.species.no_further_levels, anchor: new THREE.Vector3(0, 0, R * 1.9 * u), priority: 290, roomy: true });
     this.flux.label(labels); // what the picture says of the flux it shows
   }
 
@@ -1602,7 +1737,7 @@ export class CellLens {
       if (!this.machine?.open || this.machine?.leaving) this.machine?.lookCloser(null)?.then((shown) => shown && this.onShown?.(this.machine?.entry && `machine:${this.machine?.entry.id}`));
       return;
     }
-    const stop = this.currentStops.find((item) => item.id === id);
+    const stop = id === ORGANELLE ? this.living?.organelle() : this.currentStops.find((item) => item.id === id);
     if (!stop) return;
     if (id === "tissue") this.sheetAhead?.first();
     const view = this.stopView(stop);
@@ -1617,7 +1752,7 @@ export class CellLens {
     }
     this.stage.rig.limits.minDistance = 0.03 * Math.min(1, this.u);
     if (immediate) this.stage.rig.setView(view);
-    else this.stage.rig.flyTo(view, 1700);
+    else this.stage.rig.flyTo(view, this.living ? takes(this.stage.rig.distance, view.distance) : 1700);
     this.fades(true);
   }
 
@@ -1779,13 +1914,16 @@ export class CellLens {
       const fade = (own ? veil : (!this.shows(zone) ? 0 : late && zone.name === "cell" ? 1 : this.reachOf(zone)) * (1 - veil)) * (this.pictureWeight ?? 1);
       if (own) this.machine?.applyFade(fade, force);
       const stood = zone.name === "tissue" && this.sheet && this.standSheet(fade);
-      if (!force && !stood && Math.abs(fade - zone.fade) < 0.004) continue;
+      const seen = fade > 0.01 && !(late && zone.name === "tissue");
+      if (!force && !stood && zone.root.visible === seen && Math.abs(fade - zone.fade) < 0.004) continue;
       changed = true;
       zone.fade = fade;
-      zone.root.visible = fade > 0.01 && !(late && zone.name === "tissue");
+      zone.root.visible = seen;
       showZone(zone, fade, this.dustFade, this.finery.inkOf(zone));
       for (const label of zone.labels) label.hidden = fade < 0.55 || !zone.root.visible;
     }
+    // A living cell that stands until the sheet is made (`late`) stands without its names: they go where they would have gone.
+    if (this.living && late) for (const zone of this.zones) if (zone.name === "cell" && zone.root.visible) for (const label of zone.labels) label.hidden = Math.min(zone.fade, this.reachOf(zone)) < 0.55;
     this.bodies.fades();
     if (this.active) this.finery.ground();
     this.machine?.watch(distance); // zoomed or flown out far enough, the closer view ends
@@ -1798,10 +1936,13 @@ export class CellLens {
         nearest = stop.id;
       }
     }
-    if (nearest !== this.activeStop) {
+    const road = this.living && rig.road?.(), mark = road ? road.nearest(distance) : null; // a living cell's road has a mark of its own among them
+    if (nearest !== this.activeStop || mark !== (this.mark ?? null)) {
       this.activeStop = nearest;
+      this.mark = mark;
       this.onChrome?.();
     }
+    if (road) this.living.knob?.follow();
     // Contact shade is worked out only while something solid is near enough to show it, and its
     // reach follows the camera when it comes close.
     if (this.active) {
@@ -1818,7 +1959,7 @@ export class CellLens {
     // There it comes as close as 0.03 units, but never kept farther than the membrane's close-up drawn to scale stands: that
     // stop is in nanometres whatever the cell's size, so a cell many times the reference's (an egg a millimetre across) can
     // still be seen close (closestApproach).
-    rig.limits.minDistance = this.machine?.open ? LEAST_DISTANCE : (R + 6) * u * (1 - atEdge) + this.closestApproach() * atEdge;
+    rig.limits.minDistance = this.machine?.open ? LEAST_DISTANCE : road?.holds(rig.target, distance) ? this.closestApproach() : (R + 6) * u * (1 - atEdge) + this.closestApproach() * atEdge;
     return changed;
   }
 
@@ -1827,24 +1968,30 @@ export class CellLens {
     this.showNow?.();
     if (this.sizeAsked) this.settleSize();
     // A species' stages: the plain change under way, and a run's span playing on the strip.
-    const staging = this.change ? this.stepChange(real) : false;
+    const staging = this.change ? this.stepChange(real) : (this.lifetime?.update(real) ?? false);
     const playing = this.stagePlayer?.playing ? this.stagePlayer.tick(real) : false;
-    const changed = this.fades() || (this.bodies?.update(real) ?? false) || staging || playing;
+    // While its proteins are put in their places the cell stands in its first picture, unless the camera moves: they are there in half the time.
+    const coming = Boolean(this.crowdDue), stands = Boolean(this.crowdAhead && this.crowdDue?.pieces), growing = coming && this.aheadOfCrowd();
+    const changed = this.fades() || (this.bodies?.update(real) ?? false) || staging || playing || growing;
     const turning = this.machine?.update(dt, time, real) ?? false; // a machine's rotor turns by the time that really passed
     const flowing = this.flux.frame() || turning; // beads keep their own time
     // A flux, a run or a machine's closer view began or ended. What says something comes at once; the look comes back once it is made.
     if (this.finery?.due && !this.finery.wanted) this.stage.fadeOver(() => this.redress());
     else if (this.finery?.due && !this.stage.asked) this.stage.changeWhenMade(() => this.redress());
     else {
-      if (this.unmade) this.aheadOfSize();
+      if (this.unmade && (!coming || this.sizeAsked)) this.aheadOfSize();
       if (this.sheet) this.aheadOfSheet();
     }
     if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the lines above, which begin a fade from the picture as it was)
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
-    if (!near) return changed || flowing;
+    if (!near || stands) return changed || flowing;
     if (this.stage.reducedMotion) {
       this.animate(0.35);
       return changed;
+    }
+    if (this.living?.step(real)) {
+      this.animate(this.clock, this.resting ?? 0.35); // nothing moves by itself: all of it stands, and the page rests
+      return changed || flowing;
     }
     this.clock += dt / 1000;
     // The cell's own tokens keep a clock of their own: it runs at rest, and holds while any flux shows or the picture
@@ -1867,6 +2014,7 @@ export class CellLens {
    * (core/materials.js) and have no direction.
    */
   animate(time, resting = time, cell = this.cells[this.sizeMode]) {
+    if (this.living?.roaming && cell === this.cells[this.sizeMode]) return; // in a living cell they go about by chance, with the rest that is loose (cell_living.js)
     const rest = resting, water = !this.flux.takes("water"), leaving = !this.flux.takes("secretion"), crossing = !this.flux.takes("channels");
     for (const stream of cell.streams) {
       stream.drops.forEach((drop, index) => {
@@ -1907,6 +2055,7 @@ export class CellLens {
     this.flux.dispose();
     this.stopLook();
     this.stopLevel?.();
+    this.lifetime?.dispose();
     this.leaveSheet();
     this.leaveSize();
     this.sizeWait?.end();
@@ -1914,6 +2063,7 @@ export class CellLens {
     this.sheetFinery.strip();
     this.finery.strip();
     this.bodies.dispose();
+    this.living?.field.dispose();
     this.trial?.dispose();
     disposeTree(this.root);
   }

@@ -1147,7 +1147,7 @@ export class LineageLens {
     set("glow", tokens.glow);
     // The halo of a molecule that comes or goes: light added in dark water, a soft tint laid over in pale water.
     this.lipid.glow.uniforms.color.value.set(tokens.glow);
-    this.lipid.glow.blending = palette.dark ? THREE.AdditiveBlending : THREE.NormalBlending;
+    this.lipid.glow.blending = palette.dark ? THREE.CustomBlending : THREE.NormalBlending;
     this.lipid.glow.uniforms.opacity.value = palette.dark ? 0.42 : 0.3;
     this.lipid.glow.needsUpdate = true;
     this.leading.forEach((_, slot) => {

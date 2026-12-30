@@ -9,6 +9,7 @@
 //   - the viewer's own plain change runs from one drawn stage to the next, passing named ones, and a made-up run's
 //     records fill a span: both load into the Experiments tab's own Player, alone and in order;
 //   - the address's `stage=`, to and from its text;
+//   - the frog's drawn life (`life=1`): its words held to their contract, its strip's clock, and that it is never taken for a saved run;
 //   - the build reads the block through this same reader (tools/lib/species.py, through node), and says plainly where it
 //     cannot. That one test starts four Python processes (one only to find the interpreter) and four node calls, about
 //     half a second; the others take a fraction of a second together.
@@ -26,7 +27,10 @@ import { cellTypeOf, cellTypesOf } from "../src/scene/entries.js";
 import {
   readStages, stageProblems, hasStages, speciesAt, fileOf, stripOf, elapsedBetween, passagesOf, illustration, recordsPlayer,
   journeyOf, levelFor, openingStage, stageFromAddress, stageToAddress, writeStage, FILL_KINDS, FILL_WORDS, ILLUSTRATION_SECONDS, HOLD, PACES,
+  drawnLife, lifeAsked, askLife, lifeIn, lifeClock, lifeProblems,
 } from "../src/scene/life_stages.js";
+import { quiet } from "../src/lenses/cell_levels.js";
+import LIVES from "../data/species/stages/lives.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const copy = (value) => JSON.parse(JSON.stringify(value));
@@ -454,6 +458,40 @@ test("the play control's switch: a journey may play only the passages a run fill
   player.tick(500);
   assert.equal(player.time, 1, "it does not move into the change");
   assert.deepEqual([player.start, player.end], [0, 3], "the playhead may stand on any stage of the strip");
+});
+
+test("a drawn life: its words are held to their contract, its stops stand evenly on the strip, and playing it is never taken for a saved run", () => {
+  const frog = JSON.parse(readFileSync(path.join(ROOT, "data/species/xenopus.json"), "utf8")), life = LIVES.xenopus, wrong = (change) => { const one = copy(life); change(one); return lifeProblems(one, frog.sources); };
+  assert.deepEqual(lifeProblems(life, frog.sources), []);
+  // Planted, one at a time: no word that it is no run, an age with no source, a paper that is not named or not permissive, stops out of order, a key of a run.
+  for (const [change, says] of [
+    [(one) => { one.says = "The frog's life."; }, /no run/],
+    [(one) => { delete one.stops[1].sources; }, /an age and no source/],
+    [(one) => { one.stops[4].sources.push("nobody2020"); }, /nobody2020/],
+    [(one) => { one.sources.li2007.class = "non-commercial"; }, /li2007/],
+    [(one) => { one.stops[2].at_s = 1; }, /rise from 0/],
+    [(one) => { one.run = "a-run"; }, /does not give: run/],
+  ]) assert.match(wrong(change).join("\n"), says);
+  // Only where it is asked for, by the address or by the strip's Play, and only for a species that has one.
+  assert.equal(drawnLife(frog, true), life);
+  assert.equal(drawnLife(frog, false), null);
+  assert.equal(drawnLife({ ...frog, id: "mouse" }, true), null);
+  assert.deepEqual([lifeAsked(), lifeIn("?entry=xenopus&life=1"), lifeIn("?entry=xenopus")], [false, true, false]);
+  try { askLife(true); assert.equal(drawnLife(frog), life); } finally { askLife(false); }
+  assert.equal(drawnLife(frog), null);
+  const clock = lifeClock(life), { place, timeAt } = clock.timeBase, last = life.stops.length - 1;
+  life.stops.forEach((stop, i) => { assert.ok(Math.abs(place(stop.at_s) - i / last) < 1e-12, stop.id); assert.equal(clock.stopAt(stop.at_s).id, stop.id); assert.equal(clock.placeOf(stop.id), stop.at_s); });
+  for (const s of [0.3, 5, 21.7, 40, 59.99]) assert.ok(Math.abs(timeAt(place(s)) - s) < 1e-9, String(s));
+  assert.deepEqual([clock.beside(5, 1), clock.beside(5, -1), clock.beside(0, -1), clock.beside(60, 1), clock.placeOf("none")], [7.2, 4.4, undefined, undefined, null]);
+  // Both players, planted: the drawn life's playing leaves the page its light and motion; the lens's own, which plays a run, takes them away.
+  const offered = [...SPEEDS], drawn = new Player(), run = new Player();
+  try {
+    drawn.load(clock); run.load(clock); drawn.play();
+    const lens = { colourBy: "biology", flux: { flowing: false }, machine: null, stagePlayer: run, life: { player: drawn } };
+    assert.ok(drawn.playing && quiet(lens));
+    run.play();
+    assert.ok(!quiet(lens));
+  } finally { SPEEDS.splice(0, SPEEDS.length, ...offered); }
 });
 
 test("the build reads the block through this reader: carried where sound, refused with the reader's code, and plainly where node is missing", () => {

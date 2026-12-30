@@ -13,10 +13,31 @@ import { BODIES_FORMAT, codeOf } from "../../src/lenses/protein_bodies.js";
 import { canonicalAddress } from "../../src/lenses/laws_data.js";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
-export const THREE_VERSION = "0.170.0";
+export const THREE_VERSION = "0.188.0";
+/** The files three.js comes in: the one the page imports, and the one that one imports beside it, by the name it imports it by (cdnjs's too). */
+export const THREE_FILES = ["three.module.min.js", "three.core.js"];
+/** The addresses of all of three.js's files, from the address of the first. */
+export const threeBeside = (address) => THREE_FILES.map((name) => address.slice(0, -THREE_FILES[0].length) + name);
 // Published pages may load scripts only from a short list of CDNs; cdnjs is the preferred one.
-export const THREE_CDN = `https://cdnjs.cloudflare.com/ajax/libs/three.js/${THREE_VERSION}/three.module.min.js`;
-export const THREE_LOCAL = "/vendor/three.module.min.js";
+export const THREE_CDN = `https://cdnjs.cloudflare.com/ajax/libs/three.js/${THREE_VERSION}/${THREE_FILES[0]}`;
+export const THREE_LOCAL = `/vendor/${THREE_FILES[0]}`;
+
+const shortened = new Map();
+/**
+ * three.js's files out of its package in `folder`, each written short, under the names cdnjs has them by: { name: text }. The package
+ * itself has held none written short since 0.186.1. three.js's licence stays at the head of each.
+ */
+export function threeFiles(folder = path.join(ROOT, "node_modules", "three")) {
+  if (!shortened.has(folder)) {
+    const short = async (name) => {
+      const plain = await readFile(path.join(folder, "build", name.replace(".min.js", ".js")), "utf8");
+      const { code } = await transform(plain, { format: "esm", target: "es2022", minify: true, legalComments: "inline" });
+      return [name, code];
+    };
+    shortened.set(folder, Promise.all(THREE_FILES.map(short)).then(Object.fromEntries));
+  }
+  return shortened.get(folder);
+}
 export const DEFAULT_SCENE = path.join(ROOT, "data", "architecture", "architecture.scene.json");
 // Generated replays (schema/RUN_VIEW.md, "Packaged for the viewer"). Never committed.
 export const DEFAULT_RUNS = path.join(ROOT, "out", "runs");
@@ -172,69 +193,40 @@ export async function shapeFiles({ shapesDir = DEFAULT_SHAPES } = {}) {
 // The shapes as they are published (schema/MACHINE_SHAPES.md, "Published in packs", 13 December 2026). One file a machine
 // was one published file a machine, and an artifact's version holds at most 511 files (tools/stage_publish.py): the bench's
 // 104 shapes took the page's count from 497 to 552. So the shape files stay one a machine in the tree (each its tool's,
-// byte for byte), and are gathered here into packs, each the shapes of one source (the name's first word: human, animals,
-// ecoli...) drawn in one group of the bench, in name order, cut where a pack would reach SHAPE_PACK_LIMIT bytes (cutInOrder:
-// as few packs as hold them, the largest of them the smallest). A view asks for the pack the page's map names
-// (`catalogue.shape_packs`: a shape's path to its pack's) the first time a machine of it is drawn at Shape, and keeps it.
-// The export writes the packs beside the page, the local server answers them, and a page for the disk carries them.
+// byte for byte), and are gathered here into packs. Which shape stands in which pack is written down
+// (data/catalogue/shape_packs.json, 29 December 2026) and no longer worked out from the bench: a rule cut standing packs
+// anew where a shape came to them, and a published pack is kept for a year by whoever fetched it. A view asks for the pack
+// the page's map names (`catalogue.shape_packs`: a shape's path to its pack's) the first time a machine of it is drawn at
+// Shape, and keeps it. The export writes the packs beside the page, the local server answers them, and a page for the disk
+// carries them.
 export const SHAPE_PACK_FORMAT = "cells.visualizer.machine-shapes@1";
-export const SHAPE_PACK_LIMIT = 400_000;
+export const SHAPE_PACK_LIMIT = 1_500_000; // what one machine's shape may bring with it; the packs of 13 December are under 400,000
 export const SHAPE_PACK = /^shapes\/pack-[a-z0-9]+(?:-[a-z0-9]+)*\.json$/;
-const UNIT_GROUP = "ions"; // the units' tray (src/lenses/machines_data.js, IONS)
-
-/** The group each shape is drawn in: the group of the kind whose entry's size names it, or the units' for a unit's size. */
-async function shapeGroups({ cataloguePath = DEFAULT_CATALOGUE, benchesDir = DEFAULT_BENCHES } = {}) {
-  const groups = new Map();
-  let core;
-  try {
-    core = JSON.parse(await readFile(cataloguePath, "utf8"));
-  } catch {
-    return groups;
-  }
-  const kinds = new Map((core.kinds || []).map((kind) => [kind.id, kind.group]));
-  const walk = (value, group) => {
-    if (Array.isArray(value)) for (const item of value) walk(item, group);
-    else if (value && typeof value === "object") {
-      if (typeof value.surface?.file === "string" && !groups.has(value.surface.file)) groups.set(value.surface.file, group);
-      for (const item of Object.values(value)) walk(item, group);
-    }
-  };
-  for (const name of (await readdir(benchesDir).catch(() => [])).filter((file) => file.endsWith(".json")).sort()) {
-    const bench = JSON.parse(await readFile(path.join(benchesDir, name), "utf8"));
-    for (const entry of bench.entries || []) walk(entry, kinds.get(entry.id) || "other");
-  }
-  walk(core.unit_sizes || {}, UNIT_GROUP);
-  return groups;
-}
+export const DEFAULT_PACKING = path.join(ROOT, "data", "catalogue", "shape_packs.json");
 
 /**
- * The shapes gathered into packs. Returns { files: [{ path, text, members: [shape paths] }], map: { shape path: pack path },
- * problems: [] }. A pack is `{"format":…,"shapes":{"shapes/<name>.json":<that file as it is>,…}}`, each member's text as its
- * file holds it, so that a member read from a pack is its file's own.
+ * The shapes gathered into packs, as the packing says. Returns { files: [{ path, text, members: [shape paths] }], map: { shape
+ * path: pack path }, problems: [] }. A pack is `{"format":…,"shapes":{"shapes/<name>.json":<that file as it is>,…}}`, each
+ * member's text as its file holds it, so that a member read from a pack is its file's own. A shape with no place in the
+ * packing, or with two, is refused, and so is a place whose shape is not there.
  */
-export async function shapePacks({ shapesDir = DEFAULT_SHAPES, cataloguePath = DEFAULT_CATALOGUE, benchesDir = DEFAULT_BENCHES, limit = SHAPE_PACK_LIMIT } = {}) {
-  const { files } = await shapeFiles({ shapesDir });
-  const groups = await shapeGroups({ cataloguePath, benchesDir });
-  const keyed = new Map();
-  for (const file of files) {
-    const key = `${path.basename(file.path).split(".")[0]}-${groups.get(file.path) || "other"}`;
-    if (!keyed.has(key)) keyed.set(key, []);
-    keyed.get(key).push(file);
-  }
+export async function shapePacks({ shapesDir = DEFAULT_SHAPES, packingPath = DEFAULT_PACKING } = {}) {
+  const sources = new Map((await shapeFiles({ shapesDir })).files.map((file) => [file.path, file.source]));
   const head = `{"format":${JSON.stringify(SHAPE_PACK_FORMAT)},"shapes":{`, tail = "}}\n";
   const packs = [], map = {};
-  for (const key of [...keyed.keys()].sort()) {
-    const members = keyed.get(key);
-    const texts = await Promise.all(members.map(async (file) => `${JSON.stringify(file.path)}:${(await readFile(file.source, "utf8")).trim()}`));
-    const cuts = cutInOrder(texts.map((text) => Buffer.byteLength(text)), { overhead: Buffer.byteLength(head) + Buffer.byteLength(tail), limit });
-    if (!cuts) throw new Error(`shapes: one of ${key}'s shapes alone would reach ${limit} bytes in a pack`);
-    cuts.forEach((places, k) => {
-      const name = `shapes/pack-${key}${k === 0 ? "" : `-${k + 1}`}.json`;
-      if (!SHAPE_PACK.test(name)) throw new Error(`shapes: ${name} is no pack's name`);
-      packs.push({ path: name, text: `${head}${places.map((at) => texts[at]).join(",")}${tail}`, members: places.map((at) => members[at].path) });
-      for (const at of places) map[members[at].path] = name;
-    });
+  for (const { path: name, shapes } of JSON.parse(await readFile(packingPath, "utf8")).packs) {
+    if (!SHAPE_PACK.test(name)) throw new Error(`shapes: ${name} is no pack's name`);
+    const members = shapes.map((shape) => `shapes/${shape}.json`);
+    for (const member of members) {
+      if (map[member]) throw new Error(`shapes: ${member} has two places in the packs, ${map[member]} and ${name}`);
+      if (!sources.has(member)) throw new Error(`shapes: ${name} is to hold ${member}, which is not there`);
+      map[member] = name;
+    }
+    const texts = await Promise.all(members.map(async (member) => `${JSON.stringify(member)}:${(await readFile(sources.get(member), "utf8")).trim()}`));
+    packs.push({ path: name, text: `${head}${texts.join(",")}${tail}`, members });
   }
+  const left = [...sources.keys()].filter((member) => !map[member]);
+  if (left.length) throw new Error(`shapes: no pack holds ${left.join(", ")}: give each a place in data/catalogue/shape_packs.json`);
   return { files: packs, map, problems: [] };
 }
 
@@ -413,7 +405,8 @@ const SKELETON_HEAD =
 /**
  * One script for a page, bundled from `entry` with everything it imports, as the page carries
  * it inline; "three" is `three` (the pinned file on cdnjs, or the local copy). The map's page
- * and a view standing alone (tools/build_view_page.mjs) are both made by it.
+ * and a view standing alone (tools/build_view_page.mjs) are both made by it. It imports the file that three.js's own
+ * asks for as well, and takes nothing from it: the browser then asks for both at once and not for one after the other.
  */
 export async function bundle(entry, { three = THREE_CDN } = {}) {
   const made = await build({
@@ -425,6 +418,7 @@ export async function bundle(entry, { three = THREE_CDN } = {}) {
     target: "es2022",
     write: false,
     minify: false,
+    banner: { js: threeBeside(three).slice(1).map((address) => `import ${JSON.stringify(address)};`).join("\n") },
     legalComments: "inline", // what a module says of its licence (`/*!`, `@license`) stays where it says it; none did on 28 December 2026
     // A checkout whose node_modules is a link to another folder's: a module is named by the path it is reached by, inside
     // this folder, never by the folder the link leads to. The bundler writes each module's path above it as a comment, and
@@ -658,7 +652,7 @@ export async function buildPage({ scenePath = DEFAULT_SCENE, preparedScene, thre
   if (lawPortPath && !data.law_port && (await modified(lawPortPath)) !== null) data.law_port = JSON.parse(await readFile(lawPortPath, "utf8"));
   if (cataloguePath && !data.catalogue && (await modified(cataloguePath)) !== null) data.catalogue = JSON.parse(await readFile(cataloguePath, "utf8"));
   // The page's map of its shapes to the packs they are published in (shapePacks): asked for by that path, beside the page or in it.
-  const packed = data.catalogue ? await shapePacks({ cataloguePath }) : { files: [], map: {} };
+  const packed = data.catalogue ? await shapePacks() : { files: [], map: {} };
   if (packed.files.length) data.catalogue = { ...data.catalogue, shape_packs: packed.map };
   if (aboutPath && !data.about && (await modified(aboutPath)) !== null) data.about = JSON.parse(await readFile(aboutPath, "utf8"));
   const listing = (await readCards(cardsPath))?.listing;

@@ -1,0 +1,143 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "2Y5W": {
+   "entry": "2Y5W",
+   "title": "Crystal structure of Drosophila melanogaster kinesin-1 motor domain dimer",
+   "method": "X-RAY DIFFRACTION",
+   "resolution_A": "2.70",
+   "left_out": [],
+   "whole": {
+    "atoms": 5130,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     15.3,
+     4.7,
+     4.4
+    ],
+    "farthest_nm": [
+     13.1,
+     4.9,
+     5.4
+    ],
+    "middle_98_percent_nm": [
+     11.8,
+     4.2,
+     4.0
+    ],
+    "radius_of_gyration_nm": 3.7
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "KINESIN HEAVY CHAIN",
+     "atoms": 2560,
+     "centre_nm": [
+      3.11,
+      0.03,
+      0.06
+     ],
+     "axes": [
+      [
+       0.981,
+       0.1622,
+       -0.1061
+      ],
+      [
+       -0.1818,
+       0.96,
+       -0.213
+      ],
+      [
+       0.0673,
+       0.2282,
+       0.9713
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      4.5,
+      4.3
+     ],
+     "farthest_nm": [
+      7.0,
+      4.7,
+      4.4
+     ],
+     "radius_of_gyration_nm": 2.03
+    },
+    {
+     "chain": "B",
+     "entity": "1",
+     "description": "KINESIN HEAVY CHAIN",
+     "atoms": 2570,
+     "centre_nm": [
+      -3.09,
+      -0.03,
+      -0.06
+     ],
+     "axes": [
+      [
+       0.9222,
+       -0.3353,
+       -0.1927
+      ],
+      [
+       0.2111,
+       0.8539,
+       -0.4757
+      ],
+      [
+       0.324,
+       0.398,
+       0.8582
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      4.5,
+      4.3
+     ],
+     "farthest_nm": [
+      7.2,
+      5.1,
+      4.6
+     ],
+     "radius_of_gyration_nm": 2.02
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "KINESIN HEAVY CHAIN",
+     "copies": 2,
+     "sequence_length": 365,
+     "residues_modelled_per_copy": 332.0,
+     "modelled_share": 0.91,
+     "atoms_per_modelled_residue": 7.73
+    }
+   ]
+  }
+ }
+}

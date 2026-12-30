@@ -282,8 +282,9 @@ test("a machine's shapes, one file a machine at shapes/<species>.<machine>.json,
   // A folder that is not there publishes nothing, and says nothing is wrong.
   assert.deepEqual(await shapeFiles({ shapesDir: path.join(ROOT, "data", "no-such-folder") }), { files: [], problems: [] });
   // Published in packs (13 December 2026: the shapes one file a machine took the page past an artifact's 511 files): each shape
-  // in one pack, as its file holds it; a pack's name no shape file's can be; each pack under its limit, of one source and group.
+  // in one pack, as its file holds it; a pack's name no shape file's can be; each pack under its limit.
   const packs = await shapePacks();
+  const packing = JSON.parse(readFileSync(path.join(ROOT, "data", "catalogue", "shape_packs.json"), "utf8")).packs;
   assert.deepEqual(Object.keys(packs.map).sort(), files.map((file) => file.path).sort(), "every shape is in a pack");
   const members = [];
   for (const pack of packs.files) {
@@ -293,7 +294,6 @@ test("a machine's shapes, one file a machine at shapes/<species>.<machine>.json,
     const read = JSON.parse(pack.text);
     assert.equal(read.format, SHAPE_PACK_FORMAT);
     assert.deepEqual(Object.keys(read.shapes), pack.members);
-    assert.equal(new Set(pack.members.map((member) => path.basename(member).split(".")[0])).size, 1, `${pack.path}: one source`);
     for (const member of pack.members) {
       assert.equal(packs.map[member], pack.path);
       assert.ok(pack.text.includes(`${JSON.stringify(member)}:${readFileSync(path.join(ROOT, "data", "catalogue", member), "utf8").trim()}`), `${member}: its file's own text`);
@@ -301,10 +301,11 @@ test("a machine's shapes, one file a machine at shapes/<species>.<machine>.json,
     members.push(...pack.members);
   }
   assert.equal(members.length, new Set(members).size, "no shape in two packs");
-  // The shapes' share of what one version of an artifact holds (511 files, the page among them; tools/stage_publish.py): a
-  // budget that the bench's growth meets here, not at the staging. 104 shapes took 46 packs on 13 December 2026, 105 took 47 on
-  // 16 December 2026 (the axonemal dynein's arm, an alga's structure, a pack of its own).
-  assert.ok(packs.files.length <= 60, `${packs.files.length} packs of the shapes, over their budget of 60 files`);
+  // A published pack stays as it is (29 December 2026): the packing written down gives its name, its shapes and its size, and
+  // whoever holds the pack in a cache would fetch it anew for a byte. How many files there is room for is counted with the
+  // whole page's, with every run (tests/parts_together.test.mjs).
+  assert.equal(new Set(packing.map((pack) => pack.path)).size, packing.length, "no name twice");
+  assert.deepEqual(packs.files.map((pack) => [pack.path, Buffer.byteLength(pack.text)]), packing.map((pack) => [pack.path, pack.bytes]));
   // The same packs whoever asks: the export, the local server and a page for the disk all call shapePacks.
   assert.deepEqual((await shapePacks()).files.map((pack) => pack.path), packs.files.map((pack) => pack.path));
 });

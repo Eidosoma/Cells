@@ -30,6 +30,12 @@ function shareOf({ from, to }, distance, t) {
   return to.distance > from.distance ? much : 1 - much;
 }
 
+/** A way at an even pace, but for its beginning and its end: 0 to 1. */
+const evenly = (t) => (t < SOFT ? (t * t) / (2 * SOFT * (1 - SOFT)) : t > 1 - SOFT ? 1 - ((1 - t) * (1 - t)) / (2 * SOFT * (1 - SOFT)) : (t - SOFT / 2) / (1 - SOFT));
+const SOFT = 0.2;
+/** On a road the camera follows what the wheel asks for in about this many milliseconds; a step of the wheel goes this many times as far as without one; and an aim this near to the road, as a share of the distance, is on it. */
+const FOLLOWS = 110, STEP = 1.7, ON = 0.02;
+
 export class OrbitRig {
   constructor(camera, element, onChange) {
     this.camera = camera;
@@ -49,6 +55,10 @@ export class OrbitRig {
     // middle, far, bare }), from the middle of the largest picture, seen from `far`, to `home`, reached at `near`. Between the two distances
     // of `bare` no picture is drawn, and a step goes farther. Null: only the distance changes.
     this.scales = null;
+    // A lens with one road through all its pictures (lenses/cell_road.js) lays it here: () => ({ at(distance), holds(target, distance), within, end }), where the camera looks from each
+    // distance, or null. It goes before `scales`. `goal`: how far out what was asked for on it is, until the camera is there.
+    this.road = null;
+    this.goal = null;
     this.pointers = new Map();
     this.listen();
     this.apply();
@@ -61,7 +71,7 @@ export class OrbitRig {
   }
 
   setView(view) {
-    this.flight = null;
+    this.flight = this.goal = null;
     if (view.target) this.target.copy(view.target);
     if (view.distance !== undefined) this.distance = view.distance;
     if (view.azimuth !== undefined) this.azimuth = view.azimuth;
@@ -89,6 +99,7 @@ export class OrbitRig {
     if (turn > Math.PI) turn -= TWO_PI;
     if (turn < -Math.PI) turn += TWO_PI;
     to.azimuth = from.azimuth + turn;
+    this.goal = null;
     this.flight = { from, to, elapsed: 0, duration: milliseconds };
     if (path) {
       // The camera can be framed off-centre at either end of a drawn route.
@@ -97,7 +108,8 @@ export class OrbitRig {
       this.flight.endOffset = to.target.clone().sub(path.getPoint(1));
     }
     // Between the pictures of a lens that has them one within the other, the aim goes as the distance does.
-    const near = this.scales?.()?.near;
+    const near = this.scales?.()?.near, road = path ? null : this.road?.();
+    if (road && Math.abs(Math.log(to.distance / from.distance)) > 0.4) this.flight.road = { road, from: from.target.clone().sub(road.at(from.distance)), to: to.target.clone().sub(road.at(to.distance)) };
     this.flight.byScale = !path && Math.max(from.distance, to.distance) > near * 1.01;
     this.velocity.azimuth = this.velocity.polar = 0;
     this.onChange();
@@ -108,7 +120,9 @@ export class OrbitRig {
    * smallest is of, and the way out to the middle of the largest: what a hand has moved the aim by goes on the way in,
    * and stays on the way out.
    */
-  zoom(factor) {
+  zoom(factor, { asked = 1, direct = false } = {}) {
+    const road = this.road?.();
+    if (road) return this.goTo((direct ? this.distance : (this.goal ?? this.distance)) * factor ** asked, direct);
     const from = this.distance, lead = this.scales?.();
     this.distance *= factor ** (lead ? strideAt(from, lead.bare) : 1);
     if (!lead || Math.max(from, this.distance) <= lead.near) return;
@@ -120,19 +134,42 @@ export class OrbitRig {
     this.target.copy(route(now)).add(aside);
   }
 
+  /** Along the road to a distance: the camera follows softly, or stands there at once (`direct`: under a hand's own pinch, for less motion, for a still picture). */
+  goTo(distance, direct = false) {
+    const road = this.road(), goal = clamp(distance, road.holds(this.target, this.distance) ? Math.min(road.end, this.distance) : 1e-6, this.limits.maxDistance);
+    this.flight = null;
+    if (direct || this.instant || matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      this.goal = null;
+      this.moveAlong(goal);
+      this.apply();
+    } else this.goal = goal;
+    this.onChange();
+  }
+
+  /** To a distance on the road. An aim moved by hand off the road is kept near the cell's inside; farther out it comes back to the road on the way in, so that every way in ends in the cells. */
+  moveAlong(distance) {
+    const road = this.road(), from = this.distance, aside = this.target.clone().sub(road.at(from)), nearer = distance / from;
+    this.distance = distance;
+    if (aside.length() > ON * from && Math.max(from, distance) <= road.within) return;
+    this.target.copy(road.at(distance)).add(nearer < 1 ? aside.multiplyScalar(nearer ** 1.5) : aside);
+  }
+
   /** Advance animation by dt milliseconds. Returns true while something is still moving. */
   update(dt) {
     let moving = false;
     if (this.flight) {
       const flight = this.flight;
       flight.elapsed += dt;
-      const t = ease(Math.max(0, Math.min(1, flight.elapsed / flight.duration)));
+      const t = (flight.road ? evenly : ease)(Math.max(0, Math.min(1, flight.elapsed / flight.duration)));
       if (flight.path) {
         flight.path.getPoint(t, this.target).addScaledVector(flight.startOffset, 1 - t).addScaledVector(flight.endOffset, t);
         flight.progress = t;
       }
       this.distance = Math.exp(Math.log(flight.from.distance) * (1 - t) + Math.log(flight.to.distance) * t);
-      if (!flight.path) this.target.lerpVectors(flight.from.target, flight.to.target, flight.byScale ? shareOf(flight, this.distance, t) : t);
+      if (flight.road) {
+        const { road, from, to } = flight.road, share = (end) => Math.min(1, this.distance / end.distance);
+        this.target.copy(road.at(this.distance)).addScaledVector(from, (1 - t) * share(flight.from)).addScaledVector(to, t * share(flight.to));
+      } else if (!flight.path) this.target.lerpVectors(flight.from.target, flight.to.target, flight.byScale ? shareOf(flight, this.distance, t) : t);
       this.azimuth = flight.from.azimuth + (flight.to.azimuth - flight.from.azimuth) * t;
       this.polar = flight.from.polar + (flight.to.polar - flight.from.polar) * t;
       if (flight.elapsed >= flight.duration) this.flight = null;
@@ -144,6 +181,13 @@ export class OrbitRig {
       this.velocity.azimuth *= damping;
       this.velocity.polar *= damping;
       moving = true;
+    }
+    if (this.goal !== null && !this.flight) {
+      const left = this.road?.() ? Math.log(this.goal / this.distance) : 0, was = this.distance;
+      if (left) this.moveAlong(Math.abs(left) < 0.001 ? this.goal : was * Math.exp(left * (1 - Math.exp(-dt / FOLLOWS))));
+      this.apply();
+      if (Math.abs(left) < 0.001 || (dt > 1 && Math.abs(Math.log(this.distance / was)) < 1e-6)) this.goal = null; // there, or as near as the camera may come; the first frame after a rest has no time in it
+      return true;
     }
     this.apply();
     return moving;
@@ -199,7 +243,7 @@ export class OrbitRig {
       this.dragged = false;
       this.travel = 0;
     }
-    this.flight = null;
+    this.flight = this.goal = null;
     this.velocity.azimuth = this.velocity.polar = 0;
     this.pinch = this.pinchState();
   }
@@ -217,7 +261,7 @@ export class OrbitRig {
     if (this.pointers.size >= 2) {
       const now = this.pinchState();
       if (this.pinch && now) {
-        this.zoom(this.pinch.spread / Math.max(1, now.spread));
+        this.zoom(this.pinch.spread / Math.max(1, now.spread), { direct: true });
         this.pan(now.x - this.pinch.x, now.y - this.pinch.y);
       }
       this.pinch = now;
@@ -246,7 +290,7 @@ export class OrbitRig {
     event.preventDefault();
     const step = event.deltaMode === 1 ? event.deltaY * 30 : event.deltaY;
     this.flight = null;
-    this.zoom(Math.exp(Math.max(-240, Math.min(240, step)) * 0.0014));
+    this.zoom(Math.exp(Math.max(-240, Math.min(240, step)) * 0.0014), { asked: STEP });
     this.apply();
     this.onChange();
   }

@@ -47,7 +47,7 @@ visit a line under the bar says what the page is, with About, the source code an
 button; closed, it stays closed in that browser. On a window 760 px or wider it stands in
 the first band under the bar that covers no card, control or note and none of the view's
 names (it keeps from a name the clearance a name keeps from a card); elsewhere, and on
-every phone, it waits out of sight. Every check is a first visit (each run has a new
+every phone, upright or held sideways, it waits out of sight. Every check is a first visit (each run has a new
 browser profile), so the line stands in their pictures where it finds room.
 
 Three things are encoded, and kept apart:
@@ -1002,8 +1002,8 @@ themselves (E. coli's stop holds about 2.4 nm a pixel, Syn3A's 0.75).
 | Membrane | a band of its thickness at the cut: E. coli's 5.84 nm (Matias and others 2003), elsewhere a textbook 4.5 nm | the schematic band: about 5 times in E. coli, twice in Syn3A, near its size in M. pneumoniae |
 | Wall and outer membrane (E. coli) | at the widths one paper measured: the wall's middle 15.4 nm and the outer membrane's 27.3 nm out, each a clear shell with a band of its thickness at the cut | clear shells 17.5 and 37.5 nm out, the picture's choice |
 | Channels and pumps | the close-up's shapes: a channel 7.4 nm across and 10 nm long, a pump 8.4 nm across, one size each for the shapes, their spacing and the words; on the skin, rings and low domes as wide; how many is the picture's choice | a few, enlarged as the membrane is |
-| Ribosomes | as measured: each subunit the ellipsoid of the same spread as its atoms, from the viewer's own measure of E. coli's ribosome (PDB 7K00; the whole 26 by 21 by 17 nm; 5MDZ within 1.2 nm), Syn3A and M. pneumoniae at E. coli's; 60% of the file's count, those below the cut; in Syn3A, whose slab is filled with its proteins by kind, only the 71 of 500 that the slab touches, a little uneven at the same size | enlarged as the membrane's proteins are (about 6 times in E. coli, 2.4 in Syn3A, 1.2 in M. pneumoniae), so fewer, as many as fill the same share of the cell (19, 22 and 106); one stated value draws them at their own size instead |
-| Proteins | only in a slab 10 nm deep under the cut. A species whose file names its proteins by kind (`schema/SPECIES_SHAPES.md`; Syn3A, 24 December 2026): each kind as many as its estimated copies put there (2,106 of 302 kinds), a plain globule sized from its length and coloured by its job, with a key and a name under the pointer (`src/lenses/parts/proteins.js`, `src/lenses/protein_words.js`, `src/ui/protein_key.js`). M. pneumoniae: grey marks about 5 nm across at the density the file's count gives (7,649). E. coli: none, since its sources disagree a hundredfold | none |
+| Ribosomes | as measured: each subunit the ellipsoid of the same spread as its atoms, from the viewer's own measure of E. coli's ribosome (PDB 7K00; the whole 26 by 21 by 17 nm; 5MDZ within 1.2 nm), Syn3A and M. pneumoniae at E. coli's; 60% of the file's count, those below the cut; in Syn3A and E. coli, whose slab is filled with its proteins by kind, only those that the slab touches, a little uneven at the same size: 71 of Syn3A's 500, and 667 in E. coli, as dense as its ribosomal proteins' own copies say and all outside the chromosome's region | enlarged as the membrane's proteins are (about 6 times in E. coli, 2.4 in Syn3A, 1.2 in M. pneumoniae), so fewer, as many as fill the same share of the cell (19, 22 and 106); one stated value draws them at their own size instead |
+| Proteins | only in a slab 10 nm deep under the cut. A species whose file names its proteins by kind (`schema/SPECIES_SHAPES.md`; Syn3A, 24 December 2026): each kind as many as its estimated copies put there (2,106 of 302 kinds), a plain globule sized from its length and coloured by its job, with a key and a name under the pointer (`src/lenses/parts/proteins.js`, `src/lenses/protein_words.js`, `src/ui/protein_key.js`). M. pneumoniae: grey marks about 5 nm across at the density the file's count gives (7,649). E. coli, 29 December 2026: some 64,500 of about 1,400 kinds, a plain ball for each one, the chains of seven machines at the places a published structure gives them, from one paper's copies of a larger cell than the one drawn; the page says that this paper counts the most of seven (`docs/ECOLI.md`, "Its proteins, counted"; `src/lenses/parts/proteins_many.js`) | none |
 | Chromosome | a fine line in the same slab, the share of its length (0.34 nm a base pair) that the slab holds | a thread whose width and length are the picture's choice; its panel says what share it shows |
 | Ions, fuel, small molecules | dots, each standing for many | enlarged beads |
 | Close-up | true proportions along the cell's curve; no channel where the species has none; E. coli's whole envelope; the cut's band gives way to it, so the membrane is drawn once | the schematic close-up |
@@ -1031,7 +1031,7 @@ picture for now". The animal and plant cells keep theirs.
 
 ```bash
 cd visualizer
-npm install                 # three.js 0.170.0 and esbuild, both pinned
+npm install                 # three.js 0.188.0 and esbuild, both pinned
 npm run extract             # read the main checkout (or --repo PATH, or the one CELLS_ENGINE_REPO names), write data/architecture/architecture.scene.json
 npm run import:proteins -- --inventory PATH/law_inventory_v2.json   # only when the inventory changes
 python3 -I tools/extract_law_port.py --inventory PATH/inventory.json  # only when the law-port inventory (D211) changes
@@ -1535,8 +1535,11 @@ Ideas kept for after the basics (the user, 14 November 2026):
   rail, playing or still; the hint gives way to a timeline; the atlas's caveat stands at
   the head of its legend; its trail never cuts a word (the steps in its middle, the count
   and the words at a step's end give way first); and the map of the stack says a shelf's
-  name when its bar is pressed. Two overlaps are meant: the open legend lies over the map
-  (and over a timeline), and the opened search over the folded card's line. Not right
+  name when its bar is pressed. Two overlaps are meant: the open legend lies over the map,
+  and the opened search over the folded card's line. A replay's timeline stands at the
+  very foot, and the opened card, the legend and the List all end above it, so that play,
+  the time and the speed are in reach whatever is open (`check_spatial.mjs` presses each
+  with a finger). Not right
   there yet: at 360 by 780 the opened origin card covers the picture's line "No law of
   Cells computes…" until it is folded (the example's mark stands in the opened card); at
   exactly 760 px the cards do not fold; under 360 px the bar wraps to two rows; on a wide
@@ -1628,6 +1631,12 @@ Ideas kept for after the basics (the user, 14 November 2026):
   open the view's card folds behind another; the legend's title and the look's switch then
   stand on the panel's top edge. The open legend is tall there and scrolls; a card that
   scrolls inside itself shows a shade along the edge that has more beyond it.
+- An upright tablet and a phone held sideways (761 to 1023 px wide, or up to 1279 px wide
+  and no taller than 540) have no room for a card at each side: with a panel open the
+  cards at the left fold behind the line a phone has for them, the timeline takes the
+  width they leave, and the bar keeps to one row, its stamp left to About. In a window so
+  low the tissue's lines leave the words on how each ended to the card, and its sheets the
+  words over them. A real tablet has not been tried.
 - On a phone every control is at least 44 px in its smaller dimension in the states that
   were measured (16 November 2026): the Cell view at rest and with its legend, rail, card
   or a panel open; a replay with its speed list and a cell's panel; the atlas's card. Not

@@ -34,7 +34,7 @@ function stand() {
       scale: part,
       neutral: standard,
       neutralPoints: () => new THREE.PointsMaterial(),
-      proteins: () => ({}),
+      proteins: () => ({ add() {}, register: (surface) => surface }),
       neutralLine: (options = {}) => (options.dashed ? new THREE.LineDashedMaterial() : new THREE.LineBasicMaterial()),
       illustrate: (object) => keep(object, "scenery"),
       scenery: (object, id) => ((object.userData.pick = id), keep(object, "chosen")),

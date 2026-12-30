@@ -164,7 +164,7 @@
    "card": "turnover",
    "theme": "dark",
    "address": "lens=experiments&run=heredity-turnover-literature--iso-central-k1-d37-s1.0",
-   "file": "stills/turnover.dark.jpg",
+   "file": "stills/e07-v1.dark.jpg",
    "width": 640,
    "height": 384,
    "cut": {
@@ -181,7 +181,7 @@
    "card": "turnover",
    "theme": "light",
    "address": "lens=experiments&run=heredity-turnover-literature--iso-central-k1-d37-s1.0",
-   "file": "stills/turnover.light.jpg",
+   "file": "stills/e07-v1.light.jpg",
    "width": 640,
    "height": 384,
    "cut": {

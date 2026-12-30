@@ -743,6 +743,15 @@ try {
         check(`standing still, the example's mark finds its place clear of ${what} opened`, Boolean(at) && markShows(m), JSON.stringify([Boolean(at), m]));
       }
       await shot(`${NAME}-still-rail-open`);
+      // A small phone held sideways: the card opened reaches down to the timeline, the mark beside it; the band kept under it upright left a slit there.
+      await page("Emulation.setDeviceMetricsOverride", { width: 667, height: 375, deviceScaleFactor: 1, mobile: true });
+      await open("entry=gard");
+      const line = await placeOf(`root.querySelector(".view-toggle")`);
+      if (line) await click(line.x, line.y, 900);
+      const cardHeight = (planted) => evaluate(`(() => { const card = ${V}.shadowRoot.querySelector("#cells-view"); card.style.maxHeight = "${planted ? "calc(100% - 118px - 236px)" : ""}"; const height = Math.round(card.getBoundingClientRect().height); card.style.maxHeight = ""; return height; })()`);
+      const [tall, slit, beside] = [await cardHeight(false), await cardHeight(true), await mark()];
+      check("on a small phone held sideways the opened card has its height and the example's mark stands beside it; with the band an upright phone keeps it was a slit", tall > 120 && slit < 40 && markShows(beside), JSON.stringify([tall, slit, beside]));
+      await shot(`${NAME}-sideways-card`);
     }
     // What the Laws library draws under the bar of its own, on a page opened on it alone: since 8b1011448 (23 November
     // 2026, "Fly through recorded Laws connections in a 3D star atlas") its sky gives the bar's words a ground of its own

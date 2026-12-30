@@ -37012,6 +37012,8876 @@
      "catalogue:pdb8v2o"
     ]
    }
+  },
+  {
+   "id": "nucleosome",
+   "species": "planarian",
+   "label": "Nucleosome",
+   "named": {
+    "text": "39 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 51 parts of the human's nucleosome: candidates for 46 of those parts (4 of the 4 that the reference's entry holds). For 5 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "by": "family signature",
+    "sources": [
+     "gathered:planarian:interpro",
+     "gathered:planarian:atlas_table",
+     "gathered:planarian:reference_human"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "5Y0C",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.nucleosome.json",
+    "whole": {
+     "across_nm": [
+      11.1,
+      10.6,
+      6.2
+     ],
+     "farthest_nm": [
+      10.6,
+      10.4,
+      6.2
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [
+     {
+      "id": "dna",
+      "label": "DNA",
+      "across_nm": [
+       13.7,
+       12.9,
+       6.2
+      ],
+      "centre_nm": [
+       -0.04,
+       0.01,
+       -0.03
+      ],
+      "axes": [
+       [
+        0.9994,
+        -0.0116,
+        0.0337
+       ],
+       [
+        0.0116,
+        0.9999,
+        0.0011
+       ],
+       [
+        -0.0337,
+        -0.0007,
+        0.9994
+       ]
+      ],
+      "farthest_nm": [
+       10.5,
+       10.4,
+       5.7
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "edge"
+     },
+     {
+      "id": "h3",
+      "label": "Histone H3",
+      "across_nm": [
+       9.0,
+       5.7,
+       4.0
+      ],
+      "centre_nm": [
+       -0.1,
+       1.38,
+       -0.04
+      ],
+      "axes": [
+       [
+        0.9437,
+        0.1378,
+        0.3008
+       ],
+       [
+        -0.1229,
+        0.9901,
+        -0.0682
+       ],
+       [
+        -0.3072,
+        0.0274,
+        0.9513
+       ]
+      ],
+      "farthest_nm": [
+       7.5,
+       5.9,
+       4.3
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "h4",
+      "label": "Histone H4",
+      "across_nm": [
+       8.9,
+       5.9,
+       2.9
+      ],
+      "centre_nm": [
+       0.12,
+       0.5,
+       0.16
+      ],
+      "axes": [
+       [
+        0.7946,
+        0.0326,
+        0.6063
+       ],
+       [
+        -0.0515,
+        0.9986,
+        0.0138
+       ],
+       [
+        -0.605,
+        -0.0422,
+        0.7951
+       ]
+      ],
+      "farthest_nm": [
+       8.0,
+       5.7,
+       3.2
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "h2a",
+      "label": "Histone H2A",
+      "across_nm": [
+       9.5,
+       7.4,
+       2.6
+      ],
+      "centre_nm": [
+       0.06,
+       -0.62,
+       -0.02
+      ],
+      "axes": [
+       [
+        0.7555,
+        -0.0411,
+        -0.6538
+       ],
+       [
+        -0.0171,
+        0.9965,
+        -0.0824
+       ],
+       [
+        0.6549,
+        0.0734,
+        0.7521
+       ]
+      ],
+      "farthest_nm": [
+       8.0,
+       8.0,
+       3.2
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioMito"
+     },
+     {
+      "id": "h2b",
+      "label": "Histone H2B",
+      "across_nm": [
+       8.7,
+       4.7,
+       3.1
+      ],
+      "centre_nm": [
+       0.11,
+       -1.33,
+       0.03
+      ],
+      "axes": [
+       [
+        -0.6796,
+        -0.0447,
+        0.7322
+       ],
+       [
+        0.7285,
+        0.0758,
+        0.6808
+       ],
+       [
+        -0.0859,
+        0.9961,
+        -0.0189
+       ]
+      ],
+      "farthest_nm": [
+       8.2,
+       4.5,
+       3.0
+      ],
+      "entities": [
+       "5"
+      ],
+      "hue": "bioPump"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-I",
+      "label": "DNA (146-MER), chain I",
+      "entity": "1",
+      "across_nm": [
+       13.8,
+       12.9,
+       6.2
+      ],
+      "centre_nm": [
+       -0.05,
+       0.0,
+       -0.05
+      ],
+      "axes": [
+       [
+        0.9975,
+        -0.0596,
+        0.0373
+       ],
+       [
+        0.0596,
+        0.9982,
+        0.0019
+       ],
+       [
+        -0.0373,
+        0.0003,
+        0.9993
+       ]
+      ]
+     },
+     {
+      "id": "chain-J",
+      "label": "DNA (146-MER), chain J",
+      "entity": "1",
+      "across_nm": [
+       13.7,
+       13.0,
+       6.2
+      ],
+      "centre_nm": [
+       -0.03,
+       0.02,
+       0.0
+      ],
+      "axes": [
+       [
+        0.9987,
+        0.0417,
+        0.03
+       ],
+       [
+        -0.0418,
+        0.9991,
+        0.0004
+       ],
+       [
+        -0.03,
+        -0.0017,
+        0.9995
+       ]
+      ]
+     },
+     {
+      "id": "chain-A",
+      "label": "Histone H3.1, chain A",
+      "entity": "2",
+      "across_nm": [
+       6.4,
+       4.2,
+       2.3
+      ],
+      "centre_nm": [
+       -1.8,
+       1.17,
+       -0.62
+      ],
+      "axes": [
+       [
+        -0.0164,
+        0.8518,
+        0.5237
+       ],
+       [
+        0.988,
+        0.0943,
+        -0.1224
+       ],
+       [
+        -0.1536,
+        0.5154,
+        -0.8431
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Histone H4, chain B",
+      "entity": "3",
+      "across_nm": [
+       6.1,
+       2.9,
+       2.1
+      ],
+      "centre_nm": [
+       -1.5,
+       0.36,
+       -0.98
+      ],
+      "axes": [
+       [
+        -0.2319,
+        0.9662,
+        0.1127
+       ],
+       [
+        -0.0125,
+        -0.1188,
+        0.9928
+       ],
+       [
+        0.9727,
+        0.2288,
+        0.0396
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Histone H2A type 1-B/E, chain C",
+      "entity": "4",
+      "across_nm": [
+       7.8,
+       3.6,
+       2.2
+      ],
+      "centre_nm": [
+       1.48,
+       -0.58,
+       -1.33
+      ],
+      "axes": [
+       [
+        0.0823,
+        0.9959,
+        0.0375
+       ],
+       [
+        0.8221,
+        -0.0466,
+        -0.5674
+       ],
+       [
+        -0.5634,
+        0.0775,
+        -0.8226
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Histone H2B type 1-J, chain D",
+      "entity": "5",
+      "across_nm": [
+       5.6,
+       3.5,
+       2.8
+      ],
+      "centre_nm": [
+       1.04,
+       -1.29,
+       -1.36
+      ],
+      "axes": [
+       [
+        0.9375,
+        0.3465,
+        -0.0331
+       ],
+       [
+        0.0791,
+        -0.1196,
+        0.9897
+       ],
+       [
+        0.3389,
+        -0.9304,
+        -0.1395
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Histone H3.1, chain E",
+      "entity": "2",
+      "across_nm": [
+       6.6,
+       4.4,
+       2.4
+      ],
+      "centre_nm": [
+       1.55,
+       1.58,
+       0.52
+      ],
+      "axes": [
+       [
+        -0.0632,
+        0.8505,
+        -0.5221
+       ],
+       [
+        0.998,
+        0.0585,
+        -0.0255
+       ],
+       [
+        0.0089,
+        -0.5226,
+        -0.8525
+       ]
+      ]
+     },
+     {
+      "id": "chain-F",
+      "label": "Histone H4, chain F",
+      "entity": "3",
+      "across_nm": [
+       5.9,
+       4.0,
+       2.4
+      ],
+      "centre_nm": [
+       1.54,
+       0.63,
+       1.15
+      ],
+      "axes": [
+       [
+        -0.0482,
+        0.9697,
+        -0.2396
+       ],
+       [
+        0.4753,
+        0.2333,
+        0.8483
+       ],
+       [
+        0.8785,
+        -0.073,
+        -0.4722
+       ]
+      ]
+     },
+     {
+      "id": "chain-G",
+      "label": "Histone H2A type 1-B/E, chain G",
+      "entity": "4",
+      "across_nm": [
+       7.4,
+       3.5,
+       2.3
+      ],
+      "centre_nm": [
+       -1.42,
+       -0.67,
+       1.33
+      ],
+      "axes": [
+       [
+        -0.3356,
+        0.9407,
+        -0.0502
+       ],
+       [
+        0.7932,
+        0.2534,
+        -0.5537
+       ],
+       [
+        -0.5082,
+        -0.2256,
+        -0.8312
+       ]
+      ]
+     },
+     {
+      "id": "chain-H",
+      "label": "Histone H2B type 1-J, chain H",
+      "entity": "5",
+      "across_nm": [
+       5.5,
+       3.4,
+       2.8
+      ],
+      "centre_nm": [
+       -0.84,
+       -1.38,
+       1.44
+      ],
+      "axes": [
+       [
+        0.985,
+        -0.172,
+        -0.0168
+       ],
+       [
+        0.033,
+        0.092,
+        0.9952
+       ],
+       [
+        -0.1696,
+        -0.9808,
+        0.0963
+       ]
+      ]
+     }
+    ],
+    "opens": "shape",
+    "between_nm": null,
+    "kinds": 5,
+    "modelled": [
+     0.701,
+     0.997
+    ],
+    "beside": null,
+    "note": "two each of the histones H3, H4, H2A and H2B, with 146 pairs of bases of DNA wound round them; the histones' loose tails have no coordinates and are not drawn",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb5y0c"
+    ],
+    "surface": {
+     "file": "shapes/human.nucleosome.json",
+     "of": "human",
+     "entry": "5Y0C",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 4804
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "I1ZII6",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "I1ZIK6",
+      null,
+      "Histone H2B",
+      "candidate by family",
+      [
+       "H2BC1",
+       "H2BC3",
+       "H2BC4",
+       "H2BC5",
+       "H2BC9",
+       "H2BC11",
+       "H2BC12",
+       "H2BC12L",
+       "H2BC13",
+       "H2BC14",
+       "H2BC15",
+       "H2BC17",
+       "H2BC18",
+       "H2BC19P",
+       "H2BC20P",
+       "H2BC21",
+       "H2BC26",
+       "H2BK1",
+       "H2BW1",
+       "H2BW2"
+      ]
+     ],
+     [
+      "M9NKU5",
+      null,
+      "Histone H3",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "S5VDL5",
+      null,
+      "Histone H2B",
+      "candidate by family",
+      [
+       "H2BC1",
+       "H2BC3",
+       "H2BC4",
+       "H2BC5",
+       "H2BC9",
+       "H2BC11",
+       "H2BC12",
+       "H2BC12L",
+       "H2BC13",
+       "H2BC14",
+       "H2BC15",
+       "H2BC17",
+       "H2BC18",
+       "H2BC19P",
+       "H2BC20P",
+       "H2BC21",
+       "H2BC26",
+       "H2BK1",
+       "H2BW1",
+       "H2BW2"
+      ]
+     ],
+     [
+      "S5VL09",
+      null,
+      "Histone H3",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "S5VQS5",
+      null,
+      "Histone H4",
+      "candidate by family",
+      [
+       "H4C1"
+      ]
+     ],
+     [
+      "S5VQT0",
+      null,
+      "Histone H3",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "S5W362",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "S5WBU3",
+      null,
+      "Histone H3",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "h1SMcG0001218",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0001969",
+      null,
+      "Histone H2B",
+      "candidate by family",
+      [
+       "H2BC1",
+       "H2BC3",
+       "H2BC4",
+       "H2BC5",
+       "H2BC9",
+       "H2BC11",
+       "H2BC12",
+       "H2BC12L",
+       "H2BC13",
+       "H2BC14",
+       "H2BC15",
+       "H2BC17",
+       "H2BC18",
+       "H2BC19P",
+       "H2BC20P",
+       "H2BC21",
+       "H2BC26",
+       "H2BK1",
+       "H2BW1",
+       "H2BW2"
+      ]
+     ],
+     [
+      "h1SMcG0004362",
+      null,
+      "Histone H4",
+      "candidate by family",
+      [
+       "H4C1"
+      ]
+     ],
+     [
+      "h1SMcG0005750",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0006091",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0006725",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0007747",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0007782",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0007872",
+      null,
+      "Histone H3/CENP-A",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "h1SMcG0009165",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0011167",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0011328",
+      null,
+      "Histone H2B",
+      "candidate by family",
+      [
+       "H2BC1",
+       "H2BC3",
+       "H2BC4",
+       "H2BC5",
+       "H2BC9",
+       "H2BC11",
+       "H2BC12",
+       "H2BC12L",
+       "H2BC13",
+       "H2BC14",
+       "H2BC15",
+       "H2BC17",
+       "H2BC18",
+       "H2BC19P",
+       "H2BC20P",
+       "H2BC21",
+       "H2BC26",
+       "H2BK1",
+       "H2BW1",
+       "H2BW2"
+      ]
+     ],
+     [
+      "h1SMcG0011741",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0012825",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0012862",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0013192",
+      null,
+      "Histone H3/CENP-A",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "h1SMcG0013371",
+      null,
+      "Histone H3/CENP-A",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "h1SMcG0013996",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0014269",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0016075",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0016120",
+      null,
+      "Histone H2B",
+      "candidate by family",
+      [
+       "H2BC1",
+       "H2BC3",
+       "H2BC4",
+       "H2BC5",
+       "H2BC9",
+       "H2BC11",
+       "H2BC12",
+       "H2BC12L",
+       "H2BC13",
+       "H2BC14",
+       "H2BC15",
+       "H2BC17",
+       "H2BC18",
+       "H2BC19P",
+       "H2BC20P",
+       "H2BC21",
+       "H2BC26",
+       "H2BK1",
+       "H2BW1",
+       "H2BW2"
+      ]
+     ],
+     [
+      "h1SMcG0016286",
+      null,
+      "Histone H3/CENP-A",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "h1SMcG0016287",
+      null,
+      "Histone H2B",
+      "candidate by family",
+      [
+       "H2BC1",
+       "H2BC3",
+       "H2BC4",
+       "H2BC5",
+       "H2BC9",
+       "H2BC11",
+       "H2BC12",
+       "H2BC12L",
+       "H2BC13",
+       "H2BC14",
+       "H2BC15",
+       "H2BC17",
+       "H2BC18",
+       "H2BC19P",
+       "H2BC20P",
+       "H2BC21",
+       "H2BC26",
+       "H2BK1",
+       "H2BW1",
+       "H2BW2"
+      ]
+     ],
+     [
+      "h1SMcG0016288",
+      null,
+      "Histone H2B",
+      "candidate by family",
+      [
+       "H2BC1",
+       "H2BC3",
+       "H2BC4",
+       "H2BC5",
+       "H2BC9",
+       "H2BC11",
+       "H2BC12",
+       "H2BC12L",
+       "H2BC13",
+       "H2BC14",
+       "H2BC15",
+       "H2BC17",
+       "H2BC18",
+       "H2BC19P",
+       "H2BC20P",
+       "H2BC21",
+       "H2BC26",
+       "H2BK1",
+       "H2BW1",
+       "H2BW2"
+      ]
+     ],
+     [
+      "h1SMcG0016295",
+      null,
+      "Histone H2B",
+      "candidate by family",
+      [
+       "H2BC1",
+       "H2BC3",
+       "H2BC4",
+       "H2BC5",
+       "H2BC9",
+       "H2BC11",
+       "H2BC12",
+       "H2BC12L",
+       "H2BC13",
+       "H2BC14",
+       "H2BC15",
+       "H2BC17",
+       "H2BC18",
+       "H2BC19P",
+       "H2BC20P",
+       "H2BC21",
+       "H2BC26",
+       "H2BK1",
+       "H2BW1",
+       "H2BW2"
+      ]
+     ],
+     [
+      "h1SMcG0016296",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ],
+     [
+      "h1SMcG0016321",
+      null,
+      "Histone H2B",
+      "candidate by family",
+      [
+       "H2BC1",
+       "H2BC3",
+       "H2BC4",
+       "H2BC5",
+       "H2BC9",
+       "H2BC11",
+       "H2BC12",
+       "H2BC12L",
+       "H2BC13",
+       "H2BC14",
+       "H2BC15",
+       "H2BC17",
+       "H2BC18",
+       "H2BC19P",
+       "H2BC20P",
+       "H2BC21",
+       "H2BC26",
+       "H2BK1",
+       "H2BW1",
+       "H2BW2"
+      ]
+     ],
+     [
+      "h1SMcG0016453",
+      null,
+      "Histone H3/CENP-A",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "h1SMcG0016454",
+      null,
+      "Histone H3/CENP-A",
+      "candidate by family",
+      [
+       "CENPA",
+       "H3-3A",
+       "H3-4",
+       "H3-5",
+       "H3-7",
+       "H3C1",
+       "H3C15"
+      ]
+     ],
+     [
+      "h1SMcG0021958",
+      null,
+      "Histone H2A",
+      "candidate by family",
+      [
+       "H2AB1",
+       "H2AB2",
+       "H2AC1",
+       "H2AC4",
+       "H2AC6",
+       "H2AC7",
+       "H2AC11",
+       "H2AC12",
+       "H2AC14",
+       "H2AC18",
+       "H2AC20",
+       "H2AC21",
+       "H2AC25",
+       "H2AJ",
+       "H2AL3",
+       "H2AX",
+       "H2AZ1",
+       "H2AZ2"
+      ]
+     ]
+    ],
+    "in_atlas": true,
+    "route": {
+     "by": "family",
+     "reference": "human",
+     "text": "39 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 51 parts of the human's nucleosome: candidates for 46 of those parts (4 of the 4 that the reference's entry holds). For 5 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for."
+    },
+    "looked_for": [
+     [
+      "CENPA",
+      "part by keyword",
+      "candidates",
+      10
+     ],
+     [
+      "H2AB1",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AB2",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC1",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC4",
+      "part",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC6",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC7",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC11",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC12",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC14",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC18",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC20",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC21",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AC25",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AJ",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AL3",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AX",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AZ1",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2AZ2",
+      "part by keyword",
+      "candidates",
+      18
+     ],
+     [
+      "H2BC1",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC3",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC4",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC5",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC9",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC11",
+      "part",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC12",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC12L",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC13",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC14",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC15",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC17",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC18",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC19P",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC20P",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC21",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BC26",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BK1",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BW1",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H2BW2",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "H3-3A",
+      "part by keyword",
+      "candidates",
+      10
+     ],
+     [
+      "H3-4",
+      "part by keyword",
+      "candidates",
+      10
+     ],
+     [
+      "H3-5",
+      "part by keyword",
+      "candidates",
+      10
+     ],
+     [
+      "H3-7",
+      "part by keyword",
+      "candidates",
+      10
+     ],
+     [
+      "H3C1",
+      "part",
+      "candidates",
+      10
+     ],
+     [
+      "H3C15",
+      "part by keyword",
+      "candidates",
+      10
+     ],
+     [
+      "H4C1",
+      "part",
+      "candidates",
+      2
+     ],
+     [
+      "MACROH2A1",
+      "part by keyword",
+      "not in the table",
+      0
+     ],
+     [
+      "MACROH2A2",
+      "part by keyword",
+      "not in the table",
+      0
+     ],
+     [
+      "PRM1",
+      "part by keyword",
+      "not in the table",
+      0
+     ],
+     [
+      "TNP1",
+      "part by keyword",
+      "not in the table",
+      0
+     ],
+     [
+      "TNP2",
+      "part by keyword",
+      "not in the table",
+      0
+     ]
+    ],
+    "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species."
+   }
+  },
+  {
+   "id": "p97",
+   "species": "planarian",
+   "label": "p97 (VCP)",
+   "named": {
+    "text": "25 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 4 parts of the human's p97 (VCP): candidates for 4 of those parts (4 of the 4 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "by": "family signature",
+    "sources": [
+     "gathered:planarian:interpro",
+     "gathered:planarian:atlas_table",
+     "gathered:planarian:reference_human",
+     "gathered:planarian:scan_interpro",
+     "gathered:planarian:scan_panther"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "31ON",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.p97.json",
+    "whole": {
+     "across_nm": [
+      18.3,
+      15.4,
+      13.2
+     ],
+     "farthest_nm": [
+      22.5,
+      18.0,
+      14.7
+     ],
+     "axes": [
+      [
+       -0.6404,
+       0.7681,
+       0.0
+      ],
+      [
+       0.75,
+       0.6252,
+       -0.2159
+      ],
+      [
+       -0.1658,
+       -0.1383,
+       -0.9764
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "p97",
+      "label": "p97, a ring of six",
+      "across_nm": [
+       15.0,
+       14.6,
+       11.8
+      ],
+      "centre_nm": [
+       0.64,
+       -1.19,
+       -0.1
+      ],
+      "axes": [
+       [
+        0.367,
+        0.7032,
+        -0.609
+       ],
+       [
+        0.8342,
+        0.041,
+        0.55
+       ],
+       [
+        0.4117,
+        -0.7099,
+        -0.5715
+       ]
+      ],
+      "farthest_nm": [
+       16.3,
+       16.0,
+       13.2
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "npl4",
+      "label": "NPL4",
+      "across_nm": [
+       11.4,
+       8.0,
+       5.5
+      ],
+      "centre_nm": [
+       0.64,
+       5.29,
+       -0.1
+      ],
+      "axes": [
+       [
+        0.7979,
+        0.1942,
+        -0.5706
+       ],
+       [
+        -0.0955,
+        0.9754,
+        0.1985
+       ],
+       [
+        0.5951,
+        -0.1039,
+        0.7969
+       ]
+      ],
+      "farthest_nm": [
+       11.4,
+       8.0,
+       7.5
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "ufd1",
+      "label": "UFD1 (the part with coordinates)",
+      "across_nm": [
+       14.5,
+       4.8,
+       3.2
+      ],
+      "centre_nm": [
+       -7.2,
+       6.36,
+       2.51
+      ],
+      "axes": [
+       [
+        0.662,
+        -0.4452,
+        -0.6029
+       ],
+       [
+        0.7493,
+        0.409,
+        0.5208
+       ],
+       [
+        0.0147,
+        -0.7966,
+        0.6043
+       ]
+      ],
+      "farthest_nm": [
+       11.5,
+       5.7,
+       3.7
+      ],
+      "entities": [
+       "5"
+      ],
+      "hue": "bioMito"
+     },
+     {
+      "id": "faf1",
+      "label": "FAF1 (its end that holds p97)",
+      "across_nm": [
+       17.7,
+       2.9,
+       2.3
+      ],
+      "centre_nm": [
+       -7.77,
+       4.21,
+       -0.67
+      ],
+      "axes": [
+       [
+        0.0296,
+        0.8693,
+        0.4935
+       ],
+       [
+        0.816,
+        0.2641,
+        -0.5142
+       ],
+       [
+        -0.5773,
+        0.4179,
+        -0.7015
+       ]
+      ],
+      "farthest_nm": [
+       14.0,
+       4.1,
+       3.1
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioPump"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Transitional endoplasmic reticulum ATPase, chain A",
+      "entity": "1",
+      "across_nm": [
+       13.2,
+       7.4,
+       4.8
+      ],
+      "centre_nm": [
+       1.01,
+       0.62,
+       -3.67
+      ],
+      "axes": [
+       [
+        -0.4885,
+        0.8541,
+        -0.1785
+       ],
+       [
+        0.8068,
+        0.3643,
+        -0.4651
+       ],
+       [
+        -0.3322,
+        -0.3712,
+        -0.8671
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Transitional endoplasmic reticulum ATPase, chain B",
+      "entity": "1",
+      "across_nm": [
+       13.3,
+       7.7,
+       5.2
+      ],
+      "centre_nm": [
+       4.11,
+       0.32,
+       -1.1
+      ],
+      "axes": [
+       [
+        -0.107,
+        0.9758,
+        -0.1904
+       ],
+       [
+        0.8139,
+        0.196,
+        0.5469
+       ],
+       [
+        0.571,
+        -0.0965,
+        -0.8153
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Transitional endoplasmic reticulum ATPase, chain C",
+      "entity": "1",
+      "across_nm": [
+       13.2,
+       7.5,
+       5.3
+      ],
+      "centre_nm": [
+       3.58,
+       -1.05,
+       2.45
+      ],
+      "axes": [
+       [
+        0.1452,
+        0.9833,
+        0.1096
+       ],
+       [
+        0.0357,
+        -0.1159,
+        0.9926
+       ],
+       [
+        0.9888,
+        -0.1402,
+        -0.052
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Transitional endoplasmic reticulum ATPase, chain D",
+      "entity": "1",
+      "across_nm": [
+       13.1,
+       7.6,
+       5.2
+      ],
+      "centre_nm": [
+       0.15,
+       -2.67,
+       3.47
+      ],
+      "axes": [
+       [
+        0.0117,
+        0.899,
+        0.4377
+       ],
+       [
+        0.8256,
+        0.2383,
+        -0.5115
+       ],
+       [
+        -0.5642,
+        0.3674,
+        -0.7394
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Transitional endoplasmic reticulum ATPase, chain E",
+      "entity": "1",
+      "across_nm": [
+       13.0,
+       7.5,
+       5.4
+      ],
+      "centre_nm": [
+       -2.68,
+       -3.17,
+       0.94
+      ],
+      "axes": [
+       [
+        -0.3598,
+        0.7746,
+        0.5201
+       ],
+       [
+        0.8579,
+        0.0555,
+        0.5108
+       ],
+       [
+        0.3668,
+        0.63,
+        -0.6845
+       ]
+      ]
+     },
+     {
+      "id": "chain-F",
+      "label": "Transitional endoplasmic reticulum ATPase, chain F",
+      "entity": "1",
+      "across_nm": [
+       13.0,
+       7.4,
+       5.5
+      ],
+      "centre_nm": [
+       -2.64,
+       -1.26,
+       -2.82
+      ],
+      "axes": [
+       [
+        -0.611,
+        0.7417,
+        0.2767
+       ],
+       [
+        -0.2128,
+        -0.4905,
+        0.8451
+       ],
+       [
+        0.7625,
+        0.4575,
+        0.4575
+       ]
+      ]
+     },
+     {
+      "id": "chain-G",
+      "label": "Nuclear protein localization protein 4 homolog, chain G",
+      "entity": "2",
+      "across_nm": [
+       11.4,
+       8.0,
+       5.5
+      ],
+      "centre_nm": [
+       0.64,
+       5.29,
+       -0.1
+      ],
+      "axes": [
+       [
+        0.7979,
+        0.1942,
+        -0.5706
+       ],
+       [
+        -0.0955,
+        0.9754,
+        0.1985
+       ],
+       [
+        0.5951,
+        -0.1039,
+        0.7969
+       ]
+      ]
+     },
+     {
+      "id": "chain-T",
+      "label": "FAS-associated factor 1, chain T",
+      "entity": "4",
+      "across_nm": [
+       17.7,
+       2.9,
+       2.3
+      ],
+      "centre_nm": [
+       -7.77,
+       4.21,
+       -0.67
+      ],
+      "axes": [
+       [
+        0.0296,
+        0.8693,
+        0.4935
+       ],
+       [
+        0.816,
+        0.2641,
+        -0.5142
+       ],
+       [
+        -0.5773,
+        0.4179,
+        -0.7015
+       ]
+      ]
+     },
+     {
+      "id": "chain-H",
+      "label": "Ubiquitin recognition factor in ER-associated degradation protein 1, chain H",
+      "entity": "5",
+      "across_nm": [
+       14.5,
+       4.8,
+       3.2
+      ],
+      "centre_nm": [
+       -7.2,
+       6.36,
+       2.51
+      ],
+      "axes": [
+       [
+        0.662,
+        -0.4452,
+        -0.6029
+       ],
+       [
+        0.7493,
+        0.409,
+        0.5208
+       ],
+       [
+        0.0147,
+        -0.7966,
+        0.6043
+       ]
+      ]
+     }
+    ],
+    "between_nm": 6.5,
+    "kinds": 4,
+    "modelled": [
+     0.808,
+     1.0
+    ],
+    "beside": null,
+    "note": "the ring at work, with its helpers NPL4, UFD1 and the end of FAF1; the chain of ubiquitins it is pulling on is left out of the measure; it stands with NPL4 up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part p97's centre to the part npl4's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb31on"
+    ],
+    "surface": {
+     "file": "shapes/human.p97.json",
+     "of": "human",
+     "entry": "31ON",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 8792
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "h1SMcG0001276",
+      null,
+      null,
+      "candidate by family",
+      [
+       "FAF1"
+      ]
+     ],
+     [
+      "h1SMcG0002240",
+      null,
+      "Ubiquitin fusion degradation protein UFD1-like",
+      "candidate by family",
+      [
+       "UFD1"
+      ]
+     ],
+     [
+      "h1SMcG0004372",
+      null,
+      "Nuclear protein localization protein 4",
+      "candidate by family",
+      [
+       "NPLOC4"
+      ]
+     ],
+     [
+      "h1SMcG0004808",
+      null,
+      null,
+      "candidate by family",
+      [
+       "FAF1"
+      ]
+     ],
+     [
+      "h1SMcG0006779",
+      null,
+      "Ubiquitin fusion degradation protein UFD1-like",
+      "candidate by family",
+      [
+       "UFD1"
+      ]
+     ],
+     [
+      "h1SMcG0006782",
+      null,
+      "Ubiquitin fusion degradation protein UFD1-like",
+      "candidate by family",
+      [
+       "UFD1"
+      ]
+     ],
+     [
+      "h1SMcG0008055",
+      null,
+      null,
+      "candidate by family",
+      [
+       "FAF1"
+      ]
+     ],
+     [
+      "h1SMcG0008121",
+      null,
+      null,
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ],
+     [
+      "h1SMcG0010651",
+      null,
+      null,
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ],
+     [
+      "h1SMcG0011832",
+      null,
+      "AAA ATPase, CDC48 family",
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ],
+     [
+      "h1SMcG0013189",
+      null,
+      null,
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ],
+     [
+      "h1SMcG0013228",
+      null,
+      null,
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ],
+     [
+      "h1SMcG0013242",
+      null,
+      null,
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ],
+     [
+      "h1SMcG0014405",
+      null,
+      "Ubiquitin fusion degradation protein UFD1-like",
+      "candidate by family",
+      [
+       "UFD1"
+      ]
+     ],
+     [
+      "h1SMcG0016388",
+      null,
+      null,
+      "candidate by family",
+      [
+       "FAF1"
+      ]
+     ],
+     [
+      "h1SMcG0016695",
+      null,
+      null,
+      "candidate by family",
+      [
+       "FAF1"
+      ]
+     ],
+     [
+      "h1SMcG0016699",
+      null,
+      null,
+      "candidate by family",
+      [
+       "FAF1"
+      ]
+     ],
+     [
+      "h1SMcG0017211",
+      null,
+      "AAA ATPase, CDC48 family",
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ],
+     [
+      "h1SMcG0017850",
+      null,
+      null,
+      "candidate by family",
+      [
+       "FAF1"
+      ]
+     ],
+     [
+      "h1SMcG0018799",
+      null,
+      "Nuclear protein localization protein 4",
+      "candidate by family",
+      [
+       "NPLOC4"
+      ]
+     ],
+     [
+      "h1SMcG0019002",
+      null,
+      null,
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ],
+     [
+      "h1SMcG0019006",
+      null,
+      null,
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ],
+     [
+      "h1SMcG0019239",
+      null,
+      "Nuclear protein localization protein 4",
+      "candidate by family",
+      [
+       "NPLOC4"
+      ]
+     ],
+     [
+      "h1SMcG0019290",
+      null,
+      null,
+      "candidate by family",
+      [
+       "FAF1"
+      ]
+     ],
+     [
+      "h1SMcG0022515",
+      null,
+      "AAA ATPase, CDC48 family",
+      "candidate by family",
+      [
+       "VCP"
+      ]
+     ]
+    ],
+    "in_atlas": true,
+    "route": {
+     "by": "family",
+     "reference": "human",
+     "text": "25 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 4 parts of the human's p97 (VCP): candidates for 4 of those parts (4 of the 4 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for."
+    },
+    "looked_for": [
+     [
+      "FAF1",
+      "part",
+      "candidates",
+      8
+     ],
+     [
+      "NPLOC4",
+      "part",
+      "candidates",
+      3
+     ],
+     [
+      "UFD1",
+      "part",
+      "candidates",
+      4
+     ],
+     [
+      "VCP",
+      "part",
+      "candidates",
+      10
+     ]
+    ],
+    "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species."
+   }
+  },
+  {
+   "id": "apoptosome",
+   "species": "planarian",
+   "label": "Apoptosome",
+   "named": {
+    "text": "11 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 2 parts of the human's apoptosome: candidates for 1 of those parts (1 of the 2 that the reference's entry holds). For 1 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "by": "family signature",
+    "sources": [
+     "gathered:planarian:interpro",
+     "gathered:planarian:atlas_table",
+     "gathered:planarian:reference_human",
+     "gathered:planarian:scan_interpro",
+     "gathered:planarian:scan_panther"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "5JUY",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.apoptosome.json",
+    "whole": {
+     "across_nm": [
+      29.5,
+      29.5,
+      10.6
+     ],
+     "farthest_nm": [
+      30.0,
+      29.8,
+      13.4
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0068,
+       0.0
+      ],
+      [
+       -0.0001,
+       0.0073,
+       1.0
+      ],
+      [
+       0.0068,
+       -0.9999,
+       0.0073
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [
+     {
+      "id": "apaf1",
+      "label": "APAF1, seven",
+      "across_nm": [
+       29.4,
+       29.4,
+       8.9
+      ],
+      "centre_nm": [
+       -0.02,
+       -0.39,
+       -0.01
+      ],
+      "axes": [
+       [
+        -0.3462,
+        0.0031,
+        0.9382
+       ],
+       [
+        0.9382,
+        0.0049,
+        0.3462
+       ],
+       [
+        -0.0035,
+        1.0,
+        -0.0046
+       ]
+      ],
+      "farthest_nm": [
+       30.0,
+       29.7,
+       11.6
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "cytochrome-c",
+      "label": "Cytochrome c, seven (cattle's)",
+      "across_nm": [
+       37.5,
+       37.5,
+       3.7
+      ],
+      "centre_nm": [
+       -0.04,
+       0.98,
+       -0.04
+      ],
+      "axes": [
+       [
+        -0.0339,
+        0.0,
+        0.9994
+       ],
+       [
+        0.9994,
+        0.0,
+        0.0339
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ]
+      ],
+      "farthest_nm": [
+       26.1,
+       26.2,
+       3.8
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioPump"
+     },
+     {
+      "id": "caspase-9",
+      "label": "Caspase-9 (its end that holds APAF1), four",
+      "across_nm": [
+       8.4,
+       7.9,
+       3.3
+      ],
+      "centre_nm": [
+       0.49,
+       6.68,
+       0.31
+      ],
+      "axes": [
+       [
+        0.9958,
+        0.0182,
+        0.0897
+       ],
+       [
+        -0.0901,
+        0.3661,
+        0.9262
+       ],
+       [
+        -0.016,
+        -0.9304,
+        0.3662
+       ]
+      ],
+      "farthest_nm": [
+       6.8,
+       6.6,
+       3.9
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioFuel"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Apoptotic protease-activating factor 1, chain A",
+      "entity": "1",
+      "across_nm": [
+       15.6,
+       7.7,
+       5.4
+      ],
+      "centre_nm": [
+       1.09,
+       -0.64,
+       -8.71
+      ],
+      "axes": [
+       [
+        -0.0637,
+        0.2747,
+        0.9594
+       ],
+       [
+        0.7961,
+        0.5937,
+        -0.1172
+       ],
+       [
+        -0.6018,
+        0.7563,
+        -0.2565
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Apoptotic protease-activating factor 1, chain B",
+      "entity": "1",
+      "across_nm": [
+       17.9,
+       8.2,
+       5.4
+      ],
+      "centre_nm": [
+       7.1,
+       -0.21,
+       -4.17
+      ],
+      "axes": [
+       [
+        0.6984,
+        -0.4177,
+        -0.5812
+       ],
+       [
+        0.6795,
+        0.6421,
+        0.3551
+       ],
+       [
+        0.2249,
+        -0.6429,
+        0.7322
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Apoptotic protease-activating factor 1, chain C",
+      "entity": "1",
+      "across_nm": [
+       15.6,
+       7.7,
+       5.4
+      ],
+      "centre_nm": [
+       8.16,
+       -0.64,
+       3.0
+      ],
+      "axes": [
+       [
+        0.9212,
+        -0.2747,
+        0.2755
+       ],
+       [
+        -0.0628,
+        0.5938,
+        0.8022
+       ],
+       [
+        -0.3839,
+        -0.7563,
+        0.5297
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Apoptotic protease-activating factor 1, chain D",
+      "entity": "1",
+      "across_nm": [
+       17.8,
+       8.1,
+       5.9
+      ],
+      "centre_nm": [
+       2.5,
+       -0.15,
+       7.84
+      ],
+      "axes": [
+       [
+        0.3534,
+        -0.4493,
+        0.8205
+       ],
+       [
+        -0.3774,
+        0.7341,
+        0.5645
+       ],
+       [
+        -0.856,
+        -0.5092,
+        0.0898
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Apoptotic protease-activating factor 1, chain E",
+      "entity": "1",
+      "across_nm": [
+       17.8,
+       7.7,
+       5.5
+      ],
+      "centre_nm": [
+       -4.58,
+       -0.28,
+       6.81
+      ],
+      "axes": [
+       [
+        -0.4397,
+        -0.3774,
+        0.815
+       ],
+       [
+        0.7566,
+        -0.6446,
+        0.1097
+       ],
+       [
+        0.4839,
+        0.6649,
+        0.569
+       ]
+      ]
+     },
+     {
+      "id": "chain-F",
+      "label": "Apoptotic protease-activating factor 1, chain F",
+      "entity": "1",
+      "across_nm": [
+       15.6,
+       7.7,
+       5.4
+      ],
+      "centre_nm": [
+       -8.75,
+       -0.64,
+       0.78
+      ],
+      "axes": [
+       [
+        0.9496,
+        0.2745,
+        -0.1517
+       ],
+       [
+        0.2915,
+        -0.5938,
+        0.7499
+       ],
+       [
+        0.1158,
+        -0.7563,
+        -0.6439
+       ]
+      ]
+     },
+     {
+      "id": "chain-G",
+      "label": "Apoptotic protease-activating factor 1, chain G",
+      "entity": "1",
+      "across_nm": [
+       18.4,
+       7.8,
+       5.4
+      ],
+      "centre_nm": [
+       -5.61,
+       -0.26,
+       -6.0
+      ],
+      "axes": [
+       [
+        0.721,
+        0.3823,
+        0.578
+       ],
+       [
+        -0.2679,
+        -0.6154,
+        0.7413
+       ],
+       [
+        0.6391,
+        -0.6893,
+        -0.3412
+       ]
+      ]
+     },
+     {
+      "id": "chain-H",
+      "label": "Cytochrome c, chain H",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       1.08,
+       0.98,
+       -11.79
+      ],
+      "axes": [
+       [
+        -0.2439,
+        0.913,
+        0.327
+       ],
+       [
+        -0.6359,
+        -0.4052,
+        0.6568
+       ],
+       [
+        0.7322,
+        -0.0477,
+        0.6794
+       ]
+      ]
+     },
+     {
+      "id": "chain-I",
+      "label": "Cytochrome c, chain I",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       9.85,
+       0.98,
+       -6.49
+      ],
+      "axes": [
+       [
+        -0.4077,
+        0.913,
+        0.0131
+       ],
+       [
+        0.9101,
+        0.4051,
+        0.0873
+       ],
+       [
+        0.0744,
+        0.0475,
+        -0.9961
+       ]
+      ]
+     },
+     {
+      "id": "chain-J",
+      "label": "Cytochrome c, chain J",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       11.16,
+       0.98,
+       3.67
+      ],
+      "axes": [
+       [
+        -0.2646,
+        0.913,
+        -0.3106
+       ],
+       [
+        0.4989,
+        0.4052,
+        0.7661
+       ],
+       [
+        0.8253,
+        0.0477,
+        -0.5627
+       ]
+      ]
+     },
+     {
+      "id": "chain-K",
+      "label": "Cytochrome c, chain K",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       4.04,
+       0.98,
+       11.04
+      ],
+      "axes": [
+       [
+        0.0782,
+        0.9129,
+        -0.4007
+       ],
+       [
+        -0.2878,
+        0.4054,
+        0.8676
+       ],
+       [
+        0.9545,
+        0.0475,
+        0.2944
+       ]
+      ]
+     },
+     {
+      "id": "chain-L",
+      "label": "Cytochrome c, chain L",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       -6.15,
+       0.98,
+       10.07
+      ],
+      "axes": [
+       [
+        0.3617,
+        0.9129,
+        -0.1889
+       ],
+       [
+        0.8573,
+        -0.4054,
+        -0.3173
+       ],
+       [
+        -0.3662,
+        -0.0472,
+        -0.9293
+       ]
+      ]
+     },
+     {
+      "id": "chain-M",
+      "label": "Cytochrome c, chain M",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       -11.75,
+       0.98,
+       1.48
+      ],
+      "axes": [
+       [
+        0.3734,
+        0.9129,
+        0.165
+       ],
+       [
+        0.7819,
+        -0.4054,
+        0.4736
+       ],
+       [
+        0.4992,
+        -0.0478,
+        -0.8652
+       ]
+      ]
+     },
+     {
+      "id": "chain-N",
+      "label": "Cytochrome c, chain N",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       -8.53,
+       0.98,
+       -8.24
+      ],
+      "axes": [
+       [
+        0.1034,
+        0.9133,
+        0.394
+       ],
+       [
+        0.1175,
+        -0.4046,
+        0.9069
+       ],
+       [
+        0.9877,
+        -0.0474,
+        -0.1492
+       ]
+      ]
+     },
+     {
+      "id": "chain-O",
+      "label": "Caspase-9, chain O",
+      "entity": "3",
+      "across_nm": [
+       3.8,
+       3.0,
+       2.7
+      ],
+      "centre_nm": [
+       -1.33,
+       5.83,
+       -0.75
+      ],
+      "axes": [
+       [
+        0.6034,
+        0.2172,
+        0.7673
+       ],
+       [
+        0.7343,
+        0.2238,
+        -0.6408
+       ],
+       [
+        -0.3109,
+        0.9501,
+        -0.0244
+       ]
+      ]
+     },
+     {
+      "id": "chain-P",
+      "label": "Caspase-9, chain P",
+      "entity": "3",
+      "across_nm": [
+       3.8,
+       3.0,
+       2.7
+      ],
+      "centre_nm": [
+       2.08,
+       6.23,
+       -1.54
+      ],
+      "axes": [
+       [
+        0.8955,
+        -0.2516,
+        -0.367
+       ],
+       [
+        0.4394,
+        0.3691,
+        0.819
+       ],
+       [
+        -0.0706,
+        -0.8947,
+        0.4411
+       ]
+      ]
+     },
+     {
+      "id": "chain-Q",
+      "label": "Caspase-9, chain Q",
+      "entity": "3",
+      "across_nm": [
+       3.8,
+       3.0,
+       2.7
+      ],
+      "centre_nm": [
+       2.33,
+       7.0,
+       2.0
+      ],
+      "axes": [
+       [
+        0.1819,
+        -0.1941,
+        0.964
+       ],
+       [
+        0.8462,
+        -0.4684,
+        -0.2541
+       ],
+       [
+        0.5009,
+        0.8619,
+        0.0791
+       ]
+      ]
+     },
+     {
+      "id": "chain-R",
+      "label": "Caspase-9, chain R",
+      "entity": "3",
+      "across_nm": [
+       3.8,
+       3.0,
+       2.7
+      ],
+      "centre_nm": [
+       -1.11,
+       7.65,
+       1.52
+      ],
+      "axes": [
+       [
+        0.9787,
+        0.2044,
+        -0.0204
+       ],
+       [
+        0.0913,
+        -0.3438,
+        0.9346
+       ],
+       [
+        0.1841,
+        -0.9165,
+        -0.3551
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 3,
+    "modelled": [
+     0.956,
+     1.0
+    ],
+    "beside": null,
+    "note": "a wheel of seven APAF1, each with a cytochrome c, and the ends of four caspase-9 on the hub; the cytochrome c in this entry is cattle's, and the rest is human; caspase-9's cutting part has no coordinates; it stands on the axis its seven spokes turn about, the caspase-9 up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 3; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb5juy"
+    ],
+    "surface": {
+     "file": "shapes/human.apoptosome.json",
+     "of": "human",
+     "entry": "5JUY",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.2 nm wide, on a grid 1.2 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.2,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 10380
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "H2DL21",
+      null,
+      "Caspase 2",
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "U5QER6",
+      "casp8",
+      "Caspase-8",
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "h1SMcG0005070",
+      null,
+      null,
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "h1SMcG0005071",
+      null,
+      null,
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "h1SMcG0005072",
+      null,
+      null,
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "h1SMcG0010258",
+      null,
+      null,
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "h1SMcG0016346",
+      null,
+      null,
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "h1SMcG0016348",
+      null,
+      null,
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "h1SMcG0020890",
+      null,
+      null,
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "h1SMcG0022043",
+      null,
+      null,
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ],
+     [
+      "h1SMcG0022215",
+      null,
+      null,
+      "candidate by family",
+      [
+       "CASP9"
+      ]
+     ]
+    ],
+    "in_atlas": true,
+    "route": {
+     "by": "family",
+     "reference": "human",
+     "text": "11 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 2 parts of the human's apoptosome: candidates for 1 of those parts (1 of the 2 that the reference's entry holds). For 1 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for."
+    },
+    "looked_for": [
+     [
+      "APAF1",
+      "part",
+      "not in the table",
+      0
+     ],
+     [
+      "CASP9",
+      "part",
+      "candidates",
+      11
+     ]
+    ],
+    "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species."
+   }
+  },
+  {
+   "id": "gamma-tubulin-ring",
+   "species": "planarian",
+   "label": "Gamma-tubulin ring complex",
+   "named": {
+    "text": "7 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 8 parts of the human's gamma-tubulin ring complex: candidates for 6 of those parts (6 of the 8 that the reference's entry holds). For 2 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "by": "family signature",
+    "sources": [
+     "gathered:planarian:interpro",
+     "gathered:planarian:atlas_table",
+     "gathered:planarian:reference_human"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "8RX1",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.gamma-tubulin-ring.json",
+    "whole": {
+     "across_nm": [
+      36.0,
+      32.2,
+      16.9
+     ],
+     "farthest_nm": [
+      32.7,
+      30.7,
+      21.4
+     ],
+     "axes": [
+      [
+       0.9132,
+       0.4074,
+       0.0
+      ],
+      [
+       0.1453,
+       -0.3258,
+       0.9342
+      ],
+      [
+       0.3806,
+       -0.8532,
+       -0.3567
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "gamma-tubulin",
+      "label": "Gamma-tubulin, fourteen",
+      "across_nm": [
+       40.1,
+       36.4,
+       10.6
+      ],
+      "centre_nm": [
+       0.0,
+       3.12,
+       -0.01
+      ],
+      "axes": [
+       [
+        0.9572,
+        0.2884,
+        0.0235
+       ],
+       [
+        0.0619,
+        -0.2833,
+        0.957
+       ],
+       [
+        0.2827,
+        -0.9146,
+        -0.289
+       ]
+      ],
+      "farthest_nm": [
+       31.4,
+       28.8,
+       14.8
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "spokes",
+      "label": "The spokes that hold them (GCP2 to GCP6)",
+      "across_nm": [
+       32.9,
+       29.1,
+       15.2
+      ],
+      "centre_nm": [
+       0.0,
+       -2.01,
+       -0.01
+      ],
+      "axes": [
+       [
+        0.901,
+        0.4303,
+        0.0547
+       ],
+       [
+        0.1036,
+        -0.3359,
+        0.9362
+       ],
+       [
+        0.4212,
+        -0.8379,
+        -0.3472
+       ]
+      ],
+      "farthest_nm": [
+       32.0,
+       29.8,
+       20.2
+      ],
+      "entities": [
+       "3",
+       "4",
+       "6",
+       "7",
+       "8"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "mzt",
+      "label": "MZT1 and MZT2, small helpers",
+      "across_nm": [
+       23.0,
+       8.9,
+       4.2
+      ],
+      "centre_nm": [
+       0.26,
+       -3.49,
+       0.6
+      ],
+      "axes": [
+       [
+        0.9028,
+        0.4289,
+        0.0308
+       ],
+       [
+        0.0596,
+        -0.1958,
+        0.9788
+       ],
+       [
+        0.4259,
+        -0.8819,
+        -0.2023
+       ]
+      ],
+      "farthest_nm": [
+       15.8,
+       6.8,
+       5.0
+      ],
+      "entities": [
+       "9",
+       "10"
+      ],
+      "hue": "bioPump"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-1",
+      "label": "Tubulin gamma-1 chain, chain 1",
+      "entity": "1",
+      "across_nm": [
+       6.6,
+       5.7,
+       4.0
+      ],
+      "centre_nm": [
+       11.85,
+       8.7,
+       1.41
+      ],
+      "axes": [
+       [
+        0.6322,
+        0.7079,
+        0.315
+       ],
+       [
+        -0.6287,
+        0.231,
+        0.7425
+       ],
+       [
+        0.4529,
+        -0.6675,
+        0.5911
+       ]
+      ]
+     },
+     {
+      "id": "chain-2",
+      "label": "Tubulin gamma-1 chain, chain 2",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.9,
+       4.1
+      ],
+      "centre_nm": [
+       11.03,
+       9.19,
+       6.44
+      ],
+      "axes": [
+       [
+        0.6767,
+        0.5604,
+        0.4774
+       ],
+       [
+        0.7341,
+        -0.4646,
+        -0.4952
+       ],
+       [
+        -0.0557,
+        0.6856,
+        -0.7258
+       ]
+      ]
+     },
+     {
+      "id": "chain-A",
+      "label": "Gamma-tubulin complex component 2, chain A",
+      "entity": "3",
+      "across_nm": [
+       17.2,
+       4.4,
+       4.1
+      ],
+      "centre_nm": [
+       5.27,
+       -7.61,
+       5.61
+      ],
+      "axes": [
+       [
+        0.4273,
+        0.7276,
+        0.5367
+       ],
+       [
+        0.8349,
+        -0.5454,
+        0.0747
+       ],
+       [
+        0.3471,
+        0.4162,
+        -0.8405
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Gamma-tubulin complex component 3, chain B",
+      "entity": "4",
+      "across_nm": [
+       18.5,
+       4.8,
+       3.7
+      ],
+      "centre_nm": [
+       1.88,
+       -6.36,
+       8.06
+      ],
+      "axes": [
+       [
+        0.1296,
+        0.685,
+        0.717
+       ],
+       [
+        0.8347,
+        -0.4656,
+        0.294
+       ],
+       [
+        0.5352,
+        0.5604,
+        -0.6321
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Gamma-tubulin complex component 2, chain C",
+      "entity": "3",
+      "across_nm": [
+       17.3,
+       4.6,
+       4.2
+      ],
+      "centre_nm": [
+       -2.38,
+       -6.52,
+       7.28
+      ],
+      "axes": [
+       [
+        -0.1846,
+        0.6888,
+        0.7011
+       ],
+       [
+        0.7262,
+        -0.3851,
+        0.5696
+       ],
+       [
+        0.6623,
+        0.6142,
+        -0.4291
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Gamma-tubulin complex component 3, chain D",
+      "entity": "4",
+      "across_nm": [
+       18.0,
+       4.7,
+       3.7
+      ],
+      "centre_nm": [
+       -6.45,
+       -5.34,
+       6.1
+      ],
+      "axes": [
+       [
+        -0.5136,
+        0.6308,
+        0.5816
+       ],
+       [
+        0.35,
+        -0.4648,
+        0.8133
+       ],
+       [
+        0.7834,
+        0.6213,
+        0.018
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Gamma-tubulin complex component 2, chain E",
+      "entity": "3",
+      "across_nm": [
+       17.1,
+       4.7,
+       4.3
+      ],
+      "centre_nm": [
+       -8.36,
+       -5.33,
+       2.25
+      ],
+      "axes": [
+       [
+        0.7156,
+        -0.6161,
+        -0.3292
+       ],
+       [
+        -0.0506,
+        -0.5158,
+        0.8552
+       ],
+       [
+        -0.6967,
+        -0.5953,
+        -0.4002
+       ]
+      ]
+     },
+     {
+      "id": "chain-F",
+      "label": "Gamma-tubulin complex component 3, chain F",
+      "entity": "4",
+      "across_nm": [
+       18.2,
+       4.8,
+       3.8
+      ],
+      "centre_nm": [
+       -9.51,
+       -3.77,
+       -1.56
+      ],
+      "axes": [
+       [
+        0.7892,
+        -0.6138,
+        0.021
+       ],
+       [
+        -0.4913,
+        -0.6104,
+        0.6213
+       ],
+       [
+        -0.3686,
+        -0.5006,
+        -0.7833
+       ]
+      ]
+     },
+     {
+      "id": "chain-I",
+      "label": "Gamma-tubulin complex component 4, chain I",
+      "entity": "6",
+      "across_nm": [
+       16.6,
+       5.0,
+       3.7
+      ],
+      "centre_nm": [
+       -1.08,
+       -0.35,
+       -8.66
+      ],
+      "axes": [
+       [
+        0.1226,
+        -0.6982,
+        0.7053
+       ],
+       [
+        0.3218,
+        0.7003,
+        0.6372
+       ],
+       [
+        -0.9388,
+        0.1488,
+        0.3105
+       ]
+      ]
+     },
+     {
+      "id": "chain-J",
+      "label": "Gamma-tubulin complex component 5, chain J",
+      "entity": "7",
+      "across_nm": [
+       17.6,
+       4.9,
+       3.9
+      ],
+      "centre_nm": [
+       2.79,
+       0.25,
+       -7.84
+      ],
+      "axes": [
+       [
+        0.2109,
+        0.7447,
+        -0.6332
+       ],
+       [
+        0.484,
+        0.4832,
+        0.7295
+       ],
+       [
+        0.8493,
+        -0.4604,
+        -0.2586
+       ]
+      ]
+     },
+     {
+      "id": "chain-K",
+      "label": "Gamma-tubulin complex component 4, chain K",
+      "entity": "6",
+      "across_nm": [
+       16.2,
+       5.1,
+       4.0
+      ],
+      "centre_nm": [
+       6.13,
+       1.63,
+       -5.62
+      ],
+      "axes": [
+       [
+        0.5151,
+        0.6964,
+        -0.4997
+       ],
+       [
+        0.0155,
+        0.5753,
+        0.8178
+       ],
+       [
+        0.857,
+        -0.4289,
+        0.2856
+       ]
+      ]
+     },
+     {
+      "id": "chain-L",
+      "label": "Gamma-tubulin complex component 6, chain L",
+      "entity": "8",
+      "across_nm": [
+       17.1,
+       5.0,
+       3.8
+      ],
+      "centre_nm": [
+       8.39,
+       2.7,
+       -2.19
+      ],
+      "axes": [
+       [
+        0.6829,
+        0.7011,
+        -0.2053
+       ],
+       [
+        -0.1302,
+        0.3934,
+        0.9101
+       ],
+       [
+        0.7188,
+        -0.5948,
+        0.3599
+       ]
+      ]
+     },
+     {
+      "id": "chain-M",
+      "label": "Gamma-tubulin complex component 2, chain M",
+      "entity": "3",
+      "across_nm": [
+       17.3,
+       4.7,
+       4.0
+      ],
+      "centre_nm": [
+       8.68,
+       3.54,
+       2.07
+      ],
+      "axes": [
+       [
+        0.7594,
+        0.6494,
+        0.041
+       ],
+       [
+        -0.3731,
+        0.3829,
+        0.8451
+       ],
+       [
+        0.5331,
+        -0.6571,
+        0.533
+       ]
+      ]
+     },
+     {
+      "id": "chain-N",
+      "label": "Gamma-tubulin complex component 3, chain N",
+      "entity": "4",
+      "across_nm": [
+       18.1,
+       4.6,
+       3.5
+      ],
+      "centre_nm": [
+       8.14,
+       5.02,
+       6.12
+      ],
+      "axes": [
+       [
+        0.6798,
+        0.6128,
+        0.403
+       ],
+       [
+        0.7334,
+        -0.5659,
+        -0.3766
+       ],
+       [
+        -0.0027,
+        0.5516,
+        -0.8341
+       ]
+      ]
+     },
+     {
+      "id": "chain-O",
+      "label": "Tubulin gamma-1 chain, chain O",
+      "entity": "1",
+      "across_nm": [
+       6.3,
+       5.8,
+       3.9
+      ],
+      "centre_nm": [
+       7.68,
+       -1.9,
+       7.54
+      ],
+      "axes": [
+       [
+        0.2725,
+        0.6862,
+        0.6745
+       ],
+       [
+        0.961,
+        -0.1605,
+        -0.225
+       ],
+       [
+        -0.0461,
+        0.7095,
+        -0.7032
+       ]
+      ]
+     },
+     {
+      "id": "chain-P",
+      "label": "Tubulin gamma-1 chain, chain P",
+      "entity": "1",
+      "across_nm": [
+       6.3,
+       5.8,
+       4.0
+      ],
+      "centre_nm": [
+       3.19,
+       -1.64,
+       9.99
+      ],
+      "axes": [
+       [
+        0.1673,
+        0.6648,
+        0.7281
+       ],
+       [
+        0.8849,
+        -0.4268,
+        0.1864
+       ],
+       [
+        0.4346,
+        0.6131,
+        -0.6597
+       ]
+      ]
+     },
+     {
+      "id": "chain-Q",
+      "label": "Tubulin gamma-1 chain, chain Q",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.8,
+       4.0
+      ],
+      "centre_nm": [
+       -2.51,
+       -1.03,
+       10.41
+      ],
+      "axes": [
+       [
+        -0.4091,
+        0.6898,
+        0.5973
+       ],
+       [
+        0.714,
+        -0.1656,
+        0.6803
+       ],
+       [
+        0.5681,
+        0.7048,
+        -0.4248
+       ]
+      ]
+     },
+     {
+      "id": "chain-R",
+      "label": "Tubulin gamma-1 chain, chain R",
+      "entity": "1",
+      "across_nm": [
+       6.2,
+       5.9,
+       4.0
+      ],
+      "centre_nm": [
+       -7.17,
+       -0.74,
+       8.31
+      ],
+      "axes": [
+       [
+        -0.4489,
+        0.5954,
+        0.6663
+       ],
+       [
+        0.4526,
+        -0.4915,
+        0.7441
+       ],
+       [
+        0.7705,
+        0.6356,
+        -0.0489
+       ]
+      ]
+     },
+     {
+      "id": "chain-S",
+      "label": "Tubulin gamma-1 chain, chain S",
+      "entity": "1",
+      "across_nm": [
+       6.6,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       -11.14,
+       -0.2,
+       4.57
+      ],
+      "axes": [
+       [
+        0.7726,
+        -0.5935,
+        -0.2256
+       ],
+       [
+        -0.0907,
+        -0.4549,
+        0.8859
+       ],
+       [
+        -0.6284,
+        -0.664,
+        -0.4052
+       ]
+      ]
+     },
+     {
+      "id": "chain-T",
+      "label": "Tubulin gamma-1 chain, chain T",
+      "entity": "1",
+      "across_nm": [
+       6.3,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       -12.01,
+       0.71,
+       -0.28
+      ],
+      "axes": [
+       [
+        0.7002,
+        -0.7,
+        0.1403
+       ],
+       [
+        -0.5681,
+        -0.4272,
+        0.7034
+       ],
+       [
+        -0.4325,
+        -0.5722,
+        -0.6968
+       ]
+      ]
+     },
+     {
+      "id": "chain-U",
+      "label": "Tubulin gamma-1 chain, chain U",
+      "entity": "1",
+      "across_nm": [
+       6.6,
+       5.9,
+       4.1
+      ],
+      "centre_nm": [
+       -11.12,
+       1.95,
+       -5.63
+      ],
+      "axes": [
+       [
+        -0.6098,
+        0.6427,
+        -0.4638
+       ],
+       [
+        0.7926,
+        0.4939,
+        -0.3576
+       ],
+       [
+        -0.0008,
+        -0.5856,
+        -0.8106
+       ]
+      ]
+     },
+     {
+      "id": "chain-V",
+      "label": "Tubulin gamma-1 chain, chain V",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.9,
+       4.1
+      ],
+      "centre_nm": [
+       -7.67,
+       3.38,
+       -8.98
+      ],
+      "axes": [
+       [
+        -0.4311,
+        0.7252,
+        -0.5369
+       ],
+       [
+        0.8277,
+        0.5548,
+        0.0848
+       ],
+       [
+        0.3594,
+        -0.4078,
+        -0.8394
+       ]
+      ]
+     },
+     {
+      "id": "chain-W",
+      "label": "Tubulin gamma-1 chain, chain W",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.9,
+       4.0
+      ],
+      "centre_nm": [
+       -2.6,
+       4.79,
+       -11.3
+      ],
+      "axes": [
+       [
+        0.0087,
+        -0.6717,
+        0.7408
+       ],
+       [
+        0.8777,
+        0.3601,
+        0.3162
+       ],
+       [
+        -0.4791,
+        0.6474,
+        0.5927
+       ]
+      ]
+     },
+     {
+      "id": "chain-X",
+      "label": "Tubulin gamma-1 chain, chain X",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       6.0,
+       4.0
+      ],
+      "centre_nm": [
+       2.58,
+       6.12,
+       -10.56
+      ],
+      "axes": [
+       [
+        0.2714,
+        0.7718,
+        -0.575
+       ],
+       [
+        0.6043,
+        0.3283,
+        0.7259
+       ],
+       [
+        0.7491,
+        -0.5446,
+        -0.3773
+       ]
+      ]
+     },
+     {
+      "id": "chain-Y",
+      "label": "Tubulin gamma-1 chain, chain Y",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.7,
+       4.0
+      ],
+      "centre_nm": [
+       7.69,
+       6.66,
+       -8.4
+      ],
+      "axes": [
+       [
+        0.6938,
+        0.6859,
+        -0.2196
+       ],
+       [
+        0.1384,
+        0.1723,
+        0.9753
+       ],
+       [
+        0.7068,
+        -0.707,
+        0.0246
+       ]
+      ]
+     },
+     {
+      "id": "chain-Z",
+      "label": "Tubulin gamma-1 chain, chain Z",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.9,
+       3.9
+      ],
+      "centre_nm": [
+       10.25,
+       7.82,
+       -3.68
+      ],
+      "axes": [
+       [
+        0.5531,
+        0.8235,
+        0.1262
+       ],
+       [
+        -0.3645,
+        0.103,
+        0.9255
+       ],
+       [
+        0.7491,
+        -0.5579,
+        0.3571
+       ]
+      ]
+     },
+     {
+      "id": "chain-a",
+      "label": "Mitotic-spindle organizing protein 1, chain a",
+      "entity": "9",
+      "across_nm": [
+       5.3,
+       3.0,
+       2.2
+      ],
+      "centre_nm": [
+       -2.05,
+       -4.14,
+       -1.51
+      ],
+      "axes": [
+       [
+        0.8505,
+        -0.4211,
+        -0.3152
+       ],
+       [
+        0.1429,
+        0.7616,
+        -0.6321
+       ],
+       [
+        0.5062,
+        0.4926,
+        0.7079
+       ]
+      ]
+     },
+     {
+      "id": "chain-b",
+      "label": "Gamma-tubulin complex component 3, chain b",
+      "entity": "4",
+      "across_nm": [
+       5.8,
+       4.1,
+       3.5
+      ],
+      "centre_nm": [
+       -2.78,
+       -4.66,
+       -1.75
+      ],
+      "axes": [
+       [
+        0.1488,
+        0.1823,
+        0.9719
+       ],
+       [
+        0.1472,
+        0.9678,
+        -0.2041
+       ],
+       [
+        -0.9779,
+        0.1734,
+        0.1172
+       ]
+      ]
+     },
+     {
+      "id": "chain-c",
+      "label": "Mitotic-spindle organizing protein 1, chain c",
+      "entity": "9",
+      "across_nm": [
+       4.7,
+       3.0,
+       2.2
+      ],
+      "centre_nm": [
+       -1.95,
+       -5.08,
+       2.61
+      ],
+      "axes": [
+       [
+        0.7897,
+        -0.5824,
+        -0.1931
+       ],
+       [
+        0.6128,
+        0.764,
+        0.2017
+       ],
+       [
+        0.0301,
+        -0.2777,
+        0.9602
+       ]
+      ]
+     },
+     {
+      "id": "chain-d",
+      "label": "Gamma-tubulin complex component 6, chain d",
+      "entity": "8",
+      "across_nm": [
+       8.5,
+       6.3,
+       2.8
+      ],
+      "centre_nm": [
+       -2.4,
+       -5.92,
+       1.67
+      ],
+      "axes": [
+       [
+        0.7535,
+        0.2831,
+        0.5934
+       ],
+       [
+        -0.2228,
+        0.9591,
+        -0.1746
+       ],
+       [
+        -0.6186,
+        -0.0006,
+        0.7857
+       ]
+      ]
+     },
+     {
+      "id": "chain-e",
+      "label": "Mitotic-spindle organizing protein 2A, chain e",
+      "entity": "10",
+      "across_nm": [
+       3.7,
+       2.7,
+       1.8
+      ],
+      "centre_nm": [
+       9.47,
+       0.98,
+       1.04
+      ],
+      "axes": [
+       [
+        0.2986,
+        0.722,
+        -0.6242
+       ],
+       [
+        -0.5702,
+        0.6594,
+        0.4899
+       ],
+       [
+        0.7653,
+        0.2096,
+        0.6086
+       ]
+      ]
+     },
+     {
+      "id": "chain-f",
+      "label": "Gamma-tubulin complex component 2, chain f",
+      "entity": "3",
+      "across_nm": [
+       5.4,
+       4.3,
+       2.5
+      ],
+      "centre_nm": [
+       9.31,
+       0.95,
+       0.75
+      ],
+      "axes": [
+       [
+        0.7019,
+        0.6999,
+        0.1325
+       ],
+       [
+        0.712,
+        -0.684,
+        -0.1586
+       ],
+       [
+        -0.0203,
+        0.2057,
+        -0.9784
+       ]
+      ]
+     },
+     {
+      "id": "chain-k",
+      "label": "Gamma-tubulin complex component 2, chain k",
+      "entity": "3",
+      "across_nm": [
+       17.0,
+       4.7,
+       4.3
+      ],
+      "centre_nm": [
+       -7.52,
+       -3.14,
+       -5.3
+      ],
+      "axes": [
+       [
+        0.6961,
+        -0.6393,
+        0.3268
+       ],
+       [
+        0.7163,
+        0.5871,
+        -0.3771
+       ],
+       [
+        0.0492,
+        0.4966,
+        0.8666
+       ]
+      ]
+     },
+     {
+      "id": "chain-n",
+      "label": "Gamma-tubulin complex component 3, chain n",
+      "entity": "4",
+      "across_nm": [
+       18.2,
+       4.8,
+       3.7
+      ],
+      "centre_nm": [
+       -5.05,
+       -1.14,
+       -8.2
+      ],
+      "axes": [
+       [
+        -0.4523,
+        0.6686,
+        -0.5902
+       ],
+       [
+        0.7775,
+        0.6198,
+        0.1064
+       ],
+       [
+        0.437,
+        -0.4108,
+        -0.8002
+       ]
+      ]
+     }
+    ],
+    "between_nm": 5.1,
+    "kinds": 8,
+    "modelled": [
+     0.21,
+     0.929
+    ],
+    "beside": null,
+    "note": "fourteen gamma-tubulins on fourteen spokes, wound as one open turn: the shape a microtubule starts on; an actin and a piece of a protein that switches it on, both in the entry, are left out of the measure; it stands with the gamma-tubulins up, where the microtubule grows",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part spokes's centre to the part gamma-tubulin's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb8rx1"
+    ],
+    "surface": {
+     "file": "shapes/human.gamma-tubulin-ring.json",
+     "of": "human",
+     "entry": "8RX1",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.5 nm wide, on a grid 1.5 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.5,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 11828
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "h1SMcG0008271",
+      null,
+      "Gamma-tubulin complex component protein",
+      "candidate by family",
+      [
+       "TUBGCP2",
+       "TUBGCP3",
+       "TUBGCP4",
+       "TUBGCP5",
+       "TUBGCP6"
+      ]
+     ],
+     [
+      "h1SMcG0010305",
+      null,
+      "Gamma-tubulin complex component protein",
+      "candidate by family",
+      [
+       "TUBGCP2",
+       "TUBGCP3",
+       "TUBGCP4",
+       "TUBGCP5",
+       "TUBGCP6"
+      ]
+     ],
+     [
+      "h1SMcG0014990",
+      null,
+      "Tubulin; Gamma tubulin",
+      "candidate by family",
+      [
+       "TUBG1"
+      ]
+     ],
+     [
+      "h1SMcG0014991",
+      null,
+      "Tubulin; Gamma tubulin",
+      "candidate by family",
+      [
+       "TUBG1"
+      ]
+     ],
+     [
+      "h1SMcG0014992",
+      null,
+      "Tubulin; Gamma tubulin",
+      "candidate by family",
+      [
+       "TUBG1"
+      ]
+     ],
+     [
+      "h1SMcG0022211",
+      null,
+      "Gamma-tubulin complex component protein",
+      "candidate by family",
+      [
+       "TUBGCP2",
+       "TUBGCP3",
+       "TUBGCP4",
+       "TUBGCP5",
+       "TUBGCP6"
+      ]
+     ],
+     [
+      "h1SMcG0022259",
+      null,
+      "Gamma-tubulin complex component protein",
+      "candidate by family",
+      [
+       "TUBGCP2",
+       "TUBGCP3",
+       "TUBGCP4",
+       "TUBGCP5",
+       "TUBGCP6"
+      ]
+     ]
+    ],
+    "in_atlas": true,
+    "route": {
+     "by": "family",
+     "reference": "human",
+     "text": "7 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 8 parts of the human's gamma-tubulin ring complex: candidates for 6 of those parts (6 of the 8 that the reference's entry holds). For 2 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for."
+    },
+    "looked_for": [
+     [
+      "MZT1",
+      "part",
+      "not in the table",
+      0
+     ],
+     [
+      "MZT2A",
+      "part",
+      "not in the table",
+      0
+     ],
+     [
+      "TUBG1",
+      "part",
+      "candidates",
+      3
+     ],
+     [
+      "TUBGCP2",
+      "part",
+      "candidates",
+      4
+     ],
+     [
+      "TUBGCP3",
+      "part",
+      "candidates",
+      4
+     ],
+     [
+      "TUBGCP4",
+      "part",
+      "candidates",
+      4
+     ],
+     [
+      "TUBGCP5",
+      "part",
+      "candidates",
+      4
+     ],
+     [
+      "TUBGCP6",
+      "part",
+      "candidates",
+      4
+     ]
+    ],
+    "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species."
+   }
+  },
+  {
+   "id": "kinesin",
+   "species": "planarian",
+   "label": "Kinesin-1 (its two heads)",
+   "named": {
+    "text": "59 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 41 parts of the human's kinesin: candidates for 32 of those parts (0 of the 0 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 9 have no family signature to look for.",
+    "by": "family signature",
+    "sources": [
+     "gathered:planarian:interpro",
+     "gathered:planarian:atlas_table",
+     "gathered:planarian:reference_human",
+     "gathered:planarian:scan_interpro",
+     "gathered:planarian:scan_panther"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "3KIN",
+    "of": "Rattus norvegicus",
+    "from": "data/catalogue/measures/animals.rat-kinesin.json",
+    "whole": {
+     "across_nm": [
+      13.9,
+      6.3,
+      4.9
+     ],
+     "farthest_nm": [
+      12.0,
+      8.4,
+      6.1
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "KINESIN HEAVY CHAIN, chain A",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       4.7,
+       3.6
+      ],
+      "centre_nm": [
+       -3.1,
+       0.48,
+       0.31
+      ],
+      "axes": [
+       [
+        0.7513,
+        -0.1386,
+        0.6453
+       ],
+       [
+        0.3062,
+        0.9393,
+        -0.1547
+       ],
+       [
+        -0.5847,
+        0.3138,
+        0.7481
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "KINESIN HEAVY CHAIN, chain B",
+      "entity": "2",
+      "across_nm": [
+       9.8,
+       4.2,
+       2.6
+      ],
+      "centre_nm": [
+       -1.79,
+       -0.98,
+       -0.53
+      ],
+      "axes": [
+       [
+        -0.6281,
+        0.7235,
+        -0.2864
+       ],
+       [
+        0.442,
+        0.6346,
+        0.634
+       ],
+       [
+        0.6404,
+        0.2716,
+        -0.7184
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "KINESIN HEAVY CHAIN, chain C",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       4.7,
+       3.6
+      ],
+      "centre_nm": [
+       3.01,
+       0.62,
+       0.08
+      ],
+      "axes": [
+       [
+        0.8476,
+        0.0606,
+        -0.5271
+       ],
+       [
+        0.5301,
+        -0.0549,
+        0.8461
+       ],
+       [
+        0.0224,
+        -0.9966,
+        -0.0787
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "KINESIN HEAVY CHAIN, chain D",
+      "entity": "2",
+      "across_nm": [
+       10.4,
+       3.8,
+       2.7
+      ],
+      "centre_nm": [
+       2.02,
+       -1.31,
+       -0.28
+      ],
+      "axes": [
+       [
+        0.8852,
+        0.4597,
+        -0.0717
+       ],
+       [
+        -0.4117,
+        0.8457,
+        0.3396
+       ],
+       [
+        0.2168,
+        -0.2711,
+        0.9378
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 2,
+    "modelled": [
+     0.991,
+     1.0
+    ],
+    "beside": null,
+    "note": "a piece, not the whole: kinesin-1's two motor heads and the start of the stalk that joins them; the long stalk and the end that holds the cargo are not in the entry",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb3kin"
+    ],
+    "surface": {
+     "file": "shapes/animals.rat-kinesin.json",
+     "of": "animals",
+     "entry": "3KIN",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 1540
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "A0A8K1YST8",
+      null,
+      "KIF3A-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "A0A8K1YST9",
+      null,
+      "KIF17-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "A0A8K1YSU0",
+      null,
+      "KIFC3-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "A0A219MDK0",
+      "kif3a",
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "D2ILT2",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "D2ILT4",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "D2ILT5",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0000174",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0000708",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0001263",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0001322",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0001383",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0001884",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0001952",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0002254",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0003266",
+      null,
+      "Kinesin light chain",
+      "candidate by family",
+      [
+       "KLC1",
+       "KLC2",
+       "KLC3",
+       "KLC4"
+      ]
+     ],
+     [
+      "h1SMcG0003408",
+      null,
+      "Kinesin light chain",
+      "candidate by family",
+      [
+       "KLC1",
+       "KLC2",
+       "KLC3",
+       "KLC4"
+      ]
+     ],
+     [
+      "h1SMcG0003651",
+      null,
+      "Kinesin light chain",
+      "candidate by family",
+      [
+       "KLC1",
+       "KLC2",
+       "KLC3",
+       "KLC4"
+      ]
+     ],
+     [
+      "h1SMcG0004098",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0004782",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0007120",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF11",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF20A",
+       "KIF20B",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0007122",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0007283",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0008044",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0009199",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0009500",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0009518",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0009948",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0010247",
+      null,
+      "Kinesin light chain",
+      "candidate by family",
+      [
+       "KLC1",
+       "KLC2",
+       "KLC3",
+       "KLC4"
+      ]
+     ],
+     [
+      "h1SMcG0010422",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0010423",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0010442",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0010613",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0010923",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0011010",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0011270",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0011454",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0011961",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0012296",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0012305",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0012554",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0012964",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0012966",
+      null,
+      "Kinesin light chain",
+      "candidate by family",
+      [
+       "KLC1",
+       "KLC2",
+       "KLC3",
+       "KLC4"
+      ]
+     ],
+     [
+      "h1SMcG0013191",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0013419",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0015685",
+      null,
+      "Kinesin light chain",
+      "candidate by family",
+      [
+       "KLC1",
+       "KLC2",
+       "KLC3",
+       "KLC4"
+      ]
+     ],
+     [
+      "h1SMcG0015793",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0016739",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0017562",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0018075",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0018345",
+      null,
+      "Kinesin light chain",
+      "candidate by family",
+      [
+       "KLC1",
+       "KLC2",
+       "KLC3",
+       "KLC4"
+      ]
+     ],
+     [
+      "h1SMcG0019092",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0019093",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0020179",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0020350",
+      null,
+      "Kinesin light chain",
+      "candidate by family",
+      [
+       "KLC1",
+       "KLC2",
+       "KLC3",
+       "KLC4"
+      ]
+     ],
+     [
+      "h1SMcG0020426",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0020601",
+      null,
+      "Kinesin light chain",
+      "candidate by family",
+      [
+       "KLC1",
+       "KLC2",
+       "KLC3",
+       "KLC4"
+      ]
+     ],
+     [
+      "h1SMcG0020842",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ],
+     [
+      "h1SMcG0021547",
+      null,
+      "Kinesin-like protein",
+      "candidate by family",
+      [
+       "KIF2A",
+       "KIF2B",
+       "KIF3A",
+       "KIF3B",
+       "KIF3C",
+       "KIF5A",
+       "KIF5B",
+       "KIF5C",
+       "KIF6",
+       "KIF7",
+       "KIF9",
+       "KIF12",
+       "KIF17",
+       "KIF18A",
+       "KIF18B",
+       "KIF19",
+       "KIF21A",
+       "KIF21B",
+       "KIF22",
+       "KIF23",
+       "KIF25",
+       "KIF27",
+       "KIFC1",
+       "KIFC2",
+       "KIFC3"
+      ]
+     ]
+    ],
+    "in_atlas": true,
+    "route": {
+     "by": "family",
+     "reference": "human",
+     "text": "59 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 41 parts of the human's kinesin: candidates for 32 of those parts (0 of the 0 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 9 have no family signature to look for."
+    },
+    "looked_for": [
+     [
+      "KIF1A",
+      "part by keyword",
+      "no family signature",
+      0
+     ],
+     [
+      "KIF1B",
+      "part by keyword",
+      "no family signature",
+      0
+     ],
+     [
+      "KIF1C",
+      "part by keyword",
+      "no family signature",
+      0
+     ],
+     [
+      "KIF2A",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF2B",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF3A",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF3B",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF3C",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF5A",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF5B",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF5C",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF6",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF7",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF9",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF11",
+      "part by keyword",
+      "candidates",
+      1
+     ],
+     [
+      "KIF12",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF13A",
+      "part by keyword",
+      "no family signature",
+      0
+     ],
+     [
+      "KIF13B",
+      "part by keyword",
+      "no family signature",
+      0
+     ],
+     [
+      "KIF14",
+      "part by keyword",
+      "no family signature",
+      0
+     ],
+     [
+      "KIF15",
+      "part by keyword",
+      "no family signature",
+      0
+     ],
+     [
+      "KIF16B",
+      "part by keyword",
+      "no family signature",
+      0
+     ],
+     [
+      "KIF17",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF18A",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF18B",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF19",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF20A",
+      "part by keyword",
+      "candidates",
+      1
+     ],
+     [
+      "KIF20B",
+      "part by keyword",
+      "candidates",
+      1
+     ],
+     [
+      "KIF21A",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF21B",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF22",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF23",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF25",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF27",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIF28P",
+      "part by keyword",
+      "no family signature",
+      0
+     ],
+     [
+      "KIFC1",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIFC2",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KIFC3",
+      "part by keyword",
+      "candidates",
+      50
+     ],
+     [
+      "KLC1",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "KLC2",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "KLC3",
+      "part by keyword",
+      "candidates",
+      9
+     ],
+     [
+      "KLC4",
+      "part by keyword",
+      "candidates",
+      9
+     ]
+    ],
+    "no_structure": "None in hand. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species. The Human dossier names none either."
+   }
+  },
+  {
+   "id": "nicotinic-receptor",
+   "species": "planarian",
+   "label": "Nicotinic acetylcholine receptor",
+   "named": {
+    "text": "24 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 4 parts of the human's nicotinic acetylcholine receptor: candidates for 4 of those parts (4 of the 4 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "by": "family signature",
+    "sources": [
+     "gathered:planarian:interpro",
+     "gathered:planarian:atlas_table",
+     "gathered:planarian:reference_human"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9DMG",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.nicotinic-receptor.json",
+    "whole": {
+     "across_nm": [
+      16.5,
+      7.8,
+      7.4
+     ],
+     "farthest_nm": [
+      16.0,
+      9.4,
+      8.8
+     ],
+     "axes": [
+      [
+       -0.0062,
+       0.9999,
+       -0.0117
+      ],
+      [
+       1.0,
+       0.0062,
+       0.0
+      ],
+      [
+       0.0001,
+       -0.0117,
+       -0.9999
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "alpha",
+      "label": "Alpha, two",
+      "across_nm": [
+       16.8,
+       9.4,
+       3.9
+      ],
+      "centre_nm": [
+       0.43,
+       -0.04,
+       -0.5
+      ],
+      "axes": [
+       [
+        0.0681,
+        0.9977,
+        0.0056
+       ],
+       [
+        0.768,
+        -0.0559,
+        0.638
+       ],
+       [
+        0.6368,
+        -0.0391,
+        -0.77
+       ]
+      ],
+      "farthest_nm": [
+       15.8,
+       8.6,
+       5.5
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "beta",
+      "label": "Beta",
+      "across_nm": [
+       16.6,
+       3.7,
+       3.1
+      ],
+      "centre_nm": [
+       -0.03,
+       -0.17,
+       2.03
+      ],
+      "axes": [
+       [
+        -0.1362,
+        0.9851,
+        0.1046
+       ],
+       [
+        0.4269,
+        -0.0369,
+        0.9035
+       ],
+       [
+        0.894,
+        0.1677,
+        -0.4155
+       ]
+      ],
+      "farthest_nm": [
+       15.7,
+       4.4,
+       3.8
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "delta",
+      "label": "Delta",
+      "across_nm": [
+       16.8,
+       3.9,
+       3.4
+      ],
+      "centre_nm": [
+       -2.01,
+       0.1,
+       0.46
+      ],
+      "axes": [
+       [
+        -0.1655,
+        0.9813,
+        -0.0987
+       ],
+       [
+        0.9413,
+        0.1273,
+        -0.3128
+       ],
+       [
+        -0.2944,
+        -0.1447,
+        -0.9447
+       ]
+      ],
+      "farthest_nm": [
+       16.3,
+       4.3,
+       4.7
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioMito"
+     },
+     {
+      "id": "epsilon",
+      "label": "Epsilon",
+      "across_nm": [
+       16.3,
+       3.7,
+       3.3
+      ],
+      "centre_nm": [
+       1.37,
+       0.13,
+       -1.57
+      ],
+      "axes": [
+       [
+        0.1934,
+        0.9811,
+        -0.0008
+       ],
+       [
+        -0.019,
+        0.0045,
+        0.9998
+       ],
+       [
+        0.9809,
+        -0.1933,
+        0.0195
+       ]
+      ],
+      "farthest_nm": [
+       15.5,
+       5.0,
+       4.1
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioPump"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Acetylcholine receptor subunit alpha, chain A",
+      "entity": "1",
+      "across_nm": [
+       16.8,
+       3.7,
+       3.2
+      ],
+      "centre_nm": [
+       1.94,
+       0.0,
+       0.69
+      ],
+      "axes": [
+       [
+        0.0602,
+        0.9868,
+        0.1503
+       ],
+       [
+        0.9623,
+        -0.0174,
+        -0.2715
+       ],
+       [
+        -0.2653,
+        0.161,
+        -0.9506
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Acetylcholine receptor subunit alpha, chain C",
+      "entity": "1",
+      "across_nm": [
+       17.1,
+       3.7,
+       3.2
+      ],
+      "centre_nm": [
+       -1.07,
+       -0.07,
+       -1.67
+      ],
+      "axes": [
+       [
+        0.0416,
+        0.9864,
+        -0.1587
+       ],
+       [
+        0.9211,
+        0.0237,
+        0.3887
+       ],
+       [
+        0.3872,
+        -0.1624,
+        -0.9076
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Acetylcholine receptor subunit beta, chain E",
+      "entity": "2",
+      "across_nm": [
+       16.6,
+       3.7,
+       3.1
+      ],
+      "centre_nm": [
+       -0.03,
+       -0.17,
+       2.03
+      ],
+      "axes": [
+       [
+        -0.1362,
+        0.9851,
+        0.1046
+       ],
+       [
+        0.4269,
+        -0.0369,
+        0.9035
+       ],
+       [
+        0.894,
+        0.1677,
+        -0.4155
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Acetylcholine receptor subunit delta, chain D",
+      "entity": "3",
+      "across_nm": [
+       16.8,
+       3.9,
+       3.4
+      ],
+      "centre_nm": [
+       -2.01,
+       0.1,
+       0.46
+      ],
+      "axes": [
+       [
+        -0.1655,
+        0.9813,
+        -0.0987
+       ],
+       [
+        0.9413,
+        0.1273,
+        -0.3128
+       ],
+       [
+        -0.2944,
+        -0.1447,
+        -0.9447
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Acetylcholine receptor subunit epsilon, chain B",
+      "entity": "4",
+      "across_nm": [
+       16.3,
+       3.7,
+       3.3
+      ],
+      "centre_nm": [
+       1.37,
+       0.13,
+       -1.57
+      ],
+      "axes": [
+       [
+        0.1934,
+        0.9811,
+        -0.0008
+       ],
+       [
+        -0.019,
+        0.0045,
+        0.9998
+       ],
+       [
+        0.9809,
+        -0.1933,
+        0.0195
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 4,
+    "modelled": [
+     0.805,
+     0.875
+    ],
+    "beside": null,
+    "note": "the muscle's receptor, with nothing bound: two alpha, one beta, one delta and one epsilon round one pore; it stands on its pore, the cell's outside up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:21-232; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9dmg"
+    ],
+    "surface": {
+     "file": "shapes/human.nicotinic-receptor.json",
+     "of": "human",
+     "entry": "9DMG",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 4148
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "h1SMcG0000493",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0000618",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0000788",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0002077",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0003460",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0004718",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0004744",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0007715",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0008228",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0010077",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0010495",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0010774",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0012237",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0012506",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0013299",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0014122",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0014987",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0016221",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0017182",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0018250",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0019491",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0019641",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0022095",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ],
+     [
+      "h1SMcG0022368",
+      null,
+      "Nicotinic acetylcholine receptor; Neurotransmitter-gated ion-channel",
+      "candidate by family",
+      [
+       "CHRNA1",
+       "CHRNB1",
+       "CHRND",
+       "CHRNE"
+      ]
+     ]
+    ],
+    "in_atlas": true,
+    "route": {
+     "by": "family",
+     "reference": "human",
+     "text": "24 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 4 parts of the human's nicotinic acetylcholine receptor: candidates for 4 of those parts (4 of the 4 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for."
+    },
+    "looked_for": [
+     [
+      "CHRNA1",
+      "part",
+      "candidates",
+      24
+     ],
+     [
+      "CHRNB1",
+      "part",
+      "candidates",
+      24
+     ],
+     [
+      "CHRND",
+      "part",
+      "candidates",
+      24
+     ],
+     [
+      "CHRNE",
+      "part",
+      "candidates",
+      24
+     ]
+    ],
+    "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species."
+   }
+  },
+  {
+   "id": "ryanodine-receptor",
+   "species": "planarian",
+   "label": "Ryanodine receptor",
+   "named": {
+    "text": "6 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 1 parts of the human's ryanodine receptor: candidates for 1 of those parts (1 of the 1 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "by": "family signature",
+    "sources": [
+     "gathered:planarian:interpro",
+     "gathered:planarian:atlas_table",
+     "gathered:planarian:reference_human"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "7UA5",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.ryanodine-receptor.json",
+    "whole": {
+     "across_nm": [
+      30.7,
+      30.7,
+      16.1
+     ],
+     "farthest_nm": [
+      33.6,
+      33.7,
+      20.1
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0004,
+       0.0
+      ],
+      [
+       0.0,
+       0.0003,
+       1.0
+      ],
+      [
+       0.0004,
+       -1.0,
+       0.0003
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Ryanodine receptor 2, chain A",
+      "entity": "1",
+      "across_nm": [
+       23.4,
+       18.8,
+       11.1
+      ],
+      "centre_nm": [
+       -7.39,
+       0.0,
+       -1.3
+      ],
+      "axes": [
+       [
+        -0.3648,
+        -0.2581,
+        0.8946
+       ],
+       [
+        0.583,
+        0.6858,
+        0.4356
+       ],
+       [
+        -0.7259,
+        0.6805,
+        -0.0997
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Ryanodine receptor 2, chain B",
+      "entity": "1",
+      "across_nm": [
+       23.4,
+       18.8,
+       11.1
+      ],
+      "centre_nm": [
+       1.31,
+       0.0,
+       -7.38
+      ],
+      "axes": [
+       [
+        0.8937,
+        0.2595,
+        0.366
+       ],
+       [
+        -0.4374,
+        0.6855,
+        0.5821
+       ],
+       [
+        -0.0999,
+        -0.6803,
+        0.7261
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Ryanodine receptor 2, chain C",
+      "entity": "1",
+      "across_nm": [
+       23.4,
+       18.8,
+       11.1
+      ],
+      "centre_nm": [
+       7.38,
+       0.0,
+       1.3
+      ],
+      "axes": [
+       [
+        -0.363,
+        0.2587,
+        0.8952
+       ],
+       [
+        -0.5848,
+        0.6847,
+        -0.435
+       ],
+       [
+        -0.7255,
+        -0.6814,
+        -0.0972
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Ryanodine receptor 2, chain D",
+      "entity": "1",
+      "across_nm": [
+       23.4,
+       18.8,
+       11.1
+      ],
+      "centre_nm": [
+       -1.3,
+       0.0,
+       7.38
+      ],
+      "axes": [
+       [
+        0.8926,
+        -0.2585,
+        0.3693
+       ],
+       [
+        0.4386,
+        0.6874,
+        -0.5789
+       ],
+       [
+        -0.1042,
+        0.6787,
+        0.727
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 1,
+    "modelled": [
+     0.85,
+     0.85
+    ],
+    "beside": null,
+    "note": "the heart's kind (RyR2), four chains, its pore closed; a small protein bound to each chain is left out of the measure; it stands on its pore, the calcium store's inside up, so that the cytoplasm lies below it as below the bench's other channels",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:4504-4524,4580-4600,4769-4789,4850-4870; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7ua5"
+    ],
+    "surface": {
+     "file": "shapes/human.ryanodine-receptor.json",
+     "of": "human",
+     "entry": "7UA5",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.5 nm wide, on a grid 1.5 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.5,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 7716
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "h1SMcG0000382",
+      null,
+      "Ryanodine/Inositol 1,4,5-trisphosphate receptor",
+      "candidate by family",
+      [
+       "RYR2"
+      ]
+     ],
+     [
+      "h1SMcG0004941",
+      null,
+      "Inositol 1,4,5-trisphosphate receptor; Ryanodine/Inositol 1,4,5-trisphosphate receptor",
+      "candidate by family",
+      [
+       "RYR2"
+      ]
+     ],
+     [
+      "h1SMcG0005893",
+      null,
+      "Ryanodine receptor; Ryanodine/Inositol 1,4,5-trisphosphate receptor",
+      "candidate by family",
+      [
+       "RYR2"
+      ]
+     ],
+     [
+      "h1SMcG0017204",
+      null,
+      "Inositol 1,4,5-trisphosphate receptor; Ryanodine/Inositol 1,4,5-trisphosphate receptor",
+      "candidate by family",
+      [
+       "RYR2"
+      ]
+     ],
+     [
+      "h1SMcG0022347",
+      null,
+      "Ryanodine/Inositol 1,4,5-trisphosphate receptor",
+      "candidate by family",
+      [
+       "RYR2"
+      ]
+     ],
+     [
+      "h1SMcG0022349",
+      null,
+      "Ryanodine/Inositol 1,4,5-trisphosphate receptor",
+      "candidate by family",
+      [
+       "RYR2"
+      ]
+     ]
+    ],
+    "in_atlas": true,
+    "route": {
+     "by": "family",
+     "reference": "human",
+     "text": "6 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 1 parts of the human's ryanodine receptor: candidates for 1 of those parts (1 of the 1 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for."
+    },
+    "looked_for": [
+     [
+      "RYR2",
+      "part",
+      "candidates",
+      6
+     ]
+    ],
+    "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species."
+   }
+  },
+  {
+   "id": "piezo",
+   "species": "planarian",
+   "label": "Piezo channel",
+   "named": {
+    "text": "4 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 1 parts of the human's piezo channel: candidates for 1 of those parts (1 of the 1 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "by": "family signature",
+    "sources": [
+     "gathered:planarian:interpro",
+     "gathered:planarian:atlas_table",
+     "gathered:planarian:reference_human"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "8YEZ",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.piezo.json",
+    "whole": {
+     "across_nm": [
+      20.8,
+      20.8,
+      14.3
+     ],
+     "farthest_nm": [
+      21.4,
+      20.6,
+      14.5
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.0,
+       -1.0,
+       0.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Piezo-type mechanosensitive ion channel component 1, chain A",
+      "entity": "1",
+      "across_nm": [
+       17.6,
+       15.2,
+       6.6
+      ],
+      "centre_nm": [
+       -4.3,
+       0.0,
+       -2.38
+      ],
+      "axes": [
+       [
+        0.855,
+        -0.1571,
+        0.4942
+       ],
+       [
+        0.3178,
+        0.9118,
+        -0.2601
+       ],
+       [
+        -0.4098,
+        0.3795,
+        0.8295
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Piezo-type mechanosensitive ion channel component 1, chain B",
+      "entity": "1",
+      "across_nm": [
+       17.6,
+       15.2,
+       6.6
+      ],
+      "centre_nm": [
+       0.09,
+       0.0,
+       4.91
+      ],
+      "axes": [
+       [
+        -0.0006,
+        0.1572,
+        0.9876
+       ],
+       [
+        -0.3842,
+        0.9117,
+        -0.1454
+       ],
+       [
+        -0.9232,
+        -0.3795,
+        0.0599
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Piezo-type mechanosensitive ion channel component 1, chain C",
+      "entity": "1",
+      "across_nm": [
+       17.6,
+       15.2,
+       6.6
+      ],
+      "centre_nm": [
+       4.21,
+       0.0,
+       -2.53
+      ],
+      "axes": [
+       [
+        0.8555,
+        0.1572,
+        -0.4933
+       ],
+       [
+        0.0663,
+        0.9117,
+        0.4054
+       ],
+       [
+        0.5135,
+        -0.3795,
+        0.7696
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 1,
+    "modelled": [
+     0.507,
+     0.507
+    ],
+    "beside": null,
+    "note": "PIEZO1, three chains; only half of each chain's residues have coordinates: the far ends of the three blades are missing, so that the real one is wider; it stands on its pore, the cell's outside up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:2198-2431; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb8yez"
+    ],
+    "surface": {
+     "file": "shapes/human.piezo.json",
+     "of": "human",
+     "entry": "8YEZ",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 6540
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "h1SMcG0002195",
+      null,
+      "Piezo family",
+      "candidate by family",
+      [
+       "PIEZO1"
+      ]
+     ],
+     [
+      "h1SMcG0009875",
+      null,
+      "Piezo family",
+      "candidate by family",
+      [
+       "PIEZO1"
+      ]
+     ],
+     [
+      "h1SMcG0012780",
+      null,
+      "Piezo family",
+      "candidate by family",
+      [
+       "PIEZO1"
+      ]
+     ],
+     [
+      "h1SMcG0020490",
+      null,
+      "Piezo family",
+      "candidate by family",
+      [
+       "PIEZO1"
+      ]
+     ]
+    ],
+    "in_atlas": true,
+    "route": {
+     "by": "family",
+     "reference": "human",
+     "text": "4 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 1 parts of the human's piezo channel: candidates for 1 of those parts (1 of the 1 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for."
+    },
+    "looked_for": [
+     [
+      "PIEZO1",
+      "part",
+      "candidates",
+      4
+     ]
+    ],
+    "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species."
+   }
+  },
+  {
+   "id": "g-protein-receptor",
+   "species": "planarian",
+   "label": "Receptor with its G protein",
+   "named": {
+    "text": "12 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 4 parts of the human's Receptor with its G protein: candidates for 2 of those parts (2 of the 4 that the reference's entry holds). For 2 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for.",
+    "by": "family signature",
+    "sources": [
+     "gathered:planarian:interpro",
+     "gathered:planarian:atlas_table",
+     "gathered:planarian:reference_human"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "8GGF",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.g-protein-receptor.json",
+    "whole": {
+     "across_nm": [
+      11.9,
+      9.5,
+      5.3
+     ],
+     "farthest_nm": [
+      13.0,
+      8.8,
+      6.3
+     ],
+     "axes": [
+      [
+       0.5208,
+       0.8537,
+       0.0
+      ],
+      [
+       0.8499,
+       -0.5185,
+       0.0941
+      ],
+      [
+       0.0803,
+       -0.049,
+       -0.9956
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "receptor",
+      "label": "The receptor (beta-2 adrenergic)",
+      "across_nm": [
+       7.0,
+       3.8,
+       3.4
+      ],
+      "centre_nm": [
+       1.4,
+       4.54,
+       0.09
+      ],
+      "axes": [
+       [
+        0.7131,
+        0.701,
+        -0.0105
+       ],
+       [
+        0.4885,
+        -0.486,
+        0.7247
+       ],
+       [
+        0.5029,
+        -0.5219,
+        -0.689
+       ]
+      ],
+      "farthest_nm": [
+       6.5,
+       3.7,
+       3.5
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "alpha",
+      "label": "G protein, alpha (Gs)",
+      "across_nm": [
+       8.4,
+       5.9,
+       3.8
+      ],
+      "centre_nm": [
+       -2.22,
+       -0.28,
+       -0.23
+      ],
+      "axes": [
+       [
+        0.8378,
+        0.5409,
+        -0.0743
+       ],
+       [
+        -0.2552,
+        0.5083,
+        0.8225
+       ],
+       [
+        0.4827,
+        -0.6701,
+        0.5639
+       ]
+      ],
+      "farthest_nm": [
+       9.4,
+       6.6,
+       4.6
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "beta",
+      "label": "G protein, beta",
+      "across_nm": [
+       6.4,
+       5.4,
+       3.5
+      ],
+      "centre_nm": [
+       1.4,
+       -1.49,
+       0.09
+      ],
+      "axes": [
+       [
+        -0.0294,
+        -0.5482,
+        0.8358
+       ],
+       [
+        0.7045,
+        0.5818,
+        0.4064
+       ],
+       [
+        -0.7091,
+        0.6008,
+        0.3691
+       ]
+      ],
+      "farthest_nm": [
+       6.6,
+       5.6,
+       3.6
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioMito"
+     },
+     {
+      "id": "gamma",
+      "label": "G protein, gamma",
+      "across_nm": [
+       9.6,
+       3.9,
+       1.3
+      ],
+      "centre_nm": [
+       2.13,
+       -2.48,
+       0.76
+      ],
+      "axes": [
+       [
+        0.7973,
+        0.558,
+        -0.2301
+       ],
+       [
+        -0.5756,
+        0.588,
+        -0.5682
+       ],
+       [
+        -0.1817,
+        0.5855,
+        0.79
+       ]
+      ],
+      "farthest_nm": [
+       7.3,
+       3.4,
+       1.4
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioPump"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Guanine nucleotide-binding protein G(s) subunit alpha isoforms short, chain A",
+      "entity": "1",
+      "across_nm": [
+       8.4,
+       5.9,
+       3.8
+      ],
+      "centre_nm": [
+       -2.22,
+       -0.28,
+       -0.23
+      ],
+      "axes": [
+       [
+        0.8378,
+        0.5409,
+        -0.0743
+       ],
+       [
+        -0.2552,
+        0.5083,
+        0.8225
+       ],
+       [
+        0.4827,
+        -0.6701,
+        0.5639
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Guanine nucleotide-binding protein G(I)/G(S)/G(T) subunit beta-1, chain B",
+      "entity": "2",
+      "across_nm": [
+       6.4,
+       5.4,
+       3.5
+      ],
+      "centre_nm": [
+       1.4,
+       -1.49,
+       0.09
+      ],
+      "axes": [
+       [
+        -0.0294,
+        -0.5482,
+        0.8358
+       ],
+       [
+        0.7045,
+        0.5818,
+        0.4064
+       ],
+       [
+        -0.7091,
+        0.6008,
+        0.3691
+       ]
+      ]
+     },
+     {
+      "id": "chain-G",
+      "label": "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-2, chain G",
+      "entity": "3",
+      "across_nm": [
+       9.6,
+       3.9,
+       1.3
+      ],
+      "centre_nm": [
+       2.13,
+       -2.48,
+       0.76
+      ],
+      "axes": [
+       [
+        0.7973,
+        0.558,
+        -0.2301
+       ],
+       [
+        -0.5756,
+        0.588,
+        -0.5682
+       ],
+       [
+        -0.1817,
+        0.5855,
+        0.79
+       ]
+      ]
+     },
+     {
+      "id": "chain-R",
+      "label": "Beta-2 adrenergic receptor, chain R",
+      "entity": "4",
+      "across_nm": [
+       7.0,
+       3.8,
+       3.4
+      ],
+      "centre_nm": [
+       1.4,
+       4.54,
+       0.09
+      ],
+      "axes": [
+       [
+        0.7131,
+        0.701,
+        -0.0105
+       ],
+       [
+        0.4885,
+        -0.486,
+        0.7247
+       ],
+       [
+        0.5029,
+        -0.5219,
+        -0.689
+       ]
+      ]
+     }
+    ],
+    "between_nm": 6.0,
+    "kinds": 4,
+    "modelled": [
+     0.439,
+     0.985
+    ],
+    "beside": null,
+    "note": "the receptor for adrenaline with the G protein it has just switched on; the receptor's long loose tail has no coordinates; it stands with the receptor up, where the cell's outside is",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part beta's centre to the part receptor's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb8ggf"
+    ],
+    "surface": {
+     "file": "shapes/human.g-protein-receptor.json",
+     "of": "human",
+     "entry": "8GGF",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 1816
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "h1SMcG0001188",
+      null,
+      "G-protein subunit beta 1-5",
+      "candidate by family",
+      [
+       "GNB1"
+      ]
+     ],
+     [
+      "h1SMcG0002694",
+      null,
+      "G-protein alpha subunit, group S; Guanine nucleotide binding protein, alpha subunit",
+      "candidate by family",
+      [
+       "GNAS"
+      ]
+     ],
+     [
+      "h1SMcG0003231",
+      null,
+      "G-protein subunit beta 1-5",
+      "candidate by family",
+      [
+       "GNB1"
+      ]
+     ],
+     [
+      "h1SMcG0006967",
+      null,
+      "G-protein subunit beta 1-5",
+      "candidate by family",
+      [
+       "GNB1"
+      ]
+     ],
+     [
+      "h1SMcG0007365",
+      null,
+      "G-protein subunit beta 1-5",
+      "candidate by family",
+      [
+       "GNB1"
+      ]
+     ],
+     [
+      "h1SMcG0007366",
+      null,
+      "G-protein subunit beta 1-5",
+      "candidate by family",
+      [
+       "GNB1"
+      ]
+     ],
+     [
+      "h1SMcG0007568",
+      null,
+      "G-protein subunit beta 1-5",
+      "candidate by family",
+      [
+       "GNB1"
+      ]
+     ],
+     [
+      "h1SMcG0008735",
+      null,
+      "G-protein subunit beta 1-5",
+      "candidate by family",
+      [
+       "GNB1"
+      ]
+     ],
+     [
+      "h1SMcG0012320",
+      null,
+      "G-protein subunit beta 1-5",
+      "candidate by family",
+      [
+       "GNB1"
+      ]
+     ],
+     [
+      "h1SMcG0015942",
+      null,
+      "G-protein alpha subunit, group S; Guanine nucleotide binding protein, alpha subunit",
+      "candidate by family",
+      [
+       "GNAS"
+      ]
+     ],
+     [
+      "h1SMcG0018433",
+      null,
+      "G-protein subunit beta 1-5",
+      "candidate by family",
+      [
+       "GNB1"
+      ]
+     ],
+     [
+      "h1SMcG0018442",
+      null,
+      "G-protein alpha subunit, group S; Guanine nucleotide binding protein, alpha subunit",
+      "candidate by family",
+      [
+       "GNAS"
+      ]
+     ]
+    ],
+    "in_atlas": true,
+    "route": {
+     "by": "family",
+     "reference": "human",
+     "text": "12 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 4 parts of the human's Receptor with its G protein: candidates for 2 of those parts (2 of the 4 that the reference's entry holds). For 2 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 0 have no family signature to look for."
+    },
+    "looked_for": [
+     [
+      "ADRB2",
+      "part",
+      "not in the table",
+      0
+     ],
+     [
+      "GNAS",
+      "part",
+      "candidates",
+      3
+     ],
+     [
+      "GNB1",
+      "part",
+      "candidates",
+      9
+     ],
+     [
+      "GNG2",
+      "part",
+      "not in the table",
+      0
+     ]
+    ],
+    "no_structure": "None in hand of the species' own. A search of the Protein Data Bank by the species' taxon (79327, Schmidtea mediterranea) on 2026-11-17 found 0 entries of the species."
+   }
   }
  ],
  "by_protein": {
@@ -37077,6 +45947,12 @@
     "candidate by family"
    ]
   ],
+  "A0A219MDK0": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "A0A2Z3D8W2": [
    [
     "rna-exosome",
@@ -37092,6 +45968,24 @@
   "A0A873A9A4": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "A0A8K1YST8": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "A0A8K1YST9": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "A0A8K1YSU0": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -37161,6 +46055,24 @@
     "candidate by family"
    ]
   ],
+  "D2ILT2": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "D2ILT4": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "D2ILT5": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "F1AGB3": [
    [
     "spliceosome",
@@ -37185,6 +46097,12 @@
     "candidate by family"
    ]
   ],
+  "H2DL21": [
+   [
+    "apoptosome",
+    "candidate by family"
+   ]
+  ],
   "I1ZI96": [
    [
     "complex-iv",
@@ -37203,9 +46121,69 @@
     "candidate by family"
    ]
   ],
+  "I1ZII6": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "I1ZIK6": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "M9NKU5": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "M9NPT0": [
    [
     "cmg-helicase",
+    "candidate by family"
+   ]
+  ],
+  "S5VDL5": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "S5VL09": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "S5VQS5": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "S5VQT0": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "S5W362": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "S5WBU3": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "U5QER6": [
+   [
+    "apoptosome",
     "candidate by family"
    ]
   ],
@@ -37230,6 +46208,12 @@
   "h1SMcG0000167": [
    [
     "myosin-ii",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0000174": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -37285,6 +46269,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0000382": [
+   [
+    "ryanodine-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0000386": [
    [
     "spliceosome",
@@ -37309,9 +46299,21 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0000493": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0000501": [
    [
     "cmg-helicase",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0000618": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -37348,6 +46350,18 @@
   "h1SMcG0000692": [
    [
     "mitochondrial-ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0000708": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0000788": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -37445,6 +46459,18 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0001188": [
+   [
+    "g-protein-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0001218": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0001227": [
    [
     "complex-iv",
@@ -37463,9 +46489,27 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0001263": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0001276": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0001309": [
    [
     "mitochondrial-ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0001322": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -37478,6 +46522,12 @@
   "h1SMcG0001373": [
    [
     "cytoplasmic-dynein",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0001383": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -37569,6 +46619,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0001884": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0001885": [
    [
     "proteasome",
@@ -37594,6 +46650,18 @@
   "h1SMcG0001921": [
    [
     "nuclear-pore",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0001952": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0001969": [
+   [
+    "nucleosome",
     "candidate by family"
    ]
   ],
@@ -37624,6 +46692,12 @@
   "h1SMcG0002017": [
    [
     "spliceosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0002077": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -37671,6 +46745,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0002195": [
+   [
+    "piezo",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0002196": [
    [
     "spliceosome",
@@ -37701,9 +46781,21 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0002240": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0002250": [
    [
     "vault",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0002254": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -37829,6 +46921,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0002694": [
+   [
+    "g-protein-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0002740": [
    [
     "ribosome",
@@ -37941,6 +47039,18 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0003231": [
+   [
+    "g-protein-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0003266": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0003272": [
    [
     "cytoplasmic-dynein",
@@ -37965,6 +47075,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0003408": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0003410": [
    [
     "mediator",
@@ -37986,6 +47102,12 @@
   "h1SMcG0003458": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0003460": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -38022,6 +47144,12 @@
   "h1SMcG0003646": [
    [
     "rna-polymerase",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0003651": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -38103,6 +47231,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0004098": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0004176": [
    [
     "proteasome",
@@ -38118,6 +47252,18 @@
   "h1SMcG0004305": [
    [
     "nuclear-pore",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0004362": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0004372": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -38257,6 +47403,18 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0004718": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0004744": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0004755": [
    [
     "myosin-ii",
@@ -38275,6 +47433,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0004782": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0004786": [
    [
     "complex-i",
@@ -38290,6 +47454,12 @@
   "h1SMcG0004800": [
    [
     "proteasome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0004808": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -38336,6 +47506,30 @@
   "h1SMcG0004926": [
    [
     "cct",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0004941": [
+   [
+    "ryanodine-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0005070": [
+   [
+    "apoptosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0005071": [
+   [
+    "apoptosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0005072": [
+   [
+    "apoptosome",
     "candidate by family"
    ]
   ],
@@ -38477,6 +47671,18 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0005750": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0005893": [
+   [
+    "ryanodine-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0005902": [
    [
     "ribosome",
@@ -38498,6 +47704,12 @@
   "h1SMcG0006058": [
    [
     "proteasome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0006091": [
+   [
+    "nucleosome",
     "candidate by family"
    ]
   ],
@@ -38663,9 +47875,27 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0006725": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0006760": [
    [
     "spliceosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0006779": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0006782": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -38721,6 +47951,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0006967": [
+   [
+    "g-protein-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0006995": [
    [
     "cytoplasmic-dynein",
@@ -38736,6 +47972,18 @@
   "h1SMcG0007027": [
    [
     "myosin-ii",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0007120": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0007122": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -38763,6 +48011,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0007283": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0007317": [
    [
     "mitochondrial-ribosome",
@@ -38772,6 +48026,18 @@
   "h1SMcG0007346": [
    [
     "ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0007365": [
+   [
+    "g-protein-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0007366": [
+   [
+    "g-protein-receptor",
     "candidate by family"
    ]
   ],
@@ -38811,6 +48077,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0007568": [
+   [
+    "g-protein-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0007580": [
    [
     "proteasome",
@@ -38835,9 +48107,33 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0007715": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0007747": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0007782": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0007819": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0007872": [
+   [
+    "nucleosome",
     "candidate by family"
    ]
   ],
@@ -38889,6 +48185,18 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0008044": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0008055": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0008107": [
    [
     "mediator",
@@ -38898,6 +48206,12 @@
   "h1SMcG0008119": [
    [
     "complex-i",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0008121": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -38916,6 +48230,18 @@
   "h1SMcG0008190": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0008228": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0008271": [
+   [
+    "gamma-tubulin-ring",
     "candidate by family"
    ]
   ],
@@ -39039,6 +48365,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0008735": [
+   [
+    "g-protein-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0008766": [
    [
     "signal-recognition-particle",
@@ -39137,9 +48469,21 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0009165": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0009176": [
    [
     "mitochondrial-ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0009199": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -39182,6 +48526,18 @@
   "h1SMcG0009353": [
    [
     "ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0009500": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0009518": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -39299,6 +48655,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0009875": [
+   [
+    "piezo",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0009877": [
    [
     "complex-iii",
@@ -39327,9 +48689,21 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0009948": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0010023": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0010077": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -39339,9 +48713,21 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0010247": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0010251": [
    [
     "rna-polymerase-iii",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0010258": [
+   [
+    "apoptosome",
     "candidate by family"
    ]
   ],
@@ -39367,6 +48753,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0010305": [
+   [
+    "gamma-tubulin-ring",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0010339": [
    [
     "complex-iii",
@@ -39389,6 +48781,24 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0010422": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0010423": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0010442": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0010448": [
    [
     "cohesin",
@@ -39404,6 +48814,12 @@
   "h1SMcG0010468": [
    [
     "protein-translocon",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0010495": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -39437,9 +48853,21 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0010613": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0010646": [
    [
     "nuclear-pore",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0010651": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -39464,6 +48892,12 @@
   "h1SMcG0010728": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0010774": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -39498,6 +48932,12 @@
    ],
    [
     "ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0010923": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -39541,6 +48981,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0011010": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0011014": [
    [
     "mediator",
@@ -39575,9 +49021,21 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0011167": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0011210": [
    [
     "ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0011270": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -39596,6 +49054,12 @@
   "h1SMcG0011289": [
    [
     "ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0011328": [
+   [
+    "nucleosome",
     "candidate by family"
    ]
   ],
@@ -39632,6 +49096,12 @@
   "h1SMcG0011439": [
    [
     "mitochondrial-ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0011454": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -39677,6 +49147,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0011741": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0011779": [
    [
     "axonemal-dynein",
@@ -39693,6 +49169,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0011832": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0011899": [
    [
     "tim22",
@@ -39702,6 +49184,12 @@
   "h1SMcG0011948": [
    [
     "nuclear-pore",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0011961": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -39749,6 +49237,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0012237": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0012253": [
    [
     "mitochondrial-ribosome",
@@ -39758,6 +49252,24 @@
   "h1SMcG0012258": [
    [
     "dynactin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0012296": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0012305": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0012320": [
+   [
+    "g-protein-receptor",
     "candidate by family"
    ]
   ],
@@ -39805,9 +49317,21 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0012506": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0012517": [
    [
     "oligosaccharyltransferase",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0012554": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -39853,9 +49377,27 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0012780": [
+   [
+    "piezo",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0012813": [
    [
     "proteasome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0012825": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0012862": [
+   [
+    "nucleosome",
     "candidate by family"
    ]
   ],
@@ -39880,6 +49422,18 @@
   "h1SMcG0012950": [
    [
     "spliceosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0012964": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0012966": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -39937,15 +49491,51 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0013189": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0013191": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0013192": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0013220": [
    [
     "myosin-ii",
     "candidate by family"
    ]
   ],
+  "h1SMcG0013228": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0013242": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0013254": [
    [
     "mitochondrial-ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0013299": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -39964,6 +49554,18 @@
   "h1SMcG0013366": [
    [
     "complex-i",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0013371": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0013419": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -40079,6 +49681,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0013996": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0014018": [
    [
     "spliceosome",
@@ -40100,6 +49708,12 @@
   "h1SMcG0014073": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0014122": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -40127,6 +49741,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0014269": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0014276": [
    [
     "nuclear-pore",
@@ -40136,6 +49756,12 @@
   "h1SMcG0014327": [
    [
     "nuclear-pore",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0014405": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -40260,6 +49886,30 @@
   "h1SMcG0014916": [
    [
     "axonemal-dynein",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0014987": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0014990": [
+   [
+    "gamma-tubulin-ring",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0014991": [
+   [
+    "gamma-tubulin-ring",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0014992": [
+   [
+    "gamma-tubulin-ring",
     "candidate by family"
    ]
   ],
@@ -40425,6 +50075,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0015685": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0015715": [
    [
     "ribosome",
@@ -40452,6 +50108,12 @@
   "h1SMcG0015784": [
    [
     "v-atpase",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0015793": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -40489,6 +50151,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0015942": [
+   [
+    "g-protein-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0015958": [
    [
     "rna-polymerase",
@@ -40523,6 +50191,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0016075": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0016078": [
    [
     "ribosome",
@@ -40532,6 +50206,48 @@
   "h1SMcG0016118": [
    [
     "mitochondrial-ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016120": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016221": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016286": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016287": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016288": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016295": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016296": [
+   [
+    "nucleosome",
     "candidate by family"
    ]
   ],
@@ -40547,9 +50263,45 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0016321": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016346": [
+   [
+    "apoptosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016348": [
+   [
+    "apoptosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016388": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0016420": [
    [
     "cct",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016453": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016454": [
+   [
+    "nucleosome",
     "candidate by family"
    ]
   ],
@@ -40587,9 +50339,27 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0016695": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016699": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0016737": [
    [
     "atp-synthase",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0016739": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -40687,6 +50457,24 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0017182": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0017204": [
+   [
+    "ryanodine-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0017211": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0017241": [
    [
     "proteasome",
@@ -40720,6 +50508,12 @@
   "h1SMcG0017549": [
    [
     "ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0017562": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -40786,6 +50580,12 @@
   "h1SMcG0017816": [
    [
     "ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0017850": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -40859,6 +50659,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0018075": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0018084": [
    [
     "mediator",
@@ -40923,9 +50729,21 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0018250": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0018340": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0018345": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -40944,6 +50762,18 @@
   "h1SMcG0018404": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0018433": [
+   [
+    "g-protein-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0018442": [
+   [
+    "g-protein-receptor",
     "candidate by family"
    ]
   ],
@@ -40984,6 +50814,12 @@
   "h1SMcG0018645": [
    [
     "mitochondrial-ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0018799": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -41029,6 +50865,18 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0019002": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0019006": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0019017": [
    [
     "spliceosome",
@@ -41050,6 +50898,18 @@
   "h1SMcG0019069": [
    [
     "myosin-ii",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0019092": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0019093": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -41080,6 +50940,18 @@
   "h1SMcG0019215": [
    [
     "ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0019239": [
+   [
+    "p97",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0019290": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -41133,6 +51005,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0019491": [
+   [
+    "nicotinic-receptor",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0019505": [
    [
     "proteasome",
@@ -41142,6 +51020,12 @@
   "h1SMcG0019622": [
    [
     "spliceosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0019641": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -41199,6 +51083,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0020179": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0020199": [
    [
     "rna-polymerase",
@@ -41236,6 +51126,12 @@
   "h1SMcG0020338": [
    [
     "origin-recognition-complex",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0020350": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -41279,6 +51175,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0020426": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0020451": [
    [
     "nuclear-pore",
@@ -41300,6 +51202,12 @@
   "h1SMcG0020486": [
    [
     "myosin-ii",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0020490": [
+   [
+    "piezo",
     "candidate by family"
    ]
   ],
@@ -41328,6 +51236,12 @@
   "h1SMcG0020597": [
    [
     "origin-recognition-complex",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0020601": [
+   [
+    "kinesin",
     "candidate by family"
    ]
   ],
@@ -41385,6 +51299,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0020842": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0020880": [
    [
     "ribosome",
@@ -41400,6 +51320,12 @@
   "h1SMcG0020883": [
    [
     "mitochondrial-ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0020890": [
+   [
+    "apoptosome",
     "candidate by family"
    ]
   ],
@@ -41531,6 +51457,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0021547": [
+   [
+    "kinesin",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0021578": [
    [
     "ribosome",
@@ -41609,6 +51541,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0021958": [
+   [
+    "nucleosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0021959": [
    [
     "proteasome",
@@ -41651,6 +51589,12 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0022043": [
+   [
+    "apoptosome",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0022048": [
    [
     "cytoplasmic-dynein",
@@ -41664,6 +51608,12 @@
    ],
    [
     "ribosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0022095": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -41685,6 +51635,24 @@
     "candidate by family"
    ]
   ],
+  "h1SMcG0022211": [
+   [
+    "gamma-tubulin-ring",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0022215": [
+   [
+    "apoptosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0022259": [
+   [
+    "gamma-tubulin-ring",
+    "candidate by family"
+   ]
+  ],
   "h1SMcG0022306": [
    [
     "axonemal-dynein",
@@ -41698,6 +51666,24 @@
   "h1SMcG0022320": [
    [
     "mediator",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0022347": [
+   [
+    "ryanodine-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0022349": [
+   [
+    "ryanodine-receptor",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0022368": [
+   [
+    "nicotinic-receptor",
     "candidate by family"
    ]
   ],
@@ -41742,6 +51728,12 @@
   "h1SMcG0022470": [
    [
     "spliceosome",
+    "candidate by family"
+   ]
+  ],
+  "h1SMcG0022515": [
+   [
+    "p97",
     "candidate by family"
    ]
   ],
@@ -41852,6 +51844,28 @@
    ]
   ]
  },
+ "none_found": [
+  {
+   "id": "dicer",
+   "label": "Dicer",
+   "group": "genes",
+   "reference": "human",
+   "looked_for": [
+    [
+     "DICER1",
+     "part",
+     "no family signature",
+     0
+    ]
+   ],
+   "text": "0 of the species' proteins carry the narrowest InterPro family (or, where no line of the species' table carries that family, the nearest broader one that some line carries) of at least one of the 1 parts of the human's dicer: candidates for 0 of those parts (0 of the 1 that the reference's entry holds). For 0 no line of the species' table carries the family, which says what the table holds, not that the species lacks the protein; for 0 the table can tell nothing, its scan being older than the family; 1 have no family signature to look for.",
+   "sources": [
+    "gathered:planarian:interpro",
+    "gathered:planarian:atlas_table",
+    "gathered:planarian:reference_human"
+   ]
+  }
+ ],
  "organelles": [
   {
    "id": "nucleus",

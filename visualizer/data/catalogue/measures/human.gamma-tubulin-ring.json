@@ -1,0 +1,1594 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part spokes's centre to the part gamma-tubulin's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "8RX1": {
+   "entry": "8RX1",
+   "title": "CryoEM structure of the gTuRC-CM1dim complex",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.57",
+   "left_out": [
+    {
+     "entity": "2",
+     "description": "Actin b"
+    },
+    {
+     "entity": "5",
+     "description": "CM1"
+    }
+   ],
+   "whole": {
+    "atoms": 119037,
+    "axes": [
+     [
+      0.9132,
+      0.4074,
+      0.0
+     ],
+     [
+      0.1453,
+      -0.3258,
+      0.9342
+     ],
+     [
+      0.3806,
+      -0.8532,
+      -0.3567
+     ]
+    ],
+    "across_nm": [
+     36.0,
+     32.2,
+     16.9
+    ],
+    "farthest_nm": [
+     32.7,
+     30.7,
+     21.4
+    ],
+    "middle_98_percent_nm": [
+     28.5,
+     26.0,
+     16.6
+    ],
+    "radius_of_gyration_nm": 11.44
+   },
+   "frame": {
+    "from": "spokes",
+    "to": "gamma-tubulin",
+    "between_centres_nm": 5.1
+   },
+   "parts": {
+    "gamma-tubulin": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 46997,
+     "centre_nm": [
+      0.0,
+      3.12,
+      -0.01
+     ],
+     "axes": [
+      [
+       0.9572,
+       0.2884,
+       0.0235
+      ],
+      [
+       0.0619,
+       -0.2833,
+       0.957
+      ],
+      [
+       0.2827,
+       -0.9146,
+       -0.289
+      ]
+     ],
+     "across_nm": [
+      40.1,
+      36.4,
+      10.6
+     ],
+     "farthest_nm": [
+      31.4,
+      28.8,
+      14.8
+     ],
+     "radius_of_gyration_nm": 12.33
+    },
+    "spokes": {
+     "by": "entities",
+     "ids": [
+      "3",
+      "4",
+      "6",
+      "7",
+      "8"
+     ],
+     "atoms": 70871,
+     "centre_nm": [
+      0.0,
+      -2.01,
+      -0.01
+     ],
+     "axes": [
+      [
+       0.901,
+       0.4303,
+       0.0547
+      ],
+      [
+       0.1036,
+       -0.3359,
+       0.9362
+      ],
+      [
+       0.4212,
+       -0.8379,
+       -0.3472
+      ]
+     ],
+     "across_nm": [
+      32.9,
+      29.1,
+      15.2
+     ],
+     "farthest_nm": [
+      32.0,
+      29.8,
+      20.2
+     ],
+     "radius_of_gyration_nm": 10.39
+    },
+    "mzt": {
+     "by": "entities",
+     "ids": [
+      "9",
+      "10"
+     ],
+     "atoms": 1169,
+     "centre_nm": [
+      0.26,
+      -3.49,
+      0.6
+     ],
+     "axes": [
+      [
+       0.9028,
+       0.4289,
+       0.0308
+      ],
+      [
+       0.0596,
+       -0.1958,
+       0.9788
+      ],
+      [
+       0.4259,
+       -0.8819,
+       -0.2023
+      ]
+     ],
+     "across_nm": [
+      23.0,
+      8.9,
+      4.2
+     ],
+     "farthest_nm": [
+      15.8,
+      6.8,
+      5.0
+     ],
+     "radius_of_gyration_nm": 5.59
+    }
+   },
+   "chains": [
+    {
+     "chain": "1",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3365,
+     "centre_nm": [
+      11.85,
+      8.7,
+      1.41
+     ],
+     "axes": [
+      [
+       0.6322,
+       0.7079,
+       0.315
+      ],
+      [
+       -0.6287,
+       0.231,
+       0.7425
+      ],
+      [
+       0.4529,
+       -0.6675,
+       0.5911
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      5.7,
+      4.0
+     ],
+     "farthest_nm": [
+      7.1,
+      6.2,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.15
+    },
+    {
+     "chain": "2",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3311,
+     "centre_nm": [
+      11.03,
+      9.19,
+      6.44
+     ],
+     "axes": [
+      [
+       0.6767,
+       0.5604,
+       0.4774
+      ],
+      [
+       0.7341,
+       -0.4646,
+       -0.4952
+      ],
+      [
+       -0.0557,
+       0.6856,
+       -0.7258
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      5.9,
+      4.1
+     ],
+     "farthest_nm": [
+      6.6,
+      6.2,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.16
+    },
+    {
+     "chain": "A",
+     "entity": "3",
+     "description": "Gamma-tubulin complex component 2",
+     "atoms": 4846,
+     "centre_nm": [
+      5.27,
+      -7.61,
+      5.61
+     ],
+     "axes": [
+      [
+       0.4273,
+       0.7276,
+       0.5367
+      ],
+      [
+       0.8349,
+       -0.5454,
+       0.0747
+      ],
+      [
+       0.3471,
+       0.4162,
+       -0.8405
+      ]
+     ],
+     "across_nm": [
+      17.2,
+      4.4,
+      4.1
+     ],
+     "farthest_nm": [
+      15.1,
+      5.1,
+      5.2
+     ],
+     "radius_of_gyration_nm": 4.08
+    },
+    {
+     "chain": "B",
+     "entity": "4",
+     "description": "Gamma-tubulin complex component 3",
+     "atoms": 5015,
+     "centre_nm": [
+      1.88,
+      -6.36,
+      8.06
+     ],
+     "axes": [
+      [
+       0.1296,
+       0.685,
+       0.717
+      ],
+      [
+       0.8347,
+       -0.4656,
+       0.294
+      ],
+      [
+       0.5352,
+       0.5604,
+       -0.6321
+      ]
+     ],
+     "across_nm": [
+      18.5,
+      4.8,
+      3.7
+     ],
+     "farthest_nm": [
+      16.7,
+      5.4,
+      4.4
+     ],
+     "radius_of_gyration_nm": 4.35
+    },
+    {
+     "chain": "C",
+     "entity": "3",
+     "description": "Gamma-tubulin complex component 2",
+     "atoms": 4973,
+     "centre_nm": [
+      -2.38,
+      -6.52,
+      7.28
+     ],
+     "axes": [
+      [
+       -0.1846,
+       0.6888,
+       0.7011
+      ],
+      [
+       0.7262,
+       -0.3851,
+       0.5696
+      ],
+      [
+       0.6623,
+       0.6142,
+       -0.4291
+      ]
+     ],
+     "across_nm": [
+      17.3,
+      4.6,
+      4.2
+     ],
+     "farthest_nm": [
+      15.0,
+      5.4,
+      5.1
+     ],
+     "radius_of_gyration_nm": 4.11
+    },
+    {
+     "chain": "D",
+     "entity": "4",
+     "description": "Gamma-tubulin complex component 3",
+     "atoms": 4790,
+     "centre_nm": [
+      -6.45,
+      -5.34,
+      6.1
+     ],
+     "axes": [
+      [
+       -0.5136,
+       0.6308,
+       0.5816
+      ],
+      [
+       0.35,
+       -0.4648,
+       0.8133
+      ],
+      [
+       0.7834,
+       0.6213,
+       0.018
+      ]
+     ],
+     "across_nm": [
+      18.0,
+      4.7,
+      3.7
+     ],
+     "farthest_nm": [
+      16.4,
+      5.5,
+      4.3
+     ],
+     "radius_of_gyration_nm": 4.24
+    },
+    {
+     "chain": "E",
+     "entity": "3",
+     "description": "Gamma-tubulin complex component 2",
+     "atoms": 5196,
+     "centre_nm": [
+      -8.36,
+      -5.33,
+      2.25
+     ],
+     "axes": [
+      [
+       0.7156,
+       -0.6161,
+       -0.3292
+      ],
+      [
+       -0.0506,
+       -0.5158,
+       0.8552
+      ],
+      [
+       -0.6967,
+       -0.5953,
+       -0.4002
+      ]
+     ],
+     "across_nm": [
+      17.1,
+      4.7,
+      4.3
+     ],
+     "farthest_nm": [
+      14.9,
+      5.5,
+      4.7
+     ],
+     "radius_of_gyration_nm": 4.08
+    },
+    {
+     "chain": "F",
+     "entity": "4",
+     "description": "Gamma-tubulin complex component 3",
+     "atoms": 4921,
+     "centre_nm": [
+      -9.51,
+      -3.77,
+      -1.56
+     ],
+     "axes": [
+      [
+       0.7892,
+       -0.6138,
+       0.021
+      ],
+      [
+       -0.4913,
+       -0.6104,
+       0.6213
+      ],
+      [
+       -0.3686,
+       -0.5006,
+       -0.7833
+      ]
+     ],
+     "across_nm": [
+      18.2,
+      4.8,
+      3.8
+     ],
+     "farthest_nm": [
+      16.4,
+      5.6,
+      4.2
+     ],
+     "radius_of_gyration_nm": 4.3
+    },
+    {
+     "chain": "I",
+     "entity": "6",
+     "description": "Gamma-tubulin complex component 4",
+     "atoms": 4203,
+     "centre_nm": [
+      -1.08,
+      -0.35,
+      -8.66
+     ],
+     "axes": [
+      [
+       0.1226,
+       -0.6982,
+       0.7053
+      ],
+      [
+       0.3218,
+       0.7003,
+       0.6372
+      ],
+      [
+       -0.9388,
+       0.1488,
+       0.3105
+      ]
+     ],
+     "across_nm": [
+      16.6,
+      5.0,
+      3.7
+     ],
+     "farthest_nm": [
+      14.4,
+      5.6,
+      4.7
+     ],
+     "radius_of_gyration_nm": 3.96
+    },
+    {
+     "chain": "J",
+     "entity": "7",
+     "description": "Gamma-tubulin complex component 5",
+     "atoms": 4837,
+     "centre_nm": [
+      2.79,
+      0.25,
+      -7.84
+     ],
+     "axes": [
+      [
+       0.2109,
+       0.7447,
+       -0.6332
+      ],
+      [
+       0.484,
+       0.4832,
+       0.7295
+      ],
+      [
+       0.8493,
+       -0.4604,
+       -0.2586
+      ]
+     ],
+     "across_nm": [
+      17.6,
+      4.9,
+      3.9
+     ],
+     "farthest_nm": [
+      15.4,
+      5.4,
+      4.6
+     ],
+     "radius_of_gyration_nm": 4.17
+    },
+    {
+     "chain": "K",
+     "entity": "6",
+     "description": "Gamma-tubulin complex component 4",
+     "atoms": 4573,
+     "centre_nm": [
+      6.13,
+      1.63,
+      -5.62
+     ],
+     "axes": [
+      [
+       0.5151,
+       0.6964,
+       -0.4997
+      ],
+      [
+       0.0155,
+       0.5753,
+       0.8178
+      ],
+      [
+       0.857,
+       -0.4289,
+       0.2856
+      ]
+     ],
+     "across_nm": [
+      16.2,
+      5.1,
+      4.0
+     ],
+     "farthest_nm": [
+      14.0,
+      5.5,
+      4.9
+     ],
+     "radius_of_gyration_nm": 3.9
+    },
+    {
+     "chain": "L",
+     "entity": "8",
+     "description": "Gamma-tubulin complex component 6",
+     "atoms": 4928,
+     "centre_nm": [
+      8.39,
+      2.7,
+      -2.19
+     ],
+     "axes": [
+      [
+       0.6829,
+       0.7011,
+       -0.2053
+      ],
+      [
+       -0.1302,
+       0.3934,
+       0.9101
+      ],
+      [
+       0.7188,
+       -0.5948,
+       0.3599
+      ]
+     ],
+     "across_nm": [
+      17.1,
+      5.0,
+      3.8
+     ],
+     "farthest_nm": [
+      15.2,
+      6.1,
+      4.6
+     ],
+     "radius_of_gyration_nm": 4.07
+    },
+    {
+     "chain": "M",
+     "entity": "3",
+     "description": "Gamma-tubulin complex component 2",
+     "atoms": 5158,
+     "centre_nm": [
+      8.68,
+      3.54,
+      2.07
+     ],
+     "axes": [
+      [
+       0.7594,
+       0.6494,
+       0.041
+      ],
+      [
+       -0.3731,
+       0.3829,
+       0.8451
+      ],
+      [
+       0.5331,
+       -0.6571,
+       0.533
+      ]
+     ],
+     "across_nm": [
+      17.3,
+      4.7,
+      4.0
+     ],
+     "farthest_nm": [
+      15.3,
+      5.6,
+      4.4
+     ],
+     "radius_of_gyration_nm": 4.11
+    },
+    {
+     "chain": "N",
+     "entity": "4",
+     "description": "Gamma-tubulin complex component 3",
+     "atoms": 4810,
+     "centre_nm": [
+      8.14,
+      5.02,
+      6.12
+     ],
+     "axes": [
+      [
+       0.6798,
+       0.6128,
+       0.403
+      ],
+      [
+       0.7334,
+       -0.5659,
+       -0.3766
+      ],
+      [
+       -0.0027,
+       0.5516,
+       -0.8341
+      ]
+     ],
+     "across_nm": [
+      18.1,
+      4.6,
+      3.5
+     ],
+     "farthest_nm": [
+      16.1,
+      5.4,
+      4.2
+     ],
+     "radius_of_gyration_nm": 4.24
+    },
+    {
+     "chain": "O",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3365,
+     "centre_nm": [
+      7.68,
+      -1.9,
+      7.54
+     ],
+     "axes": [
+      [
+       0.2725,
+       0.6862,
+       0.6745
+      ],
+      [
+       0.961,
+       -0.1605,
+       -0.225
+      ],
+      [
+       -0.0461,
+       0.7095,
+       -0.7032
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      5.8,
+      3.9
+     ],
+     "farthest_nm": [
+      6.9,
+      6.1,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.11
+    },
+    {
+     "chain": "P",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3359,
+     "centre_nm": [
+      3.19,
+      -1.64,
+      9.99
+     ],
+     "axes": [
+      [
+       0.1673,
+       0.6648,
+       0.7281
+      ],
+      [
+       0.8849,
+       -0.4268,
+       0.1864
+      ],
+      [
+       0.4346,
+       0.6131,
+       -0.6597
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      5.8,
+      4.0
+     ],
+     "farthest_nm": [
+      6.4,
+      6.2,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.12
+    },
+    {
+     "chain": "Q",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3371,
+     "centre_nm": [
+      -2.51,
+      -1.03,
+      10.41
+     ],
+     "axes": [
+      [
+       -0.4091,
+       0.6898,
+       0.5973
+      ],
+      [
+       0.714,
+       -0.1656,
+       0.6803
+      ],
+      [
+       0.5681,
+       0.7048,
+       -0.4248
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      5.8,
+      4.0
+     ],
+     "farthest_nm": [
+      6.7,
+      6.0,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.14
+    },
+    {
+     "chain": "R",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3365,
+     "centre_nm": [
+      -7.17,
+      -0.74,
+      8.31
+     ],
+     "axes": [
+      [
+       -0.4489,
+       0.5954,
+       0.6663
+      ],
+      [
+       0.4526,
+       -0.4915,
+       0.7441
+      ],
+      [
+       0.7705,
+       0.6356,
+       -0.0489
+      ]
+     ],
+     "across_nm": [
+      6.2,
+      5.9,
+      4.0
+     ],
+     "farthest_nm": [
+      6.4,
+      5.8,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.12
+    },
+    {
+     "chain": "S",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3371,
+     "centre_nm": [
+      -11.14,
+      -0.2,
+      4.57
+     ],
+     "axes": [
+      [
+       0.7726,
+       -0.5935,
+       -0.2256
+      ],
+      [
+       -0.0907,
+       -0.4549,
+       0.8859
+      ],
+      [
+       -0.6284,
+       -0.664,
+       -0.4052
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      5.8,
+      4.1
+     ],
+     "farthest_nm": [
+      6.9,
+      6.0,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.17
+    },
+    {
+     "chain": "T",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3359,
+     "centre_nm": [
+      -12.01,
+      0.71,
+      -0.28
+     ],
+     "axes": [
+      [
+       0.7002,
+       -0.7,
+       0.1403
+      ],
+      [
+       -0.5681,
+       -0.4272,
+       0.7034
+      ],
+      [
+       -0.4325,
+       -0.5722,
+       -0.6968
+      ]
+     ],
+     "across_nm": [
+      6.3,
+      5.8,
+      4.1
+     ],
+     "farthest_nm": [
+      6.7,
+      6.2,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.13
+    },
+    {
+     "chain": "U",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3365,
+     "centre_nm": [
+      -11.12,
+      1.95,
+      -5.63
+     ],
+     "axes": [
+      [
+       -0.6098,
+       0.6427,
+       -0.4638
+      ],
+      [
+       0.7926,
+       0.4939,
+       -0.3576
+      ],
+      [
+       -0.0008,
+       -0.5856,
+       -0.8106
+      ]
+     ],
+     "across_nm": [
+      6.6,
+      5.9,
+      4.1
+     ],
+     "farthest_nm": [
+      6.8,
+      6.3,
+      4.9
+     ],
+     "radius_of_gyration_nm": 2.17
+    },
+    {
+     "chain": "V",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3325,
+     "centre_nm": [
+      -7.67,
+      3.38,
+      -8.98
+     ],
+     "axes": [
+      [
+       -0.4311,
+       0.7252,
+       -0.5369
+      ],
+      [
+       0.8277,
+       0.5548,
+       0.0848
+      ],
+      [
+       0.3594,
+       -0.4078,
+       -0.8394
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      5.9,
+      4.1
+     ],
+     "farthest_nm": [
+      6.8,
+      6.1,
+      5.2
+     ],
+     "radius_of_gyration_nm": 2.17
+    },
+    {
+     "chain": "W",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3342,
+     "centre_nm": [
+      -2.6,
+      4.79,
+      -11.3
+     ],
+     "axes": [
+      [
+       0.0087,
+       -0.6717,
+       0.7408
+      ],
+      [
+       0.8777,
+       0.3601,
+       0.3162
+      ],
+      [
+       -0.4791,
+       0.6474,
+       0.5927
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      5.9,
+      4.0
+     ],
+     "farthest_nm": [
+      6.9,
+      6.1,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.15
+    },
+    {
+     "chain": "X",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3371,
+     "centre_nm": [
+      2.58,
+      6.12,
+      -10.56
+     ],
+     "axes": [
+      [
+       0.2714,
+       0.7718,
+       -0.575
+      ],
+      [
+       0.6043,
+       0.3283,
+       0.7259
+      ],
+      [
+       0.7491,
+       -0.5446,
+       -0.3773
+      ]
+     ],
+     "across_nm": [
+      6.5,
+      6.0,
+      4.0
+     ],
+     "farthest_nm": [
+      6.7,
+      6.4,
+      5.1
+     ],
+     "radius_of_gyration_nm": 2.16
+    },
+    {
+     "chain": "Y",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3363,
+     "centre_nm": [
+      7.69,
+      6.66,
+      -8.4
+     ],
+     "axes": [
+      [
+       0.6938,
+       0.6859,
+       -0.2196
+      ],
+      [
+       0.1384,
+       0.1723,
+       0.9753
+      ],
+      [
+       0.7068,
+       -0.707,
+       0.0246
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.7,
+      4.0
+     ],
+     "farthest_nm": [
+      6.7,
+      6.1,
+      4.8
+     ],
+     "radius_of_gyration_nm": 2.11
+    },
+    {
+     "chain": "Z",
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "atoms": 3365,
+     "centre_nm": [
+      10.25,
+      7.82,
+      -3.68
+     ],
+     "axes": [
+      [
+       0.5531,
+       0.8235,
+       0.1262
+      ],
+      [
+       -0.3645,
+       0.103,
+       0.9255
+      ],
+      [
+       0.7491,
+       -0.5579,
+       0.3571
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      5.9,
+      3.9
+     ],
+     "farthest_nm": [
+      7.0,
+      6.3,
+      5.0
+     ],
+     "radius_of_gyration_nm": 2.13
+    },
+    {
+     "chain": "a",
+     "entity": "9",
+     "description": "Mitotic-spindle organizing protein 1",
+     "atoms": 484,
+     "centre_nm": [
+      -2.05,
+      -4.14,
+      -1.51
+     ],
+     "axes": [
+      [
+       0.8505,
+       -0.4211,
+       -0.3152
+      ],
+      [
+       0.1429,
+       0.7616,
+       -0.6321
+      ],
+      [
+       0.5062,
+       0.4926,
+       0.7079
+      ]
+     ],
+     "across_nm": [
+      5.3,
+      3.0,
+      2.2
+     ],
+     "farthest_nm": [
+      5.1,
+      3.0,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.44
+    },
+    {
+     "chain": "b",
+     "entity": "4",
+     "description": "Gamma-tubulin complex component 3",
+     "atoms": 933,
+     "centre_nm": [
+      -2.78,
+      -4.66,
+      -1.75
+     ],
+     "axes": [
+      [
+       0.1488,
+       0.1823,
+       0.9719
+      ],
+      [
+       0.1472,
+       0.9678,
+       -0.2041
+      ],
+      [
+       -0.9779,
+       0.1734,
+       0.1172
+      ]
+     ],
+     "across_nm": [
+      5.8,
+      4.1,
+      3.5
+     ],
+     "farthest_nm": [
+      5.0,
+      4.7,
+      4.0
+     ],
+     "radius_of_gyration_nm": 1.77
+    },
+    {
+     "chain": "c",
+     "entity": "9",
+     "description": "Mitotic-spindle organizing protein 1",
+     "atoms": 454,
+     "centre_nm": [
+      -1.95,
+      -5.08,
+      2.61
+     ],
+     "axes": [
+      [
+       0.7897,
+       -0.5824,
+       -0.1931
+      ],
+      [
+       0.6128,
+       0.764,
+       0.2017
+      ],
+      [
+       0.0301,
+       -0.2777,
+       0.9602
+      ]
+     ],
+     "across_nm": [
+      4.7,
+      3.0,
+      2.2
+     ],
+     "farthest_nm": [
+      4.6,
+      2.9,
+      2.1
+     ],
+     "radius_of_gyration_nm": 1.34
+    },
+    {
+     "chain": "d",
+     "entity": "8",
+     "description": "Gamma-tubulin complex component 6",
+     "atoms": 1152,
+     "centre_nm": [
+      -2.4,
+      -5.92,
+      1.67
+     ],
+     "axes": [
+      [
+       0.7535,
+       0.2831,
+       0.5934
+      ],
+      [
+       -0.2228,
+       0.9591,
+       -0.1746
+      ],
+      [
+       -0.6186,
+       -0.0006,
+       0.7857
+      ]
+     ],
+     "across_nm": [
+      8.5,
+      6.3,
+      2.8
+     ],
+     "farthest_nm": [
+      7.5,
+      6.4,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.45
+    },
+    {
+     "chain": "e",
+     "entity": "10",
+     "description": "Mitotic-spindle organizing protein 2A",
+     "atoms": 231,
+     "centre_nm": [
+      9.47,
+      0.98,
+      1.04
+     ],
+     "axes": [
+      [
+       0.2986,
+       0.722,
+       -0.6242
+      ],
+      [
+       -0.5702,
+       0.6594,
+       0.4899
+      ],
+      [
+       0.7653,
+       0.2096,
+       0.6086
+      ]
+     ],
+     "across_nm": [
+      3.7,
+      2.7,
+      1.8
+     ],
+     "farthest_nm": [
+      2.9,
+      2.5,
+      2.0
+     ],
+     "radius_of_gyration_nm": 1.09
+    },
+    {
+     "chain": "f",
+     "entity": "3",
+     "description": "Gamma-tubulin complex component 2",
+     "atoms": 481,
+     "centre_nm": [
+      9.31,
+      0.95,
+      0.75
+     ],
+     "axes": [
+      [
+       0.7019,
+       0.6999,
+       0.1325
+      ],
+      [
+       0.712,
+       -0.684,
+       -0.1586
+      ],
+      [
+       -0.0203,
+       0.2057,
+       -0.9784
+      ]
+     ],
+     "across_nm": [
+      5.4,
+      4.3,
+      2.5
+     ],
+     "farthest_nm": [
+      4.5,
+      4.2,
+      2.4
+     ],
+     "radius_of_gyration_nm": 1.64
+    },
+    {
+     "chain": "k",
+     "entity": "3",
+     "description": "Gamma-tubulin complex component 2",
+     "atoms": 5180,
+     "centre_nm": [
+      -7.52,
+      -3.14,
+      -5.3
+     ],
+     "axes": [
+      [
+       0.6961,
+       -0.6393,
+       0.3268
+      ],
+      [
+       0.7163,
+       0.5871,
+       -0.3771
+      ],
+      [
+       0.0492,
+       0.4966,
+       0.8666
+      ]
+     ],
+     "across_nm": [
+      17.0,
+      4.7,
+      4.3
+     ],
+     "farthest_nm": [
+      15.0,
+      5.7,
+      4.8
+     ],
+     "radius_of_gyration_nm": 4.07
+    },
+    {
+     "chain": "n",
+     "entity": "4",
+     "description": "Gamma-tubulin complex component 3",
+     "atoms": 4875,
+     "centre_nm": [
+      -5.05,
+      -1.14,
+      -8.2
+     ],
+     "axes": [
+      [
+       -0.4523,
+       0.6686,
+       -0.5902
+      ],
+      [
+       0.7775,
+       0.6198,
+       0.1064
+      ],
+      [
+       0.437,
+       -0.4108,
+       -0.8002
+      ]
+     ],
+     "across_nm": [
+      18.2,
+      4.8,
+      3.7
+     ],
+     "farthest_nm": [
+      16.3,
+      5.5,
+      4.4
+     ],
+     "radius_of_gyration_nm": 4.28
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Tubulin gamma-1 chain",
+     "copies": 14,
+     "sequence_length": 451,
+     "residues_modelled_per_copy": 419.1,
+     "modelled_share": 0.929,
+     "atoms_per_modelled_residue": 8.01
+    },
+    {
+     "entity": "3",
+     "description": "Gamma-tubulin complex component 2",
+     "copies": 6,
+     "sequence_length": 902,
+     "residues_modelled_per_copy": 535.8,
+     "modelled_share": 0.594,
+     "atoms_per_modelled_residue": 8.04
+    },
+    {
+     "entity": "4",
+     "description": "Gamma-tubulin complex component 3",
+     "copies": 6,
+     "sequence_length": 907,
+     "residues_modelled_per_copy": 513.8,
+     "modelled_share": 0.567,
+     "atoms_per_modelled_residue": 8.22
+    },
+    {
+     "entity": "6",
+     "description": "Gamma-tubulin complex component 4",
+     "copies": 2,
+     "sequence_length": 667,
+     "residues_modelled_per_copy": 541.5,
+     "modelled_share": 0.812,
+     "atoms_per_modelled_residue": 8.1
+    },
+    {
+     "entity": "7",
+     "description": "Gamma-tubulin complex component 5",
+     "copies": 1,
+     "sequence_length": 1024,
+     "residues_modelled_per_copy": 601.0,
+     "modelled_share": 0.587,
+     "atoms_per_modelled_residue": 8.05
+    },
+    {
+     "entity": "8",
+     "description": "Gamma-tubulin complex component 6",
+     "copies": 2,
+     "sequence_length": 1819,
+     "residues_modelled_per_copy": 382.0,
+     "modelled_share": 0.21,
+     "atoms_per_modelled_residue": 7.96
+    },
+    {
+     "entity": "9",
+     "description": "Mitotic-spindle organizing protein 1",
+     "copies": 2,
+     "sequence_length": 82,
+     "residues_modelled_per_copy": 62.0,
+     "modelled_share": 0.756,
+     "atoms_per_modelled_residue": 7.56
+    },
+    {
+     "entity": "10",
+     "description": "Mitotic-spindle organizing protein 2A",
+     "copies": 1,
+     "sequence_length": 158,
+     "residues_modelled_per_copy": 46.0,
+     "modelled_share": 0.291,
+     "atoms_per_modelled_residue": 5.02
+    }
+   ]
+  }
+ }
+}

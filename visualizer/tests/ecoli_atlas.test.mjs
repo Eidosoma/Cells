@@ -59,7 +59,7 @@ test("the species file says what it is: a data-only organism, proposed and never
   assert.deepEqual(species.levels.map((level) => level.id), ["molecules", "cell"]);
   assert.deepEqual(species.levels[1].shape, { kind: "capsule", length_um: 2.5, across_um: 1 });
   assert.match(species.levels[1].note, /the picture's choice/);
-  const { appendages, envelope, ribosome, shelf, ...parts } = species.cell.parts;
+  const { appendages, envelope, ribosome, shelf, proteins, ...parts } = species.cell.parts; // its proteins: a test of their own, below
   assert.deepEqual(shelf, ["nucleoid", "flagella", "envelope"], "what stands on the Machines view's shelf");
   assert.deepEqual(parts, { membranes: 2, wall: true, nucleus: false, chromosome_kbp: 4642, ribosomes: 6800 });
   // Its ribosome's shape: its own, the viewer's measure of the PDB entry 7K00 (tools/lib/ribosome.py), with 5MDZ beside it.
@@ -220,6 +220,47 @@ test("a family has the same id and name here as in the human's and the planarian
     for (const line of shared) assert.equal(mine.get(line.id), line.label, `${other}: ${line.id}`);
     assert.deepEqual(shelves.groups.map((group) => [group.id, group.label]), theirs.groups.map((group) => [group.id, group.label]), `${other}: the districts`);
   }
+});
+
+test("the proteins its cell is filled with to scale: one paper's copies, each kind on the shelves' side, beside what other studies say; and the reader refuses a bad one", () => {
+  const { proteins } = species.cell.parts, { kinds, counted_in: grown } = proteins, copies = (list) => sum(list.map((row) => row[1])), facts = species.cell.facts.find((fact) => fact.label === "Protein molecules");
+  const length = new Map(table.map((row) => [row.gene ? `${row.name} (${row.gene})` : row.name, Number(row.length)]));
+  // Every row is a protein of the table, at its length, once.
+  assert.equal(new Set(kinds.rows.map((row) => row[0])).size, kinds.rows.length);
+  for (const [name, , residues] of kinds.rows) assert.equal(length.get(name), residues, name);
+  // The numbers the paper's own text gives: elongation factor Tu's 327,934 copies are the most, and what its table sums to, less what names no protein of the proteome.
+  assert.deepEqual(kinds.rows.reduce((most, row) => (row[1] > most[1] ? row : most)), ["Elongation factor Tu 1 (tufA)", 328000, 394, "making", "inside"]);
+  assert.ok(proteins.count < 10808447 && proteins.count > 0.99 * 10808447, `${proteins.count}`);
+  assert.deepEqual([kinds.of, kinds.rows.length + kinds.ribosomal.estimated + kinds.no_estimate], [4403, 4403]);
+  assert.ok(Math.abs(copies(kinds.rows) + kinds.ribosomal.copies - proteins.count) < 0.001 * proteins.count);
+  // Sides: a few whose place is known to every textbook.
+  const side = Object.fromEntries(["ompA", "lpp", "livJ", "ftsH", "groEL"].map((gene) => [gene, kinds.rows.find((row) => row[0].endsWith(`(${gene})`))[4]]));
+  assert.deepEqual(side, { ompA: "outer", lpp: "on outer", livJ: "between", ftsH: "in", groEL: "inside" });
+  // Which cell they stand for, and that it is no more than one study: the most of seven, near the top of what two reviews work out for a cubic micrometre.
+  assert.deepEqual([grown.strain, grown.volume_um3, grown.length_um, grown.across_um], ["K-12 BW25113", 3.2, 3, 1.4]);
+  assert.deepEqual(proteins.totals, { source: "dolgalev2023", studies: 7, least: 94571, most: 11214979, this: "the most" });
+  const dense = proteins.count / grown.volume_um3 / 1e6;
+  assert.ok(dense > 3 && dense < 4 && facts.value.includes(`${dense.toFixed(1)} million in a cubic micrometre, where one review works out 2 to 4 million`) && /another 1 to 3 million\. One study is an indication/.test(facts.value), facts.value);
+  assert.deepEqual(kinds.compared.map((item) => [item.source, item.median_fold]), [["arike2012", 2], ["wisniewski2014", 2.5]]);
+  for (const key of ["soufi2015", "volkmer2011", "milo2013", "dolgalev2023", "arike2012", "wisniewski2014"]) assert.ok(facts.sources.includes(key) && species.sources[key].class === "permissive", key);
+  // The reader, on what a cell of two membranes adds to Syn3A's (tests/syn3a_atlas.test.mjs has the breaches that both could have).
+  const change = (make) => { const block = structuredClone(proteins); make(block); return block; };
+  const cases = [
+    ["as the file gives it", proteins, /^$/],
+    ["a side that is not one", change((block) => (block.kinds.rows[2][4] = "nearby")), /its side is one of outside, outer, on outer, between, in, inside, not known/],
+    ["the outer membrane's copies that do not add up", change((block) => block.kinds.rows.forEach((row) => row[4] === "outer" && (row[4] = "between"))), /the outer membrane come to \d+, and the cell's are 816658/],
+    ["ribosomes neither counted nor by the median", change((block) => delete block.kinds.ribosomal.drawn), /says how many ribosomes there are/],
+    ["a machine of more chains than were counted", change((block) => (block.kinds.together[0].copies = 9000)), /DNA-directed RNA polymerase subunit beta' \(rpoC\) is used 9000 times, and has 8190 copies/],
+    ["a machine with a chain that no row names", change((block) => (block.kinds.together[1].chains[0][0] = "GroEL")), /chaperonin takes .* each a name of the rows and a place/],
+    ["a porin with no way out", change((block) => delete block.kinds.together[5].up), /porin-f stands inside the cell, or in its outer membrane and then says which way is out/],
+    ["another machine about the chromosome", change((block) => block.kinds.nucleoid.inside.push("dynein")), /nucleoid says what keeps outside/],
+    ["another study with a number missing", change((block) => delete block.kinds.compared[0].r), /compared is a list of other studies/],
+    ["a counted cell with no volume", change((block) => delete block.counted_in.volume_um3), /counted_in is the cell the copies stand for/],
+    ["totals that say nothing of this one", change((block) => (block.totals.this = "many")), /totals is what other studies count/],
+  ];
+  const run = spawnSync("python3", ["-c", "import json, sys; sys.path.insert(0, sys.argv[1]); from lib import species as s; asked = json.load(sys.stdin); print(json.dumps([s.kinds_problems(block['kinds'], block, asked['parts'], asked['sources']) for block in asked['blocks']]))", path.join(ROOT, "tools")], { input: JSON.stringify({ blocks: cases.map(([, block]) => block), parts: species.cell.parts, sources: species.sources }), encoding: "utf8" });
+  assert.equal(run.status, 0, run.stderr);
+  JSON.parse(run.stdout).forEach((problems, index) => assert.match(problems.join("; "), cases[index][2], cases[index][0]));
 });
 
 test("the files keep their limits, hold no machine path, and the notes give the files' own numbers", () => {

@@ -57,7 +57,7 @@ export const AREAS = [
     files: ["src/lenses/machine_view.js", "src/layers/machine_motion.js", "src/lenses/cell_structures.js"],
     scenarios: ["^machine-", "^catalogue-address$", "^cell-ecoli$"],
   },
-  { area: "the life stages", files: ["src/scene/life_stages.js", "src/ui/timeline.js"], scenarios: ["^stages-"] },
+  { area: "the life stages", files: ["src/scene/life_stages.js", "src/ui/timeline.js", "src/lenses/life_*.js", "tools/lib/life_*.mjs"], scenarios: ["^stages-"] },
   {
     area: "the species switch and the model systems",
     files: ["src/scene/entries.js", "src/ui/entry_views.js", "src/ui/model_views.js", "src/lenses/entry_card.js", "src/lenses/haloferax.js", "src/lenses/physarum.js",
@@ -153,7 +153,7 @@ export const AREAS = [
 export const NO_BROWSER = [
   { files: ["src/standalone/**", "tools/build_view_page.mjs"], why: "the standalone pages of a view, held by tests/standalone_page.test.mjs; the page the browser check opens does not load them" },
   { files: ["tools/build_*.py", "tools/build_bodies.mjs", "tools/gather_*.py", "tools/extract_*.py", "tools/import_protein_inventory.py", "tools/measure_particle.py", "tools/shape_particle.py", "tools/shape_units.py",
-    "tools/read_planarian_scan.py", "tools/move_paths.py", "tools/lib/protein_atlas.py", "tools/lib/proteome_shelves.py", "tools/lib/species.py", "tools/lib/entries.py",
+    "tools/read_planarian_scan.py", "tools/move_paths.py", "tools/lib/protein_atlas.py", "tools/lib/proteome_shelves.py", "tools/lib/species.py", "tools/lib/protein_copies.py", "tools/lib/entries.py",
     "tools/lib/ribosome.py", "tools/lib/hex_layout.py", "tools/lib/static_eval.py", "tools/lib/vesicle_bundle.py"],
   why: "a tool that writes tracked data: the page reads what it wrote (data/), and a change to the data runs that data's area" },
   { files: ["tools/adapt_run.py", "tools/adapt_assembly_run.py", "tools/lib/saved_runs.mjs", "tools/replay_schema.py", "tools/lib/replay_contract.py", "tools/lib/npy_reader.py", "tools/make_run_fixture.py",

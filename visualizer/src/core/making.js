@@ -35,6 +35,16 @@ export function* together(...lists) {
   }
 }
 
+/**
+ * `surface` on a sheet over the whole picture, to have its shader made ahead. Whether a shape has facings is part of what three.js knows a shader by
+ * (since 0.188), and the shape that three.js's own FullScreenQuad draws with has none: a shader made for a plane with facings is made once more in the first picture.
+ */
+export function sheetOf(surface) {
+  const shape = new THREE.BufferGeometry();
+  for (const [name, size] of [["position", 3], ["uv", 2]]) shape.setAttribute(name, new THREE.BufferAttribute(new Float32Array(3 * size), size));
+  return new THREE.Mesh(shape, surface);
+}
+
 let nothing = null, nowhere = null;
 /** Draws a thing with nothing in it, cut as `cuts` say, or with a shape in it (`geometry`), into a picture of one pixel that nobody sees: not on the page's canvas, which would then be empty until its next picture. */
 function drawNowhere(renderer, camera, { cuts: { clippingPlanes = null, clipIntersection = false } = {}, geometry = null } = {}) {
@@ -97,7 +107,7 @@ function doneWith(gl) {
 
 /** What a shader depends on beside the surface: two things of one surface that are alike in it are drawn by one. */
 const kindOf = ({ isInstancedMesh, instanceColor, morphTexture, isBatchedMesh, isSkinnedMesh, isPoints, geometry: { attributes, morphAttributes } }) =>
-  [isInstancedMesh, instanceColor, morphTexture, isBatchedMesh, isSkinnedMesh, isPoints && attributes.uv, attributes.tangent, attributes.color?.itemSize === 4, morphAttributes.position].map((fact) => (fact ? 1 : 0)).join("");
+  [attributes.normal, isInstancedMesh, instanceColor, morphTexture, isBatchedMesh, isSkinnedMesh, isPoints && attributes.uv, attributes.tangent, attributes.color?.itemSize === 4, morphAttributes.position].map((fact) => (fact ? 1 : 0)).join("");
 
 /** Shaders asked for and not yet there. A list left in the middle leaves its own here, and the next one that needs them waits for them too. */
 const awaited = new WeakSet();

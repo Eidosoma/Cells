@@ -13463,6 +13463,1518 @@
      "paxdb"
     ]
    }
+  },
+  {
+   "kind": "dna-gyrase",
+   "label": "DNA gyrase",
+   "group": "dna",
+   "group_proposed": true,
+   "plain": "Cuts both strands of DNA, passes another stretch through the gap and joins them again, which takes out the twist that copying and reading put in.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "P0AES4",
+      "gyrA",
+      "DNA gyrase subunit A",
+      "part",
+      [
+       "GO:0009330"
+      ],
+      [],
+      [
+       "1"
+      ],
+      true
+     ],
+     [
+      "P0AES6",
+      "gyrB",
+      "DNA gyrase subunit B",
+      "part",
+      [
+       "GO:0009330"
+      ],
+      [],
+      [
+       "2"
+      ],
+      true
+     ],
+     [
+      "P0AFI2",
+      "parC",
+      "DNA topoisomerase 4 subunit A",
+      "named",
+      [
+       "GO:0009330"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P20083",
+      "parE",
+      "DNA topoisomerase 4 subunit B",
+      "named",
+      [
+       "GO:0009330"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 2,
+     "part": 2
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/ecoli/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 2,
+    "parts_in_atlas": 2,
+    "held_by_entry": 2,
+    "all": 4,
+    "all_in_atlas": 4,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0009330",
+      "DNA topoisomerase type II (double strand cut, ATP-hydrolyzing) complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 4,
+    "seed_text": null,
+    "text": "4 of the species' reviewed UniProt entries carry the Gene Ontology's term DNA topoisomerase type II (double strand cut, ATP-hydrolyzing) complex (GO:0009330) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": {
+    "entry": "9GBV",
+    "title": "E.coli gyrase holocomplex with chirally wrapped 217 bp DNA fragment",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 2.32,
+    "released": "2024-08-21",
+    "organism": "Escherichia coli",
+    "same_organism": true,
+    "measurable": true,
+    "measurable_says": "It holds 2 of the 4 proteins sought, and their residues with coordinates add up to 1.93 whole proteins.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 4,
+     "present": 2,
+     "nearly_whole": 2,
+     "equivalents": 1.93,
+     "copies": 4,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "ecoli/wwpdb-dna-gyrase-g/9GBV.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 6 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "DNA gyrase subunit A",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P0AES4"
+      ],
+      "gene": "gyrA",
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.95,
+      "of_protein": 0.955,
+      "role": "part",
+      "part": "gyrA",
+      "file_reference": [
+       "P0AES4"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "2",
+      "description": "DNA gyrase subunit B",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P0AES6"
+      ],
+      "gene": "gyrB",
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.964,
+      "of_protein": 0.972,
+      "role": "part",
+      "part": "gyrB",
+      "file_reference": [
+       "P0AES6"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "3",
+      "description": "Mu217 DNA (159-MER)",
+      "type": "polydeoxyribonucleotide",
+      "accessions": [],
+      "gene": null,
+      "organism": "Escherichia phage Mu",
+      "same_organism": false,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.743,
+      "of_protein": null,
+      "role": "part (DNA, of another organism by the entry's record)",
+      "part": "DNA",
+      "file_reference": null,
+      "file_agrees": null
+     },
+     {
+      "id": "4",
+      "description": "Mu217 DNA (159-MER)",
+      "type": "polydeoxyribonucleotide",
+      "accessions": [],
+      "gene": null,
+      "organism": "Escherichia phage Mu",
+      "same_organism": false,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.743,
+      "of_protein": null,
+      "role": "part (DNA, of another organism by the entry's record)",
+      "part": "DNA",
+      "file_reference": null,
+      "file_agrees": null
+     }
+    ],
+    "measure": {
+     "exclude": [],
+     "parts": {
+      "gyrA": [
+       "1"
+      ],
+      "gyrB": [
+       "2"
+      ],
+      "DNA": [
+       "3",
+       "4"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/ecoli/wwpdb-dna-gyrase-g/9GBV.cif.gz --part gyrA=1 --part gyrB=2 --part DNA=3,4 --out OUT.json"
+    },
+    "chosen_by": "first by the rule",
+    "candidates": [
+     {
+      "entry": "9GBV",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 2.32,
+      "present": 2,
+      "whole": 2,
+      "equivalents": 1.93,
+      "copies": 4,
+      "others": 2
+     },
+     {
+      "entry": "9GGQ",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 2.6,
+      "present": 2,
+      "whole": 1,
+      "equivalents": 1.56,
+      "copies": 4,
+      "others": 2
+     },
+     {
+      "entry": "8QQS",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 2.9,
+      "present": 2,
+      "whole": 1,
+      "equivalents": 1.51,
+      "copies": 4,
+      "others": 2
+     },
+     {
+      "entry": "8QQU",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 2.9,
+      "present": 2,
+      "whole": 1,
+      "equivalents": 1.53,
+      "copies": 2,
+      "others": 2
+     },
+     {
+      "entry": "8QDX",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.0,
+      "present": 2,
+      "whole": 1,
+      "equivalents": 1.54,
+      "copies": 4,
+      "others": 2
+     },
+     {
+      "entry": "6RKW",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 6.6,
+      "present": 2,
+      "whole": 2,
+      "equivalents": 1.92,
+      "copies": 4,
+      "others": 2
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 77,
+     "read": 77,
+     "file": "ecoli/rcsb-machines-g/search_dna-gyrase.json"
+    },
+    "sources": [
+     "pdb9gbv"
+    ],
+    "in_entry_only": {
+     "count": 0,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": []
+    }
+   },
+   "complex_portal": {
+    "note": "The Complex Portal's curated complexes that hold parts of this machine, matched by UniProt accession: the most parts first, then the fewest members that are not parts. Stoichiometry is the Complex Portal's (0 where it gives none).",
+    "file": "ecoli/complex-portal-g/83333.tsv",
+    "complexes": [
+     {
+      "id": "CPX-2177",
+      "name": "GyrA-GyrB DNA Gyrase complex",
+      "parts_held": 2,
+      "of_parts": 2,
+      "members": 5,
+      "stoichiometry": {
+       "P0AES4": 2,
+       "P0AES6": 2
+      },
+      "members_not_parts": [],
+      "other_members": 3
+     },
+     {
+      "id": "CPX-5906",
+      "name": "CcdB-poisoned gyrase complex",
+      "parts_held": 1,
+      "of_parts": 2,
+      "members": 2,
+      "stoichiometry": {
+       "P0AES4": 2
+      },
+      "members_not_parts": [
+       "P62554"
+      ],
+      "other_members": 0
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "forms": {
+    "note": "The Complex Portal's curated entries that are forms of this machine, by the rule: An entry is a form of a kind where at least 80 per cent of its protein members are parts of the kind in the species' own dossier (the tiers part and part by keyword) and at least two are. A member that is no protein (an RNA, a ligand, an ion) is not counted either way. An entry that fits two kinds stops the build. Each is a line of the machine's panel, never a machine of its own.",
+    "items": [
+     {
+      "id": "CPX-2177",
+      "name": "GyrA-GyrB DNA Gyrase complex",
+      "proteins": 2,
+      "parts_held": 2,
+      "of_parts": 2,
+      "stoichiometry": {
+       "most": 2,
+       "n_most": 2,
+       "except": [],
+       "not_given": 0
+      },
+      "evidence": "ECO:0000353"
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "511145-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "3740039012",
+    "dataset_name": "E.coli str. K-12 substr. MG1655 - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "P0AES4",
+      "gyrA",
+      450.0
+     ],
+     [
+      "P0AES6",
+      "gyrB",
+      331.0
+     ]
+    ],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "cascade",
+   "label": "CRISPR surveillance complex (Cascade)",
+   "group": "defence",
+   "group_proposed": true,
+   "plain": "Carries an RNA copied from the cell's record of past viruses, and holds on to DNA that matches it so that the DNA is cut.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q46901",
+      "casA",
+      "CRISPR system Cascade subunit CasA",
+      "part",
+      [],
+      [],
+      [
+       "1"
+      ],
+      true
+     ],
+     [
+      "P76632",
+      "casB",
+      "CRISPR system Cascade subunit CasB",
+      "part",
+      [],
+      [],
+      [
+       "2"
+      ],
+      true
+     ],
+     [
+      "Q46899",
+      "casC",
+      "CRISPR system Cascade subunit CasC",
+      "part",
+      [],
+      [],
+      [
+       "3"
+      ],
+      true
+     ],
+     [
+      "Q46898",
+      "casD",
+      "CRISPR system Cascade subunit CasD",
+      "part",
+      [],
+      [],
+      [
+       "4"
+      ],
+      true
+     ],
+     [
+      "Q46897",
+      "casE",
+      "CRISPR system Cascade subunit CasE",
+      "part",
+      [],
+      [],
+      [
+       "8"
+      ],
+      true
+     ]
+    ],
+    "counts": {
+     "part": 5
+    }
+   },
+   "uniprot_subunit": {
+    "note": "The sentences of each part's UniProt entry (its SUBUNIT comment) that say how many copies of the protein go together, in UniProt's own words, its evidence tags left out.",
+    "sources": [
+     "uniprot"
+    ],
+    "items": [
+     {
+      "id": "P76632",
+      "gene": "casB",
+      "says": [
+       "Homodimer.",
+       "The CasB homodimer forms a cleft that cradles the 3' end of the crRNA."
+      ]
+     },
+     {
+      "id": "Q46899",
+      "gene": "casC",
+      "says": [
+       "The 6 CasC subunits make a helical stack forming a groove in which the crRNA lies."
+      ]
+     }
+    ]
+   },
+   "join": {
+    "atlas": "data/proteins/ecoli/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 5,
+    "parts_in_atlas": 5,
+    "held_by_entry": 5,
+    "all": 5,
+    "all_in_atlas": 5,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Protein Data Bank entry",
+    "terms": [],
+    "keyword": [],
+    "seed": "5H9F",
+    "count": 5,
+    "seed_text": "The parts are the proteins of the species in Protein Data Bank entry 5H9F: 5.",
+    "text": "5 of the species' proteins are the entities of Protein Data Bank entry 5H9F from the species; no term of the Gene Ontology names this machine's proteins in the saved entries.",
+    "sources": [
+     "uniprot",
+     "pdb5h9f"
+    ]
+   },
+   "structure": {
+    "entry": "5H9F",
+    "title": "Crystal structure of E. coli Cascade bound to a PAM-containing dsDNA target at 2.45 angstrom resolution.",
+    "method": "X-RAY DIFFRACTION",
+    "resolution_A": 2.45,
+    "released": "2016-02-17",
+    "organism": "Escherichia coli; Escherichia coli K-12",
+    "same_organism": true,
+    "measurable": true,
+    "measurable_says": "It holds 5 of the 5 proteins sought, and their residues with coordinates add up to 4.55 whole proteins.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 5,
+     "present": 5,
+     "nearly_whole": 4,
+     "equivalents": 4.55,
+     "copies": 11,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "ecoli/wwpdb-cascade-g/5H9F.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 14 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "CRISPR system Cascade subunit CasA",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q46901"
+      ],
+      "gene": "casA",
+      "organism": "Escherichia coli K-12",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.958,
+      "of_protein": 0.958,
+      "role": "part",
+      "part": "casA",
+      "file_reference": [
+       "Q46901"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "2",
+      "description": "CRISPR system Cascade subunit CasB",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P76632"
+      ],
+      "gene": "casB",
+      "organism": "Escherichia coli K-12",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.909,
+      "of_protein": 0.937,
+      "role": "part",
+      "part": "casB",
+      "file_reference": [
+       "P76632"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "3",
+      "description": "CRISPR system Cascade subunit CasC",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q46899"
+      ],
+      "gene": "casC",
+      "organism": "Escherichia coli K-12",
+      "same_organism": true,
+      "copies": 6,
+      "copies_in_assembly": 6,
+      "with_coordinates": 0.876,
+      "of_protein": 0.876,
+      "role": "part",
+      "part": "casC",
+      "file_reference": [
+       "Q46899"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "4",
+      "description": "CRISPR system Cascade subunit CasD",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q46898"
+      ],
+      "gene": "casD",
+      "organism": "Escherichia coli K-12",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.978,
+      "of_protein": 0.978,
+      "role": "part",
+      "part": "casD",
+      "file_reference": [
+       "Q46898"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "5",
+      "description": "crRNA (61-MER)",
+      "type": "polyribonucleotide",
+      "accessions": [],
+      "gene": null,
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 1,
+      "of_protein": null,
+      "role": "part (RNA)",
+      "part": "guide RNA",
+      "file_reference": null,
+      "file_agrees": null
+     },
+     {
+      "id": "6",
+      "description": "DNA (28-MER) Non-target",
+      "type": "polydeoxyribonucleotide",
+      "accessions": [],
+      "gene": null,
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 1,
+      "of_protein": null,
+      "role": "part (DNA)",
+      "part": "target DNA",
+      "file_reference": null,
+      "file_agrees": null
+     },
+     {
+      "id": "7",
+      "description": "DNA (50-MER) Target",
+      "type": "polydeoxyribonucleotide",
+      "accessions": [],
+      "gene": null,
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 1,
+      "of_protein": null,
+      "role": "part (DNA)",
+      "part": "target DNA",
+      "file_reference": null,
+      "file_agrees": null
+     },
+     {
+      "id": "8",
+      "description": "CRISPR system Cascade subunit CasE",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q46897"
+      ],
+      "gene": "casE",
+      "organism": "Escherichia coli K-12",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.799,
+      "of_protein": 0.799,
+      "role": "part",
+      "part": "casE",
+      "file_reference": [
+       "Q46897"
+      ],
+      "file_agrees": true
+     }
+    ],
+    "measure": {
+     "exclude": [],
+     "parts": {
+      "casA": [
+       "1"
+      ],
+      "casB": [
+       "2"
+      ],
+      "casC": [
+       "3"
+      ],
+      "casD": [
+       "4"
+      ],
+      "guide RNA": [
+       "5"
+      ],
+      "target DNA": [
+       "6",
+       "7"
+      ],
+      "casE": [
+       "8"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/ecoli/wwpdb-cascade-g/5H9F.cif.gz --part casA=1 --part casB=2 --part casC=3 --part casD=4 --part guide RNA=5 --part target DNA=6,7 --part casE=8 --out OUT.json"
+    },
+    "chosen_by": "The rule's first, 4U7U, holds two copies side by side without a target; 5H9F holds one Cascade with its guide RNA laid on a DNA target, at 2.45 Å.",
+    "candidates": [
+     {
+      "entry": "4U7U",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 3.003,
+      "present": 5,
+      "whole": 5,
+      "equivalents": 4.81,
+      "copies": 22,
+      "others": 1
+     },
+     {
+      "entry": "5CD4",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 3.2,
+      "present": 5,
+      "whole": 5,
+      "equivalents": 4.83,
+      "copies": 11,
+      "others": 1
+     },
+     {
+      "entry": "4TVX",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 3.24,
+      "present": 5,
+      "whole": 5,
+      "equivalents": 4.84,
+      "copies": 11,
+      "others": 1
+     },
+     {
+      "entry": "4QYZ",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 3.0303,
+      "present": 5,
+      "whole": 3,
+      "equivalents": 4.21,
+      "copies": 11,
+      "others": 2
+     },
+     {
+      "entry": "5H9F",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 2.45,
+      "present": 5,
+      "whole": 4,
+      "equivalents": 4.55,
+      "copies": 11,
+      "others": 3
+     },
+     {
+      "entry": "5H9E",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 3.21,
+      "present": 5,
+      "whole": 4,
+      "equivalents": 4.45,
+      "copies": 11,
+      "others": 3
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 7,
+     "read": 7,
+     "file": "ecoli/rcsb-machines-g/search_cascade.json"
+    },
+    "sources": [
+     "pdb5h9f"
+    ],
+    "in_entry_only": {
+     "count": 0,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": []
+    }
+   },
+   "complex_portal": {
+    "note": "The Complex Portal's curated complexes that hold parts of this machine, matched by UniProt accession: the most parts first, then the fewest members that are not parts. Stoichiometry is the Complex Portal's (0 where it gives none).",
+    "file": "ecoli/complex-portal-g/83333.tsv",
+    "complexes": [
+     {
+      "id": "CPX-1005",
+      "name": "Cascade complex",
+      "parts_held": 5,
+      "of_parts": 5,
+      "members": 6,
+      "stoichiometry": {
+       "P76632": 2,
+       "Q46897": 1,
+       "Q46898": 1,
+       "Q46899": 6,
+       "Q46901": 1
+      },
+      "members_not_parts": [],
+      "other_members": 1
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "forms": {
+    "note": "The Complex Portal's curated entries that are forms of this machine, by the rule: An entry is a form of a kind where at least 80 per cent of its protein members are parts of the kind in the species' own dossier (the tiers part and part by keyword) and at least two are. A member that is no protein (an RNA, a ligand, an ion) is not counted either way. An entry that fits two kinds stops the build. Each is a line of the machine's panel, never a machine of its own.",
+    "items": [
+     {
+      "id": "CPX-1005",
+      "name": "Cascade complex",
+      "proteins": 5,
+      "parts_held": 5,
+      "of_parts": 5,
+      "stoichiometry": {
+       "most": 1,
+       "n_most": 3,
+       "except": [
+        [
+         "P76632",
+         2
+        ],
+        [
+         "Q46899",
+         6
+        ]
+       ],
+       "not_given": 0
+      },
+      "evidence": "ECO:0000353"
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "511145-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "3740039012",
+    "dataset_name": "E.coli str. K-12 substr. MG1655 - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "Q46901",
+      "casA",
+      0.554
+     ],
+     [
+      "P76632",
+      "casB",
+      0.389
+     ],
+     [
+      "Q46899",
+      "casC",
+      1.6
+     ],
+     [
+      "Q46898",
+      "casD",
+      0.197
+     ],
+     [
+      "Q46897",
+      "casE",
+      2.84
+     ]
+    ],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "drug-efflux-pump",
+   "label": "Multidrug efflux pump",
+   "group": "gates",
+   "group_proposed": true,
+   "plain": "Pushes drugs and other poisons out of a bacterium through both of its membranes.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "P0AE06",
+      "acrA",
+      "Multidrug efflux pump subunit AcrA",
+      "part",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [
+       "2"
+      ],
+      true
+     ],
+     [
+      "P31224",
+      "acrB",
+      "Multidrug efflux pump subunit AcrB",
+      "part",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [
+       "3"
+      ],
+      true
+     ],
+     [
+      "P24177",
+      "acrD",
+      "Probable aminoglycoside efflux pump",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P24180",
+      "acrE",
+      "Multidrug export protein AcrE",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P24181",
+      "acrF",
+      "Multidrug export protein AcrF",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P27303",
+      "emrA",
+      "Multidrug export protein EmrA",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P0AEJ0",
+      "emrB",
+      "Multidrug export protein EmrB",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P52599",
+      "emrK",
+      "Probable multidrug resistance protein EmrK",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P52600",
+      "emrY",
+      "Probable multidrug resistance protein EmrY",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P75830",
+      "macA",
+      "Macrolide export protein MacA",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P76397",
+      "mdtA",
+      "Multidrug resistance protein MdtA",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P76398",
+      "mdtB",
+      "Multidrug resistance protein MdtB",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P76399",
+      "mdtC",
+      "Multidrug resistance protein MdtC",
+      "named",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P02930",
+      "tolC",
+      "Outer membrane protein TolC",
+      "part",
+      [
+       "GO:1990281"
+      ],
+      [],
+      [
+       "1"
+      ],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 11,
+     "part": 3
+    }
+   },
+   "uniprot_subunit": {
+    "note": "The sentences of each part's UniProt entry (its SUBUNIT comment) that say how many copies of the protein go together, in UniProt's own words, its evidence tags left out.",
+    "sources": [
+     "uniprot"
+    ],
+    "items": [
+     {
+      "id": "P0AE06",
+      "gene": "acrA",
+      "says": [
+       "Homotrimeric (PubMed:16079137).",
+       "Component of the AcrAB-TolC multidrug efflux complex, composed of six AcrA subunits forming a hexameric tube, binding to a AcrB trimer, which interact with the trimeric TolC outer membrane channel protein (PubMed:10920254, PubMed:15228545, PubMed:28355133, PubMed:31201302).",
+       "AcrA may initially form a hexameric ring complex with AcrB, in a bipartite complex, which may be stabilized by binding of AcrA with the peptidoglycan layer, prior to forming the full AcrAB-TolC efflux pump complex (PubMed:22308040, PubMed:28355133, PubMed:31201302).",
+       "Component of the AcrABZ-TolC efflux pump complex, composed of six AcrA subunits forming a hexameric tube binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein; AcrZ interacts directly with AcrB, probably in 1:1 stoichiometry (PubMed:23010927, PubMed:28355133)."
+      ]
+     },
+     {
+      "id": "P31224",
+      "gene": "acrB",
+      "says": [
+       "Homotrimer, with large porter and funnel domains (PubMed:10920254, PubMed:12374972, PubMed:12738864, PubMed:15228545, PubMed:16079137, PubMed:16915237, PubMed:16946072, PubMed:17194213, PubMed:19023693, PubMed:28355133, PubMed:31201302).",
+       "Component of the AcrAB-TolC multidrug efflux complex, composed of six AcrA subunits forming a hexameric tube, binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein (PubMed:10920254, PubMed:12374972, PubMed:12738864, PubMed:15228545, PubMed:16079137, PubMed:16915237, PubMed:16946072, PubMed:17194213, PubMed:24747401, PubMed:28355133, PubMed:31201302).",
+       "AcrA may initially form a hexameric ring complex with AcrB, in a bipartite complex, which may be stabilized by binding of AcrA with the peptidoglycan layer, prior to forming the full AcrAB-TolC efflux pump complex (PubMed:22308040, PubMed:28355133, PubMed:31201302).",
+       "Component of the AcrABZ-TolC efflux pump complex, composed of six AcrA subunits forming a hexameric tube binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein; AcrZ interacts directly with AcrB, probably in 1:1 stoichiometry (PubMed:23010927, PubMed:24747401, PubMed:28355133, PubMed:32348749)."
+      ]
+     },
+     {
+      "id": "P02930",
+      "gene": "tolC",
+      "says": [
+       "Homotrimer (PubMed:15342230, PubMed:16079137, PubMed:9044294).",
+       "Component of the AcrAB-TolC multidrug efflux complex, composed of six AcrA subunits forming a hexameric tube, binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein (PubMed:15228545, PubMed:16079137, PubMed:28355133, PubMed:31201302).",
+       "Component of the AcrABZ-TolC efflux pump complex, composed of six AcrA subunits forming a hexameric tube binding to an AcrB trimer, which interact with the trimeric TolC outer membrane channel protein; AcrZ interacts directly with AcrB, probably in 1:1 stoichiometry (PubMed:28355133)."
+      ]
+     }
+    ]
+   },
+   "join": {
+    "atlas": "data/proteins/ecoli/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 3,
+    "parts_in_atlas": 3,
+    "held_by_entry": 3,
+    "all": 14,
+    "all_in_atlas": 14,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:1990281",
+      "efflux pump complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 14,
+    "seed_text": null,
+    "text": "14 of the species' reviewed UniProt entries carry the Gene Ontology's term efflux pump complex (GO:1990281) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": {
+    "entry": "9TG4",
+    "title": "Structure of the YbjP lipoprotein bound to the AcrABZ-TolC efflux pump",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.17,
+    "released": "2026-04-08",
+    "organism": "Escherichia coli",
+    "same_organism": true,
+    "measurable": true,
+    "measurable_says": "It holds 3 of the 14 proteins sought, and their residues with coordinates add up to 2.72 whole proteins.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 14,
+     "present": 3,
+     "nearly_whole": 3,
+     "equivalents": 2.72,
+     "copies": 12,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "ecoli/wwpdb-drug-efflux-pump-g/9TG4.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 18 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "Outer membrane protein TolC",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P02930"
+      ],
+      "gene": "tolC",
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 3,
+      "copies_in_assembly": 3,
+      "with_coordinates": 0.902,
+      "of_protein": 0.878,
+      "role": "part",
+      "part": "tolC",
+      "file_reference": [
+       "P02930"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "2",
+      "description": "Multidrug efflux pump subunit AcrA",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P0AE06"
+      ],
+      "gene": "acrA",
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 6,
+      "copies_in_assembly": 6,
+      "with_coordinates": 0.859,
+      "of_protein": 0.859,
+      "role": "part",
+      "part": "acrA",
+      "file_reference": [
+       "P0AE06"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "3",
+      "description": "Multidrug efflux pump subunit AcrB",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P31224"
+      ],
+      "gene": "acrB",
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 3,
+      "copies_in_assembly": 3,
+      "with_coordinates": 0.986,
+      "of_protein": 0.986,
+      "role": "part",
+      "part": "acrB",
+      "file_reference": [
+       "P31224"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "4",
+      "description": "Multidrug efflux pump accessory protein AcrZ",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P0AAW9"
+      ],
+      "gene": "acrZ",
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 3,
+      "copies_in_assembly": 3,
+      "with_coordinates": 0.796,
+      "of_protein": 0.796,
+      "role": "left out: a protein of the species not named with the machine",
+      "part": null,
+      "file_reference": [
+       "P0AAW9"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "5",
+      "description": "Uncharacterized lipoprotein YbjP",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P75818"
+      ],
+      "gene": "ybjP",
+      "organism": "Escherichia coli",
+      "same_organism": true,
+      "copies": 3,
+      "copies_in_assembly": 3,
+      "with_coordinates": 0.956,
+      "of_protein": 0.895,
+      "role": "left out: a protein of the species not named with the machine",
+      "part": null,
+      "file_reference": [
+       "P75818"
+      ],
+      "file_agrees": true
+     }
+    ],
+    "measure": {
+     "exclude": [
+      "4",
+      "5"
+     ],
+     "parts": {
+      "tolC": [
+       "1"
+      ],
+      "acrA": [
+       "2"
+      ],
+      "acrB": [
+       "3"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/ecoli/wwpdb-drug-efflux-pump-g/9TG4.cif.gz --exclude 4,5 --part tolC=1 --part acrA=2 --part acrB=3 --out OUT.json"
+    },
+    "chosen_by": "The rule's first, 8ZAL, is another of the species' pumps, EmrAB with TolC; 9TG4 holds the one known best, AcrA, AcrB and TolC with the small AcrZ, whole at 3.17 Å. The lipoprotein YbjP that it holds too is not named with the pump and is left out of the measure.",
+    "candidates": [
+     {
+      "entry": "8ZAL",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.11,
+      "present": 3,
+      "whole": 3,
+      "equivalents": 2.71,
+      "copies": 10,
+      "others": 0
+     },
+     {
+      "entry": "8ZAR",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.59,
+      "present": 3,
+      "whole": 3,
+      "equivalents": 2.71,
+      "copies": 10,
+      "others": 0
+     },
+     {
+      "entry": "9TG4",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.17,
+      "present": 3,
+      "whole": 3,
+      "equivalents": 2.72,
+      "copies": 12,
+      "others": 2
+     },
+     {
+      "entry": "9V53",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.39,
+      "present": 3,
+      "whole": 3,
+      "equivalents": 2.73,
+      "copies": 12,
+      "others": 2
+     },
+     {
+      "entry": "5V5S",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 6.5,
+      "present": 3,
+      "whole": 3,
+      "equivalents": 2.71,
+      "copies": 12,
+      "others": 0
+     },
+     {
+      "entry": "5NG5",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 6.5,
+      "present": 3,
+      "whole": 3,
+      "equivalents": 2.71,
+      "copies": 12,
+      "others": 1
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 148,
+     "read": 148,
+     "file": "ecoli/rcsb-machines-g/search_drug-efflux-pump.json"
+    },
+    "sources": [
+     "pdb9tg4"
+    ],
+    "in_entry_only": {
+     "count": 2,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": [
+      {
+       "id": "P0AAW9",
+       "gene": "acrZ",
+       "label": "Multidrug efflux pump accessory protein AcrZ",
+       "entities": [
+        "4"
+       ],
+       "in_atlas": true
+      },
+      {
+       "id": "P75818",
+       "gene": "ybjP",
+       "label": "Uncharacterized lipoprotein YbjP",
+       "entities": [
+        "5"
+       ],
+       "in_atlas": true
+      }
+     ]
+    }
+   },
+   "complex_portal": {
+    "note": "The Complex Portal's curated complexes that hold parts of this machine, matched by UniProt accession: the most parts first, then the fewest members that are not parts. Stoichiometry is the Complex Portal's (0 where it gives none).",
+    "file": "ecoli/complex-portal-g/83333.tsv",
+    "complexes": [
+     {
+      "id": "CPX-4263",
+      "name": "AcrAB-TolC multidrug efflux transport complex",
+      "parts_held": 3,
+      "of_parts": 3,
+      "members": 3,
+      "stoichiometry": {
+       "P02930": 3,
+       "P0AE06": 6,
+       "P31224": 3
+      },
+      "members_not_parts": [],
+      "other_members": 0
+     },
+     {
+      "id": "CPX-4264",
+      "name": "AcrAD-TolC multidrug efflux transport complex",
+      "parts_held": 2,
+      "of_parts": 3,
+      "members": 3,
+      "stoichiometry": {
+       "P02930": 3,
+       "P0AE06": 6
+      },
+      "members_not_parts": [
+       "P24177"
+      ],
+      "other_members": 0
+     },
+     {
+      "id": "CPX-2107",
+      "name": "MacAB-TolC ABC transporter complex",
+      "parts_held": 1,
+      "of_parts": 3,
+      "members": 3,
+      "stoichiometry": {
+       "P02930": 3
+      },
+      "members_not_parts": [
+       "P75830",
+       "P75831"
+      ],
+      "other_members": 0
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "forms": {
+    "note": "The Complex Portal's curated entries that are forms of this machine, by the rule: An entry is a form of a kind where at least 80 per cent of its protein members are parts of the kind in the species' own dossier (the tiers part and part by keyword) and at least two are. A member that is no protein (an RNA, a ligand, an ion) is not counted either way. An entry that fits two kinds stops the build. Each is a line of the machine's panel, never a machine of its own.",
+    "items": [
+     {
+      "id": "CPX-4263",
+      "name": "AcrAB-TolC multidrug efflux transport complex",
+      "proteins": 3,
+      "parts_held": 3,
+      "of_parts": 3,
+      "stoichiometry": {
+       "most": 3,
+       "n_most": 2,
+       "except": [
+        [
+         "P0AE06",
+         6
+        ]
+       ],
+       "not_given": 0
+      },
+      "evidence": "ECO:0000353"
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "511145-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "3740039012",
+    "dataset_name": "E.coli str. K-12 substr. MG1655 - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "P0AE06",
+      "acrA",
+      480.0
+     ],
+     [
+      "P31224",
+      "acrB",
+      77.1
+     ],
+     [
+      "P02930",
+      "tolC",
+      351.0
+     ]
+    ],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
   }
  ],
  "by_protein": {
@@ -13481,6 +14993,12 @@
   "P02413": [
    {
     "machine": "ribosome",
+    "tier": "part"
+   }
+  ],
+  "P02930": [
+   {
+    "machine": "drug-efflux-pump",
     "tier": "part"
    }
   ],
@@ -13946,6 +15464,24 @@
     "tier": "part"
    }
   ],
+  "P0AE06": [
+   {
+    "machine": "drug-efflux-pump",
+    "tier": "part"
+   }
+  ],
+  "P0AES4": [
+   {
+    "machine": "dna-gyrase",
+    "tier": "part"
+   }
+  ],
+  "P0AES6": [
+   {
+    "machine": "dna-gyrase",
+    "tier": "part"
+   }
+  ],
   "P0AFC3": [
    {
     "machine": "complex-i",
@@ -14108,6 +15644,12 @@
     "tier": "part"
    }
   ],
+  "P31224": [
+   {
+    "machine": "drug-efflux-pump",
+    "tier": "part"
+   }
+  ],
   "P31979": [
    {
     "machine": "complex-i",
@@ -14204,9 +15746,39 @@
     "tier": "part"
    }
   ],
+  "P76632": [
+   {
+    "machine": "cascade",
+    "tier": "part"
+   }
+  ],
   "P77774": [
    {
     "machine": "bam-complex",
+    "tier": "part"
+   }
+  ],
+  "Q46897": [
+   {
+    "machine": "cascade",
+    "tier": "part"
+   }
+  ],
+  "Q46898": [
+   {
+    "machine": "cascade",
+    "tier": "part"
+   }
+  ],
+  "Q46899": [
+   {
+    "machine": "cascade",
+    "tier": "part"
+   }
+  ],
+  "Q46901": [
+   {
+    "machine": "cascade",
     "tier": "part"
    }
   ]
@@ -14275,6 +15847,12 @@
   "pdb2xxa": {
    "text": "Protein Data Bank entry 2XXA: The Crystal Structure of the Signal Recognition Particle (SRP) in Complex with its Receptor(SR). X-ray diffraction, 3.94 Å.",
    "url": "https://www.rcsb.org/structure/2XXA",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
+  "pdb5h9f": {
+   "text": "Protein Data Bank entry 5H9F: Crystal structure of E. coli Cascade bound to a PAM-containing dsDNA target at 2.45 angstrom resolution.. X-ray diffraction, 2.45 Å.",
+   "url": "https://www.rcsb.org/structure/5H9F",
    "licence": "CC0 1.0",
    "class": "permissive"
   },
@@ -14356,6 +15934,12 @@
    "licence": "CC0 1.0",
    "class": "permissive"
   },
+  "pdb9gbv": {
+   "text": "Protein Data Bank entry 9GBV: E.coli gyrase holocomplex with chirally wrapped 217 bp DNA fragment. Electron microscopy, 2.32 Å.",
+   "url": "https://www.rcsb.org/structure/9GBV",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
   "pdb9h89": {
    "text": "Protein Data Bank entry 9H89: BAM-hinge (LVPR) suppressor (T434A). Electron microscopy, 4.0 Å.",
    "url": "https://www.rcsb.org/structure/9H89",
@@ -14371,6 +15955,12 @@
   "pdb9rbf": {
    "text": "Protein Data Bank entry 9RBF: Structure of a stalled E. coli 70S RNC-NuoK-86 in complex with the membrane protein insertase SecYEG-YidC. Electron microscopy, 2.44 Å.",
    "url": "https://www.rcsb.org/structure/9RBF",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
+  "pdb9tg4": {
+   "text": "Protein Data Bank entry 9TG4: Structure of the YbjP lipoprotein bound to the AcrABZ-TolC efflux pump. Electron microscopy, 3.17 Å.",
+   "url": "https://www.rcsb.org/structure/9TG4",
    "licence": "CC0 1.0",
    "class": "permissive"
   },

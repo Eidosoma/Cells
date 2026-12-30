@@ -69,14 +69,15 @@ export const buildCell = (ctx, studsCtx, mode, cell, modules) => whole(cellPiece
 
 /**
  * The same in pieces (core/making.js), so that it can be built a little in each frame: a part each, and a part that takes long
- * (`pieces`, beside its `build`) in pieces of its own. `layout` is the cell's, where the caller has it already.
+ * (`pieces`, beside its `build`) in pieces of its own. `layout` is the cell's, where the caller has it already; `later` leaves out what
+ * the page's first picture need not wait for (parts/proteins.js, `drawProteins`).
  */
-export function* cellPieces(ctx, studsCtx, mode, cell, modules = CELL_PARTS, layout = makeLayout(mode, cell)) {
+export function* cellPieces(ctx, studsCtx, mode, cell, modules = CELL_PARTS, layout = makeLayout(mode, cell), later = false) {
   const { style, frame, outline, parts, NUCLEUS, junction, coreAt, coreRadius, uncutSide } = layout;
   const handles = { cages: [], frame, streams: [], signals: [], signalPath: () => new THREE.Vector3() };
   // What a part hands on for those after it and for the builder: the shells' distances, the structures built, the scenery.
   const built = {};
-  const env = { ctx, studsCtx, layout, handles, built };
+  const env = { ctx, studsCtx, layout, handles, built, later };
   for (const part of modules) {
     Object.assign(built, part.pieces ? yield* part.pieces(env) : part.build(env));
     yield;
@@ -105,6 +106,8 @@ export function* cellPieces(ctx, studsCtx, mode, cell, modules = CELL_PARTS, lay
   handles.scale = frame.scale;
   handles.scenery = scenery.items;
   handles.reach = scenery.reach; // how far from the cell's middle its longest thread goes
+  // What a loose thing meets as it goes about in a living cell (cell_rooms.js).
+  handles.walls = { layout, mitochondria: built.mitochondria ?? null, arcs: structures.arcs ?? [] };
   // What the picture says in words beside the cell (the lens writes them under the stop's name).
   // Short lines, so they stay clear of the names in the columns beside the cell.
   handles.notes = [...(cell.notes || []), ...scenery.notes];
@@ -158,6 +161,7 @@ export function buildMolecules(ctx, mode, frame, has = () => true) {
       }
     }
     if (pored) {
+      handles.pore = { side: sideways, from: -1.4, to: 1.3, unit: 1, half: 0.05, wide: 0.5, band: [-0.58, 0.38] }; // for ions that go about by chance (cell_living.js): in the channel's own lengths
       handles.ionPath = (t) => patch.clone().addScaledVector(outward, 1.3 - t * 2.7).setY(CUT + 0.12);
       handles.ions = Array.from({ length: 6 }, () => new THREE.Mesh(new THREE.SphereGeometry(0.06, 10, 8), channel.material({ hue: "bioIon", emissive: 0.25, roughness: 0.3 })));
     }
@@ -176,7 +180,8 @@ export function buildMolecules(ctx, mode, frame, has = () => true) {
         tails.push(head.x, head.y, head.z, end.x, end.y, end.z);
       }
     }
-    membrane.add(instanced(new THREE.SphereGeometry(0.4 * NM, 10, 8), membrane.material({ hue: "bioMembrane", shade: 0.22, roughness: 0.3 }), heads));
+    handles.lipids = { heads: instanced(new THREE.SphereGeometry(0.4 * NM, 10, 8), membrane.material({ hue: "bioMembrane", shade: 0.22, roughness: 0.3 }), heads) }; // each with its tail, for a living cell (cell_near.js)
+    membrane.add(handles.lipids.heads);
     // A channel: two walls with a pore between (CHANNEL).
     const wall = new THREE.CapsuleGeometry(CHANNEL.wall * NM, (CHANNEL.length - 2 * CHANNEL.wall) * NM, 6, 12).rotateZ(Math.PI / 2);
     channel.add(
@@ -190,15 +195,20 @@ export function buildMolecules(ctx, mode, frame, has = () => true) {
       lobe.position.copy(patch).addScaledVector(sideways, 24 * NM).addScaledVector(outward, -inward * NM).setY(CUT + 0.5 * NM);
       pump.add(lobe);
     }
+    handles.pore = poreOf(sideways, NM);
     handles.ionPath = (t) => patch.clone().addScaledVector(outward, (11 - t * 22) * NM).setY(CUT + 0.9 * NM);
     handles.ions = Array.from({ length: 7 }, () => new THREE.Mesh(new THREE.SphereGeometry(0.22 * NM, 10, 8), channel.material({ hue: "bioIon", emissive: 0.25, roughness: 0.3 })));
   }
   handles.ions.forEach((ion) => channel.add(ion));
   const strands = new THREE.BufferGeometry();
   strands.setAttribute("position", new THREE.Float32BufferAttribute(tails, 3));
+  if (handles.lipids) handles.lipids.tails = strands.attributes.position;
   ctx.illustrate(new THREE.LineSegments(strands, ctx.neutralLine({ opacity: 0.8, colour: "ghost" })));
   return handles;
 }
+
+/** The way through the channel drawn to scale, for ions that go about by chance, in nanometres (`unit`): its ends, half the room there is in the pore and outside it, and from where to where the pore reaches. */
+const poreOf = (side, unit) => ({ side, from: -11, to: 11, unit, half: CHANNEL.apart / 2 - CHANNEL.wall - 0.22, wide: 4, band: [-CHANNEL.length / 2, CHANNEL.length / 2] });
 
 /**
  * The close-up drawn to scale in a cell whose molecules are shapes at its stop (a bacterium). As in a
@@ -230,6 +240,7 @@ function fineCloseUp(ctx, frame, has, { angle, patch, membrane, channel, tails }
     // A channel: two walls with a pore between (CHANNEL).
     const wall = new THREE.CapsuleGeometry(CHANNEL.wall * nm, (CHANNEL.length - 2 * CHANNEL.wall) * nm, 6, 12).rotateZ(Math.PI / 2);
     channel.add(instanced(wall, channel.material({ hue: "bioProtein", roughness: 0.35 }), [-CHANNEL.apart / 2, CHANNEL.apart / 2].map((offset) => ({ position: at(offset), turn: turnY(-outline.facing(angle, offset * nm)) }))));
+    out.pore = poreOf(outline.tangent(angle), nm);
     out.ionPath = (t) => at(0, 11 - t * 22, CUT + 0.9 * nm);
     out.ions = Array.from({ length: 7 }, () => new THREE.Mesh(new THREE.SphereGeometry(0.22 * nm, 10, 8), channel.material({ hue: "bioIon", emissive: 0.25, roughness: 0.3 })));
   }

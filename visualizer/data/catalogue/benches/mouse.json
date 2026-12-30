@@ -34222,9 +34222,6902 @@
      ]
     ]
    }
+  },
+  {
+   "id": "nucleosome",
+   "species": "mouse",
+   "label": "Nucleosome",
+   "named": {
+    "text": "106 of the species' UniProt entries in its atlas carry the Gene Ontology's term nucleosome (GO:0000786) or a narrower one; 58 of them also carry UniProt's keyword Nucleosome core.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "5B1M",
+    "of": "Mus musculus",
+    "from": "data/catalogue/measures/animals.mouse-nucleosome.json",
+    "whole": {
+     "across_nm": [
+      11.1,
+      10.6,
+      6.1
+     ],
+     "farthest_nm": [
+      10.5,
+      10.4,
+      6.1
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [
+     {
+      "id": "dna",
+      "label": "DNA",
+      "across_nm": [
+       13.8,
+       13.0,
+       6.0
+      ],
+      "centre_nm": [
+       -0.03,
+       -0.02,
+       0.01
+      ],
+      "axes": [
+       [
+        0.9988,
+        -0.0319,
+        -0.0371
+       ],
+       [
+        0.0317,
+        0.9995,
+        -0.0046
+       ],
+       [
+        0.0373,
+        0.0034,
+        0.9993
+       ]
+      ],
+      "farthest_nm": [
+       10.5,
+       10.4,
+       5.5
+      ],
+      "entities": [
+       "5"
+      ],
+      "hue": "edge"
+     },
+     {
+      "id": "h3",
+      "label": "Histone H3",
+      "across_nm": [
+       9.0,
+       5.6,
+       4.0
+      ],
+      "centre_nm": [
+       -0.1,
+       -1.36,
+       0.02
+      ],
+      "axes": [
+       [
+        0.9422,
+        -0.0936,
+        -0.3218
+       ],
+       [
+        0.0843,
+        0.9955,
+        -0.0428
+       ],
+       [
+        0.3244,
+        0.0132,
+        0.9458
+       ]
+      ],
+      "farthest_nm": [
+       7.0,
+       5.6,
+       4.2
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "h4",
+      "label": "Histone H4",
+      "across_nm": [
+       8.6,
+       5.9,
+       2.9
+      ],
+      "centre_nm": [
+       0.06,
+       -0.51,
+       -0.1
+      ],
+      "axes": [
+       [
+        0.7963,
+        -0.0563,
+        -0.6023
+       ],
+       [
+        0.0714,
+        0.9974,
+        0.0011
+       ],
+       [
+        0.6007,
+        -0.0438,
+        0.7982
+       ]
+      ],
+      "farthest_nm": [
+       7.3,
+       5.6,
+       3.1
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "h2a",
+      "label": "Histone H2A",
+      "across_nm": [
+       9.5,
+       7.4,
+       2.6
+      ],
+      "centre_nm": [
+       0.07,
+       0.61,
+       0.03
+      ],
+      "axes": [
+       [
+        0.754,
+        0.0643,
+        0.6537
+       ],
+       [
+        -0.0148,
+        0.9966,
+        -0.0809
+       ],
+       [
+        -0.6567,
+        0.0514,
+        0.7524
+       ]
+      ],
+      "farthest_nm": [
+       8.0,
+       8.0,
+       3.2
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioMito"
+     },
+     {
+      "id": "h2b",
+      "label": "Histone H2B",
+      "across_nm": [
+       8.8,
+       4.8,
+       3.2
+      ],
+      "centre_nm": [
+       0.13,
+       1.35,
+       -0.02
+      ],
+      "axes": [
+       [
+        0.6832,
+        -0.0345,
+        0.7294
+       ],
+       [
+        0.7287,
+        -0.0325,
+        -0.6841
+       ],
+       [
+        0.0473,
+        0.9989,
+        0.0029
+       ]
+      ],
+      "farthest_nm": [
+       8.2,
+       4.7,
+       3.3
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioPump"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Histone H3.1, chain A",
+      "entity": "1",
+      "across_nm": [
+       6.3,
+       4.2,
+       2.4
+      ],
+      "centre_nm": [
+       -1.78,
+       -1.21,
+       0.62
+      ],
+      "axes": [
+       [
+        -0.0241,
+        0.8513,
+        0.5241
+       ],
+       [
+        0.9919,
+        -0.0451,
+        0.119
+       ],
+       [
+        0.1249,
+        0.5227,
+        -0.8433
+       ]
+      ],
+      "protein": "P68433"
+     },
+     {
+      "id": "chain-B",
+      "label": "Histone H4, chain B",
+      "entity": "2",
+      "across_nm": [
+       6.1,
+       2.9,
+       2.1
+      ],
+      "centre_nm": [
+       -1.5,
+       -0.38,
+       0.98
+      ],
+      "axes": [
+       [
+        0.2151,
+        0.9711,
+        0.1038
+       ],
+       [
+        0.0161,
+        -0.1098,
+        0.9938
+       ],
+       [
+        0.9765,
+        -0.2121,
+        -0.0392
+       ]
+      ],
+      "protein": "P62806"
+     },
+     {
+      "id": "chain-C",
+      "label": "Histone H2A type 1, chain C",
+      "entity": "3",
+      "across_nm": [
+       7.8,
+       3.6,
+       2.2
+      ],
+      "centre_nm": [
+       1.49,
+       0.58,
+       1.34
+      ],
+      "axes": [
+       [
+        -0.0962,
+        0.9937,
+        0.0581
+       ],
+       [
+        0.8291,
+        0.0477,
+        0.5571
+       ],
+       [
+        0.5508,
+        0.1017,
+        -0.8284
+       ]
+      ],
+      "protein": "C0HKE1"
+     },
+     {
+      "id": "chain-D",
+      "label": "Histone H2B type 3-A, chain D",
+      "entity": "4",
+      "across_nm": [
+       5.6,
+       3.6,
+       3.0
+      ],
+      "centre_nm": [
+       1.07,
+       1.31,
+       1.37
+      ],
+      "axes": [
+       [
+        0.9506,
+        -0.3096,
+        -0.0202
+       ],
+       [
+        -0.045,
+        -0.2022,
+        0.9783
+       ],
+       [
+        -0.307,
+        -0.9291,
+        -0.2061
+       ]
+      ],
+      "protein": "Q9D2U9"
+     },
+     {
+      "id": "chain-E",
+      "label": "Histone H3.1, chain E",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       4.3,
+       2.4
+      ],
+      "centre_nm": [
+       1.54,
+       -1.51,
+       -0.57
+      ],
+      "axes": [
+       [
+        0.1108,
+        0.8446,
+        -0.5238
+       ],
+       [
+        0.9933,
+        -0.0768,
+        0.0862
+       ],
+       [
+        0.0326,
+        -0.5298,
+        -0.8475
+       ]
+      ],
+      "protein": "P68433"
+     },
+     {
+      "id": "chain-F",
+      "label": "Histone H4, chain F",
+      "entity": "2",
+      "across_nm": [
+       5.9,
+       3.6,
+       2.2
+      ],
+      "centre_nm": [
+       1.49,
+       -0.63,
+       -1.09
+      ],
+      "axes": [
+       [
+        -0.0327,
+        0.9893,
+        -0.1424
+       ],
+       [
+        -0.2875,
+        0.1272,
+        0.9493
+       ],
+       [
+        0.9572,
+        0.0719,
+        0.2802
+       ]
+      ],
+      "protein": "P62806"
+     },
+     {
+      "id": "chain-G",
+      "label": "Histone H2A type 1, chain G",
+      "entity": "3",
+      "across_nm": [
+       7.4,
+       3.4,
+       2.3
+      ],
+      "centre_nm": [
+       -1.41,
+       0.64,
+       -1.33
+      ],
+      "axes": [
+       [
+        0.3158,
+        0.948,
+        -0.0388
+       ],
+       [
+        0.7735,
+        -0.2336,
+        0.5891
+       ],
+       [
+        0.5495,
+        -0.2161,
+        -0.8071
+       ]
+      ],
+      "protein": "C0HKE1"
+     },
+     {
+      "id": "chain-H",
+      "label": "Histone H2B type 3-A, chain H",
+      "entity": "4",
+      "across_nm": [
+       5.5,
+       3.4,
+       2.8
+      ],
+      "centre_nm": [
+       -0.84,
+       1.39,
+       -1.43
+      ],
+      "axes": [
+       [
+        0.9783,
+        0.2034,
+        0.0401
+       ],
+       [
+        -0.0311,
+        -0.0471,
+        0.9984
+       ],
+       [
+        0.205,
+        -0.978,
+        -0.0398
+       ]
+      ],
+      "protein": "Q9D2U9"
+     },
+     {
+      "id": "chain-I",
+      "label": "DNA (146-MER), chain I",
+      "entity": "5",
+      "across_nm": [
+       13.8,
+       13.0,
+       6.0
+      ],
+      "centre_nm": [
+       -0.04,
+       -0.02,
+       0.04
+      ],
+      "axes": [
+       [
+        0.9991,
+        -0.018,
+        -0.0393
+       ],
+       [
+        0.0177,
+        0.9998,
+        -0.0087
+       ],
+       [
+        0.0395,
+        0.008,
+        0.9992
+       ]
+      ]
+     },
+     {
+      "id": "chain-J",
+      "label": "DNA (146-MER), chain J",
+      "entity": "5",
+      "across_nm": [
+       13.8,
+       13.0,
+       6.0
+      ],
+      "centre_nm": [
+       -0.03,
+       -0.02,
+       -0.02
+      ],
+      "axes": [
+       [
+        0.9983,
+        -0.0457,
+        -0.035
+       ],
+       [
+        0.0457,
+        0.999,
+        -0.0003
+       ],
+       [
+        0.035,
+        -0.0013,
+        0.9994
+       ]
+      ]
+     }
+    ],
+    "opens": "shape",
+    "between_nm": null,
+    "kinds": 5,
+    "modelled": [
+     0.705,
+     1.0
+    ],
+    "beside": null,
+    "note": "two each of the histones H3, H4, H2A and H2B, with 146 pairs of bases of DNA wound round them; the histones' loose tails have no coordinates and are not drawn; the DNA's sequence is the human's, by the entry's record",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb5b1m"
+    ],
+    "surface": {
+     "file": "shapes/animals.mouse-nucleosome.json",
+     "of": "animals",
+     "entry": "5B1M",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 4860
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "P60710",
+      "Actb",
+      "Actin, cytoplasmic 1",
+      "named"
+     ],
+     [
+      "Q9Z2N8",
+      "Actl6a",
+      "Actin-like protein 6A",
+      "named"
+     ],
+     [
+      "Q9D864",
+      "Actr6",
+      "Actin-related protein 6",
+      "named"
+     ],
+     [
+      "Q8R3B7",
+      "Brd8",
+      "Bromodomain-containing protein 8",
+      "named"
+     ],
+     [
+      "O35216",
+      "Cenpa",
+      "Histone H3-like centromeric protein A",
+      "part by keyword"
+     ],
+     [
+      "Q9JI44",
+      "Dmap1",
+      "DNA methyltransferase 1-associated protein 1",
+      "named"
+     ],
+     [
+      "Q8CHI8",
+      "Ep400",
+      "E1A-binding protein p400",
+      "named"
+     ],
+     [
+      "Q8C9X6",
+      "Epc1",
+      "Enhancer of polycomb homolog 1",
+      "named"
+     ],
+     [
+      "Q8C0I4",
+      "Epc2",
+      "Enhancer of polycomb homolog 2",
+      "named"
+     ],
+     [
+      "Q922P9",
+      "Glyr1",
+      "Cytokine-like nuclear factor N-PAC",
+      "named"
+     ],
+     [
+      "P10922",
+      "H1-0",
+      "Histone H1.0",
+      "named"
+     ],
+     [
+      "P43275",
+      "H1-1",
+      "Histone H1.1",
+      "named"
+     ],
+     [
+      "P15864",
+      "H1-2",
+      "Histone H1.2",
+      "named"
+     ],
+     [
+      "P43277",
+      "H1-3",
+      "Histone H1.3",
+      "named"
+     ],
+     [
+      "P43274",
+      "H1-4",
+      "Histone H1.4",
+      "named"
+     ],
+     [
+      "P43276",
+      "H1-5",
+      "Histone H1.5",
+      "named"
+     ],
+     [
+      "Q07133",
+      "H1-6",
+      "Histone H1t",
+      "named"
+     ],
+     [
+      "Q9QYL0",
+      "H1-9",
+      "Histone H1.9",
+      "named"
+     ],
+     [
+      "Q8VIK3",
+      "H1.8",
+      "Histone H1.8",
+      "named"
+     ],
+     [
+      "A0A991ENW0",
+      "H1f10",
+      "H1.10 linker histone",
+      "named"
+     ],
+     [
+      "Q9CQ70",
+      "H2ab1",
+      "Histone H2A-Bbd type 1",
+      "part by keyword"
+     ],
+     [
+      "S4R1E0",
+      "H2ab1",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "S4R1M3",
+      "H2ab2",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "S4R1G7",
+      "H2ab3",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "L7MTW0",
+      "H2ac1",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "C0HKE1",
+      "H2ac4",
+      "Histone H2A type 1-B",
+      "part"
+     ],
+     [
+      "C0HKE2",
+      "H2ac6",
+      "Histone H2A type 1-C",
+      "part by keyword"
+     ],
+     [
+      "C0HKE3",
+      "H2ac7",
+      "Histone H2A type 1-D",
+      "part by keyword"
+     ],
+     [
+      "C0HKE4",
+      "H2ac8",
+      "Histone H2A type 1-E",
+      "part by keyword"
+     ],
+     [
+      "C0HKE5",
+      "H2ac11",
+      "Histone H2A type 1-G",
+      "part by keyword"
+     ],
+     [
+      "Q8CGP6",
+      "H2ac12",
+      "Histone H2A type 1-H",
+      "part by keyword"
+     ],
+     [
+      "C0HKE6",
+      "H2ac13",
+      "Histone H2A type 1-I",
+      "part by keyword"
+     ],
+     [
+      "Q8CGP7",
+      "H2ac15",
+      "Histone H2A type 1-K",
+      "part by keyword"
+     ],
+     [
+      "Q64523",
+      "H2ac20",
+      "Histone H2A type 2-C",
+      "part by keyword"
+     ],
+     [
+      "Q64522",
+      "H2ac21",
+      "Histone H2A type 2-B",
+      "part by keyword"
+     ],
+     [
+      "Q8BFU2",
+      "H2ac25",
+      "Histone H2A type 3",
+      "part by keyword"
+     ],
+     [
+      "Q8R1M2",
+      "H2aj",
+      "Histone H2A.J",
+      "part by keyword"
+     ],
+     [
+      "Q5M8Q2",
+      "H2al1a",
+      "Histone H2A-like 1",
+      "part by keyword"
+     ],
+     [
+      "A0A087WP11",
+      "H2al1b",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "J3QNI4",
+      "H2al1e",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "A2BFR3",
+      "H2al1j",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "J3QP08",
+      "H2al1k",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "A0ACM8Q246",
+      "H2al1m",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "A0ACM8Q8D7",
+      "H2al1n",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "L7MU04",
+      "H2al1o",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "K9J7E3",
+      "H2al2c",
+      "Histone H2A",
+      "part by keyword"
+     ],
+     [
+      "Q9CR04",
+      "H2ap",
+      "Huntingtin-interacting protein M",
+      "named"
+     ],
+     [
+      "P27661",
+      "H2ax",
+      "Histone H2AX",
+      "part by keyword"
+     ],
+     [
+      "P0C0S6",
+      "H2az1",
+      "Histone H2A.Z",
+      "part by keyword"
+     ],
+     [
+      "Q3THW5",
+      "H2az2",
+      "Histone H2A.V",
+      "part by keyword"
+     ],
+     [
+      "P70696",
+      "H2bc1",
+      "Histone H2B type 1-A",
+      "part by keyword"
+     ],
+     [
+      "Q64475",
+      "H2bc3",
+      "Histone H2B type 1-B",
+      "part by keyword"
+     ],
+     [
+      "Q6ZWY9",
+      "H2bc4",
+      "Histone H2B type 1-C/E/G",
+      "part by keyword"
+     ],
+     [
+      "P10853",
+      "H2bc7",
+      "Histone H2B type 1-F/J/L",
+      "part by keyword"
+     ],
+     [
+      "Q64478",
+      "H2bc9",
+      "Histone H2B type 1-H",
+      "part by keyword"
+     ],
+     [
+      "Q8CGP1",
+      "H2bc12",
+      "Histone H2B type 1-K",
+      "part by keyword"
+     ],
+     [
+      "P10854",
+      "H2bc14",
+      "Histone H2B type 1-M",
+      "part by keyword"
+     ],
+     [
+      "Q64525",
+      "H2bc18",
+      "Histone H2B type 2-B",
+      "part by keyword"
+     ],
+     [
+      "Q64524",
+      "H2bc21",
+      "Histone H2B type 2-E",
+      "part by keyword"
+     ],
+     [
+      "Q8CGP0",
+      "H2bc26",
+      "Histone H2B type 3-B",
+      "part by keyword"
+     ],
+     [
+      "Q9D9Z7",
+      "H2bl1",
+      "Histone H2B variant L1",
+      "named"
+     ],
+     [
+      "Q9D2U9",
+      "H2bu2",
+      "H2B.U histone 2",
+      "part"
+     ],
+     [
+      "F7C4J0",
+      "H2bw2",
+      "H2B.W histone 2",
+      "named"
+     ],
+     [
+      "P84244",
+      "H3-3a",
+      "Histone H3.3",
+      "part by keyword"
+     ],
+     [
+      "P02301",
+      "H3-5",
+      "Histone H3.3C",
+      "part by keyword"
+     ],
+     [
+      "P68433",
+      "H3c1",
+      "Histone H3.1",
+      "part"
+     ],
+     [
+      "P84228",
+      "H3c2",
+      "Histone H3.2",
+      "part by keyword"
+     ],
+     [
+      "A0A8I4SYN6",
+      "H3f4",
+      "Histone H3",
+      "part by keyword"
+     ],
+     [
+      "P62806",
+      "H4c1",
+      "Histone H4",
+      "part"
+     ],
+     [
+      "Q8CGP5",
+      "Hist1h2af",
+      "Histone H2A type 1-F",
+      "part by keyword"
+     ],
+     [
+      "C0HKE7",
+      "Hist1h2an",
+      "Histone H2A type 1-N",
+      "part by keyword"
+     ],
+     [
+      "C0HKE8",
+      "Hist1h2ao",
+      "Histone H2A type 1-O",
+      "part by keyword"
+     ],
+     [
+      "C0HKE9",
+      "Hist1h2ap",
+      "Histone H2A type 1-P",
+      "part by keyword"
+     ],
+     [
+      "Q8CGP2",
+      "Hist1h2bp",
+      "Histone H2B type 1-P",
+      "part by keyword"
+     ],
+     [
+      "Q6GSS7",
+      "Hist2h2aa1",
+      "Histone H2A type 2-A",
+      "part by keyword"
+     ],
+     [
+      "Q3TEA8",
+      "Hp1bp3",
+      "Heterochromatin protein 1-binding protein 3",
+      "named"
+     ],
+     [
+      "Q8VEK6",
+      "Ing3",
+      "Inhibitor of growth protein 3",
+      "named"
+     ],
+     [
+      "Q64287",
+      "Irf4",
+      "Interferon regulatory factor 4",
+      "named"
+     ],
+     [
+      "Q8CHK4",
+      "Kat5",
+      "Histone acetyltransferase KAT5",
+      "named"
+     ],
+     [
+      "Q8BZ21",
+      "Kat6a",
+      "Histone acetyltransferase KAT6A",
+      "named"
+     ],
+     [
+      "Q8BRB7",
+      "Kat6b",
+      "Histone acetyltransferase KAT6B",
+      "named"
+     ],
+     [
+      "Q8CIG3",
+      "Kdm1b",
+      "Lysine-specific histone demethylase 1B",
+      "named"
+     ],
+     [
+      "Q9QZQ8",
+      "Macroh2a1",
+      "Core histone macro-H2A.1",
+      "part by keyword"
+     ],
+     [
+      "Q8CCK0",
+      "Macroh2a2",
+      "Core histone macro-H2A.2",
+      "part by keyword"
+     ],
+     [
+      "Q6P5G3",
+      "Mbtd1",
+      "MBT domain-containing protein 1",
+      "named"
+     ],
+     [
+      "Q2VPQ9",
+      "Meaf6",
+      "Chromatin modification-related protein MEAF6",
+      "named"
+     ],
+     [
+      "P60762",
+      "Morf4l1",
+      "Mortality factor 4-like protein 1",
+      "named"
+     ],
+     [
+      "Q9R0Q4",
+      "Morf4l2",
+      "Mortality factor 4-like protein 2",
+      "named"
+     ],
+     [
+      "Q3TYA6",
+      "Mphosph8",
+      "M-phase phosphoprotein 8",
+      "named"
+     ],
+     [
+      "Q9DAT2",
+      "Mrgbp",
+      "MRG/MORF4L-binding protein",
+      "named"
+     ],
+     [
+      "Q9WV70",
+      "Noc2l",
+      "Nucleolar complex protein 2 homolog",
+      "named"
+     ],
+     [
+      "P02319",
+      "Prm1",
+      "Sperm protamine P1",
+      "part by keyword"
+     ],
+     [
+      "P60122",
+      "Ruvbl1",
+      "RuvB-like 1",
+      "named"
+     ],
+     [
+      "Q9WTM5",
+      "Ruvbl2",
+      "RuvB-like 2",
+      "named"
+     ],
+     [
+      "Q7TPQ3",
+      "Shprh",
+      "E3 ubiquitin-protein ligase SHPRH",
+      "named"
+     ],
+     [
+      "Q8R3P9",
+      "Slf1",
+      "SMC5-SMC6 complex localization factor protein 1",
+      "named"
+     ],
+     [
+      "Q9JIA7",
+      "Sphk2",
+      "Sphingosine kinase 2",
+      "named"
+     ],
+     [
+      "A0A087WQ44",
+      "Srcap",
+      "Snf2-related CREBBP activator protein",
+      "named"
+     ],
+     [
+      "P15806",
+      "Tcf3",
+      "Transcription factor E2-alpha",
+      "named"
+     ],
+     [
+      "P21981",
+      "Tgm2",
+      "Protein-glutamine gamma-glutamyltransferase 2",
+      "named"
+     ],
+     [
+      "P10856",
+      "Tnp1",
+      "Spermatid nuclear transition protein 1",
+      "part by keyword"
+     ],
+     [
+      "P11378",
+      "Tnp2",
+      "Nuclear transition protein 2",
+      "part by keyword"
+     ],
+     [
+      "Q80YV3",
+      "Trrap",
+      "Transformation/transcription domain-associated protein",
+      "named"
+     ],
+     [
+      "Q62481",
+      "Vps72",
+      "Vacuolar protein sorting-associated protein 72 homolog",
+      "named"
+     ],
+     [
+      "Q9CR11",
+      "Yeats4",
+      "YEATS domain-containing protein 4",
+      "named"
+     ],
+     [
+      "Q8R331",
+      "Znhit1",
+      "Zinc finger HIT domain-containing protein 1",
+      "named"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "O35216",
+       "Cenpa",
+       1.29
+      ],
+      [
+       "Q9CQ70",
+       "H2ab1",
+       0.049
+      ],
+      [
+       "C0HKE1",
+       "H2ac4",
+       1097.0
+      ],
+      [
+       "Q8CGP7",
+       "H2ac15",
+       1097.0
+      ],
+      [
+       "Q64523",
+       "H2ac20",
+       1408.0
+      ],
+      [
+       "Q64522",
+       "H2ac21",
+       2281.0
+      ],
+      [
+       "Q8BFU2",
+       "H2ac25",
+       1097.0
+      ],
+      [
+       "Q8R1M2",
+       "H2aj",
+       1095.0
+      ],
+      [
+       "Q5M8Q2",
+       "H2al1a",
+       0.062
+      ],
+      [
+       "A0A087WP11",
+       "H2al1b",
+       0.042
+      ],
+      [
+       "J3QP08",
+       "H2al1k",
+       0.062
+      ],
+      [
+       "P27661",
+       "H2ax",
+       1925.0
+      ],
+      [
+       "P0C0S6",
+       "H2az1",
+       1114.0
+      ],
+      [
+       "Q3THW5",
+       "H2az2",
+       1006.0
+      ],
+      [
+       "P70696",
+       "H2bc1",
+       410.0
+      ],
+      [
+       "Q64475",
+       "H2bc3",
+       1475.0
+      ],
+      [
+       "Q6ZWY9",
+       "H2bc4",
+       1481.0
+      ],
+      [
+       "P10853",
+       "H2bc7",
+       1477.0
+      ],
+      [
+       "Q64478",
+       "H2bc9",
+       1480.0
+      ],
+      [
+       "Q8CGP1",
+       "H2bc12",
+       1477.0
+      ],
+      [
+       "P10854",
+       "H2bc14",
+       1520.0
+      ],
+      [
+       "Q64525",
+       "H2bc18",
+       1481.0
+      ],
+      [
+       "Q64524",
+       "H2bc21",
+       1343.0
+      ],
+      [
+       "Q9D2U9",
+       "H2bu2",
+       1346.0
+      ],
+      [
+       "P84244",
+       "H3-3a",
+       3723.0
+      ],
+      [
+       "P68433",
+       "H3c1",
+       1547.0
+      ],
+      [
+       "P84228",
+       "H3c2",
+       1934.0
+      ],
+      [
+       "P62806",
+       "H4c1",
+       2586.0
+      ],
+      [
+       "Q8CGP5",
+       "Hist1h2af",
+       1098.0
+      ],
+      [
+       "Q8CGP2",
+       "Hist1h2bp",
+       1420.0
+      ],
+      [
+       "Q6GSS7",
+       "Hist2h2aa1",
+       1409.0
+      ],
+      [
+       "Q9QZQ8",
+       "Macroh2a1",
+       385.0
+      ],
+      [
+       "Q8CCK0",
+       "Macroh2a2",
+       109.0
+      ],
+      [
+       "P11378",
+       "Tnp2",
+       0.001
+      ]
+     ],
+     "source": "gathered:mouse:paxdb"
+    },
+    "sub_assemblies": {
+     "CENP-A containing nucleosome (GO:0043505)": [
+      "O35216",
+      "C0HKE1",
+      "C0HKE2",
+      "C0HKE3",
+      "C0HKE4",
+      "C0HKE5",
+      "C0HKE6",
+      "Q8CGP7",
+      "Q64524",
+      "P62806",
+      "C0HKE7",
+      "C0HKE8",
+      "C0HKE9"
+     ]
+    },
+    "forms": {
+     "evidence": {
+      "ECO:0005544": "Inferred: not observed in this species. The Complex Portal takes it from the same complex in {from}."
+     },
+     "items": [
+      [
+       "CPX-5705",
+       "CENP-A nucleosome complex",
+       4,
+       4,
+       58,
+       {
+        "most": 2,
+        "n_most": 4,
+        "except": [],
+        "not_given": 0
+       },
+       "ECO:0005544",
+       [
+        [
+         "CPX-5647",
+         "the human"
+        ]
+       ]
+      ],
+      [
+       "CPX-5712",
+       "Nucleosome, variant H3.1-H2A.2-H2B.1",
+       4,
+       4,
+       58,
+       {
+        "most": 2,
+        "n_most": 4,
+        "except": [],
+        "not_given": 0
+       },
+       "ECO:0005544",
+       [
+        [
+         "CPX-2556",
+         "the human"
+        ]
+       ]
+      ],
+      [
+       "CPX-5713",
+       "Nucleosome, variant H3.2-H2A.2-H2B.1",
+       4,
+       4,
+       58,
+       {
+        "most": 2,
+        "n_most": 4,
+        "except": [],
+        "not_given": 0
+       },
+       "ECO:0005544",
+       [
+        [
+         "CPX-5668",
+         "the human"
+        ]
+       ]
+      ],
+      [
+       "CPX-5715",
+       "Nucleosome, variant H3.1-H2A.Z-H2B.1",
+       4,
+       4,
+       58,
+       {
+        "most": 2,
+        "n_most": 4,
+        "except": [],
+        "not_given": 0
+       },
+       "ECO:0005544",
+       [
+        [
+         "CPX-5670",
+         "the human"
+        ]
+       ]
+      ],
+      [
+       "CPX-5716",
+       "Nucleosome, variant H3.1-H2A.V-H2B.1",
+       4,
+       4,
+       58,
+       {
+        "most": 2,
+        "n_most": 4,
+        "except": [],
+        "not_given": 0
+       },
+       "ECO:0005544",
+       [
+        [
+         "CPX-5671",
+         "the human"
+        ]
+       ]
+      ]
+     ],
+     "source": "gathered:mouse:complex_portal"
+    }
+   }
+  },
+  {
+   "id": "dicer",
+   "species": "mouse",
+   "label": "Dicer",
+   "named": {
+    "text": "8 of the species' UniProt entries in its atlas carry the Gene Ontology's term RISC-loading complex (GO:0070578) or a narrower one.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "7ZPK",
+    "of": "Mus musculus",
+    "from": "data/catalogue/measures/animals.mouse-dicer.json",
+    "whole": {
+     "across_nm": [
+      16.5,
+      11.8,
+      6.1
+     ],
+     "farthest_nm": [
+      15.1,
+      11.1,
+      8.6
+     ],
+     "axes": [
+      [
+       0.9032,
+       0.4292,
+       0.0
+      ],
+      [
+       -0.4282,
+       0.901,
+       0.0703
+      ],
+      [
+       0.0302,
+       -0.0635,
+       0.9975
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "dicer",
+      "label": "Dicer",
+      "across_nm": [
+       17.3,
+       9.0,
+       6.2
+      ],
+      "centre_nm": [
+       0.26,
+       -0.93,
+       -0.04
+      ],
+      "axes": [
+       [
+        0.9169,
+        0.3989,
+        -0.0114
+       ],
+       [
+        -0.3916,
+        0.905,
+        0.1664
+       ],
+       [
+        0.0767,
+        -0.1481,
+        0.986
+       ]
+      ],
+      "farthest_nm": [
+       15.0,
+       9.4,
+       8.7
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "tarbp2",
+      "label": "TARBP2",
+      "across_nm": [
+       13.9,
+       6.0,
+       2.9
+      ],
+      "centre_nm": [
+       -1.62,
+       3.83,
+       0.26
+      ],
+      "axes": [
+       [
+        0.9485,
+        0.2736,
+        0.1597
+       ],
+       [
+        -0.0046,
+        -0.4921,
+        0.8705
+       ],
+       [
+        0.3167,
+        -0.8264,
+        -0.4655
+       ]
+      ],
+      "farthest_nm": [
+       11.2,
+       5.8,
+       3.7
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "rna",
+      "label": "The RNA it is about to cut",
+      "across_nm": [
+       10.4,
+       2.7,
+       2.5
+      ],
+      "centre_nm": [
+       0.26,
+       3.13,
+       -0.04
+      ],
+      "axes": [
+       [
+        0.944,
+        0.272,
+        -0.1866
+       ],
+       [
+        0.2694,
+        -0.3092,
+        0.912
+       ],
+       [
+        0.1904,
+        -0.9113,
+        -0.3652
+       ]
+      ],
+      "farthest_nm": [
+       8.9,
+       2.5,
+       2.6
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "edge"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Endoribonuclease Dicer, chain A",
+      "entity": "1",
+      "across_nm": [
+       17.3,
+       9.0,
+       6.2
+      ],
+      "centre_nm": [
+       0.26,
+       -0.93,
+       -0.04
+      ],
+      "axes": [
+       [
+        0.9169,
+        0.3989,
+        -0.0114
+       ],
+       [
+        -0.3916,
+        0.905,
+        0.1664
+       ],
+       [
+        0.0767,
+        -0.1481,
+        0.986
+       ]
+      ],
+      "protein": "Q8R418"
+     },
+     {
+      "id": "chain-B",
+      "label": "59-nt precursor of miR-15a, chain B",
+      "entity": "2",
+      "across_nm": [
+       10.4,
+       2.7,
+       2.5
+      ],
+      "centre_nm": [
+       0.26,
+       3.13,
+       -0.04
+      ],
+      "axes": [
+       [
+        0.944,
+        0.272,
+        -0.1866
+       ],
+       [
+        0.2694,
+        -0.3092,
+        0.912
+       ],
+       [
+        0.1904,
+        -0.9113,
+        -0.3652
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "RISC-loading complex subunit TARBP2, chain C",
+      "entity": "3",
+      "across_nm": [
+       13.9,
+       6.0,
+       2.9
+      ],
+      "centre_nm": [
+       -1.62,
+       3.83,
+       0.26
+      ],
+      "axes": [
+       [
+        0.9485,
+        0.2736,
+        0.1597
+       ],
+       [
+        -0.0046,
+        -0.4921,
+        0.8705
+       ],
+       [
+        0.3167,
+        -0.8264,
+        -0.4655
+       ]
+      ],
+      "protein": "P97473"
+     }
+    ],
+    "between_nm": 4.1,
+    "kinds": 3,
+    "modelled": [
+     0.625,
+     0.932
+    ],
+    "beside": null,
+    "note": "Dicer with its partner TARBP2 and the folded RNA it is about to cut; about two thirds of Dicer's residues have coordinates; it stands with the RNA up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part dicer's centre to the part rna's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7zpk"
+    ],
+    "surface": {
+     "file": "shapes/animals.mouse-dicer.json",
+     "of": "animals",
+     "entry": "7ZPK",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 2788
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "Q8CJG1",
+      "Ago1",
+      "Protein argonaute-1",
+      "named"
+     ],
+     [
+      "Q8CJG0",
+      "Ago2",
+      "Protein argonaute-2",
+      "named"
+     ],
+     [
+      "Q8CJF9",
+      "Ago3",
+      "Protein argonaute-3",
+      "named"
+     ],
+     [
+      "Q8CJF8",
+      "Ago4",
+      "Protein argonaute-4",
+      "named"
+     ],
+     [
+      "O70133",
+      "Dhx9",
+      "ATP-dependent RNA helicase A",
+      "named"
+     ],
+     [
+      "Q8R418",
+      "Dicer1",
+      "Endoribonuclease Dicer",
+      "part"
+     ],
+     [
+      "Q9WTX2",
+      "Prkra",
+      "Interferon-inducible double-stranded RNA-dependent protein kinase activator A",
+      "named"
+     ],
+     [
+      "P97473",
+      "Tarbp2",
+      "RISC-loading complex subunit TARBP2",
+      "part"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "Q8R418",
+       "Dicer1",
+       4.13
+      ],
+      [
+       "P97473",
+       "Tarbp2",
+       12.3
+      ]
+     ],
+     "source": "gathered:mouse:paxdb"
+    },
+    "forms": {
+     "evidence": {
+      "ECO:0000353": "Seen in this species' own proteins (a physical interaction)."
+     },
+     "items": [
+      [
+       "CPX-135",
+       "RISC-loading complex, TARBP2 variant",
+       2,
+       2,
+       2,
+       {
+        "most": 1,
+        "n_most": 2,
+        "except": [],
+        "not_given": 0
+       },
+       "ECO:0000353",
+       []
+      ]
+     ],
+     "source": "gathered:mouse:complex_portal"
+    }
+   }
+  },
+  {
+   "id": "p97",
+   "species": "mouse",
+   "label": "p97 (VCP)",
+   "named": {
+    "text": "9 of the species' UniProt entries in its atlas carry the Gene Ontology's term VCP-NPL4-UFD1 AAA ATPase complex (GO:0034098) or a narrower one.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "3CF2-assembly1",
+    "of": "Mus musculus",
+    "from": "data/catalogue/measures/animals.mouse-p97.json",
+    "whole": {
+     "across_nm": [
+      15.1,
+      15.1,
+      9.1
+     ],
+     "farthest_nm": [
+      16.5,
+      15.5,
+      8.4
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       -0.0017,
+       1.0
+      ],
+      [
+       0.0,
+       -1.0,
+       -0.0017
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Transitional endoplasmic reticulum ATPase, chain A",
+      "entity": "1",
+      "across_nm": [
+       9.8,
+       7.0,
+       5.6
+      ],
+      "centre_nm": [
+       -2.11,
+       -0.01,
+       3.68
+      ],
+      "axes": [
+       [
+        -0.385,
+        0.8501,
+        0.3594
+       ],
+       [
+        0.8615,
+        0.4707,
+        -0.1905
+       ],
+       [
+        -0.3311,
+        0.2362,
+        -0.9135
+       ]
+      ],
+      "protein": "Q01853"
+     },
+     {
+      "id": "chain-B",
+      "label": "Transitional endoplasmic reticulum ATPase, chain B",
+      "entity": "1",
+      "across_nm": [
+       9.8,
+       7.0,
+       5.6
+      ],
+      "centre_nm": [
+       -4.24,
+       0.0,
+       0.02
+      ],
+      "axes": [
+       [
+        -0.5063,
+        0.8489,
+        -0.152
+       ],
+       [
+        0.5924,
+        0.4704,
+        0.6541
+       ],
+       [
+        0.6267,
+        0.2411,
+        -0.741
+       ]
+      ],
+      "protein": "Q01853"
+     },
+     {
+      "id": "chain-A-2",
+      "label": "Transitional endoplasmic reticulum ATPase, chain A-2",
+      "entity": "1",
+      "across_nm": [
+       9.8,
+       7.0,
+       5.6
+      ],
+      "centre_nm": [
+       -2.13,
+       0.0,
+       -3.67
+      ],
+      "axes": [
+       [
+        -0.1175,
+        0.8515,
+        -0.511
+       ],
+       [
+        -0.2651,
+        0.469,
+        0.8425
+       ],
+       [
+        0.957,
+        0.2344,
+        0.1706
+       ]
+      ],
+      "protein": "Q01853"
+     },
+     {
+      "id": "chain-B-2",
+      "label": "Transitional endoplasmic reticulum ATPase, chain B-2",
+      "entity": "1",
+      "across_nm": [
+       9.8,
+       7.0,
+       5.6
+      ],
+      "centre_nm": [
+       2.11,
+       0.01,
+       -3.68
+      ],
+      "axes": [
+       [
+        0.386,
+        0.8492,
+        -0.3603
+       ],
+       [
+        0.862,
+        -0.4712,
+        -0.1872
+       ],
+       [
+        -0.3287,
+        -0.2383,
+        -0.9139
+       ]
+      ],
+      "protein": "Q01853"
+     },
+     {
+      "id": "chain-A-3",
+      "label": "Transitional endoplasmic reticulum ATPase, chain A-3",
+      "entity": "1",
+      "across_nm": [
+       9.8,
+       7.0,
+       5.6
+      ],
+      "centre_nm": [
+       4.24,
+       0.0,
+       -0.01
+      ],
+      "axes": [
+       [
+        0.5025,
+        0.8504,
+        0.1559
+       ],
+       [
+        0.5964,
+        -0.4715,
+        0.6496
+       ],
+       [
+        0.6259,
+        -0.2334,
+        -0.7441
+       ]
+      ],
+      "protein": "Q01853"
+     },
+     {
+      "id": "chain-B-3",
+      "label": "Transitional endoplasmic reticulum ATPase, chain B-3",
+      "entity": "1",
+      "across_nm": [
+       9.8,
+       7.0,
+       5.6
+      ],
+      "centre_nm": [
+       2.13,
+       0.0,
+       3.66
+      ],
+      "axes": [
+       [
+        0.1203,
+        0.8478,
+        0.5166
+       ],
+       [
+        -0.2695,
+        -0.4729,
+        0.8389
+       ],
+       [
+        0.9555,
+        -0.2401,
+        0.1716
+       ]
+      ],
+      "protein": "Q01853"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 1,
+    "modelled": [
+     0.818,
+     0.818
+    ],
+    "beside": null,
+    "note": "the ring of six alone, with no helper; it stands on the axis its six chains turn about, the ends its helpers bind to up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:1-187; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb3cf2"
+    ],
+    "surface": {
+     "file": "shapes/animals.mouse-p97.json",
+     "of": "animals",
+     "entry": "3CF2",
+     "assembly": "1",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 6104
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "A0A7N9VSG0",
+      "Afg2b",
+      "ATPase family gene 2 protein homolog B",
+      "named"
+     ],
+     [
+      "P54731",
+      "Faf1",
+      "FAS-associated factor 1",
+      "named"
+     ],
+     [
+      "Q3TDN2",
+      "Faf2",
+      "FAS-associated factor 2",
+      "named"
+     ],
+     [
+      "P60670",
+      "Nploc4",
+      "Nuclear protein localization protein 4 homolog",
+      "named"
+     ],
+     [
+      "Q9D9R0",
+      "Rnf125",
+      "E3 ubiquitin-protein ligase RNF125",
+      "named"
+     ],
+     [
+      "Q922Y1",
+      "Ubxn1",
+      "UBX domain-containing protein 1",
+      "named"
+     ],
+     [
+      "Q6P5G6",
+      "Ubxn7",
+      "UBX domain-containing protein 7",
+      "named"
+     ],
+     [
+      "P70362",
+      "Ufd1",
+      "Ubiquitin recognition factor in ER-associated degradation protein 1",
+      "named"
+     ],
+     [
+      "Q01853",
+      "Vcp",
+      "Transitional endoplasmic reticulum ATPase",
+      "part"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "Q01853",
+       "Vcp",
+       831.0
+      ]
+     ],
+     "source": "gathered:mouse:paxdb"
+    },
+    "subunit": [
+     [
+      "Vcp",
+      "Q01853",
+      [
+       "Homohexamer.",
+       "NSFL1C forms a homotrimer that binds to one end of a VCP homohexamer."
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "id": "apoptosome",
+   "species": "mouse",
+   "label": "Apoptosome",
+   "named": {
+    "text": "4 of the species' UniProt entries in its atlas carry the Gene Ontology's term apoptosome (GO:0043293) or a narrower one.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "5JUY",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.apoptosome.json",
+    "whole": {
+     "across_nm": [
+      29.5,
+      29.5,
+      10.6
+     ],
+     "farthest_nm": [
+      30.0,
+      29.8,
+      13.4
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0068,
+       0.0
+      ],
+      [
+       -0.0001,
+       0.0073,
+       1.0
+      ],
+      [
+       0.0068,
+       -0.9999,
+       0.0073
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [
+     {
+      "id": "apaf1",
+      "label": "APAF1, seven",
+      "across_nm": [
+       29.4,
+       29.4,
+       8.9
+      ],
+      "centre_nm": [
+       -0.02,
+       -0.39,
+       -0.01
+      ],
+      "axes": [
+       [
+        -0.3462,
+        0.0031,
+        0.9382
+       ],
+       [
+        0.9382,
+        0.0049,
+        0.3462
+       ],
+       [
+        -0.0035,
+        1.0,
+        -0.0046
+       ]
+      ],
+      "farthest_nm": [
+       30.0,
+       29.7,
+       11.6
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "cytochrome-c",
+      "label": "Cytochrome c, seven (cattle's)",
+      "across_nm": [
+       37.5,
+       37.5,
+       3.7
+      ],
+      "centre_nm": [
+       -0.04,
+       0.98,
+       -0.04
+      ],
+      "axes": [
+       [
+        -0.0339,
+        0.0,
+        0.9994
+       ],
+       [
+        0.9994,
+        0.0,
+        0.0339
+       ],
+       [
+        0.0,
+        1.0,
+        0.0
+       ]
+      ],
+      "farthest_nm": [
+       26.1,
+       26.2,
+       3.8
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioPump"
+     },
+     {
+      "id": "caspase-9",
+      "label": "Caspase-9 (its end that holds APAF1), four",
+      "across_nm": [
+       8.4,
+       7.9,
+       3.3
+      ],
+      "centre_nm": [
+       0.49,
+       6.68,
+       0.31
+      ],
+      "axes": [
+       [
+        0.9958,
+        0.0182,
+        0.0897
+       ],
+       [
+        -0.0901,
+        0.3661,
+        0.9262
+       ],
+       [
+        -0.016,
+        -0.9304,
+        0.3662
+       ]
+      ],
+      "farthest_nm": [
+       6.8,
+       6.6,
+       3.9
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioFuel"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Apoptotic protease-activating factor 1, chain A",
+      "entity": "1",
+      "across_nm": [
+       15.6,
+       7.7,
+       5.4
+      ],
+      "centre_nm": [
+       1.09,
+       -0.64,
+       -8.71
+      ],
+      "axes": [
+       [
+        -0.0637,
+        0.2747,
+        0.9594
+       ],
+       [
+        0.7961,
+        0.5937,
+        -0.1172
+       ],
+       [
+        -0.6018,
+        0.7563,
+        -0.2565
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Apoptotic protease-activating factor 1, chain B",
+      "entity": "1",
+      "across_nm": [
+       17.9,
+       8.2,
+       5.4
+      ],
+      "centre_nm": [
+       7.1,
+       -0.21,
+       -4.17
+      ],
+      "axes": [
+       [
+        0.6984,
+        -0.4177,
+        -0.5812
+       ],
+       [
+        0.6795,
+        0.6421,
+        0.3551
+       ],
+       [
+        0.2249,
+        -0.6429,
+        0.7322
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Apoptotic protease-activating factor 1, chain C",
+      "entity": "1",
+      "across_nm": [
+       15.6,
+       7.7,
+       5.4
+      ],
+      "centre_nm": [
+       8.16,
+       -0.64,
+       3.0
+      ],
+      "axes": [
+       [
+        0.9212,
+        -0.2747,
+        0.2755
+       ],
+       [
+        -0.0628,
+        0.5938,
+        0.8022
+       ],
+       [
+        -0.3839,
+        -0.7563,
+        0.5297
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Apoptotic protease-activating factor 1, chain D",
+      "entity": "1",
+      "across_nm": [
+       17.8,
+       8.1,
+       5.9
+      ],
+      "centre_nm": [
+       2.5,
+       -0.15,
+       7.84
+      ],
+      "axes": [
+       [
+        0.3534,
+        -0.4493,
+        0.8205
+       ],
+       [
+        -0.3774,
+        0.7341,
+        0.5645
+       ],
+       [
+        -0.856,
+        -0.5092,
+        0.0898
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Apoptotic protease-activating factor 1, chain E",
+      "entity": "1",
+      "across_nm": [
+       17.8,
+       7.7,
+       5.5
+      ],
+      "centre_nm": [
+       -4.58,
+       -0.28,
+       6.81
+      ],
+      "axes": [
+       [
+        -0.4397,
+        -0.3774,
+        0.815
+       ],
+       [
+        0.7566,
+        -0.6446,
+        0.1097
+       ],
+       [
+        0.4839,
+        0.6649,
+        0.569
+       ]
+      ]
+     },
+     {
+      "id": "chain-F",
+      "label": "Apoptotic protease-activating factor 1, chain F",
+      "entity": "1",
+      "across_nm": [
+       15.6,
+       7.7,
+       5.4
+      ],
+      "centre_nm": [
+       -8.75,
+       -0.64,
+       0.78
+      ],
+      "axes": [
+       [
+        0.9496,
+        0.2745,
+        -0.1517
+       ],
+       [
+        0.2915,
+        -0.5938,
+        0.7499
+       ],
+       [
+        0.1158,
+        -0.7563,
+        -0.6439
+       ]
+      ]
+     },
+     {
+      "id": "chain-G",
+      "label": "Apoptotic protease-activating factor 1, chain G",
+      "entity": "1",
+      "across_nm": [
+       18.4,
+       7.8,
+       5.4
+      ],
+      "centre_nm": [
+       -5.61,
+       -0.26,
+       -6.0
+      ],
+      "axes": [
+       [
+        0.721,
+        0.3823,
+        0.578
+       ],
+       [
+        -0.2679,
+        -0.6154,
+        0.7413
+       ],
+       [
+        0.6391,
+        -0.6893,
+        -0.3412
+       ]
+      ]
+     },
+     {
+      "id": "chain-H",
+      "label": "Cytochrome c, chain H",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       1.08,
+       0.98,
+       -11.79
+      ],
+      "axes": [
+       [
+        -0.2439,
+        0.913,
+        0.327
+       ],
+       [
+        -0.6359,
+        -0.4052,
+        0.6568
+       ],
+       [
+        0.7322,
+        -0.0477,
+        0.6794
+       ]
+      ]
+     },
+     {
+      "id": "chain-I",
+      "label": "Cytochrome c, chain I",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       9.85,
+       0.98,
+       -6.49
+      ],
+      "axes": [
+       [
+        -0.4077,
+        0.913,
+        0.0131
+       ],
+       [
+        0.9101,
+        0.4051,
+        0.0873
+       ],
+       [
+        0.0744,
+        0.0475,
+        -0.9961
+       ]
+      ]
+     },
+     {
+      "id": "chain-J",
+      "label": "Cytochrome c, chain J",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       11.16,
+       0.98,
+       3.67
+      ],
+      "axes": [
+       [
+        -0.2646,
+        0.913,
+        -0.3106
+       ],
+       [
+        0.4989,
+        0.4052,
+        0.7661
+       ],
+       [
+        0.8253,
+        0.0477,
+        -0.5627
+       ]
+      ]
+     },
+     {
+      "id": "chain-K",
+      "label": "Cytochrome c, chain K",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       4.04,
+       0.98,
+       11.04
+      ],
+      "axes": [
+       [
+        0.0782,
+        0.9129,
+        -0.4007
+       ],
+       [
+        -0.2878,
+        0.4054,
+        0.8676
+       ],
+       [
+        0.9545,
+        0.0475,
+        0.2944
+       ]
+      ]
+     },
+     {
+      "id": "chain-L",
+      "label": "Cytochrome c, chain L",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       -6.15,
+       0.98,
+       10.07
+      ],
+      "axes": [
+       [
+        0.3617,
+        0.9129,
+        -0.1889
+       ],
+       [
+        0.8573,
+        -0.4054,
+        -0.3173
+       ],
+       [
+        -0.3662,
+        -0.0472,
+        -0.9293
+       ]
+      ]
+     },
+     {
+      "id": "chain-M",
+      "label": "Cytochrome c, chain M",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       -11.75,
+       0.98,
+       1.48
+      ],
+      "axes": [
+       [
+        0.3734,
+        0.9129,
+        0.165
+       ],
+       [
+        0.7819,
+        -0.4054,
+        0.4736
+       ],
+       [
+        0.4992,
+        -0.0478,
+        -0.8652
+       ]
+      ]
+     },
+     {
+      "id": "chain-N",
+      "label": "Cytochrome c, chain N",
+      "entity": "2",
+      "across_nm": [
+       3.8,
+       3.3,
+       2.6
+      ],
+      "centre_nm": [
+       -8.53,
+       0.98,
+       -8.24
+      ],
+      "axes": [
+       [
+        0.1034,
+        0.9133,
+        0.394
+       ],
+       [
+        0.1175,
+        -0.4046,
+        0.9069
+       ],
+       [
+        0.9877,
+        -0.0474,
+        -0.1492
+       ]
+      ]
+     },
+     {
+      "id": "chain-O",
+      "label": "Caspase-9, chain O",
+      "entity": "3",
+      "across_nm": [
+       3.8,
+       3.0,
+       2.7
+      ],
+      "centre_nm": [
+       -1.33,
+       5.83,
+       -0.75
+      ],
+      "axes": [
+       [
+        0.6034,
+        0.2172,
+        0.7673
+       ],
+       [
+        0.7343,
+        0.2238,
+        -0.6408
+       ],
+       [
+        -0.3109,
+        0.9501,
+        -0.0244
+       ]
+      ]
+     },
+     {
+      "id": "chain-P",
+      "label": "Caspase-9, chain P",
+      "entity": "3",
+      "across_nm": [
+       3.8,
+       3.0,
+       2.7
+      ],
+      "centre_nm": [
+       2.08,
+       6.23,
+       -1.54
+      ],
+      "axes": [
+       [
+        0.8955,
+        -0.2516,
+        -0.367
+       ],
+       [
+        0.4394,
+        0.3691,
+        0.819
+       ],
+       [
+        -0.0706,
+        -0.8947,
+        0.4411
+       ]
+      ]
+     },
+     {
+      "id": "chain-Q",
+      "label": "Caspase-9, chain Q",
+      "entity": "3",
+      "across_nm": [
+       3.8,
+       3.0,
+       2.7
+      ],
+      "centre_nm": [
+       2.33,
+       7.0,
+       2.0
+      ],
+      "axes": [
+       [
+        0.1819,
+        -0.1941,
+        0.964
+       ],
+       [
+        0.8462,
+        -0.4684,
+        -0.2541
+       ],
+       [
+        0.5009,
+        0.8619,
+        0.0791
+       ]
+      ]
+     },
+     {
+      "id": "chain-R",
+      "label": "Caspase-9, chain R",
+      "entity": "3",
+      "across_nm": [
+       3.8,
+       3.0,
+       2.7
+      ],
+      "centre_nm": [
+       -1.11,
+       7.65,
+       1.52
+      ],
+      "axes": [
+       [
+        0.9787,
+        0.2044,
+        -0.0204
+       ],
+       [
+        0.0913,
+        -0.3438,
+        0.9346
+       ],
+       [
+        0.1841,
+        -0.9165,
+        -0.3551
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 3,
+    "modelled": [
+     0.956,
+     1.0
+    ],
+    "beside": null,
+    "note": "a wheel of seven APAF1, each with a cytochrome c, and the ends of four caspase-9 on the hub; the cytochrome c in this entry is cattle's, and the rest is human; caspase-9's cutting part has no coordinates; it stands on the axis its seven spokes turn about, the caspase-9 up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 3; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb5juy"
+    ],
+    "surface": {
+     "file": "shapes/human.apoptosome.json",
+     "of": "human",
+     "entry": "5JUY",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.2 nm wide, on a grid 1.2 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.2,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 10380
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "O88879",
+      "Apaf1",
+      "Apoptotic protease-activating factor 1",
+      "named"
+     ],
+     [
+      "Q8C3Q9",
+      "Casp9",
+      "Caspase-9",
+      "named"
+     ],
+     [
+      "P62897",
+      "Cycs",
+      "Cytochrome c, somatic",
+      "named"
+     ],
+     [
+      "Q8CGB3",
+      "Uaca",
+      "Uveal autoantigen with coiled-coil domains and ankyrin repeats",
+      "named"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [],
+     "source": "gathered:mouse:paxdb"
+    },
+    "no_structure": "None in hand of the species' own: the best entry of RCSB's search of 2026-12-29, 3SFZ, holds one of the 4 proteins sought, and an entry of one protein of a larger machine is not taken."
+   }
+  },
+  {
+   "id": "gamma-tubulin-ring",
+   "species": "mouse",
+   "label": "Gamma-tubulin ring complex",
+   "named": {
+    "text": "16 of the species' UniProt entries in its atlas carry the Gene Ontology's term gamma-tubulin complex (GO:0000930) or a narrower one.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "8RX1",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.gamma-tubulin-ring.json",
+    "whole": {
+     "across_nm": [
+      36.0,
+      32.2,
+      16.9
+     ],
+     "farthest_nm": [
+      32.7,
+      30.7,
+      21.4
+     ],
+     "axes": [
+      [
+       0.9132,
+       0.4074,
+       0.0
+      ],
+      [
+       0.1453,
+       -0.3258,
+       0.9342
+      ],
+      [
+       0.3806,
+       -0.8532,
+       -0.3567
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "gamma-tubulin",
+      "label": "Gamma-tubulin, fourteen",
+      "across_nm": [
+       40.1,
+       36.4,
+       10.6
+      ],
+      "centre_nm": [
+       0.0,
+       3.12,
+       -0.01
+      ],
+      "axes": [
+       [
+        0.9572,
+        0.2884,
+        0.0235
+       ],
+       [
+        0.0619,
+        -0.2833,
+        0.957
+       ],
+       [
+        0.2827,
+        -0.9146,
+        -0.289
+       ]
+      ],
+      "farthest_nm": [
+       31.4,
+       28.8,
+       14.8
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "spokes",
+      "label": "The spokes that hold them (GCP2 to GCP6)",
+      "across_nm": [
+       32.9,
+       29.1,
+       15.2
+      ],
+      "centre_nm": [
+       0.0,
+       -2.01,
+       -0.01
+      ],
+      "axes": [
+       [
+        0.901,
+        0.4303,
+        0.0547
+       ],
+       [
+        0.1036,
+        -0.3359,
+        0.9362
+       ],
+       [
+        0.4212,
+        -0.8379,
+        -0.3472
+       ]
+      ],
+      "farthest_nm": [
+       32.0,
+       29.8,
+       20.2
+      ],
+      "entities": [
+       "3",
+       "4",
+       "6",
+       "7",
+       "8"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "mzt",
+      "label": "MZT1 and MZT2, small helpers",
+      "across_nm": [
+       23.0,
+       8.9,
+       4.2
+      ],
+      "centre_nm": [
+       0.26,
+       -3.49,
+       0.6
+      ],
+      "axes": [
+       [
+        0.9028,
+        0.4289,
+        0.0308
+       ],
+       [
+        0.0596,
+        -0.1958,
+        0.9788
+       ],
+       [
+        0.4259,
+        -0.8819,
+        -0.2023
+       ]
+      ],
+      "farthest_nm": [
+       15.8,
+       6.8,
+       5.0
+      ],
+      "entities": [
+       "9",
+       "10"
+      ],
+      "hue": "bioPump"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-1",
+      "label": "Tubulin gamma-1 chain, chain 1",
+      "entity": "1",
+      "across_nm": [
+       6.6,
+       5.7,
+       4.0
+      ],
+      "centre_nm": [
+       11.85,
+       8.7,
+       1.41
+      ],
+      "axes": [
+       [
+        0.6322,
+        0.7079,
+        0.315
+       ],
+       [
+        -0.6287,
+        0.231,
+        0.7425
+       ],
+       [
+        0.4529,
+        -0.6675,
+        0.5911
+       ]
+      ]
+     },
+     {
+      "id": "chain-2",
+      "label": "Tubulin gamma-1 chain, chain 2",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.9,
+       4.1
+      ],
+      "centre_nm": [
+       11.03,
+       9.19,
+       6.44
+      ],
+      "axes": [
+       [
+        0.6767,
+        0.5604,
+        0.4774
+       ],
+       [
+        0.7341,
+        -0.4646,
+        -0.4952
+       ],
+       [
+        -0.0557,
+        0.6856,
+        -0.7258
+       ]
+      ]
+     },
+     {
+      "id": "chain-A",
+      "label": "Gamma-tubulin complex component 2, chain A",
+      "entity": "3",
+      "across_nm": [
+       17.2,
+       4.4,
+       4.1
+      ],
+      "centre_nm": [
+       5.27,
+       -7.61,
+       5.61
+      ],
+      "axes": [
+       [
+        0.4273,
+        0.7276,
+        0.5367
+       ],
+       [
+        0.8349,
+        -0.5454,
+        0.0747
+       ],
+       [
+        0.3471,
+        0.4162,
+        -0.8405
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Gamma-tubulin complex component 3, chain B",
+      "entity": "4",
+      "across_nm": [
+       18.5,
+       4.8,
+       3.7
+      ],
+      "centre_nm": [
+       1.88,
+       -6.36,
+       8.06
+      ],
+      "axes": [
+       [
+        0.1296,
+        0.685,
+        0.717
+       ],
+       [
+        0.8347,
+        -0.4656,
+        0.294
+       ],
+       [
+        0.5352,
+        0.5604,
+        -0.6321
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Gamma-tubulin complex component 2, chain C",
+      "entity": "3",
+      "across_nm": [
+       17.3,
+       4.6,
+       4.2
+      ],
+      "centre_nm": [
+       -2.38,
+       -6.52,
+       7.28
+      ],
+      "axes": [
+       [
+        -0.1846,
+        0.6888,
+        0.7011
+       ],
+       [
+        0.7262,
+        -0.3851,
+        0.5696
+       ],
+       [
+        0.6623,
+        0.6142,
+        -0.4291
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Gamma-tubulin complex component 3, chain D",
+      "entity": "4",
+      "across_nm": [
+       18.0,
+       4.7,
+       3.7
+      ],
+      "centre_nm": [
+       -6.45,
+       -5.34,
+       6.1
+      ],
+      "axes": [
+       [
+        -0.5136,
+        0.6308,
+        0.5816
+       ],
+       [
+        0.35,
+        -0.4648,
+        0.8133
+       ],
+       [
+        0.7834,
+        0.6213,
+        0.018
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Gamma-tubulin complex component 2, chain E",
+      "entity": "3",
+      "across_nm": [
+       17.1,
+       4.7,
+       4.3
+      ],
+      "centre_nm": [
+       -8.36,
+       -5.33,
+       2.25
+      ],
+      "axes": [
+       [
+        0.7156,
+        -0.6161,
+        -0.3292
+       ],
+       [
+        -0.0506,
+        -0.5158,
+        0.8552
+       ],
+       [
+        -0.6967,
+        -0.5953,
+        -0.4002
+       ]
+      ]
+     },
+     {
+      "id": "chain-F",
+      "label": "Gamma-tubulin complex component 3, chain F",
+      "entity": "4",
+      "across_nm": [
+       18.2,
+       4.8,
+       3.8
+      ],
+      "centre_nm": [
+       -9.51,
+       -3.77,
+       -1.56
+      ],
+      "axes": [
+       [
+        0.7892,
+        -0.6138,
+        0.021
+       ],
+       [
+        -0.4913,
+        -0.6104,
+        0.6213
+       ],
+       [
+        -0.3686,
+        -0.5006,
+        -0.7833
+       ]
+      ]
+     },
+     {
+      "id": "chain-I",
+      "label": "Gamma-tubulin complex component 4, chain I",
+      "entity": "6",
+      "across_nm": [
+       16.6,
+       5.0,
+       3.7
+      ],
+      "centre_nm": [
+       -1.08,
+       -0.35,
+       -8.66
+      ],
+      "axes": [
+       [
+        0.1226,
+        -0.6982,
+        0.7053
+       ],
+       [
+        0.3218,
+        0.7003,
+        0.6372
+       ],
+       [
+        -0.9388,
+        0.1488,
+        0.3105
+       ]
+      ]
+     },
+     {
+      "id": "chain-J",
+      "label": "Gamma-tubulin complex component 5, chain J",
+      "entity": "7",
+      "across_nm": [
+       17.6,
+       4.9,
+       3.9
+      ],
+      "centre_nm": [
+       2.79,
+       0.25,
+       -7.84
+      ],
+      "axes": [
+       [
+        0.2109,
+        0.7447,
+        -0.6332
+       ],
+       [
+        0.484,
+        0.4832,
+        0.7295
+       ],
+       [
+        0.8493,
+        -0.4604,
+        -0.2586
+       ]
+      ]
+     },
+     {
+      "id": "chain-K",
+      "label": "Gamma-tubulin complex component 4, chain K",
+      "entity": "6",
+      "across_nm": [
+       16.2,
+       5.1,
+       4.0
+      ],
+      "centre_nm": [
+       6.13,
+       1.63,
+       -5.62
+      ],
+      "axes": [
+       [
+        0.5151,
+        0.6964,
+        -0.4997
+       ],
+       [
+        0.0155,
+        0.5753,
+        0.8178
+       ],
+       [
+        0.857,
+        -0.4289,
+        0.2856
+       ]
+      ]
+     },
+     {
+      "id": "chain-L",
+      "label": "Gamma-tubulin complex component 6, chain L",
+      "entity": "8",
+      "across_nm": [
+       17.1,
+       5.0,
+       3.8
+      ],
+      "centre_nm": [
+       8.39,
+       2.7,
+       -2.19
+      ],
+      "axes": [
+       [
+        0.6829,
+        0.7011,
+        -0.2053
+       ],
+       [
+        -0.1302,
+        0.3934,
+        0.9101
+       ],
+       [
+        0.7188,
+        -0.5948,
+        0.3599
+       ]
+      ]
+     },
+     {
+      "id": "chain-M",
+      "label": "Gamma-tubulin complex component 2, chain M",
+      "entity": "3",
+      "across_nm": [
+       17.3,
+       4.7,
+       4.0
+      ],
+      "centre_nm": [
+       8.68,
+       3.54,
+       2.07
+      ],
+      "axes": [
+       [
+        0.7594,
+        0.6494,
+        0.041
+       ],
+       [
+        -0.3731,
+        0.3829,
+        0.8451
+       ],
+       [
+        0.5331,
+        -0.6571,
+        0.533
+       ]
+      ]
+     },
+     {
+      "id": "chain-N",
+      "label": "Gamma-tubulin complex component 3, chain N",
+      "entity": "4",
+      "across_nm": [
+       18.1,
+       4.6,
+       3.5
+      ],
+      "centre_nm": [
+       8.14,
+       5.02,
+       6.12
+      ],
+      "axes": [
+       [
+        0.6798,
+        0.6128,
+        0.403
+       ],
+       [
+        0.7334,
+        -0.5659,
+        -0.3766
+       ],
+       [
+        -0.0027,
+        0.5516,
+        -0.8341
+       ]
+      ]
+     },
+     {
+      "id": "chain-O",
+      "label": "Tubulin gamma-1 chain, chain O",
+      "entity": "1",
+      "across_nm": [
+       6.3,
+       5.8,
+       3.9
+      ],
+      "centre_nm": [
+       7.68,
+       -1.9,
+       7.54
+      ],
+      "axes": [
+       [
+        0.2725,
+        0.6862,
+        0.6745
+       ],
+       [
+        0.961,
+        -0.1605,
+        -0.225
+       ],
+       [
+        -0.0461,
+        0.7095,
+        -0.7032
+       ]
+      ]
+     },
+     {
+      "id": "chain-P",
+      "label": "Tubulin gamma-1 chain, chain P",
+      "entity": "1",
+      "across_nm": [
+       6.3,
+       5.8,
+       4.0
+      ],
+      "centre_nm": [
+       3.19,
+       -1.64,
+       9.99
+      ],
+      "axes": [
+       [
+        0.1673,
+        0.6648,
+        0.7281
+       ],
+       [
+        0.8849,
+        -0.4268,
+        0.1864
+       ],
+       [
+        0.4346,
+        0.6131,
+        -0.6597
+       ]
+      ]
+     },
+     {
+      "id": "chain-Q",
+      "label": "Tubulin gamma-1 chain, chain Q",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.8,
+       4.0
+      ],
+      "centre_nm": [
+       -2.51,
+       -1.03,
+       10.41
+      ],
+      "axes": [
+       [
+        -0.4091,
+        0.6898,
+        0.5973
+       ],
+       [
+        0.714,
+        -0.1656,
+        0.6803
+       ],
+       [
+        0.5681,
+        0.7048,
+        -0.4248
+       ]
+      ]
+     },
+     {
+      "id": "chain-R",
+      "label": "Tubulin gamma-1 chain, chain R",
+      "entity": "1",
+      "across_nm": [
+       6.2,
+       5.9,
+       4.0
+      ],
+      "centre_nm": [
+       -7.17,
+       -0.74,
+       8.31
+      ],
+      "axes": [
+       [
+        -0.4489,
+        0.5954,
+        0.6663
+       ],
+       [
+        0.4526,
+        -0.4915,
+        0.7441
+       ],
+       [
+        0.7705,
+        0.6356,
+        -0.0489
+       ]
+      ]
+     },
+     {
+      "id": "chain-S",
+      "label": "Tubulin gamma-1 chain, chain S",
+      "entity": "1",
+      "across_nm": [
+       6.6,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       -11.14,
+       -0.2,
+       4.57
+      ],
+      "axes": [
+       [
+        0.7726,
+        -0.5935,
+        -0.2256
+       ],
+       [
+        -0.0907,
+        -0.4549,
+        0.8859
+       ],
+       [
+        -0.6284,
+        -0.664,
+        -0.4052
+       ]
+      ]
+     },
+     {
+      "id": "chain-T",
+      "label": "Tubulin gamma-1 chain, chain T",
+      "entity": "1",
+      "across_nm": [
+       6.3,
+       5.8,
+       4.1
+      ],
+      "centre_nm": [
+       -12.01,
+       0.71,
+       -0.28
+      ],
+      "axes": [
+       [
+        0.7002,
+        -0.7,
+        0.1403
+       ],
+       [
+        -0.5681,
+        -0.4272,
+        0.7034
+       ],
+       [
+        -0.4325,
+        -0.5722,
+        -0.6968
+       ]
+      ]
+     },
+     {
+      "id": "chain-U",
+      "label": "Tubulin gamma-1 chain, chain U",
+      "entity": "1",
+      "across_nm": [
+       6.6,
+       5.9,
+       4.1
+      ],
+      "centre_nm": [
+       -11.12,
+       1.95,
+       -5.63
+      ],
+      "axes": [
+       [
+        -0.6098,
+        0.6427,
+        -0.4638
+       ],
+       [
+        0.7926,
+        0.4939,
+        -0.3576
+       ],
+       [
+        -0.0008,
+        -0.5856,
+        -0.8106
+       ]
+      ]
+     },
+     {
+      "id": "chain-V",
+      "label": "Tubulin gamma-1 chain, chain V",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.9,
+       4.1
+      ],
+      "centre_nm": [
+       -7.67,
+       3.38,
+       -8.98
+      ],
+      "axes": [
+       [
+        -0.4311,
+        0.7252,
+        -0.5369
+       ],
+       [
+        0.8277,
+        0.5548,
+        0.0848
+       ],
+       [
+        0.3594,
+        -0.4078,
+        -0.8394
+       ]
+      ]
+     },
+     {
+      "id": "chain-W",
+      "label": "Tubulin gamma-1 chain, chain W",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       5.9,
+       4.0
+      ],
+      "centre_nm": [
+       -2.6,
+       4.79,
+       -11.3
+      ],
+      "axes": [
+       [
+        0.0087,
+        -0.6717,
+        0.7408
+       ],
+       [
+        0.8777,
+        0.3601,
+        0.3162
+       ],
+       [
+        -0.4791,
+        0.6474,
+        0.5927
+       ]
+      ]
+     },
+     {
+      "id": "chain-X",
+      "label": "Tubulin gamma-1 chain, chain X",
+      "entity": "1",
+      "across_nm": [
+       6.5,
+       6.0,
+       4.0
+      ],
+      "centre_nm": [
+       2.58,
+       6.12,
+       -10.56
+      ],
+      "axes": [
+       [
+        0.2714,
+        0.7718,
+        -0.575
+       ],
+       [
+        0.6043,
+        0.3283,
+        0.7259
+       ],
+       [
+        0.7491,
+        -0.5446,
+        -0.3773
+       ]
+      ]
+     },
+     {
+      "id": "chain-Y",
+      "label": "Tubulin gamma-1 chain, chain Y",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.7,
+       4.0
+      ],
+      "centre_nm": [
+       7.69,
+       6.66,
+       -8.4
+      ],
+      "axes": [
+       [
+        0.6938,
+        0.6859,
+        -0.2196
+       ],
+       [
+        0.1384,
+        0.1723,
+        0.9753
+       ],
+       [
+        0.7068,
+        -0.707,
+        0.0246
+       ]
+      ]
+     },
+     {
+      "id": "chain-Z",
+      "label": "Tubulin gamma-1 chain, chain Z",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       5.9,
+       3.9
+      ],
+      "centre_nm": [
+       10.25,
+       7.82,
+       -3.68
+      ],
+      "axes": [
+       [
+        0.5531,
+        0.8235,
+        0.1262
+       ],
+       [
+        -0.3645,
+        0.103,
+        0.9255
+       ],
+       [
+        0.7491,
+        -0.5579,
+        0.3571
+       ]
+      ]
+     },
+     {
+      "id": "chain-a",
+      "label": "Mitotic-spindle organizing protein 1, chain a",
+      "entity": "9",
+      "across_nm": [
+       5.3,
+       3.0,
+       2.2
+      ],
+      "centre_nm": [
+       -2.05,
+       -4.14,
+       -1.51
+      ],
+      "axes": [
+       [
+        0.8505,
+        -0.4211,
+        -0.3152
+       ],
+       [
+        0.1429,
+        0.7616,
+        -0.6321
+       ],
+       [
+        0.5062,
+        0.4926,
+        0.7079
+       ]
+      ]
+     },
+     {
+      "id": "chain-b",
+      "label": "Gamma-tubulin complex component 3, chain b",
+      "entity": "4",
+      "across_nm": [
+       5.8,
+       4.1,
+       3.5
+      ],
+      "centre_nm": [
+       -2.78,
+       -4.66,
+       -1.75
+      ],
+      "axes": [
+       [
+        0.1488,
+        0.1823,
+        0.9719
+       ],
+       [
+        0.1472,
+        0.9678,
+        -0.2041
+       ],
+       [
+        -0.9779,
+        0.1734,
+        0.1172
+       ]
+      ]
+     },
+     {
+      "id": "chain-c",
+      "label": "Mitotic-spindle organizing protein 1, chain c",
+      "entity": "9",
+      "across_nm": [
+       4.7,
+       3.0,
+       2.2
+      ],
+      "centre_nm": [
+       -1.95,
+       -5.08,
+       2.61
+      ],
+      "axes": [
+       [
+        0.7897,
+        -0.5824,
+        -0.1931
+       ],
+       [
+        0.6128,
+        0.764,
+        0.2017
+       ],
+       [
+        0.0301,
+        -0.2777,
+        0.9602
+       ]
+      ]
+     },
+     {
+      "id": "chain-d",
+      "label": "Gamma-tubulin complex component 6, chain d",
+      "entity": "8",
+      "across_nm": [
+       8.5,
+       6.3,
+       2.8
+      ],
+      "centre_nm": [
+       -2.4,
+       -5.92,
+       1.67
+      ],
+      "axes": [
+       [
+        0.7535,
+        0.2831,
+        0.5934
+       ],
+       [
+        -0.2228,
+        0.9591,
+        -0.1746
+       ],
+       [
+        -0.6186,
+        -0.0006,
+        0.7857
+       ]
+      ]
+     },
+     {
+      "id": "chain-e",
+      "label": "Mitotic-spindle organizing protein 2A, chain e",
+      "entity": "10",
+      "across_nm": [
+       3.7,
+       2.7,
+       1.8
+      ],
+      "centre_nm": [
+       9.47,
+       0.98,
+       1.04
+      ],
+      "axes": [
+       [
+        0.2986,
+        0.722,
+        -0.6242
+       ],
+       [
+        -0.5702,
+        0.6594,
+        0.4899
+       ],
+       [
+        0.7653,
+        0.2096,
+        0.6086
+       ]
+      ]
+     },
+     {
+      "id": "chain-f",
+      "label": "Gamma-tubulin complex component 2, chain f",
+      "entity": "3",
+      "across_nm": [
+       5.4,
+       4.3,
+       2.5
+      ],
+      "centre_nm": [
+       9.31,
+       0.95,
+       0.75
+      ],
+      "axes": [
+       [
+        0.7019,
+        0.6999,
+        0.1325
+       ],
+       [
+        0.712,
+        -0.684,
+        -0.1586
+       ],
+       [
+        -0.0203,
+        0.2057,
+        -0.9784
+       ]
+      ]
+     },
+     {
+      "id": "chain-k",
+      "label": "Gamma-tubulin complex component 2, chain k",
+      "entity": "3",
+      "across_nm": [
+       17.0,
+       4.7,
+       4.3
+      ],
+      "centre_nm": [
+       -7.52,
+       -3.14,
+       -5.3
+      ],
+      "axes": [
+       [
+        0.6961,
+        -0.6393,
+        0.3268
+       ],
+       [
+        0.7163,
+        0.5871,
+        -0.3771
+       ],
+       [
+        0.0492,
+        0.4966,
+        0.8666
+       ]
+      ]
+     },
+     {
+      "id": "chain-n",
+      "label": "Gamma-tubulin complex component 3, chain n",
+      "entity": "4",
+      "across_nm": [
+       18.2,
+       4.8,
+       3.7
+      ],
+      "centre_nm": [
+       -5.05,
+       -1.14,
+       -8.2
+      ],
+      "axes": [
+       [
+        -0.4523,
+        0.6686,
+        -0.5902
+       ],
+       [
+        0.7775,
+        0.6198,
+        0.1064
+       ],
+       [
+        0.437,
+        -0.4108,
+        -0.8002
+       ]
+      ]
+     }
+    ],
+    "between_nm": 5.1,
+    "kinds": 8,
+    "modelled": [
+     0.21,
+     0.929
+    ],
+    "beside": null,
+    "note": "fourteen gamma-tubulins on fourteen spokes, wound as one open turn: the shape a microtubule starts on; an actin and a piece of a protein that switches it on, both in the entry, are left out of the measure; it stands with the gamma-tubulins up, where the microtubule grows",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y from the part spokes's centre to the part gamma-tubulin's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb8rx1"
+    ],
+    "surface": {
+     "file": "shapes/human.gamma-tubulin-ring.json",
+     "of": "human",
+     "entry": "8RX1",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.5 nm wide, on a grid 1.5 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.5,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 11828
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "Q9CWG9",
+      "Bloc1s2",
+      "Biogenesis of lysosome-related organelles complex 1 subunit 2",
+      "named"
+     ],
+     [
+      "Q8K389",
+      "Cdk5rap2",
+      "CDK5 regulatory subunit-associated protein 2",
+      "named"
+     ],
+     [
+      "Q8CIP4",
+      "Mark4",
+      "MAP/microtubule affinity-regulating kinase 4",
+      "named"
+     ],
+     [
+      "Q8BUR9",
+      "Mzt1",
+      "Mitotic-spindle organizing protein 1",
+      "named"
+     ],
+     [
+      "Q9CQ25",
+      "Mzt2",
+      "Mitotic-spindle organizing protein 2",
+      "named"
+     ],
+     [
+      "P33215",
+      "Nedd1",
+      "Protein NEDD1",
+      "named"
+     ],
+     [
+      "Q9QXL8",
+      "Nme7",
+      "Nucleoside diphosphate kinase 7",
+      "named"
+     ],
+     [
+      "B1AWC9",
+      "Pde4b",
+      "Phosphodiesterase",
+      "named"
+     ],
+     [
+      "Q80Z37",
+      "Topors",
+      "E3 ubiquitin-protein ligase Topors",
+      "named"
+     ],
+     [
+      "P83887",
+      "Tubg1",
+      "Tubulin gamma-1 chain",
+      "named"
+     ],
+     [
+      "Q8VCK3",
+      "Tubg2",
+      "Tubulin gamma-2 chain",
+      "named"
+     ],
+     [
+      "Q921G8",
+      "Tubgcp2",
+      "Gamma-tubulin complex component 2",
+      "named"
+     ],
+     [
+      "P58854",
+      "Tubgcp3",
+      "Gamma-tubulin complex component 3",
+      "named"
+     ],
+     [
+      "Q9D4F8",
+      "Tubgcp4",
+      "Gamma-tubulin complex component 4",
+      "named"
+     ],
+     [
+      "Q8BKN5",
+      "Tubgcp5",
+      "Gamma-tubulin complex component 5",
+      "named"
+     ],
+     [
+      "G5E8P0",
+      "Tubgcp6",
+      "Gamma-tubulin complex component 6",
+      "named"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [],
+     "source": "gathered:mouse:paxdb"
+    },
+    "no_structure": "None in hand of the species' own: the best entry of RCSB's search of 2026-12-29, 8IYJ, holds one of the 16 proteins sought, and an entry of one protein of a larger machine is not taken."
+   }
+  },
+  {
+   "id": "kinesin",
+   "species": "mouse",
+   "label": "Kinesin-1 (its two heads)",
+   "named": {
+    "text": "49 of the species' UniProt entries in its atlas carry the Gene Ontology's term kinesin complex (GO:0005871) or a narrower one; 41 of them also carry UniProt's keyword Motor protein.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "3KIN",
+    "of": "Rattus norvegicus",
+    "from": "data/catalogue/measures/animals.rat-kinesin.json",
+    "whole": {
+     "across_nm": [
+      13.9,
+      6.3,
+      4.9
+     ],
+     "farthest_nm": [
+      12.0,
+      8.4,
+      6.1
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       1.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "KINESIN HEAVY CHAIN, chain A",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       4.7,
+       3.6
+      ],
+      "centre_nm": [
+       -3.1,
+       0.48,
+       0.31
+      ],
+      "axes": [
+       [
+        0.7513,
+        -0.1386,
+        0.6453
+       ],
+       [
+        0.3062,
+        0.9393,
+        -0.1547
+       ],
+       [
+        -0.5847,
+        0.3138,
+        0.7481
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "KINESIN HEAVY CHAIN, chain B",
+      "entity": "2",
+      "across_nm": [
+       9.8,
+       4.2,
+       2.6
+      ],
+      "centre_nm": [
+       -1.79,
+       -0.98,
+       -0.53
+      ],
+      "axes": [
+       [
+        -0.6281,
+        0.7235,
+        -0.2864
+       ],
+       [
+        0.442,
+        0.6346,
+        0.634
+       ],
+       [
+        0.6404,
+        0.2716,
+        -0.7184
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "KINESIN HEAVY CHAIN, chain C",
+      "entity": "1",
+      "across_nm": [
+       6.4,
+       4.7,
+       3.6
+      ],
+      "centre_nm": [
+       3.01,
+       0.62,
+       0.08
+      ],
+      "axes": [
+       [
+        0.8476,
+        0.0606,
+        -0.5271
+       ],
+       [
+        0.5301,
+        -0.0549,
+        0.8461
+       ],
+       [
+        0.0224,
+        -0.9966,
+        -0.0787
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "KINESIN HEAVY CHAIN, chain D",
+      "entity": "2",
+      "across_nm": [
+       10.4,
+       3.8,
+       2.7
+      ],
+      "centre_nm": [
+       2.02,
+       -1.31,
+       -0.28
+      ],
+      "axes": [
+       [
+        0.8852,
+        0.4597,
+        -0.0717
+       ],
+       [
+        -0.4117,
+        0.8457,
+        0.3396
+       ],
+       [
+        0.2168,
+        -0.2711,
+        0.9378
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 2,
+    "modelled": [
+     0.991,
+     1.0
+    ],
+    "beside": null,
+    "note": "a piece, not the whole: kinesin-1's two motor heads and the start of the stalk that joins them; the long stalk and the end that holds the cargo are not in the entry",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb3kin"
+    ],
+    "surface": {
+     "file": "shapes/animals.rat-kinesin.json",
+     "of": "animals",
+     "entry": "3KIN",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 1540
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "Q9D920",
+      "Borcs5",
+      "BLOC-1-related complex subunit 5",
+      "named"
+     ],
+     [
+      "Q811T9",
+      "Disc1",
+      "Disrupted in schizophrenia 1 homolog",
+      "named"
+     ],
+     [
+      "P33173",
+      "Kif1a",
+      "Kinesin-like protein KIF1A",
+      "part by keyword"
+     ],
+     [
+      "Q60575",
+      "Kif1b",
+      "Kinesin-like protein KIF1B",
+      "part by keyword"
+     ],
+     [
+      "O35071",
+      "Kif1c",
+      "Kinesin-like protein KIF1C",
+      "part by keyword"
+     ],
+     [
+      "P28740",
+      "Kif2a",
+      "Kinesin-like protein KIF2A",
+      "part by keyword"
+     ],
+     [
+      "Q8C0N1",
+      "Kif2b",
+      "Kinesin-like protein KIF2B",
+      "part by keyword"
+     ],
+     [
+      "Q922S8",
+      "Kif2c",
+      "Kinesin-like protein KIF2C",
+      "named"
+     ],
+     [
+      "P28741",
+      "Kif3a",
+      "Kinesin-like protein KIF3A",
+      "part by keyword"
+     ],
+     [
+      "Q61771",
+      "Kif3b",
+      "Kinesin-like protein KIF3B",
+      "part by keyword"
+     ],
+     [
+      "O35066",
+      "Kif3c",
+      "Kinesin-like protein KIF3C",
+      "part by keyword"
+     ],
+     [
+      "P33175",
+      "Kif5a",
+      "Kinesin heavy chain isoform 5A",
+      "part by keyword"
+     ],
+     [
+      "Q61768",
+      "Kif5b",
+      "Kinesin-1 heavy chain",
+      "part by keyword"
+     ],
+     [
+      "P28738",
+      "Kif5c",
+      "Kinesin heavy chain isoform 5C",
+      "part by keyword"
+     ],
+     [
+      "E9PX57",
+      "Kif6",
+      "Kinesin-like protein",
+      "part by keyword"
+     ],
+     [
+      "B7ZNG0",
+      "Kif7",
+      "Kinesin-like protein KIF7",
+      "part by keyword"
+     ],
+     [
+      "Q9WV04",
+      "Kif9",
+      "Kinesin-like protein KIF9",
+      "part by keyword"
+     ],
+     [
+      "Q9D2Z8",
+      "Kif12",
+      "Kinesin-like protein KIF12",
+      "part by keyword"
+     ],
+     [
+      "Q9EQW7",
+      "Kif13a",
+      "Kinesin-like protein KIF13A",
+      "part by keyword"
+     ],
+     [
+      "A0A286YCV9",
+      "Kif13b",
+      "Kinesin family member 13B",
+      "part by keyword"
+     ],
+     [
+      "L0N7N1",
+      "Kif14",
+      "Kinesin-like protein KIF14",
+      "part by keyword"
+     ],
+     [
+      "Q6P9L6",
+      "Kif15",
+      "Kinesin-like protein KIF15",
+      "part by keyword"
+     ],
+     [
+      "B1AVY7",
+      "Kif16b",
+      "Kinesin-like protein KIF16B",
+      "part by keyword"
+     ],
+     [
+      "Q99PW8",
+      "Kif17",
+      "Kinesin-like protein KIF17",
+      "part by keyword"
+     ],
+     [
+      "Q91WD7",
+      "Kif18a",
+      "Kinesin-like protein KIF18A",
+      "part by keyword"
+     ],
+     [
+      "Q6PFD6",
+      "Kif18b",
+      "Kinesin-like protein KIF18B",
+      "part by keyword"
+     ],
+     [
+      "Q99PT9",
+      "Kif19",
+      "Kinesin-like protein KIF19",
+      "part by keyword"
+     ],
+     [
+      "A0A1B0GSG7",
+      "Kif19b",
+      "Kinesin-like protein",
+      "part by keyword"
+     ],
+     [
+      "P97329",
+      "Kif20a",
+      "Kinesin-like protein KIF20A",
+      "part by keyword"
+     ],
+     [
+      "Q80WE4",
+      "Kif20b",
+      "Kinesin-like protein KIF20B",
+      "part by keyword"
+     ],
+     [
+      "Q9QXL2",
+      "Kif21a",
+      "Kinesin-like protein KIF21A",
+      "part by keyword"
+     ],
+     [
+      "Q9QXL1",
+      "Kif21b",
+      "Kinesin-like protein KIF21B",
+      "part by keyword"
+     ],
+     [
+      "Q3V300",
+      "Kif22",
+      "Kinesin-like protein KIF22",
+      "part by keyword"
+     ],
+     [
+      "E9Q5G3",
+      "Kif23",
+      "Kinesin-like protein KIF23",
+      "part by keyword"
+     ],
+     [
+      "Q7M6Z4",
+      "Kif27",
+      "Kinesin-like protein KIF27",
+      "part by keyword"
+     ],
+     [
+      "D3YXS5",
+      "Kif28",
+      "Kinesin-like protein KIF28",
+      "part by keyword"
+     ],
+     [
+      "P70188",
+      "Kifap3",
+      "Kinesin-associated protein 3",
+      "named"
+     ],
+     [
+      "Q9QWT9",
+      "Kifc1",
+      "Kinesin-like protein KIFC1",
+      "part by keyword"
+     ],
+     [
+      "O08672",
+      "Kifc2",
+      "Kinesin-like protein KIFC2",
+      "part by keyword"
+     ],
+     [
+      "O35231",
+      "Kifc3",
+      "Kinesin-like protein KIFC3",
+      "part by keyword"
+     ],
+     [
+      "E9PUA5",
+      "Kifc5b",
+      "Kinesin-like protein",
+      "part by keyword"
+     ],
+     [
+      "O88447",
+      "Klc1",
+      "Kinesin light chain 1",
+      "part by keyword"
+     ],
+     [
+      "O88448",
+      "Klc2",
+      "Kinesin light chain 2",
+      "part by keyword"
+     ],
+     [
+      "Q91W40",
+      "Klc3",
+      "Kinesin light chain 3",
+      "part by keyword"
+     ],
+     [
+      "Q9DBS5",
+      "Klc4",
+      "Kinesin light chain 4",
+      "part by keyword"
+     ],
+     [
+      "Q9CZA6",
+      "Nde1",
+      "Nuclear distribution protein nudE homolog 1",
+      "named"
+     ],
+     [
+      "Q9ERR1",
+      "Ndel1",
+      "Nuclear distribution protein nudE-like 1",
+      "named"
+     ],
+     [
+      "P63005",
+      "Pafah1b1",
+      "Platelet-activating factor acetylhydrolase IB subunit beta",
+      "named"
+     ],
+     [
+      "P62259",
+      "Ywhae",
+      "14-3-3 protein epsilon",
+      "named"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "P33173",
+       "Kif1a",
+       1.99
+      ],
+      [
+       "Q60575",
+       "Kif1b",
+       1.08
+      ],
+      [
+       "O35071",
+       "Kif1c",
+       0.753
+      ],
+      [
+       "P28740",
+       "Kif2a",
+       26.4
+      ],
+      [
+       "Q8C0N1",
+       "Kif2b",
+       0.462
+      ],
+      [
+       "P28741",
+       "Kif3a",
+       1.55
+      ],
+      [
+       "Q61771",
+       "Kif3b",
+       5.54
+      ],
+      [
+       "O35066",
+       "Kif3c",
+       0.321
+      ],
+      [
+       "P33175",
+       "Kif5a",
+       4.0
+      ],
+      [
+       "Q61768",
+       "Kif5b",
+       52.4
+      ],
+      [
+       "P28738",
+       "Kif5c",
+       9.76
+      ],
+      [
+       "E9PX57",
+       "Kif6",
+       0.064
+      ],
+      [
+       "B7ZNG0",
+       "Kif7",
+       0.251
+      ],
+      [
+       "Q9WV04",
+       "Kif9",
+       0.003
+      ],
+      [
+       "Q9D2Z8",
+       "Kif12",
+       0.003
+      ],
+      [
+       "Q9EQW7",
+       "Kif13a",
+       0.267
+      ],
+      [
+       "L0N7N1",
+       "Kif14",
+       2.02
+      ],
+      [
+       "Q6P9L6",
+       "Kif15",
+       17.5
+      ],
+      [
+       "B1AVY7",
+       "Kif16b",
+       0.226
+      ],
+      [
+       "Q99PW8",
+       "Kif17",
+       0.018
+      ],
+      [
+       "Q91WD7",
+       "Kif18a",
+       1.38
+      ],
+      [
+       "Q6PFD6",
+       "Kif18b",
+       2.3
+      ],
+      [
+       "Q99PT9",
+       "Kif19",
+       0.0002
+      ],
+      [
+       "A0A1B0GSG7",
+       "Kif19b",
+       0.0001
+      ],
+      [
+       "P97329",
+       "Kif20a",
+       7.08
+      ],
+      [
+       "Q80WE4",
+       "Kif20b",
+       16.7
+      ],
+      [
+       "Q9QXL2",
+       "Kif21a",
+       2.86
+      ],
+      [
+       "Q9QXL1",
+       "Kif21b",
+       1.04
+      ],
+      [
+       "Q3V300",
+       "Kif22",
+       1.77
+      ],
+      [
+       "E9Q5G3",
+       "Kif23",
+       7.87
+      ],
+      [
+       "Q7M6Z4",
+       "Kif27",
+       0.092
+      ],
+      [
+       "D3YXS5",
+       "Kif28",
+       0.001
+      ],
+      [
+       "Q9QWT9",
+       "Kifc1",
+       12.4
+      ],
+      [
+       "O08672",
+       "Kifc2",
+       0.055
+      ],
+      [
+       "O35231",
+       "Kifc3",
+       0.159
+      ],
+      [
+       "E9PUA5",
+       "Kifc5b",
+       6.52
+      ],
+      [
+       "O88447",
+       "Klc1",
+       30.5
+      ],
+      [
+       "O88448",
+       "Klc2",
+       9.69
+      ],
+      [
+       "Q91W40",
+       "Klc3",
+       1.26
+      ],
+      [
+       "Q9DBS5",
+       "Klc4",
+       13.2
+      ]
+     ],
+     "source": "gathered:mouse:paxdb"
+    },
+    "subunit": [
+     [
+      "Kif7",
+      "B7ZNG0",
+      [
+       "Can form homodimers and interacts with microtubules (PubMed:24952464)."
+      ]
+     ],
+     [
+      "Kif17",
+      "Q99PW8",
+      [
+       "Homodimer (PubMed:10846156)."
+      ]
+     ]
+    ],
+    "sub_assemblies": {
+     "kinesin II complex (GO:0016939)": [
+      "P28741",
+      "Q61771"
+     ]
+    },
+    "forms": {
+     "evidence": {
+      "ECO:0000353": "Seen in this species' own proteins (a physical interaction).",
+      "ECO:0005546": "Taken from a paralogous complex of this species."
+     },
+     "items": [
+      [
+       "CPX-3202",
+       "KIF3 complex variant AC",
+       2,
+       2,
+       41,
+       {
+        "most": 1,
+        "n_most": 2,
+        "except": [],
+        "not_given": 0
+       },
+       "ECO:0005546",
+       [
+        [
+         "CPX-3203",
+         "the mouse"
+        ]
+       ]
+      ],
+      [
+       "CPX-3203",
+       "KIF3 complex variant AB",
+       2,
+       2,
+       41,
+       {
+        "most": 1,
+        "n_most": 2,
+        "except": [],
+        "not_given": 0
+       },
+       "ECO:0000353",
+       []
+      ]
+     ],
+     "source": "gathered:mouse:complex_portal"
+    },
+    "no_structure": "None in hand of the species' own: the best entry of RCSB's search of 2026-12-29, 2ZFI, holds one of the 41 proteins sought, and an entry of one protein of a larger machine is not taken.",
+    "left_out": [
+     [
+      "9W9H",
+      "Cryo-EM structure of the mouse kinesin-2 tail in complex with KAP3 adaptor",
+      "Left out on 29 December 2026: it holds the tail of kinesin-2 on its adaptor, and no motor."
+     ],
+     [
+      "9W9I",
+      "Cryo-EM structure of the kinesin-2 tail domain in complex with KAP3 and APC",
+      "Left out on 29 December 2026: it holds the tail of kinesin-2 on its adaptor, and no motor."
+     ]
+    ]
+   }
+  },
+  {
+   "id": "nicotinic-receptor",
+   "species": "mouse",
+   "label": "Nicotinic acetylcholine receptor (the muscle's)",
+   "named": {
+    "text": "16 of the species' UniProt entries in its atlas carry the Gene Ontology's term acetylcholine-gated channel complex (GO:0005892) or a narrower one.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9DMG",
+    "of": "Homo sapiens",
+    "from": "data/catalogue/measures/human.nicotinic-receptor.json",
+    "whole": {
+     "across_nm": [
+      16.5,
+      7.8,
+      7.4
+     ],
+     "farthest_nm": [
+      16.0,
+      9.4,
+      8.8
+     ],
+     "axes": [
+      [
+       -0.0062,
+       0.9999,
+       -0.0117
+      ],
+      [
+       1.0,
+       0.0062,
+       0.0
+      ],
+      [
+       0.0001,
+       -0.0117,
+       -0.9999
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "alpha",
+      "label": "Alpha, two",
+      "across_nm": [
+       16.8,
+       9.4,
+       3.9
+      ],
+      "centre_nm": [
+       0.43,
+       -0.04,
+       -0.5
+      ],
+      "axes": [
+       [
+        0.0681,
+        0.9977,
+        0.0056
+       ],
+       [
+        0.768,
+        -0.0559,
+        0.638
+       ],
+       [
+        0.6368,
+        -0.0391,
+        -0.77
+       ]
+      ],
+      "farthest_nm": [
+       15.8,
+       8.6,
+       5.5
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi"
+     },
+     {
+      "id": "beta",
+      "label": "Beta",
+      "across_nm": [
+       16.6,
+       3.7,
+       3.1
+      ],
+      "centre_nm": [
+       -0.03,
+       -0.17,
+       2.03
+      ],
+      "axes": [
+       [
+        -0.1362,
+        0.9851,
+        0.1046
+       ],
+       [
+        0.4269,
+        -0.0369,
+        0.9035
+       ],
+       [
+        0.894,
+        0.1677,
+        -0.4155
+       ]
+      ],
+      "farthest_nm": [
+       15.7,
+       4.4,
+       3.8
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "delta",
+      "label": "Delta",
+      "across_nm": [
+       16.8,
+       3.9,
+       3.4
+      ],
+      "centre_nm": [
+       -2.01,
+       0.1,
+       0.46
+      ],
+      "axes": [
+       [
+        -0.1655,
+        0.9813,
+        -0.0987
+       ],
+       [
+        0.9413,
+        0.1273,
+        -0.3128
+       ],
+       [
+        -0.2944,
+        -0.1447,
+        -0.9447
+       ]
+      ],
+      "farthest_nm": [
+       16.3,
+       4.3,
+       4.7
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioMito"
+     },
+     {
+      "id": "epsilon",
+      "label": "Epsilon",
+      "across_nm": [
+       16.3,
+       3.7,
+       3.3
+      ],
+      "centre_nm": [
+       1.37,
+       0.13,
+       -1.57
+      ],
+      "axes": [
+       [
+        0.1934,
+        0.9811,
+        -0.0008
+       ],
+       [
+        -0.019,
+        0.0045,
+        0.9998
+       ],
+       [
+        0.9809,
+        -0.1933,
+        0.0195
+       ]
+      ],
+      "farthest_nm": [
+       15.5,
+       5.0,
+       4.1
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioPump"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Acetylcholine receptor subunit alpha, chain A",
+      "entity": "1",
+      "across_nm": [
+       16.8,
+       3.7,
+       3.2
+      ],
+      "centre_nm": [
+       1.94,
+       0.0,
+       0.69
+      ],
+      "axes": [
+       [
+        0.0602,
+        0.9868,
+        0.1503
+       ],
+       [
+        0.9623,
+        -0.0174,
+        -0.2715
+       ],
+       [
+        -0.2653,
+        0.161,
+        -0.9506
+       ]
+      ]
+     },
+     {
+      "id": "chain-C",
+      "label": "Acetylcholine receptor subunit alpha, chain C",
+      "entity": "1",
+      "across_nm": [
+       17.1,
+       3.7,
+       3.2
+      ],
+      "centre_nm": [
+       -1.07,
+       -0.07,
+       -1.67
+      ],
+      "axes": [
+       [
+        0.0416,
+        0.9864,
+        -0.1587
+       ],
+       [
+        0.9211,
+        0.0237,
+        0.3887
+       ],
+       [
+        0.3872,
+        -0.1624,
+        -0.9076
+       ]
+      ]
+     },
+     {
+      "id": "chain-E",
+      "label": "Acetylcholine receptor subunit beta, chain E",
+      "entity": "2",
+      "across_nm": [
+       16.6,
+       3.7,
+       3.1
+      ],
+      "centre_nm": [
+       -0.03,
+       -0.17,
+       2.03
+      ],
+      "axes": [
+       [
+        -0.1362,
+        0.9851,
+        0.1046
+       ],
+       [
+        0.4269,
+        -0.0369,
+        0.9035
+       ],
+       [
+        0.894,
+        0.1677,
+        -0.4155
+       ]
+      ]
+     },
+     {
+      "id": "chain-D",
+      "label": "Acetylcholine receptor subunit delta, chain D",
+      "entity": "3",
+      "across_nm": [
+       16.8,
+       3.9,
+       3.4
+      ],
+      "centre_nm": [
+       -2.01,
+       0.1,
+       0.46
+      ],
+      "axes": [
+       [
+        -0.1655,
+        0.9813,
+        -0.0987
+       ],
+       [
+        0.9413,
+        0.1273,
+        -0.3128
+       ],
+       [
+        -0.2944,
+        -0.1447,
+        -0.9447
+       ]
+      ]
+     },
+     {
+      "id": "chain-B",
+      "label": "Acetylcholine receptor subunit epsilon, chain B",
+      "entity": "4",
+      "across_nm": [
+       16.3,
+       3.7,
+       3.3
+      ],
+      "centre_nm": [
+       1.37,
+       0.13,
+       -1.57
+      ],
+      "axes": [
+       [
+        0.1934,
+        0.9811,
+        -0.0008
+       ],
+       [
+        -0.019,
+        0.0045,
+        0.9998
+       ],
+       [
+        0.9809,
+        -0.1933,
+        0.0195
+       ]
+      ]
+     }
+    ],
+    "between_nm": null,
+    "kinds": 4,
+    "modelled": [
+     0.805,
+     0.875
+    ],
+    "beside": null,
+    "note": "the muscle's receptor, with nothing bound: two alpha, one beta, one delta and one epsilon round one pore; it stands on its pore, the cell's outside up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:21-232; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9dmg"
+    ],
+    "surface": {
+     "file": "shapes/human.nicotinic-receptor.json",
+     "of": "human",
+     "entry": "9DMG",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 4148
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "P04756",
+      "Chrna1",
+      "Acetylcholine receptor subunit alpha",
+      "named"
+     ],
+     [
+      "Q91X60",
+      "Chrna2",
+      "Neuronal acetylcholine receptor subunit alpha-2",
+      "named"
+     ],
+     [
+      "Q8R4G9",
+      "Chrna3",
+      "Neuronal acetylcholine receptor subunit alpha-3",
+      "named"
+     ],
+     [
+      "O70174",
+      "Chrna4",
+      "Neuronal acetylcholine receptor subunit alpha-4",
+      "named"
+     ],
+     [
+      "Q2MKA5",
+      "Chrna5",
+      "Neuronal acetylcholine receptor subunit alpha-5",
+      "named"
+     ],
+     [
+      "Q9R0W9",
+      "Chrna6",
+      "Neuronal acetylcholine receptor subunit alpha-6",
+      "named"
+     ],
+     [
+      "P49582",
+      "Chrna7",
+      "Neuronal acetylcholine receptor subunit alpha-7",
+      "named"
+     ],
+     [
+      "G3X8Z7",
+      "Chrna9",
+      "Neuronal acetylcholine receptor subunit alpha-9",
+      "named"
+     ],
+     [
+      "P09690",
+      "Chrnb1",
+      "Acetylcholine receptor subunit beta",
+      "named"
+     ],
+     [
+      "Q9ERK7",
+      "Chrnb2",
+      "Neuronal acetylcholine receptor subunit beta-2",
+      "named"
+     ],
+     [
+      "Q8BMN3",
+      "Chrnb3",
+      "Neuronal acetylcholine receptor subunit beta-3",
+      "named"
+     ],
+     [
+      "Q8R493",
+      "Chrnb4",
+      "Neuronal acetylcholine receptor subunit beta-4",
+      "named"
+     ],
+     [
+      "P02716",
+      "Chrnd",
+      "Acetylcholine receptor subunit delta",
+      "named"
+     ],
+     [
+      "P20782",
+      "Chrne",
+      "Acetylcholine receptor subunit epsilon",
+      "named"
+     ],
+     [
+      "P04760",
+      "Chrng",
+      "Acetylcholine receptor subunit gamma",
+      "named"
+     ],
+     [
+      "Q8K400",
+      "Stxbp5",
+      "Syntaxin-binding protein 5",
+      "named"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [],
+     "source": "gathered:mouse:paxdb"
+    },
+    "no_structure": "None in hand of the species' own: the best entry of RCSB's search of 2026-12-29, 2QC1, holds one of the 16 proteins sought, and an entry of one protein of a larger machine is not taken."
+   }
+  },
+  {
+   "id": "ryanodine-receptor",
+   "species": "mouse",
+   "label": "Ryanodine receptor (the skeletal muscle's, RyR1)",
+   "named": {
+    "text": "3 of the species' UniProt entries in its atlas carry the Gene Ontology's term ryanodine-sensitive calcium-release channel activity (GO:0005219) or a narrower one.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:go"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9NMO",
+    "of": "Mus musculus",
+    "from": "data/catalogue/measures/animals.mouse-ryanodine-receptor.json",
+    "whole": {
+     "across_nm": [
+      30.8,
+      30.8,
+      15.4
+     ],
+     "farthest_nm": [
+      32.6,
+      32.6,
+      19.7
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0001,
+       1.0
+      ],
+      [
+       0.0,
+       -1.0,
+       0.0001
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Ryanodine receptor 1, chain A",
+      "entity": "1",
+      "across_nm": [
+       23.8,
+       18.0,
+       10.8
+      ],
+      "centre_nm": [
+       -1.68,
+       0.0,
+       7.34
+      ],
+      "axes": [
+       [
+        0.9488,
+        -0.1915,
+        0.2514
+       ],
+       [
+        0.3106,
+        0.7113,
+        -0.6305
+       ],
+       [
+        -0.0581,
+        0.6763,
+        0.7343
+       ]
+      ],
+      "protein": "E9PZQ0"
+     },
+     {
+      "id": "chain-B",
+      "label": "Ryanodine receptor 1, chain B",
+      "entity": "1",
+      "across_nm": [
+       23.8,
+       18.0,
+       10.8
+      ],
+      "centre_nm": [
+       -7.34,
+       0.0,
+       -1.68
+      ],
+      "axes": [
+       [
+        -0.2511,
+        -0.1912,
+        0.9489
+       ],
+       [
+        0.6308,
+        0.7112,
+        0.3103
+       ],
+       [
+        -0.7342,
+        0.6765,
+        -0.058
+       ]
+      ],
+      "protein": "E9PZQ0"
+     },
+     {
+      "id": "chain-C",
+      "label": "Ryanodine receptor 1, chain C",
+      "entity": "1",
+      "across_nm": [
+       23.8,
+       18.0,
+       10.8
+      ],
+      "centre_nm": [
+       1.68,
+       0.0,
+       -7.34
+      ],
+      "axes": [
+       [
+        0.9488,
+        0.1914,
+        0.2511
+       ],
+       [
+        -0.3104,
+        0.7113,
+        0.6306
+       ],
+       [
+        -0.0579,
+        -0.6763,
+        0.7343
+       ]
+      ],
+      "protein": "E9PZQ0"
+     },
+     {
+      "id": "chain-D",
+      "label": "Ryanodine receptor 1, chain D",
+      "entity": "1",
+      "across_nm": [
+       23.8,
+       18.0,
+       10.8
+      ],
+      "centre_nm": [
+       7.35,
+       0.0,
+       1.68
+      ],
+      "axes": [
+       [
+        -0.2511,
+        0.1916,
+        0.9488
+       ],
+       [
+        -0.6308,
+        0.7111,
+        -0.3106
+       ],
+       [
+        -0.7342,
+        -0.6765,
+        -0.0577
+       ]
+      ],
+      "protein": "E9PZQ0"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 1,
+    "modelled": [
+     0.869,
+     0.869
+    ],
+    "beside": null,
+    "note": "the skeletal muscle's kind (RyR1), four chains, its pore closed; a small protein bound to each chain is left out of the measure; it stands on its pore, the calcium store's inside up, so that the cytoplasm lies below it as below the bench's other channels",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:4578-4638,4855-4877,4898-4917; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9nmo"
+    ],
+    "surface": {
+     "file": "shapes/animals.mouse-ryanodine-receptor.json",
+     "of": "animals",
+     "entry": "9NMO",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1.5 nm wide, on a grid 1.5 nm apart (coarser than the setting's 1 nm, to hold the budget); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.5,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 8032
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "E9PZQ0",
+      "Ryr1",
+      "Ryanodine receptor 1",
+      "part"
+     ],
+     [
+      "E9Q401",
+      "Ryr2",
+      "Ryanodine receptor 2",
+      "named"
+     ],
+     [
+      "A2AGL3",
+      "Ryr3",
+      "Ryanodine receptor 3",
+      "named"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "E9PZQ0",
+       "Ryr1",
+       0.135
+      ]
+     ],
+     "source": "gathered:mouse:paxdb"
+    },
+    "subunit": [
+     [
+      "Ryr1",
+      "E9PZQ0",
+      [
+       "Homotetramer (PubMed:18003898)."
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "id": "piezo",
+   "species": "mouse",
+   "label": "Piezo channel (PIEZO1, its middle)",
+   "named": {
+    "text": "1 of the species' proteins are the entities of Protein Data Bank entry 7WLT from the species; no term of the Gene Ontology names this machine's proteins in the saved entries.",
+    "by": "Protein Data Bank entry",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:pdb7wlt"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "7WLT",
+    "of": "Mus musculus",
+    "from": "data/catalogue/measures/animals.mouse-piezo.json",
+    "whole": {
+     "across_nm": [
+      17.7,
+      17.7,
+      14.4
+     ],
+     "farthest_nm": [
+      18.6,
+      18.9,
+      14.5
+     ],
+     "axes": [
+      [
+       1.0,
+       0.0,
+       0.0
+      ],
+      [
+       0.0,
+       0.0,
+       1.0
+      ],
+      [
+       0.0,
+       -1.0,
+       0.0
+      ]
+     ]
+    },
+    "outline": "whole",
+    "parts": [],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Piezo-type mechanosensitive ion channel component 1, chain A",
+      "entity": "1",
+      "across_nm": [
+       15.5,
+       14.4,
+       6.7
+      ],
+      "centre_nm": [
+       -3.25,
+       0.0,
+       -2.55
+      ],
+      "axes": [
+       [
+        0.7656,
+        0.5315,
+        0.3624
+       ],
+       [
+        -0.3392,
+        0.8122,
+        -0.4747
+       ],
+       [
+        -0.5467,
+        0.2405,
+        0.8021
+       ]
+      ],
+      "protein": "E2JF22"
+     },
+     {
+      "id": "chain-C",
+      "label": "Piezo-type mechanosensitive ion channel component 1, chain C",
+      "entity": "1",
+      "across_nm": [
+       15.5,
+       14.4,
+       6.7
+      ],
+      "centre_nm": [
+       3.83,
+       0.0,
+       -1.54
+      ],
+      "axes": [
+       [
+        0.6968,
+        -0.5314,
+        -0.4818
+       ],
+       [
+        0.5806,
+        0.8123,
+        -0.0563
+       ],
+       [
+        0.4213,
+        -0.2405,
+        0.8745
+       ]
+      ],
+      "protein": "E2JF22"
+     },
+     {
+      "id": "chain-E",
+      "label": "Piezo-type mechanosensitive ion channel component 1, chain E",
+      "entity": "1",
+      "across_nm": [
+       15.5,
+       14.4,
+       6.7
+      ],
+      "centre_nm": [
+       -0.58,
+       0.0,
+       4.09
+      ],
+      "axes": [
+       [
+        0.0689,
+        -0.5314,
+        0.8443
+       ],
+       [
+        -0.2415,
+        0.8123,
+        0.531
+       ],
+       [
+        -0.968,
+        -0.2405,
+        -0.0724
+       ]
+      ],
+      "protein": "E2JF22"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 1,
+    "modelled": [
+     0.531,
+     0.531
+    ],
+    "beside": null,
+    "note": "PIEZO1, three chains, curved as it lies in a small sphere of membrane; only half of each chain's residues have coordinates: the far ends of the three blades are missing, so that the real one is wider; it stands on its pore, the cell's outside up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:2214-2457; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb7wlt"
+    ],
+    "surface": {
+     "file": "shapes/animals.mouse-piezo.json",
+     "of": "animals",
+     "entry": "7WLT",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 1 nm wide, on a grid 1 nm apart; of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 1.0,
+     "by": "chains",
+     "triangles": 6504
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "E2JF22",
+      "Piezo1",
+      "Piezo-type mechanosensitive ion channel component 1",
+      "part"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "E2JF22",
+       "Piezo1",
+       0.772
+      ]
+     ],
+     "source": "gathered:mouse:paxdb"
+    },
+    "subunit": [
+     [
+      "Piezo1",
+      "E2JF22",
+      [
+       "Homotrimer; the homotrimer forms a propeller-shaped Piezo channel with a cation-ion conducting pore (PubMed:26390154, PubMed:29261642, PubMed:35388220, PubMed:37590348)."
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "id": "g-protein-receptor",
+   "species": "mouse",
+   "label": "Receptor with its G protein (for glutamate)",
+   "named": {
+    "text": "36 of the species' UniProt entries in its atlas carry the Gene Ontology's term heterotrimeric G-protein complex (GO:0005834) or a narrower one.",
+    "by": "Gene Ontology",
+    "sources": [
+     "gathered:mouse:uniprot",
+     "gathered:mouse:go",
+     "gathered:mouse:pdb9pws"
+    ]
+   },
+   "size": {
+    "shape": "measured",
+    "entry": "9PWS",
+    "of": "Mus musculus",
+    "from": "data/catalogue/measures/animals.mouse-g-protein-receptor.json",
+    "whole": {
+     "across_nm": [
+      31.4,
+      8.4,
+      7.4
+     ],
+     "farthest_nm": [
+      23.5,
+      10.1,
+      8.7
+     ],
+     "axes": [
+      [
+       -0.2001,
+       0.9798,
+       0.0
+      ],
+      [
+       0.9761,
+       0.1993,
+       -0.0872
+      ],
+      [
+       -0.0854,
+       -0.0174,
+       -0.9962
+      ]
+     ]
+    },
+    "outline": "parts",
+    "parts": [
+     {
+      "id": "receptor",
+      "label": "The receptor, two (mGluR2)",
+      "across_nm": [
+       23.6,
+       8.1,
+       6.0
+      ],
+      "centre_nm": [
+       -1.02,
+       3.05,
+       0.0
+      ],
+      "axes": [
+       [
+        -0.0073,
+        1.0,
+        0.0043
+       ],
+       [
+        -0.0523,
+        -0.0046,
+        0.9986
+       ],
+       [
+        0.9986,
+        0.0071,
+        0.0524
+       ]
+      ],
+      "farthest_nm": [
+       18.4,
+       8.9,
+       6.9
+      ],
+      "entities": [
+       "1"
+      ],
+      "hue": "bioGolgi",
+      "proteins": [
+       "Q14BI2"
+      ]
+     },
+     {
+      "id": "alpha",
+      "label": "G protein, alpha (Go)",
+      "across_nm": [
+       7.8,
+       3.7,
+       3.4
+      ],
+      "centre_nm": [
+       0.85,
+       -8.47,
+       -0.06
+      ],
+      "axes": [
+       [
+        0.6964,
+        0.5486,
+        -0.4626
+       ],
+       [
+        -0.5352,
+        0.8265,
+        0.1745
+       ],
+       [
+        0.4781,
+        0.1261,
+        0.8692
+       ]
+      ],
+      "farthest_nm": [
+       8.8,
+       4.6,
+       3.5
+      ],
+      "entities": [
+       "2"
+      ],
+      "hue": "bioFuel"
+     },
+     {
+      "id": "beta",
+      "label": "G protein, beta",
+      "across_nm": [
+       5.8,
+       5.1,
+       3.4
+      ],
+      "centre_nm": [
+       4.11,
+       -8.82,
+       -0.05
+      ],
+      "axes": [
+       [
+        0.2884,
+        -0.4979,
+        0.8179
+       ],
+       [
+        0.2376,
+        0.8647,
+        0.4426
+       ],
+       [
+        -0.9276,
+        0.0667,
+        0.3677
+       ]
+      ],
+      "farthest_nm": [
+       5.7,
+       4.9,
+       3.3
+      ],
+      "entities": [
+       "3"
+      ],
+      "hue": "bioMito"
+     },
+     {
+      "id": "gamma",
+      "label": "G protein, gamma",
+      "across_nm": [
+       8.6,
+       3.3,
+       1.1
+      ],
+      "centre_nm": [
+       5.5,
+       -9.27,
+       0.67
+      ],
+      "axes": [
+       [
+        0.3594,
+        0.9137,
+        -0.1895
+       ],
+       [
+        0.7844,
+        -0.1858,
+        0.5918
+       ],
+       [
+        0.5055,
+        -0.3614,
+        -0.7835
+       ]
+      ],
+      "farthest_nm": [
+       6.3,
+       2.8,
+       1.1
+      ],
+      "entities": [
+       "4"
+      ],
+      "hue": "bioPump"
+     }
+    ],
+    "chains": [
+     {
+      "id": "chain-A",
+      "label": "Metabotropic glutamate receptor 2, chain A",
+      "entity": "1",
+      "across_nm": [
+       24.3,
+       4.8,
+       3.9
+      ],
+      "centre_nm": [
+       -0.64,
+       2.87,
+       1.39
+      ],
+      "axes": [
+       [
+        -0.1391,
+        0.9818,
+        0.1297
+       ],
+       [
+        0.9084,
+        0.1786,
+        -0.3781
+       ],
+       [
+        -0.3944,
+        0.0652,
+        -0.9166
+       ]
+      ],
+      "protein": "Q14BI2"
+     },
+     {
+      "id": "chain-B",
+      "label": "Metabotropic glutamate receptor 2, chain B",
+      "entity": "1",
+      "across_nm": [
+       23.6,
+       4.9,
+       3.9
+      ],
+      "centre_nm": [
+       -1.42,
+       3.24,
+       -1.47
+      ],
+      "axes": [
+       [
+        0.1467,
+        0.9823,
+        -0.1166
+       ],
+       [
+        0.912,
+        -0.18,
+        -0.3686
+       ],
+       [
+        -0.383,
+        -0.0522,
+        -0.9223
+       ]
+      ],
+      "protein": "Q14BI2"
+     },
+     {
+      "id": "chain-C",
+      "label": "Guanine nucleotide-binding protein G(o) subunit alpha, chain C",
+      "entity": "2",
+      "across_nm": [
+       7.8,
+       3.7,
+       3.4
+      ],
+      "centre_nm": [
+       0.85,
+       -8.47,
+       -0.06
+      ],
+      "axes": [
+       [
+        0.6964,
+        0.5486,
+        -0.4626
+       ],
+       [
+        -0.5352,
+        0.8265,
+        0.1745
+       ],
+       [
+        0.4781,
+        0.1261,
+        0.8692
+       ]
+      ],
+      "protein": "P18872"
+     },
+     {
+      "id": "chain-D",
+      "label": "Guanine nucleotide-binding protein G(I)/G(S)/G(T) subunit beta-1, chain D",
+      "entity": "3",
+      "across_nm": [
+       5.8,
+       5.1,
+       3.4
+      ],
+      "centre_nm": [
+       4.11,
+       -8.82,
+       -0.05
+      ],
+      "axes": [
+       [
+        0.2884,
+        -0.4979,
+        0.8179
+       ],
+       [
+        0.2376,
+        0.8647,
+        0.4426
+       ],
+       [
+        -0.9276,
+        0.0667,
+        0.3677
+       ]
+      ],
+      "protein": "P62874"
+     },
+     {
+      "id": "chain-E",
+      "label": "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-2, chain E",
+      "entity": "4",
+      "across_nm": [
+       8.6,
+       3.3,
+       1.1
+      ],
+      "centre_nm": [
+       5.5,
+       -9.27,
+       0.67
+      ],
+      "axes": [
+       [
+        0.3594,
+        0.9137,
+        -0.1895
+       ],
+       [
+        0.7844,
+        -0.1858,
+        0.5918
+       ],
+       [
+        0.5055,
+        -0.3614,
+        -0.7835
+       ]
+      ],
+      "protein": "P63213"
+     }
+    ],
+    "between_nm": null,
+    "kinds": 4,
+    "modelled": [
+     0.63,
+     0.962
+    ],
+    "beside": null,
+    "note": "a pair of receptors for glutamate with the G protein they switch on, taken from the mouse's own brain; it stands on the axis the pair turns about, the cell's outside up",
+    "says": "The viewer's own measure from the entry's coordinates, by tools/measure_particle.py: the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it. The frame: origin at the centre of the whole's atoms; y the axis that the chains of 1 turn about, towards 1:19-568; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y. The Protein Data Bank states no size.",
+    "sources": [
+     "catalogue:pdb9pws"
+    ],
+    "surface": {
+     "file": "shapes/animals.mouse-g-protein-receptor.json",
+     "of": "animals",
+     "entry": "9PWS",
+     "definition": "each chain as the closed surface that holds its own volume (0.135 nm³ for each amino acid, 0.32 nm³ for each nucleotide) in a cloud where each residue is spread as a Gaussian 0.8 nm wide, on a grid 0.8 nm apart (finer than the standard 1 nm setting); of a surface in pieces, its largest and every piece of at least 5% of its volume are kept, smaller ones dropped, each listed in the shape's file",
+     "width_nm": 0.8,
+     "by": "chains",
+     "setting_width_nm": 1.0,
+     "triangles": 6332
+    }
+   },
+   "gathered": {
+    "proteins": [
+     [
+      "P21278",
+      "Gna11",
+      "Guanine nucleotide-binding protein subunit alpha-11",
+      "named"
+     ],
+     [
+      "P27600",
+      "Gna12",
+      "Guanine nucleotide-binding protein subunit alpha-12",
+      "named"
+     ],
+     [
+      "P27601",
+      "Gna13",
+      "Guanine nucleotide-binding protein subunit alpha-13",
+      "named"
+     ],
+     [
+      "P30677",
+      "Gna14",
+      "Guanine nucleotide-binding protein subunit alpha-14",
+      "named"
+     ],
+     [
+      "P30678",
+      "Gna15",
+      "Guanine nucleotide-binding protein subunit alpha-15",
+      "named"
+     ],
+     [
+      "B2RSH2",
+      "Gnai1",
+      "Guanine nucleotide-binding protein G(i) subunit alpha-1",
+      "named"
+     ],
+     [
+      "P08752",
+      "Gnai2",
+      "Guanine nucleotide-binding protein G(i) subunit alpha-2",
+      "named"
+     ],
+     [
+      "Q9DC51",
+      "Gnai3",
+      "Guanine nucleotide-binding protein G(i) subunit alpha-3",
+      "named"
+     ],
+     [
+      "Q8CGK7",
+      "Gnal",
+      "Guanine nucleotide-binding protein G(olf) subunit alpha",
+      "named"
+     ],
+     [
+      "P18872",
+      "Gnao1",
+      "Guanine nucleotide-binding protein G(o) subunit alpha",
+      "part"
+     ],
+     [
+      "P21279",
+      "Gnaq",
+      "Guanine nucleotide-binding protein G(q) subunit alpha",
+      "named"
+     ],
+     [
+      "Q6R0H7",
+      "Gnas",
+      "Guanine nucleotide-binding protein G(s) subunit alpha isoforms XLas",
+      "named"
+     ],
+     [
+      "P20612",
+      "Gnat1",
+      "Guanine nucleotide-binding protein G(t) subunit alpha-1",
+      "named"
+     ],
+     [
+      "P50149",
+      "Gnat2",
+      "Guanine nucleotide-binding protein G(t) subunit alpha-2",
+      "named"
+     ],
+     [
+      "Q3V3I2",
+      "Gnat3",
+      "Guanine nucleotide-binding protein G(t) subunit alpha-3",
+      "named"
+     ],
+     [
+      "O70443",
+      "Gnaz",
+      "Guanine nucleotide-binding protein G(z) subunit alpha",
+      "named"
+     ],
+     [
+      "P62874",
+      "Gnb1",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(T) subunit beta-1",
+      "part"
+     ],
+     [
+      "P62880",
+      "Gnb2",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(T) subunit beta-2",
+      "named"
+     ],
+     [
+      "Q61011",
+      "Gnb3",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(T) subunit beta-3",
+      "named"
+     ],
+     [
+      "P29387",
+      "Gnb4",
+      "Guanine nucleotide-binding protein subunit beta-4",
+      "named"
+     ],
+     [
+      "P62881",
+      "Gnb5",
+      "Guanine nucleotide-binding protein subunit beta-5",
+      "named"
+     ],
+     [
+      "P63213",
+      "Gng2",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-2",
+      "part"
+     ],
+     [
+      "P63216",
+      "Gng3",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-3",
+      "named"
+     ],
+     [
+      "P50153",
+      "Gng4",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-4",
+      "named"
+     ],
+     [
+      "Q80SZ7",
+      "Gng5",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-5",
+      "named"
+     ],
+     [
+      "A0A3B2WD42",
+      "Gng5c",
+      "Guanine nucleotide-binding protein subunit gamma",
+      "named"
+     ],
+     [
+      "Q61016",
+      "Gng7",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-7",
+      "named"
+     ],
+     [
+      "P63078",
+      "Gng8",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-8",
+      "named"
+     ],
+     [
+      "Q9CXP8",
+      "Gng10",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-10",
+      "named"
+     ],
+     [
+      "P61953",
+      "Gng11",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-11",
+      "named"
+     ],
+     [
+      "Q9DAS9",
+      "Gng12",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-12",
+      "named"
+     ],
+     [
+      "Q9JMF3",
+      "Gng13",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-13",
+      "named"
+     ],
+     [
+      "J3QN97",
+      "Gng14",
+      "Guanine nucleotide-binding protein subunit gamma",
+      "named"
+     ],
+     [
+      "Q61012",
+      "Gngt1",
+      "Guanine nucleotide-binding protein G(T) subunit gamma-T1",
+      "named"
+     ],
+     [
+      "Q61017",
+      "Gngt2",
+      "Guanine nucleotide-binding protein G(I)/G(S)/G(O) subunit gamma-T2",
+      "named"
+     ],
+     [
+      "Q9EPB7",
+      "Gpr88",
+      "G protein-coupled receptor 88",
+      "named"
+     ],
+     [
+      "Q14BI2",
+      "Grm2",
+      "Metabotropic glutamate receptor 2",
+      "part"
+     ]
+    ],
+    "in_atlas": true,
+    "paxdb": {
+     "dataset": "M.musculus - Whole organism (Integrated)",
+     "unit": "ppm",
+     "items": [
+      [
+       "P18872",
+       "Gnao1",
+       90.3
+      ],
+      [
+       "P62874",
+       "Gnb1",
+       213.0
+      ],
+      [
+       "P63213",
+       "Gng2",
+       97.5
+      ],
+      [
+       "Q14BI2",
+       "Grm2",
+       1.53
+      ]
+     ],
+     "source": "gathered:mouse:paxdb"
+    }
+   }
   }
  ],
  "by_protein": {
+  "A0A087WP11": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
   "A0A0A6YW33": [
    [
     "ribosome",
@@ -34234,6 +41127,18 @@
   "A0A140T8T4": [
    [
     "ribosome",
+    "part by keyword"
+   ]
+  ],
+  "A0A1B0GSG7": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "A0A286YCV9": [
+   [
+    "kinesin",
     "part by keyword"
    ]
   ],
@@ -34249,6 +41154,24 @@
     "part by keyword"
    ]
   ],
+  "A0A8I4SYN6": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "A0ACM8Q246": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "A0ACM8Q8D7": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
   "A2ABV5": [
    [
     "mediator",
@@ -34261,9 +41184,105 @@
     "part"
    ]
   ],
+  "A2BFR3": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "B1AVY7": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "B7ZNG0": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "C0HKE1": [
+   [
+    "nucleosome",
+    "part"
+   ]
+  ],
+  "C0HKE2": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "C0HKE3": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "C0HKE4": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "C0HKE5": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "C0HKE6": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "C0HKE7": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "C0HKE8": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "C0HKE9": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "D3YXS5": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "E2JF22": [
+   [
+    "piezo",
+    "part"
+   ]
+  ],
+  "E9PUA5": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "E9PWZ3": [
    [
     "ribosome",
+    "part by keyword"
+   ]
+  ],
+  "E9PX57": [
+   [
+    "kinesin",
     "part by keyword"
    ]
   ],
@@ -34273,10 +41292,22 @@
     "named by a reviewed entry, by similarity"
    ]
   ],
+  "E9PZQ0": [
+   [
+    "ryanodine-receptor",
+    "part"
+   ]
+  ],
   "E9Q3G8": [
    [
     "nuclear-pore",
     "part"
+   ]
+  ],
+  "E9Q5G3": [
+   [
+    "kinesin",
+    "part by keyword"
    ]
   ],
   "F6YVP7": [
@@ -34289,6 +41320,48 @@
    [
     "nuclear-pore",
     "part"
+   ]
+  ],
+  "J3QNI4": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "J3QP08": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "K9J7E3": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "L0N7N1": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "L7MTW0": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "L7MU04": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "O08672": [
+   [
+    "kinesin",
+    "part by keyword"
    ]
   ],
   "O08740": [
@@ -34315,9 +41388,33 @@
     "part"
    ]
   ],
+  "O35066": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "O35071": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "O35134": [
    [
     "rna-polymerase-i",
+    "part by keyword"
+   ]
+  ],
+  "O35216": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "O35231": [
+   [
+    "kinesin",
     "part by keyword"
    ]
   ],
@@ -34363,6 +41460,18 @@
     "part"
    ]
   ],
+  "O88447": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "O88448": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "P00158": [
    [
     "complex-iii",
@@ -34385,6 +41494,18 @@
    [
     "complex-iv",
     "part"
+   ]
+  ],
+  "P02301": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "P02319": [
+   [
+    "nucleosome",
+    "part by keyword"
    ]
   ],
   "P03888": [
@@ -34441,10 +41562,40 @@
     "part"
    ]
   ],
+  "P0C0S6": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
   "P0DN34": [
    [
     "complex-i",
     "part"
+   ]
+  ],
+  "P10853": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "P10854": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "P10856": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "P11378": [
+   [
+    "nucleosome",
+    "part by keyword"
    ]
   ],
   "P11983": [
@@ -34507,6 +41658,12 @@
     "part by keyword"
    ]
   ],
+  "P18872": [
+   [
+    "g-protein-receptor",
+    "part"
+   ]
+  ],
   "P19253": [
    [
     "ribosome",
@@ -34537,6 +41694,12 @@
     "part"
    ]
   ],
+  "P27661": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
   "P28063": [
    [
     "proteasome",
@@ -34547,6 +41710,36 @@
    [
     "proteasome",
     "part"
+   ]
+  ],
+  "P28738": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "P28740": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "P28741": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "P33173": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "P33175": [
+   [
+    "kinesin",
+    "part by keyword"
    ]
   ],
   "P35979": [
@@ -34849,6 +42042,12 @@
     "part"
    ]
   ],
+  "P62806": [
+   [
+    "nucleosome",
+    "part"
+   ]
+  ],
   "P62814": [
    [
     "v-atpase",
@@ -34894,6 +42093,12 @@
   "P62862": [
    [
     "ribosome",
+    "part"
+   ]
+  ],
+  "P62874": [
+   [
+    "g-protein-receptor",
     "part"
    ]
   ],
@@ -34971,6 +42176,12 @@
     "part"
    ]
   ],
+  "P63213": [
+   [
+    "g-protein-receptor",
+    "part"
+   ]
+  ],
   "P63276": [
    [
     "ribosome",
@@ -34993,6 +42204,18 @@
    [
     "ribosome",
     "part"
+   ]
+  ],
+  "P68433": [
+   [
+    "nucleosome",
+    "part"
+   ]
+  ],
+  "P70696": [
+   [
+    "nucleosome",
+    "part by keyword"
    ]
   ],
   "P70700": [
@@ -35049,6 +42272,18 @@
     "part"
    ]
   ],
+  "P84228": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "P84244": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
   "P86048": [
    [
     "ribosome",
@@ -35065,6 +42300,12 @@
     "part by keyword"
    ]
   ],
+  "P97329": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "P97351": [
    [
     "ribosome",
@@ -35074,6 +42315,12 @@
   "P97461": [
    [
     "ribosome",
+    "part"
+   ]
+  ],
+  "P97473": [
+   [
+    "dicer",
     "part"
    ]
   ],
@@ -35107,6 +42354,18 @@
     "part"
    ]
   ],
+  "Q01853": [
+   [
+    "p97",
+    "part"
+   ]
+  ],
+  "Q14BI2": [
+   [
+    "g-protein-receptor",
+    "part"
+   ]
+  ],
   "Q14C51": [
    [
     "mitochondrial-ribosome",
@@ -35119,15 +42378,51 @@
     "part"
    ]
   ],
+  "Q3THW5": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
   "Q3UIU2": [
    [
     "complex-i",
     "part"
    ]
   ],
+  "Q3V300": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "Q5M8Q2": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q60575": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "Q61733": [
    [
     "mitochondrial-ribosome",
+    "part by keyword"
+   ]
+  ],
+  "Q61768": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "Q61771": [
+   [
+    "kinesin",
     "part by keyword"
    ]
   ],
@@ -35151,9 +42446,63 @@
     "part by keyword"
    ]
   ],
+  "Q64475": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q64478": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q64522": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q64523": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q64524": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q64525": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q6GSS7": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
   "Q6P6I6": [
    [
     "rna-polymerase",
+    "part by keyword"
+   ]
+  ],
+  "Q6P9L6": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "Q6PFD6": [
+   [
+    "kinesin",
     "part by keyword"
    ]
   ],
@@ -35199,6 +42548,12 @@
     "part"
    ]
   ],
+  "Q6ZWY9": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
   "Q78WZ7": [
    [
     "rna-polymerase-i",
@@ -35208,6 +42563,12 @@
   "Q791N7": [
    [
     "rna-polymerase-i",
+    "part by keyword"
+   ]
+  ],
+  "Q7M6Z4": [
+   [
+    "kinesin",
     "part by keyword"
    ]
   ],
@@ -35237,6 +42598,12 @@
     "part by keyword"
    ]
   ],
+  "Q80WE4": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "Q80X85": [
    [
     "mitochondrial-ribosome",
@@ -35258,6 +42625,12 @@
   "Q80ZS3": [
    [
     "mitochondrial-ribosome",
+    "part by keyword"
+   ]
+  ],
+  "Q8BFU2": [
+   [
+    "nucleosome",
     "part by keyword"
    ]
   ],
@@ -35303,10 +42676,22 @@
     "part"
    ]
   ],
+  "Q8C0N1": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "Q8C1S0": [
    [
     "mediator",
     "part"
+   ]
+  ],
+  "Q8CCK0": [
+   [
+    "nucleosome",
+    "part by keyword"
    ]
   ],
   "Q8CFI7": [
@@ -35325,6 +42710,42 @@
    [
     "condensin",
     "part"
+   ]
+  ],
+  "Q8CGP0": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q8CGP1": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q8CGP2": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q8CGP5": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q8CGP6": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "Q8CGP7": [
+   [
+    "nucleosome",
+    "part by keyword"
    ]
   ],
   "Q8JZS9": [
@@ -35381,6 +42802,12 @@
     "part"
    ]
   ],
+  "Q8R1M2": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
   "Q8R2L5": [
    [
     "mitochondrial-ribosome",
@@ -35390,6 +42817,12 @@
   "Q8R2U0": [
    [
     "nuclear-pore",
+    "part"
+   ]
+  ],
+  "Q8R418": [
+   [
+    "dicer",
     "part"
    ]
   ],
@@ -35441,6 +42874,12 @@
     "part"
    ]
   ],
+  "Q91W40": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "Q91WD1": [
    [
     "rna-polymerase-iii",
@@ -35451,6 +42890,12 @@
    [
     "complex-i",
     "part"
+   ]
+  ],
+  "Q91WD7": [
+   [
+    "kinesin",
+    "part by keyword"
    ]
   ],
   "Q91XE7": [
@@ -35611,6 +43056,18 @@
     "part by keyword"
    ]
   ],
+  "Q99PT9": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "Q99PW8": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "Q9CPP6": [
    [
     "complex-i",
@@ -35699,6 +43156,12 @@
    [
     "complex-iii",
     "part"
+   ]
+  ],
+  "Q9CQ70": [
+   [
+    "nucleosome",
+    "part by keyword"
    ]
   ],
   "Q9CQ75": [
@@ -36073,6 +43536,18 @@
     "part by keyword"
    ]
   ],
+  "Q9D2U9": [
+   [
+    "nucleosome",
+    "part"
+   ]
+  ],
+  "Q9D2Z8": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "Q9D338": [
    [
     "mitochondrial-ribosome",
@@ -36193,6 +43668,12 @@
     "part"
    ]
   ],
+  "Q9DBS5": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "Q9DC69": [
    [
     "complex-i",
@@ -36265,6 +43746,12 @@
     "named by a reviewed entry, citing publications"
    ]
   ],
+  "Q9EQW7": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "Q9ER88": [
    [
     "mitochondrial-ribosome",
@@ -36305,6 +43792,30 @@
    [
     "proteasome",
     "part"
+   ]
+  ],
+  "Q9QWT9": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "Q9QXL1": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "Q9QXL2": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
+  "Q9QZQ8": [
+   [
+    "nucleosome",
+    "part by keyword"
    ]
   ],
   "Q9R0X0": [
@@ -36349,6 +43860,12 @@
     "part"
    ]
   ],
+  "Q9WV04": [
+   [
+    "kinesin",
+    "part by keyword"
+   ]
+  ],
   "Q9Z0W3": [
    [
     "nuclear-pore",
@@ -36389,6 +43906,24 @@
    [
     "proteasome",
     "part"
+   ]
+  ],
+  "S4R1E0": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "S4R1G7": [
+   [
+    "nucleosome",
+    "part by keyword"
+   ]
+  ],
+  "S4R1M3": [
+   [
+    "nucleosome",
+    "part by keyword"
    ]
   ],
   "W4VSN7": [

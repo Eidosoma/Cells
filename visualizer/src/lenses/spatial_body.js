@@ -64,6 +64,8 @@ const PINNED_AT = 150;
 const WRAPS_UNDER = 664, WRAPPED_LOWER = 29;
 /** On a window narrower than this the page's controls take a second row, which ends this far under the bar (viewer.js, styles.js). */
 const TWO_ROWS_UNDER = 760, SECOND_ROW = 56;
+/** How far down the picture its own words are to start, in pixels, to stand clear of the bar and of the controls under it. */
+export const clearAtHead = (labels, stage) => (labels?.keepClear?.top || 0) + (stage.width < TWO_ROWS_UNDER ? SECOND_ROW : 0);
 /** What the picture, the legend and a panel all say of a model drawn (rule 11). */
 export const ILLUSTRATION = "An illustration, not recorded by the run";
 /**
@@ -1121,8 +1123,8 @@ export class BodyChoice {
   pin(notes, stage) {
     if (!this.id || !stage?.camera) return;
     // Clear of the cards on the left too, where the view keeps no room of its own for them (the stage's `cardsLeft`).
-    const { right = 0 } = stage.insets || {}, left = Math.max(stage.insets?.left || 0, stage.cardsLeft || 0), camera = stage.camera;
-    const x = left + (stage.width - left - right) / 2, clear = (this.view?.labels?.keepClear?.top || 0) + (stage.width < TWO_ROWS_UNDER ? SECOND_ROW : 0);
+    const right = Math.max(stage.insets?.right || 0, stage.edges?.right || 0), left = Math.max(stage.insets?.left || 0, stage.cardsLeft || 0), camera = stage.camera;
+    const x = left + (stage.width - left - right) / 2, clear = clearAtHead(this.view?.labels, stage);
     const tall = Math.max(0, ...notes.map((note) => (note.height || 0) + (typeof note.lift === "function" ? note.lift(note) : note.lift || 0)));
     const y = Math.max(PINNED_AT + (stage.width < WRAPS_UNDER ? WRAPPED_LOWER : 0), clear + tall + 2);
     const at = (this.pinnedAt ??= new T.Vector3());

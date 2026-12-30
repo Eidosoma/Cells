@@ -102,7 +102,7 @@ import { SpatialPlayer, neighbourSample, timelineRun } from "../spatial/playhead
 import { Lineup, lineupsOf } from "../spatial/lineup.js";
 import { RANGE_LIMIT, hasEnds, rangeOf } from "../spatial/range.js";
 import { ArmScene, boundsOf } from "./spatial_scene.js";
-import { BodyChoice, parseOwnId } from "./spatial_body.js";
+import { BodyChoice, clearAtHead, parseOwnId } from "./spatial_body.js";
 import { PathChoice, parsePath } from "./spatial_path.js";
 import { firstReads, undrawnShape } from "./spatial_kinds.js";
 import { colourChoices, scaleOf } from "./spatial_colour.js";
@@ -132,6 +132,7 @@ import { h, emit } from "../ui/dom.js";
 
 const MICRONS = { m: 1e6, mm: 1e3, um: 1, nm: 1e-3 };
 const RADIUS = 3.2; // the picture's units an arm's shapes reach from its centre
+const NOTE_LIFT = 10; // how far over their place the words that the numbers are invented stand, in pixels
 const GAP = RADIUS * 2.5; // from one arm's centre to the next's
 const FILL = 0.62; // how much of the screen's half height, or half width, the arms reach across in the opening view
 const CLOSEST = 1.5; // how near the camera may come to the middle of the picture, in the picture's units; nearer while a body model is drawn
@@ -1011,7 +1012,7 @@ export class SpatialLens {
   fitNotes() {
     if (!this.stage) return;
     this.noteRoom = this.noteRoomOf();
-    const { width = 0, insets = {}, cardsLeft = 0 } = this.stage ?? {}, free = Math.max(200, width - Math.max(insets.left || 0, cardsLeft) - (insets.right || 0) - 24);
+    const { width = 0, insets = {}, cardsLeft = 0 } = this.stage ?? {}, free = Math.max(200, width - Math.max(insets.left || 0, cardsLeft) - Math.max(insets.right || 0, this.stage?.edges?.right || 0) - 24);
     for (const tag of this.tags ?? []) {
       if (!String(tag.kind ?? "").includes("label-region") || !tag.element) continue;
       Object.assign(tag.element.style, { maxWidth: `${Math.round(free)}px`, whiteSpace: "normal", textAlign: "center" });
@@ -1067,7 +1068,10 @@ export class SpatialLens {
     if (!this.noteAt || !screen || !camera || !rig) return;
     camera.updateMatrixWorld();
     const depth = this.noteDepth.copy(rig.target).project(camera).z;
-    this.noteAt.set(screen[0], screen[1], depth).unproject(camera);
+    // Never above the room's head: in a low room (a phone held sideways, or a panel open on one) that place stood under the
+    // bar, and the words went from the picture.
+    const note = this.tags?.[0], head = clearAtHead(this.labels, this.stage) + (note?.height || 0) + NOTE_LIFT + 2;
+    this.noteAt.set(screen[0], Math.min(screen[1], 1 - (2 * head) / this.stage.height), depth).unproject(camera);
   }
 
   names() {
@@ -1076,7 +1080,7 @@ export class SpatialLens {
     // What the picture says of itself for as long as it shows: that the numbers are invented (rule 6).
     if (this.pkg?.example) {
       this.noteAt = new T.Vector3(0, this.noteRise(), 0); // above the picture, clear of the bar: the timeline stands below it
-      const note = this.labels.add({ text: this.pkg.example.says, anchor: this.noteAt, priority: 980, kind: "note label-region label-example", lift: 10 });
+      const note = this.labels.add({ text: this.pkg.example.says, anchor: this.noteAt, priority: 980, kind: "note label-region label-example", lift: NOTE_LIFT });
       note.boost = 1000;
       this.tags.push(note);
       this.placeNote();

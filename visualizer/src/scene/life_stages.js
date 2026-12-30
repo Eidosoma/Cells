@@ -17,6 +17,8 @@
 //   illustration(...)            the viewer's own plain change between two drawn stages;
 //   recordsPlayer(run, ...)      a saved run's records as the player of a span;
 //   journeyOf(species, ...)      the strip's one clock, for the page's one Player (src/replay/player.js);
+//   drawnLife(species), lifeClock(told)  the species' whole life drawn as one changing form (data/species/stages/lives.mjs,
+//                                asked for by its strip's Play or the address word `life=1`: lifeAsked, askLife), and its strip's clock;
 //   openingStage, stageFromAddress, stageToAddress, writeStage: the stage a species opens on, and `stage=`.
 //
 // The span's players keep the contract of the Experiments tab's Player: a clock with a start, an end and a
@@ -27,6 +29,7 @@
 import { SECONDS } from "../replay/player.js";
 import { REPRESENTATIONS } from "../layers/records.js";
 import { LADDER, cellTypesOf } from "./entries.js";
+import LIVES from "../../data/species/stages/lives.mjs";
 
 /** The levels a species may have, small to large (schema/SPECIES.md). */
 export const LEVEL_IDS = ["molecules", "cell", "tissue", "organ", "organism"];
@@ -59,6 +62,7 @@ export const OWN_PACE = 1;
 
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 const BLOCK_KEYS = new Set(["system", "times_after", "opens_on", "list", "spans"]);
+const LIFE_KEYS = new Set(["says", "ends", "modelled", "lasts_s", "stops", "phases", "sources"]), STOP_KEYS = new Set(["id", "at_s", "short", "label", "index", "age", "known", "drawn", "sources"]);
 const SYSTEM_KEYS = new Set(["id", "label", "short", "sources"]);
 const NAMING_KEYS = ["id", "order", "label", "short", "index", "time", "plain", "note", "sources"];
 const DRAWING_KEYS = ["levels", "ends_at", "no_further_levels", "cell", "capability_sources", "cell_type", "cell_types", "default_cell_type"];
@@ -774,6 +778,70 @@ export function journeyOf(species, passages = passagesOf(species), { plays = PLA
   };
 }
 
+// ------------------------------------------------------------------ a whole life, drawn as one changing form
+
+/** Whether an address's words (`location.search`) ask for the frog's life as one changing form. */
+export const lifeIn = (search) => new URLSearchParams(search).get("life") === "1";
+let asked = typeof location !== "undefined" && lifeIn(location.search);
+/** Whether that life is asked for: by the address the page was opened with, and from a press or a step of its history on by the page's own word, which a frame that keeps its address has too. */
+export const lifeAsked = () => asked;
+export const askLife = (on) => void (asked = Boolean(on));
+
+/** What a species says of its drawn life, where it is asked for and the species has one; else null. */
+export const drawnLife = (species, asked = lifeAsked()) => (asked && hasStages(species) ? LIVES[species.id] ?? null : null);
+
+/**
+ * What is wrong with a drawn life's words (data/species/stages/lives.mjs), each in a line; none where they are sound. Its words, how long it plays, its stops and its phases in their order, and the papers it rests on beside the
+ * species' own (`given`). It is an illustration and says so; what a saved run fills is a span, and has no place here.
+ */
+export function lifeProblems(life, given = {}) {
+  const out = [], wrong = (says) => (out.push(says), out);
+  if (!life || typeof life !== "object" || Array.isArray(life)) return wrong("a block: {says, ends, modelled, lasts_s, stops, phases, sources}");
+  for (const key of Object.keys(life)) if (!LIFE_KEYS.has(key)) wrong(`it has a key the contract does not give: ${key}`);
+  if (!text(life.says) || !/not a run/.test(life.says)) wrong("it says in its own words (says) that it is no run");
+  if (!text(life.ends)) wrong("it says (ends) that nothing smaller is drawn between its ends");
+  if (!text(life.modelled) || !/not a run/.test(life.modelled)) wrong("it says (modelled) that nothing of it is modelled");
+  if (!amount(life.lasts_s)) return wrong("lasts_s is how many seconds it plays");
+  const sources = { ...given, ...(life.sources ?? {}) }, rises = (list, key) => Array.isArray(list) && list.length > 1 && list.every((item, i) => isNumber(item?.[key]) && (!i || item[key] > list[i - 1][key]));
+  if (!rises(life.stops, "at_s") || life.stops[0].at_s !== 0 || life.stops.at(-1).at_s !== life.lasts_s) return wrong("its stops rise from 0 to lasts_s");
+  if (new Set(life.stops.map(({ id }) => id)).size !== life.stops.length) wrong("a stop is given twice");
+  for (const stop of life.stops) {
+    const at = `the stop ${stop.id}`;
+    for (const key of Object.keys(stop)) if (!STOP_KEYS.has(key)) wrong(`${at} has a key the contract does not give: ${key}`);
+    if (!(typeof stop.id === "string" && ID.test(stop.id)) || !text(stop.short) || !text(stop.label) || !Array.isArray(stop.known) || !stop.known.length || !stop.known.every(text)) wrong(`${at} has an id, a name (label), a short one and what is known of it (known)`);
+    if (stop.age !== undefined && !stop.sources?.length) wrong(`${at} gives an age and no source`);
+    for (const key of stop.sources ?? []) if (sources[key]?.class !== "permissive") wrong(`${at} cites ${JSON.stringify(key)}, which is not among its sources and the species', of the class permissive`);
+  }
+  if (!rises(life.phases, "to_s") || life.phases.at(-1).to_s !== life.lasts_s || !life.phases.every(({ now, of }) => text(now) && typeof of === "string")) wrong("its phases rise to lasts_s, each with its words (now, of)");
+  return out;
+}
+
+const LIFE_PACES = [0.25, 0.5, 1, 2, 4];
+
+/**
+ * The strip's clock of a drawn life, for a Player of its own: its time is the seconds it plays; its stops lie evenly on the track, whatever time lies between them, as
+ * they do on a strip of stages. No run is loaded by it, and no saved run's player ever is.
+ */
+export function lifeClock(told) {
+  const { stops, phases, lasts_s: end } = told, t = stops.map((stop) => stop.at_s), last = stops.length - 1, share = (v) => Math.min(1, Math.max(0, v));
+  const events = stops.map((stop) => ({ time: stop.at_s, label: stop.label, short: stop.short, says: [stop.label, stop.age].filter(Boolean).join(", "), kind: "stage", stage: stop.id, enterable: true }));
+  const place = (time) => { const i = Math.min(last - 1, Math.max(0, t.findLastIndex((at) => at <= time))); return share((i + share((time - t[i]) / (t[i + 1] - t[i]))) / last); };
+  const timeAt = (at) => { const x = share(at) * last, i = Math.min(last - 1, Math.floor(x)); return t[i] + (t[i + 1] - t[i]) * (x - i); };
+  const phaseAt = (time) => phases.find((phase) => time < phase.to_s - 1e-9) ?? phases.at(-1);
+  const read = (time) => { const { now, of } = phaseAt(time); return { now, of: of ? ` · ${of}` : "" }; };
+  const words = (pace) => { const amount = FRACTIONS.get(pace) || String(pace); return pace === 1 ? { short: "1× pace", phrase: "its own pace", says: "Its own pace: the whole life in a minute. The pace is the picture's: a life takes months" } : { short: `${amount}× pace`, phrase: `${amount} times its own pace`, says: `${amount} times its own pace` }; };
+  const timeBase = Object.freeze({ id: "life", speedsFor: () => [...LIFE_PACES], openingSpeed: () => 1, words, clock: (time) => read(time).now, length: () => `${stops.length} stages`, advance: null, place, timeAt, scale: () => "The track is the stages' order: each stage one step, whatever time lies between" });
+  return {
+    ...clockLike({ start: 0, end, t, timeBase, events }), told, stops, phaseAt, read,
+    placeOf: (id) => stops.find((stop) => stop.id === id)?.at_s ?? null,
+    stopAt: (time) => stops.find((stop) => Math.abs(stop.at_s - time) < 1e-6) ?? null,
+    /** The stop nearest on the strip. */
+    nearest: (time) => stops[Math.round(place(time) * last)],
+    /** The stop before or after a time. */
+    beside: (time, direction) => (direction > 0 ? t.find((at) => at > time + 1e-6) : t.findLast((at) => at < time - 1e-6)),
+  };
+}
+
 // ------------------------------------------------------------------ the address: `stage=`
 
 /** The address's key for the stage shown. It is kept with the species (`entry=`), and written only for a stage that is not the one the species opens on. */
@@ -795,6 +863,7 @@ export function stageFromAddress(value, species) {
   const id = typeof value === "string" ? value.trim() : "";
   const read = readStages(species);
   if (!read?.ok) return { stage: null, open: null };
+  if (drawnLife(species)?.stops.some((stop) => stop.id === id)) return { stage: id, open: null }; // every stop of a drawn life is drawn
   const stage = id ? read.byId.get(id) : null;
   if (stage && !stage.own && stage.missing !== undefined) return { stage: read.opensOn.id, open: stage.id };
   return { stage: stage ? stage.id : read.opensOn.id, open: null };
@@ -803,6 +872,7 @@ export function stageFromAddress(value, species) {
 /** The text `stage=` takes for a stage of the species, or null where nothing is written (the stage it opens on, a stage it cannot enter or does not have). */
 export function stageToAddress(species, id) {
   const read = readStages(species);
+  if (id !== read?.opensOn?.id && drawnLife(species)?.stops.some((stop) => stop.id === id)) return id;
   const stage = read?.ok ? read.byId.get(id) : null;
   return stage && (stage.own || stage.missing === undefined) && stage !== read.opensOn ? stage.id : null;
 }

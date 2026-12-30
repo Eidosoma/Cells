@@ -77,7 +77,7 @@ export class CatalyticNetwork {
     this.group = new THREE.Group();
     parent.add(this.group);
     const additive = (vertexShader, fragmentShader, uniforms) => {
-      const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, fog: false });
+      const material = new THREE.ShaderMaterial({ uniforms, vertexShader, fragmentShader, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendDst: THREE.OneFactor, toneMapped: false, fog: false });
       material.userData.noContact = true;
       return material;
     };
@@ -191,7 +191,7 @@ export class CatalyticNetwork {
     if (this.dark === Boolean(dark)) return;
     this.dark = Boolean(dark);
     for (const mesh of [this.nodes, this.links]) {
-      mesh.material.blending = dark ? THREE.AdditiveBlending : THREE.NormalBlending;
+      mesh.material.blending = dark ? THREE.CustomBlending : THREE.NormalBlending;
       mesh.material.needsUpdate = true;
     }
     this.uniforms.strength.value = dark ? 1 : 0.95;

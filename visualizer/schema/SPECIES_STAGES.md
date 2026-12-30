@@ -145,6 +145,51 @@ below is made up.
   records are), named regions on an outline and intervention sites. They are proposed, and a block
   that gives them is refused until this note takes them in.
 
+## A drawn life
+
+A species with stages may also have its whole life drawn as **one changing form**, played or drawn
+along the strip. It is an illustration from end to end. It is not a fill of a span, it is kept apart
+from the block above and from what a run fills, and no run is ever shown by it.
+
+- **Its way in** is Play on the strip of stages, which stands there for a species that has such a
+  life, where the page carries its shapes and no saved run fills a span. A press begins it at the
+  egg, from whatever stage, level or card the visitor stands at, and it plays. Before the press
+  nothing of it is made or fetched, and the strip's marks and words are the stages' own.
+- **Its way out** is the browser's Back, which gives back the stage, the eye and the card that stood
+  before the press, or "Back to stages": under the pace, and for a finger in the card that "What is
+  known" opens. At rest at the grown frog only the strip changes; else the stage it was begun from
+  stands again. Another species ends it.
+- **In the address** it is `life=1`, set by the press and taken away on the way out (`askLife`,
+  `src/scene/life_stages.js`); an address that has it opens the life's strip at its egg, or at the
+  stop `stage=` names, at rest. In a frame that keeps its address the page's own word holds.
+
+- **Its words** are `data/species/stages/lives.mjs`, by the species' id, held by `lifeProblems`
+  (`src/scene/life_stages.js`) and the stages' tests. They are not in the species file, so the scene
+  every visitor loads is as it was. `says` is what stands on the picture for as long as it moves or
+  shows a drawn moment, and must say that it is no run; `ends` is what the Scale card says there,
+  and `modelled` what stands beside the species' name: that nothing of it is modelled.
+- **`stops`**: `{id, at_s, short, label, index, age, known, drawn, sources}`, where the strip stops.
+  `at_s` is the second of the play, not a time of the animal's; the stops stand evenly on the strip.
+  `known` is what papers say, and every stop but the adult (the species file's own) cites them;
+  `age` is written only where a source gives it, and never without one; `drawn` is what of the
+  picture is the picture's choice. A stop may bear the id of a stage; one that does not (the hollow
+  ball, the tadpole with legs) is the life's own and is no stage of the species.
+- **`phases`**: `{to_s, now, of}`, the words under the strip while it plays.
+- **`sources`**: the papers it rests on beside the species' own, each with its licence and `class`.
+  Only `permissive` ones, as everywhere.
+- **The moments between** (the keys the form is drawn from) are `tools/lib/life_forms.mjs`: numbers of
+  this project's own for a body, a tail, fins, eyes and limbs, set by eye after the published
+  descriptions the words cite. No drawing, photograph or scan was traced, measured or copied. Each
+  names the stage of the standard table it is meant for (`nf`), which is a note and not a claim: for
+  NF 10 to about 30 the papers read here give words and almost no sizes. The build
+  (`tools/lib/life_files.mjs`) makes of them two files, `bodies/<species>-life.<grain>.bin`.
+- **Its size** at a moment is a source's where one is cited in that file (the egg, the dividing
+  ball, the swimming tadpole, the froglet, the adult) and the picture's between. Until the tadpole
+  feeds the living bulk is held at the egg's, since the embryo has no food but its yolk. Whole length and
+  snout to vent are never taken for each other.
+- It has a player of its own. What quiets the page for a saved run or a flux (no film light, no
+  haze, no motion of ours) asks for a run and is not set off by it.
+
 ## The strip
 
 - The strip is **the stages' order, evenly**: each stage one step, whatever time lies between, so
@@ -156,7 +201,7 @@ below is made up.
 - A visitor goes from one drawn stage to another by pressing its mark on the strip, or by the
   keyboard; the press makes the viewer's plain change (four seconds, the picture's choice). The
   strip is one clock (`journeyOf`), and **its play control shows only where a saved run fills a
-  span**: play then plays that run's span at the speed its replay opens at, and stops where it
+  span, or for a drawn life** (above), which is another strip's: over a span play plays that run's span at the speed its replay opens at, and stops where it
   ends. Playing the viewer's own change along the strip is built and held by the tests, and is
   switched off in the Scope view (`PLAIN_CHANGE_PLAYS` in `src/lenses/cell.js`) until the user has
   seen it. Its words never say "true speed". Every stretch and every layer
@@ -170,6 +215,7 @@ below is made up.
 stage that is not the one the species opens on. A named stage in an address opens that stage's card
 at the stage the species opens on; a stage the species does not have is passed over, and the next address written
 leaves it out. Choosing another species leaves the stage behind.
+With `life=1` the frog's address may also name a stop of its drawn life.
 
 ## What reads it
 

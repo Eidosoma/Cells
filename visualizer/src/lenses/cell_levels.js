@@ -454,7 +454,7 @@ export class CellFinery {
     const { lens } = this, cell = lens.cells[lens.sizeMode], moving = new Set([...cell.streams.flatMap((stream) => stream.drops), ...cell.signals]);
     const solid = new Set(zone.parts.filter((part) => !part.dim).flatMap((part) => part.materials.filter((plain) => plain.isMeshStandardMaterial && plain.userData.solidDepth && plain.userData.base > 0.9 && !plain.userData.jostle)));
     const list = [];
-    zone.root.traverse((object) => object.isMesh && object.visible && !moving.has(object) && solid.has(this.plainOf(object)) && list.push(object));
+    zone.root.traverse((object) => object.isMesh && object.visible && !moving.has(object) && solid.has(this.plainOf(object)) && !lens.living?.walks(this.plainOf(object)) && list.push(object));
     if (shade.casting?.length === list.length && shade.casting.every((object, index) => object === list[index])) return;
     shade.casting = list;
     zone.root.updateMatrixWorld(true);

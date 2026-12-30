@@ -818,6 +818,66 @@ test("a list that is not there or is no list refuses the package at once, asked 
   }, { id: "other" });
 });
 
+// ---- the page's own data (src/ui/viewer.js, loadScene): asked for once, and again where that one request was lost
+
+/** The page as it opens on its data file, whose asks are answered as `steps` say ("drop", "cut", a status; the data past them). */
+async function sceneAnswered(steps, fn, { plant = null } = {}) {
+  const asked = [], fetch = async (url, init) => {
+    asked.push(String(url));
+    const step = steps.shift() ?? "scene";
+    if (init?.signal?.aborted) throw init.signal.reason;
+    if (step === "drop") throw new TypeError("Failed to fetch");
+    if (step === "cut") return new Response(new ReadableStream({ pulls: 0, pull(controller) { this.pulls++ ? controller.error(new TypeError("network error")) : controller.enqueue(new TextEncoder().encode('{"meta"')); } }), { status: 200 });
+    return step === "scene" ? new Response(JSON.stringify({ meta: { of: "the map" } }), { status: 200 }) : new Response("", { status: step });
+  };
+  return inPage({ caches: cacheStorage(new Map()), fetch }, () => withDocument(async () => {
+    const page = Object.assign(Object.create(Viewer.prototype), { querySelector: () => null, getAttribute: () => "scene.json", uncovered: 0 });
+    page.about = { uncover: () => (page.uncovered += 1) }; // the site's cover, which stands over the page until it is put away
+    for (const name of ["fallback", "hint"]) page[name] = Object.assign(document.createElement("p"), { hidden: name === "fallback", replaceChildren(...nodes) { this.children = nodes; } });
+    const stop = new AbortController(), read = { scene: null, error: null };
+    // Planted: asked for once, as before this head.
+    if (plant === "asked once") page.loadScene = async (signal) => (await fetch("scene.json", { signal })).json();
+    read.promise = page.loadScene(stop.signal).then((scene) => (read.scene = scene), (error) => (read.error = error));
+    await turns();
+    const says = () => (page.fallback.hidden ? "" : page.fallback.children[0].textContent);
+    return fn({ page, read, asked, stop, says, offered: () => Boolean(byClass(page.fallback, "fallback-again") && !byClass(page.fallback, "fallback-again").hidden), press: () => byClass(page.fallback, "fallback-again").click() });
+  }));
+}
+
+test("the page's data: an ordinary opening asks for it once and says nothing; dropped once, or cut part way, it is asked for again by itself; dropped every time, the page says so and “Try again” brings it; a file not there, and an abort, are what they were (planted: asked for once)", async () => {
+  const scene = { meta: { of: "the map" } }, lost = "The map's data did not arrive.";
+  await sceneAnswered([], ({ page, read, asked, says }) => assert.deepEqual([read.scene, asked, says(), page.hint.hidden, page.uncovered], [scene, ["scene.json"], "", false, 0]));
+  for (const step of ["drop", "cut", 503])
+    await sceneAnswered([step], async ({ page, read, asked, says, offered }) => {
+      assert.deepEqual([read.scene, says(), offered(), page.hint.hidden, page.uncovered], [null, `${lost} Asking for it again…`, false, true, 1], String(step));
+      page.sceneWaits.retry(); // the pause cut short
+      await read.promise;
+      assert.deepEqual([read.scene, asked.length, says(), page.hint.hidden], [scene, 2, "", false], String(step));
+    });
+  await sceneAnswered(["drop", "drop", "drop", "drop"], async ({ page, read, asked, says, offered, press }) => {
+    for (let k = 0; k < 3; k += 1) {
+      page.sceneWaits.retry();
+      await turns();
+    }
+    assert.deepEqual([read.scene, read.error, asked.length, says(), offered()], [null, null, 4, lost, true]);
+    press();
+    await read.promise;
+    assert.deepEqual([read.scene, asked.length, says()], [scene, 5, ""]);
+    // Its work done, it says nothing more: words the page puts in the note later stay.
+    Object.assign(page.fallback, { hidden: false }).replaceChildren(document.createTextNode("another's words"));
+    page.sceneWaits.retry();
+    page.sceneWaits.end();
+    assert.deepEqual([says(), page.sceneWaits.listening], ["another's words", null]);
+  });
+  await sceneAnswered([404], ({ read, asked, says }) => assert.deepEqual([read.error?.message, asked.length, says()], ["scene.json: 404", 1, ""]));
+  await sceneAnswered(["drop"], async ({ page, read, asked, stop }) => {
+    stop.abort();
+    await read.promise;
+    assert.deepEqual([read.error?.name, asked.length, page.sceneWaits.size], ["AbortError", 1, 0]);
+  });
+  await sceneAnswered(["drop"], ({ read, says }) => assert.deepEqual([read.error?.message, says()], ["Failed to fetch", ""], "the planted ask is found"), { plant: "asked once" });
+});
+
 // ---- About's part on what this browser keeps (src/ui/about.js, KeptPart)
 
 const WORDS = JSON.parse(readFileSync(new URL("../data/site/about.json", import.meta.url), "utf8"));

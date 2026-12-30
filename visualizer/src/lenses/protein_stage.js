@@ -413,7 +413,7 @@ export class ProteinStage {
   /** Where its room begins and ends across the page: between the cards and the panel. */
   get sides() {
     const { width, insets, cardsLeft } = this.stage, narrow = width < NARROW;
-    return { left: narrow ? 12 : (width < 1100 ? 0 : cardsLeft || 0) + 20, right: width - (narrow ? 12 : (insets?.right || 0) + 20) };
+    return { left: narrow ? 12 : (width < 1100 ? 0 : cardsLeft || 0) + 20, right: width - (insets?.right || 0) - (narrow ? 12 : 20) };
   }
 
   /** A form added to what is drawn: `slot` its place beside the body, or null for the body itself; it grows out of `from`, or out of nothing. */

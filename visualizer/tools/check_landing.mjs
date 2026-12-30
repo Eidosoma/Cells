@@ -84,7 +84,10 @@ const landing = landingOf(cards);
 const FIRST = landing.bands[0];
 const LATER = landing.bands.slice(1);
 const ALL = landing.bands.flatMap((band) => band.cards.map((card) => card.id));
-const stillOfCard = new Map(cards.cards.flatMap((card) => (card.replay?.still ? [card.replay.still.light, card.replay.still.dark].filter(Boolean).map((file) => [`/${file}`, card.id]) : [])));
+// Each still's cards: two whose views draw the same picture name one file (since 30 December 2026), which each then asks for.
+const cardsOfStill = new Map();
+for (const card of cards.cards) for (const file of card.replay?.still ? [card.replay.still.light, card.replay.still.dark].filter(Boolean) : []) cardsOfStill.set(`/${file}`, [...(cardsOfStill.get(`/${file}`) || []), card.id]);
+const stillOfOne = (file, ids) => (cardsOfStill.get(file) || []).some((id) => ids.has(id));
 // The first words of a card's standing on its face: its `first`, else its words as the face starts them (after the card's
 // own question, where they open with it: the face asks it once, above).
 const firstWords = (card) => String(card.standing?.first || standingWords(card).face || "").slice(0, 32);
@@ -386,7 +389,7 @@ try {
       // The stills fetched are those near the screen of the first band's cards: none of a folded band's, none far below.
       const stills = await stillsNow();
       const firstIds = new Set(FIRST.cards.map((card) => card.id));
-      check(`${theme}: the stills near the screen are fetched, and none beyond and none of a folded band (${stills.filter((still) => still.shown).length} of ${stills.length})`, stills.every((still) => still.shown === still.near && firstIds.has(still.card)) && stillsAsked(from).length === stills.filter((still) => still.shown).length && stillsAsked(from).every((one) => firstIds.has(stillOfCard.get(one))), JSON.stringify([stillsAsked(from), stills.map((still) => [still.card, still.shown, still.near])]));
+      check(`${theme}: the stills near the screen are fetched, and none beyond and none of a folded band (${stills.filter((still) => still.shown).length} of ${stills.length})`, stills.every((still) => still.shown === still.near && firstIds.has(still.card)) && stillsAsked(from).length === stills.filter((still) => still.shown).length && stillsAsked(from).every((one) => stillOfOne(one, firstIds)), JSON.stringify([stillsAsked(from), stills.map((still) => [still.card, still.shown, still.near])]));
       check(`${theme}: each still is the one for the theme, with its size stated`, stills.filter((still) => still.shown).every((still) => still.file.includes(`.${theme}.`) && still.width > 0 && still.height > 0), JSON.stringify(stills.map((still) => still.file)));
       // The foot (where what has not run stands, and the revisions the cards read) stays under the folded bands.
       const foot = await evaluate(`(() => { const bands = [...${R}.querySelectorAll(".landing-band")]; const last = bands.at(-1).getBoundingClientRect().bottom; const lines = [${R}.querySelector(".landing-not-run"), ${R}.querySelector(".landing-built")].filter(Boolean); return { lines: lines.length, under: lines.every((el) => el.checkVisibility() && el.getBoundingClientRect().top >= last - 0.5), after: lines.every((el) => bands.every((band) => band.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING)) }; })()`);
@@ -428,7 +431,7 @@ try {
         const own = new Set(band.cards.map((card) => card.id));
         const stills = (await stillsNow()).filter((still) => own.has(still.card));
         const fetched = stillsAsked(before);
-        check(`${theme}: ${band.id}'s stills are asked for once shown and near the screen, and none beyond (${stills.filter((still) => still.shown).length} of ${stills.length})`, stills.every((still) => still.shown === still.near) && fetched.every((one) => own.has(stillOfCard.get(one))) && fetched.length === stills.filter((still) => still.shown).length, JSON.stringify([fetched, stills.map((still) => [still.card, still.shown, still.near])]));
+        check(`${theme}: ${band.id}'s stills are asked for once shown and near the screen, and none beyond (${stills.filter((still) => still.shown).length} of ${stills.length})`, stills.every((still) => still.shown === still.near) && fetched.every((one) => stillOfOne(one, own)) && fetched.length === stills.filter((still) => still.shown).length, JSON.stringify([fetched, stills.map((still) => [still.card, still.shown, still.near])]));
         const shut = await pressControl(band.id, false);
         const after = (await bandsNow()).find((item) => item.id === band.id);
         check(`${theme}: a second press folds them again ("${controlOf(band).says}"), out of sight and out of reach`, shut && after.control.expanded === "false" && after.hidden && after.display === "none" && after.shown.length === 0 && after.control.says === controlOf(band).says, JSON.stringify(after));
@@ -463,9 +466,10 @@ try {
         const small = await smallControls();
         check(`${theme}: open, on a phone every control on the landing can be pressed with a thumb (44 px or more)`, !small.length, JSON.stringify(small.slice(0, 6)));
       }
-      const doubled = stillsAsked(from).filter((one, n, all) => all.indexOf(one) !== n);
+      // Once for each card that names it: the server here lets a browser keep no picture, so a second card of the same still asks again.
+      const doubled = [...new Set(stillsAsked(from))].map((one) => [one, stillsAsked(from).filter((file) => file === one).length]).filter(([one, times]) => times > (cardsOfStill.get(one) || []).length);
       const near = (await stillsNow()).filter((still) => still.near && !still.shown);
-      check(`${theme}: every still near the screen has come, each fetched once, and each of a band that was shown`, !doubled.length && !near.length, JSON.stringify({ doubled, near: near.map((still) => still.card) }));
+      check(`${theme}: every still near the screen has come, each fetched once (one that two cards share, once by each: this server lets a browser keep none), and each of a band that was shown`, !doubled.length && !near.length, JSON.stringify({ doubled, near: near.map((still) => still.card) }));
       check(`${theme}: no console error`, !errorsNow().length, errorsNow().join(" | "));
       await bring(controlEl(LATER[0].id));
       await until(STILLS_SETTLED, 10000);

@@ -1,0 +1,326 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; y from the part dicer-1's centre to the part rna's; x the whole's longest axis made square to y (the next one if the longest runs along y); z = x × y",
+ "measured": {
+  "8DFV": {
+   "entry": "8DFV",
+   "title": "Structural Basis of MicroRNA Biogenesis by Dicer-1 and Its Partner Protein Loqs-PB - complex IIa",
+   "method": "ELECTRON MICROSCOPY",
+   "resolution_A": "3.06",
+   "left_out": [],
+   "whole": {
+    "atoms": 16700,
+    "axes": [
+     [
+      -0.5723,
+      0.82,
+      0.0
+     ],
+     [
+      0.8173,
+      0.5704,
+      0.0818
+     ],
+     [
+      0.0671,
+      0.0468,
+      -0.9966
+     ]
+    ],
+    "across_nm": [
+     17.7,
+     10.3,
+     6.4
+    ],
+    "farthest_nm": [
+     15.5,
+     11.7,
+     8.9
+    ],
+    "middle_98_percent_nm": [
+     13.8,
+     9.8,
+     6.6
+    ],
+    "radius_of_gyration_nm": 4.8
+   },
+   "frame": {
+    "from": "dicer-1",
+    "to": "rna",
+    "between_centres_nm": 2.8
+   },
+   "parts": {
+    "dicer-1": {
+     "by": "entities",
+     "ids": [
+      "1"
+     ],
+     "atoms": 13422,
+     "centre_nm": [
+      -0.4,
+      -0.48,
+      0.03
+     ],
+     "axes": [
+      [
+       -0.5463,
+       0.8374,
+       0.0184
+      ],
+      [
+       0.8249,
+       0.534,
+       0.1856
+      ],
+      [
+       0.1456,
+       0.1165,
+       -0.9825
+      ]
+     ],
+     "across_nm": [
+      17.7,
+      9.0,
+      6.8
+     ],
+     "farthest_nm": [
+      15.5,
+      10.1,
+      8.8
+     ],
+     "radius_of_gyration_nm": 4.7
+    },
+    "rna": {
+     "by": "entities",
+     "ids": [
+      "2"
+     ],
+     "atoms": 1266,
+     "centre_nm": [
+      -0.4,
+      2.31,
+      0.03
+     ],
+     "axes": [
+      [
+       -0.1289,
+       0.9618,
+       0.2415
+      ],
+      [
+       0.9847,
+       0.1529,
+       -0.0837
+      ],
+      [
+       -0.1174,
+       0.227,
+       -0.9668
+      ]
+     ],
+     "across_nm": [
+      10.8,
+      2.6,
+      2.4
+     ],
+     "farthest_nm": [
+      9.3,
+      2.5,
+      2.9
+     ],
+     "radius_of_gyration_nm": 2.55
+    },
+    "loquacious": {
+     "by": "entities",
+     "ids": [
+      "3"
+     ],
+     "atoms": 2012,
+     "centre_nm": [
+      2.96,
+      1.74,
+      -0.25
+     ],
+     "axes": [
+      [
+       0.7532,
+       -0.6462,
+       0.1227
+      ],
+      [
+       0.0561,
+       0.2491,
+       0.9669
+      ],
+      [
+       -0.6554,
+       -0.7214,
+       0.2239
+      ]
+     ],
+     "across_nm": [
+      20.4,
+      3.5,
+      3.3
+     ],
+     "farthest_nm": [
+      14.0,
+      4.2,
+      4.3
+     ],
+     "radius_of_gyration_nm": 4.69
+    }
+   },
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "Endoribonuclease Dcr-1",
+     "atoms": 13422,
+     "centre_nm": [
+      -0.4,
+      -0.48,
+      0.03
+     ],
+     "axes": [
+      [
+       -0.5463,
+       0.8374,
+       0.0184
+      ],
+      [
+       0.8249,
+       0.534,
+       0.1856
+      ],
+      [
+       0.1456,
+       0.1165,
+       -0.9825
+      ]
+     ],
+     "across_nm": [
+      17.7,
+      9.0,
+      6.8
+     ],
+     "farthest_nm": [
+      15.5,
+      10.1,
+      8.8
+     ],
+     "radius_of_gyration_nm": 4.7
+    },
+    {
+     "chain": "E",
+     "entity": "2",
+     "description": "RNA (60-MER)",
+     "atoms": 1266,
+     "centre_nm": [
+      -0.4,
+      2.31,
+      0.03
+     ],
+     "axes": [
+      [
+       -0.1289,
+       0.9618,
+       0.2415
+      ],
+      [
+       0.9847,
+       0.1529,
+       -0.0837
+      ],
+      [
+       -0.1174,
+       0.227,
+       -0.9668
+      ]
+     ],
+     "across_nm": [
+      10.8,
+      2.6,
+      2.4
+     ],
+     "farthest_nm": [
+      9.3,
+      2.5,
+      2.9
+     ],
+     "radius_of_gyration_nm": 2.55
+    },
+    {
+     "chain": "K",
+     "entity": "3",
+     "description": "Loquacious, isoform B",
+     "atoms": 2012,
+     "centre_nm": [
+      2.96,
+      1.74,
+      -0.25
+     ],
+     "axes": [
+      [
+       0.7532,
+       -0.6462,
+       0.1227
+      ],
+      [
+       0.0561,
+       0.2491,
+       0.9669
+      ],
+      [
+       -0.6554,
+       -0.7214,
+       0.2239
+      ]
+     ],
+     "across_nm": [
+      20.4,
+      3.5,
+      3.3
+     ],
+     "farthest_nm": [
+      14.0,
+      4.2,
+      4.3
+     ],
+     "radius_of_gyration_nm": 4.69
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "Endoribonuclease Dcr-1",
+     "copies": 1,
+     "sequence_length": 2249,
+     "residues_modelled_per_copy": 1664.0,
+     "modelled_share": 0.74,
+     "atoms_per_modelled_residue": 8.07
+    },
+    {
+     "entity": "2",
+     "description": "RNA (60-MER)",
+     "copies": 1,
+     "sequence_length": 60,
+     "residues_modelled_per_copy": 60.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 21.1
+    },
+    {
+     "entity": "3",
+     "description": "Loquacious, isoform B",
+     "copies": 1,
+     "sequence_length": 465,
+     "residues_modelled_per_copy": 253.0,
+     "modelled_share": 0.544,
+     "atoms_per_modelled_residue": 7.95
+    }
+   ]
+  }
+ }
+}

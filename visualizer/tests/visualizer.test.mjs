@@ -11,7 +11,7 @@ import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import os from "node:os";
-import { buildPage, ROOT, THREE_CDN, DEFAULT_SCENE } from "../tools/lib/build_page.mjs";
+import { buildPage, ROOT, THREE_CDN, threeBeside, DEFAULT_SCENE } from "../tools/lib/build_page.mjs";
 import { validate, SceneModel } from "../src/scene/model.js";
 import * as THREE from "../src/three.js";
 import { UPPER } from "../src/lenses/protein_parts.js";
@@ -718,7 +718,7 @@ test("the page builds and loads scripts only from allowed hosts", async () => {
   const page = await buildPage();
   assert.ok(page.startsWith("<title>"), "the title must come first");
   assert.ok(!/<!doctype|<html|<body/i.test(page), "the artifact service adds the document around the page");
-  assert.ok(page.includes(THREE_CDN));
+  for (const file of threeBeside(THREE_CDN)) assert.match(page, new RegExp(`^import [^;]*"${file}";$`, "m"), "every file of three.js is asked for by the page itself, so that none waits for another");
   const allowed = [/^https:\/\/cdnjs\.cloudflare\.com\//, /^https:\/\/fonts\.googleapis\.com\//];
   for (const [, url] of page.matchAll(/(?:src|href)="(https?:\/\/[^"]+)"/g)) {
     assert.ok(allowed.some((pattern) => pattern.test(url)), `not an allowed host: ${url}`);

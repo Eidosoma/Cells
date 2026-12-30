@@ -19,18 +19,35 @@
 import * as THREE from "../../three.js";
 import { seeded } from "./geometry.js";
 import { SPOT, PUMP, CHANNEL } from "../cell_layout.js";
+import { MANY, nucleoidOf, proteinsInMany, slabOf, wantedIn } from "./proteins_many.js";
+import { crowdOn } from "./proteins_crowd.js";
 
 /** How wide a protein of so many residues is drawn, in nanometres: a ball of its volume, at 110 Da a residue and 1.21 Å³ a dalton (textbook figures). */
 export const acrossOf = (residues) => 2 * Math.cbrt((3 * residues * 110 * 1.21e-3) / (4 * Math.PI));
 /** Which kinds stand in the membrane's ring: those the species' shelves place in it or on its outer face. One whose side is not known is placed inside. */
 export const inMembrane = (side) => side === "in" || side === "outside";
 /** How far a ribosome's middle may stand above the cut, as a share of its reach: higher, it would hide the slice it stands in. */
-const PROUD = 0.35;
+export const PROUD = 0.35;
 const PROUD_LUMP = 0.8; // how far a ribosome's lumps stand out from its measured ellipsoids, in nanometres: its neighbours leave them that room
 
-const turned = (random) => new THREE.Quaternion().setFromEuler(new THREE.Euler(random() * Math.PI * 2, random() * Math.PI * 2, random() * Math.PI * 2));
+export const turned = (random) => new THREE.Quaternion().setFromEuler(new THREE.Euler(random() * Math.PI * 2, random() * Math.PI * 2, random() * Math.PI * 2));
 
 // ------------------------------------------------------------------ the two surfaces
+
+const rounds = new Map();
+/** The points of a ball as three.js counts an icosahedron's (`detail`), and its faces. three.js gives each face points of its own: those at one place are one here. Made once for each `detail`. */
+function round(detail) {
+  if (rounds.has(detail)) return rounds.get(detail);
+  const from = new THREE.IcosahedronGeometry(1, detail).attributes.position, places = new Map(), points = [], index = [];
+  for (let at = 0; at < from.count; at++) {
+    const way = new THREE.Vector3().fromBufferAttribute(from, at).normalize(), key = way.toArray().map((value) => Math.round(value * 1e4)).join();
+    if (!places.has(key)) places.set(key, points.push(way) - 1);
+    index.push(places.get(key));
+  }
+  const ball = { points, index };
+  rounds.set(detail, ball);
+  return ball;
+}
 
 /**
  * A ball with lumps on it, `detail` as three.js counts an icosahedron's: every point pushed out by the lumps near it, joined by
@@ -45,13 +62,7 @@ function lumpy(seed, detail, { count, high, tight, broad = 0 }) {
   }
   for (let i = 0; i < 6; i++) lumps.push([new THREE.Vector3(random() - 0.5, random() - 0.5, random() - 0.5).normalize(), broad * (0.6 + random() * 0.8), 3]);
   const reachAt = (way) => lumps.reduce((sum, [axis, height, narrow]) => sum + height * Math.exp((way.dot(axis) - 1) * narrow), 1);
-  // three.js gives each face points of its own: those at one place become one.
-  const from = new THREE.IcosahedronGeometry(1, detail).attributes.position, places = new Map(), points = [], index = [];
-  for (let at = 0; at < from.count; at++) {
-    const way = new THREE.Vector3().fromBufferAttribute(from, at).normalize(), key = way.toArray().map((value) => Math.round(value * 1e4)).join();
-    if (!places.has(key)) places.set(key, points.push(way.multiplyScalar(reachAt(way))) - 1);
-    index.push(places.get(key));
-  }
+  const { points: ways, index } = round(detail), points = ways.map((way) => way.clone().multiplyScalar(reachAt(way)));
   let volume = 0;
   for (let at = 0; at < index.length; at += 3) volume += points[index[at]].dot(new THREE.Vector3().crossVectors(points[index[at + 1]], points[index[at + 2]])) / 6;
   const size = Math.cbrt((4 * Math.PI) / 3 / volume), geometry = new THREE.BufferGeometry();
@@ -80,9 +91,12 @@ export const globules = (detail = GLOBULE) => [11, 12, 13].map((seed) => finerWi
 /**
  * A ribosome's two subunits as its species' file measures them (cell_structures.js, measuredSubunits), a little uneven so that
  * they do not stand smooth among the proteins: along each of its own three axes each is as wide as the measure to the last digit.
+ * `few`: with few faces, for hundreds of them.
  */
-export const unevenSubunits = (shape, scale, detail = SUBUNIT) =>
-  Object.fromEntries(["large", "small"].map((name, which) => [name, finerWith(subunit(shape[name], 31 + which, scale, detail), () => subunit(shape[name], 31 + which, scale, FINER.subunit))]));
+export function unevenSubunits(shape, scale, few = false) {
+  const [detail, fine] = few ? [GLOBULE, 3] : [SUBUNIT, FINER.subunit]; // 180 triangles, and 320 above Standard
+  return Object.fromEntries(["large", "small"].map((name, which) => [name, finerWith(subunit(shape[name], 31 + which, scale, detail), () => subunit(shape[name], 31 + which, scale, fine))]));
+}
 
 function subunit({ across_nm, axes, centre_nm }, seed, scale, detail) {
   const geometry = lumpy(seed, detail, { count: 70, high: 0.07, tight: 48, broad: 0.03 });
@@ -123,17 +137,29 @@ function measured(shape, nm, { position, turn }) {
 
 /**
  * The ribosomes the slab touches: of the cell's count, as many as have their middle within the slab or no farther from it than a
- * ribosome reaches. No two meet. One that would stand more than PROUD of its reach above the cut is set lower, among the rest.
+ * ribosome reaches. No two meet. One that would stand more than PROUD of its reach above the cut is set lower, among the rest. Where the file
+ * says that they keep outside the chromosome's region (`kinds.nucleoid`), they do, the cell's count then all beyond it.
  */
 export function* ribosomesTouched(env, count, reach) {
   const { nm, slab, body, outline, inside, cut } = env, random = seeded(77), placed = [];
-  const wanted = Math.round((count * body.section * (slab + 2 * reach)) / body.volume);
+  const core = env.parts.proteins.kinds.nucleoid?.outside.includes("ribosomes") ? nucleoidOf(env) : null, section = body.section - (core?.section(cut - slab / 2) ?? 0), volume = body.volume - (core?.volume ?? 0);
+  const wanted = Math.round((count * section * (slab + 2 * reach)) / volume), apart = 2 * reach;
+  const alone = (position) => {
+    for (const { position: other } of placed) if (Math.abs(other.x - position.x) <= apart && other.distanceTo(position) <= apart) return false;
+    return true;
+  };
   for (let guard = 0; placed.length < wanted && guard < wanted * 4000; guard++) {
     const position = new THREE.Vector3((random() * 2 - 1) * outline.widest, cut + PROUD * reach - random() * (slab + (1 + PROUD) * reach), (random() * 2 - 1) * outline.apothem);
-    if (inside(position) > reach + (env.membraneNm / 2) * nm && placed.every((other) => other.position.distanceTo(position) > 2 * reach)) placed.push({ position, turn: turned(random) });
+    if (!core?.holds(position) && inside(position) > reach + (env.membraneNm / 2) * nm && alone(position)) placed.push({ position, turn: turned(random) });
     if (guard % 100 === 0) yield;
   }
   return { placed, wanted };
+}
+
+/** As many ribosomes as the slab is filled at the density of: the file's count in the cell drawn, or as its proteins' own count says (`ribosomal.drawn`), in the cell that was counted. */
+export function ribosomesAt(env, given) {
+  const own = env.parts.proteins.kinds.ribosomal;
+  return own?.drawn === "median" ? (own.median * env.body.volume) / env.nm ** 3 / slabOf(env).volume : given;
 }
 
 /** What stands in the membrane's edge where the slab's ring runs, as balls: the pumps' lobes and the channels' walls (surface.js). */
@@ -223,10 +249,24 @@ export const jobsShow = (lens) => lens.colourBy === "biology" && !lens.flux?.flo
 
 /**
  * Draw the slab's proteins, and hand back what the page says of them. `env` is what the structures' builder knows of the cell
- * (cell_structures.js), `ribosomes` what ribosomesTouched gave.
+ * (cell_structures.js), `ribosomes` what ribosomesTouched gave. Where there are tens of thousands and `env.later` says so, they are left out of what is
+ * drawn now: `coming` then holds the pieces (core/making.js) that place them and say how many stand; it is gone once they do.
  */
 export function* drawProteins(env, ribosomes) {
   const { ctx, parts, nm, slab } = env, { count, membrane = 0, kinds } = parts.proteins;
+  if (wantedIn(env, kinds) >= MANY) {
+    const part = crowdOn(ctx.proteins([], []), kinds, env), crowd = { part, ribosomes, count, inMembrane: membrane, kinds, depth: slab / nm, held: 0, many: { machines: kinds.together ?? [] } };
+    const placing = (function* () {
+      const made = yield* proteinsInMany(env, kinds, ribosomes, inTheEdge(env));
+      yield* part.fill(made);
+      delete crowd.coming;
+      Object.assign(crowd, { wanted: Object.values(made.wanted).reduce((total, value) => total + value, 0), loose: made.count, kindsDrawn: new Set(made.kind).size, many: made });
+    })();
+    if (env.later) return Object.assign(crowd, { coming: placing });
+    yield* placing;
+    part.grow(true);
+    return crowd;
+  }
   const shapes = globules(), reach = Math.max(...shapes.map(reachOf));
   yield;
   const crowd = yield* proteinsByKind(env, kinds, ribosomes.placed.map((item) => measured(env.ribosome, nm, item)), reach);

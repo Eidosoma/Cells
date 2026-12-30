@@ -1787,3 +1787,45 @@ One small push over the thirty-third head. It needs a gate and a merge, and no d
   - The crowded protein shelves of two species: a Chrome that has just started drops what it is loading, the page asks again and gets it, and the shelves' check took the lost request's 0 bytes for the file's size. Head 33 failed the same row once in the runs beside this one. The row now takes the size of the request that arrived, and still counts every request by its name. Both passed after it.
   - The gathering of a family's machine: the page had not started within 20 seconds, with no error reported. It passed all four times it was run again. The cause is not established. What fits is the same drop by Chrome, of three.js or the page's script: with that one request lost on purpose the page stays empty and says nothing, in the check's own page and on the site. That is older than this head, and not mended here.
   - Found on the way, also older and not mended here: on the site the page's data file (`scene.json`) is asked for once, and when that request is lost the page says "The map's data could not be read" and stays so. Both are listed for the next head.
+
+### The thirty-fifth head: a living cell, the frog's life, more machines and three.js 0.188, 30 December 2026
+
+One push over the thirty-fourth head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`. No engine file, no law, no status and no saved run changes; what the page says of the engine is as it was.
+
+**The gate needs `npm ci` in `visualizer/`**: `package.json` and its lock now name three.js 0.188.0 (it was 0.170.0). `package.json` is on the watched list. With the old package in place the page refuses to be built, on purpose.
+
+**What it holds**
+
+- **three.js 0.188, in the light of its 0.170** (`docs/FLUX_AND_LOOK.md`, "Whose light it is"; `src/core/settled/`, with three.js's own licence beside it). The parts of 0.170 that decide the pictures are kept as they were, so that no view changed with the library.
+- **Machines and shelves at High and Film ask far less of the card** (`src/core/fine_shade.js`, `shadow_patches.js`). A machine near by at Film, in a picture of 3,024 by 1,720, takes 3.7 ms of a server's card where it took 9.1; at High 1.6 where it took 3.1.
+- **Machines**: 28 more shapes measured from Protein Data Bank entries, on eight benches (`data/catalogue/`). A machine that is pressed now stands in the middle of the room its card leaves.
+- ***E. coli* to scale is filled with its own proteins by kind** (`docs/ECOLI.md`, "Its proteins, counted"): some 64,500 in the slab under the cut, from one paper's openly licensed copies per cell, set beside two others on the page. An address that opens it shows the cell first and its proteins after it.
+- **The frog's life as one changing form** (`docs/XENOPUS.md`), from a Play on the frog's strip of stages. It is an illustration and says so on the picture; nothing of it is fetched or made before the press.
+- **A living cell, only by `living=1` in the address** (`docs/FLUX_AND_LOOK.md`, "A living cell, by its address"): what is loose walks as heat drives it, at measured paces. It says on the page that it is an illustration and no run of Cells. Without the word the page is as it was.
+- **Phones**: cards, panels, strips and the List keep clear of one another, of a phone's camera and of its foot line.
+
+**Shared files it changes**: `src/three.js`, sixteen files of `src/core/` (`stage.js`, `passes.js`, `making.js` among them), `src/ui/viewer.js`, `styles.js`, `timeline.js`; in the tools `lib/build_page.mjs`, `lib/species.py`, `stage_site.mjs`, `serve.mjs` and most of the browser's checks.
+
+**For the gate to know**
+
+- `tools/check_look.mjs` reads the new contact shade's steps, and its rows on that shade changed with it. `tools/check_shelves.mjs` plants its late frame in another way: with 0.188 a frame that draws a shadow no longer uses up the count of the next one, so that the old plant changed nothing.
+- `stage.settled` is false while anything is still waited for (it was true while proteins were on their way). Only the checks read it.
+- The page's own bound in `tools/references/fetches.json` went from 7.85 to 9.17 MB, a tenth above the 8.34 MB measured, on purpose. A staged release holds 510 of at most 511 files.
+- Three of its commits carry the name of a public human cell line, which the scan's "any commit" row counts (4): `1fb92738e`, in a cited paper's title, and `1bb7a221a` and `4a28e203f`, in a sentence on a cited paper's count. It stands in no line that the merge would add.
+
+**How it was checked.** The code head is `5db049cca`; what comes after it is this note.
+
+- **The whole browser release set at `33ed18f3b`**, on the script as visitors get it, all of it drawn on the graphics card of a loaded machine: 132 of 135 scenarios at the first run, 4,191 of 4,193 checks. The other three pass now:
+  - The crowded shelves of two species: the row's planted fault no longer made a fault, since three.js 0.188 mended its cause (above). The real picture had passed. With the new plant both pass, 40 of 40.
+  - The flux loop's page had not started within six minutes, with no error reported. It passed three times of three when run again. It waits for the view alone, before anything of this head could hold it. What fits is the drop by a Chrome that has just started, told of under the thirty-fourth head; it is not established, and not mended here.
+- **After that head** five files changed: the frog's film (`life_play.js`: pressed before the page's own step up to High, it waits on its whole egg for it), two checks, and the words on the living cell in a comment and a document. The two scenarios of life stages ran again at the code head, 157 of 157, with two new rows; each was seen to fail on the code that had its fault.
+- **The Node release set at `e336eb178`**: 1,322 rows in 94 files, 1,316 passed, none failed, 6 not run, the same six as at head 34. The 30 files that the change after it calls for, again at the code head: 599 rows, 593 passed, none failed, the same six not run.
+- **The files of rows that read the engine, against main's own engine at `0e0912284`**, merged on trial with this head at `54a41df2e` (the frog's film, one check and words came after): 456 rows, 449 passed, none failed, 7 not run.
+- **The site's check on the release staged from the code head**: 278 of 278, two rows more than at head 34.
+- **Pictures against head 34, at Standard and at Film**, 87 views at each (50 of those at Standard at `e9b44acc2`, the others at the code head). Cells in both Sizes, their molecules, tissues, organs, whole bodies, Engine, Laws and Experiments have the same 3D picture to the pixel, but for one pixel off by 1 of 255 at Film, and one close-up of a machine off by at most 2 of 255 at Standard. What differs: *E. coli* to scale; the Machines tab; at Film the Proteins shelves, by the faster shade; the frog's strip of stages, which has its Play; and the buttons on the Laws page, which no longer lie over its line on how to zoom.
+- **Presses against head 34 at Standard**: 960 places in each of 54 views of the cells, their molecules and the ways between them. Another thing is picked at 132 of 51,840, all of them in *E. coli* to scale. Against the lane's own state with the same proteins and three.js 0.170 none of 6,720 differs there.
+- **Times**, head 34 and the code head in turn on one card of a busy machine, middles of 14 openings at a window of 1440 by 900: the page as it opens 3.28 and 3.08 s, *E. coli*'s cell 3.06 and 2.83 s: no slower, within what the rounds differ by.
+
+**Not checked**: Safari and Firefox, a real phone, a slow line; and in a browser, the centring of a machine that is under the magnifier (a Node row holds it).
+
+**For a later head**: `written()` in `src/lenses/shelves_view.js` moves three.js's count of frames on, which 0.188 no longer needs.

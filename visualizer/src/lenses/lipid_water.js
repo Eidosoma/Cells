@@ -194,7 +194,7 @@ export class Water {
     const plane = new THREE.PlaneGeometry(1, 1, 1, 1).translate(0, 0.5, 0);
     plane.setAttribute("aShaft", new THREE.InstancedBufferAttribute(new Float32Array(SHAFTS * 2), 2));
     this.shaftUniforms = { uShaft: u.shaft, uTime: u.time, uStrength: { value: 0.16 } };
-    this.shafts = new THREE.InstancedMesh(plane, new THREE.ShaderMaterial({ uniforms: this.shaftUniforms, vertexShader: SHAFT_VERTEX, fragmentShader: SHAFT_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, side: THREE.DoubleSide, toneMapped: false }), SHAFTS);
+    this.shafts = new THREE.InstancedMesh(plane, new THREE.ShaderMaterial({ uniforms: this.shaftUniforms, vertexShader: SHAFT_VERTEX, fragmentShader: SHAFT_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendDst: THREE.OneFactor, fog: false, side: THREE.DoubleSide, toneMapped: false }), SHAFTS);
     this.shafts.frustumCulled = false;
     this.shafts.renderOrder = 5;
     const random = stream(611);
@@ -211,7 +211,7 @@ export class Water {
     motes.setAttribute("position", new THREE.BufferAttribute(new Float32Array(MOTES.wide * 3), 3));
     motes.setAttribute("aSeed", new THREE.BufferAttribute(seeds, 4));
     this.moteUniforms = { uTime: u.time, uMote: u.mote, uSize: { value: 0.05 }, uScale: { value: 900 }, uAlpha: { value: 0.5 }, uCentre: { value: new THREE.Vector3() }, uBox: { value: new THREE.Vector3(26, 16, 26) } };
-    this.motes = new THREE.Points(motes, new THREE.ShaderMaterial({ uniforms: this.moteUniforms, vertexShader: MOTE_VERTEX, fragmentShader: MOTE_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false, toneMapped: false }));
+    this.motes = new THREE.Points(motes, new THREE.ShaderMaterial({ uniforms: this.moteUniforms, vertexShader: MOTE_VERTEX, fragmentShader: MOTE_FRAGMENT, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendDst: THREE.OneFactor, fog: false, toneMapped: false }));
     this.motes.frustumCulled = false;
     this.motes.renderOrder = 6;
     this.group.add(this.dome, this.shafts, this.motes);

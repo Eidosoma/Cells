@@ -37,6 +37,9 @@ import { h, svg } from "../ui/dom.js";
 export const CELL_ID = "tissue:"; // a cell of a run: `tissue:<arm>:<cell index>`
 const PITCH = 10; // the scene's unit is the view's micrometre; where a view gives no geometry, cells stand 10 apart
 const POLAR = 1e-4; // the camera's tilt from straight down: the tissues seen from straight above, their rows level
+const SHEET_LEAST = 84; // on a phone, how wide a sheet is drawn at the least before words over it or the line beside give way, in pixels (nine cells of nine)
+const LOW = 540; // a window no taller than this is a phone held sideways: the room goes to the cells, and the key and the maps are left to the legend and the card
+const LOWEST = 350; // a small phone held sideways with its browser's own bar on it (styles.js has the same height)
 const BESIDE = 0.5; // a group beside the part's own tissues is drawn this much smaller: the part's own come first
 const lower = (text) => (text ? text.charAt(0).toLowerCase() + text.slice(1) : "");
 
@@ -267,14 +270,28 @@ export class TissueLineLens {
 
   // ------------------------------------------------------------ layout and drawing
 
+  /** Whether the window is a phone's held upright: held sideways, a small one (from 640 px, as styles.js has it) is laid out as every low window is. */
+  upright() {
+    const { width, height } = this.stage;
+    return width < 760 && !(width >= 640 && height <= LOW);
+  }
+
+  /** The arm drawn alone: a chosen cell's, while its panel stands beside the picture on a small phone held sideways, which leaves no room for the others; else null. */
+  alone() {
+    return this.selected && this.stage.width < 760 && !this.upright() && this.stage.insets?.right > 0 ? this.selected.arm : null;
+  }
+
   /** The room the picture has: the stage less the cards on the left, a panel or chart on the right, the bar above and the timeline below. */
   room() {
     const { stage } = this;
-    const narrow = stage.width < 760;
+    const narrow = this.upright();
     // The page leaves room at the left and the right only on a wide window (src/ui/viewer.js, renderPanel).
     // On a narrow window the panel's sheet lies over the picture's foot: the layout keeps the room it had without it.
-    const { right = 0 } = stage.insets || {}, bottom = narrow ? 0 : stage.insets?.bottom || 0, left = narrow ? 0 : stage.insets?.left || 0;
-    const top = narrow ? 116 : 70, foot = narrow ? 180 : 104, margin = narrow ? 10 : 16;
+    // With a panel beside a small phone's picture, a chosen cell's tissue has what is left; without one the layout keeps its room.
+    const small = stage.width < 760 && !narrow, only = this.alone();
+    const right = small && !only ? 0 : stage.insets?.right || 0, bottom = narrow ? 0 : stage.insets?.bottom || 0, left = narrow ? 0 : only ? (stage.height > LOWEST ? 108 : 0) : stage.insets?.left || 0; // beside the legend's title, which stands there but in the lowest window (styles.js)
+    // Under 760 px the folded card's line stands under the bar, however the phone is held.
+    const top = stage.width < 760 ? 116 : 70, foot = (narrow ? 180 : small ? 89 : 104) + (stage.edges?.bottom || 0), margin = only ? 8 : narrow ? 10 : 16;
     return { width: Math.max(120, stage.width - left - (narrow ? 0 : right) - 2 * margin), height: Math.max(120, stage.height - top - foot - bottom), top, foot, left, right, bottom, margin, narrow };
   }
 
@@ -298,8 +315,12 @@ export class TissueLineLens {
     disposeTree(this.root);
     this.root.clear();
     if (!this.runs.length || !this.active) return;
-    const narrow = this.stage.width < 760;
+    const narrow = this.upright(), low = !narrow && this.stage.width < 1280 && this.stage.height <= LOW;
     this.narrow = narrow;
+    const only = (this.only = this.alone());
+    // In the lowest window the words that the card holds too give way to the cells.
+    const lowest = low && this.stage.width < 760 && this.stage.height <= LOWEST;
+    this.leftToLegend = []; // what a run past its record's end shows, where its words found no room on the picture
     const palette = this.stage?.palette || {};
     this.ink.set(palette.fg || "#12283a");
     this.soft.set(palette.muted || "#566878");
@@ -331,6 +352,7 @@ export class TissueLineLens {
     const blocks = [];
     for (const group of this.groups) {
       const rows = this.slotsOf(group)
+        .filter((slot) => !only || slot.arm === only)
         .filter((slot) => (slot.kind === "refused" ? group.role === "main" : this.runs.some((item) => item.slot === slot)))
         .map((slot) => {
           if (slot.kind === "refused") return { slot, group };
@@ -355,15 +377,15 @@ export class TissueLineLens {
     const credit = creditWords ? made("tissue-credit", [creditWords]) : null;
     for (const block of blocks) {
       const { group } = block;
-      if (block.role === "main" && group.caption) block.caption = made("tissue-caption", [group.caption], { maxWidth: Math.min(roomWidth, 640) });
+      if (block.role === "main" && group.caption) block.caption = made("tissue-caption", [((only || lowest) && this.standing()) || group.caption], { maxWidth: Math.min(roomWidth - (this.stage.width < 760 && low && !only ? 140 : 0), 640) }); // on a small phone held sideways the source stands beside it, in a column
       else if (block.role === "main" && (this.door() || this.standing())) {
         // From the line: the sheet's door, small, at the picture's top right (its caption is in the card's block). Where the
         // bar's stamp may not show the line's standing (it is hidden on a phone, and shortened under its first words on a
         // window under 1024 px), the picture says it on the same line, in the record's own words.
-        const other = this.door();
+        const other = only || lowest ? null : this.door();
         const standing = this.stage.width < 1024 ? this.standing() : null;
         // While the walk has a coupling of the ladder in the line's rows, the way back to the line's own four stands here too.
-        const restore = this.walk && group.line.entry.tissue?.walk?.restore;
+        const restore = !only && this.walk && group.line.entry.tissue?.walk?.restore;
         block.door = made(
           "tissue-door",
           [
@@ -389,7 +411,9 @@ export class TissueLineLens {
         // The sheets' records end before the clock's (at 2,000 s): past that, each shows its last record, said once here.
         const ends = [...new Set(block.rows.filter((row) => row.sheet && row.item.run.end < this.clock.end - 1e-6).map((row) => row.item.run.end))];
         const early = ends.length === 1 ? `Past ${clock(ends[0])} each sheet shows its last record: its run's record ends there.` : null;
-        if (over.length || early) {
+        block.early = early;
+        if (only && early) this.leftToLegend.push(early);
+        else if (!only && (over.length || early)) {
           // On a narrow window the words for after the sheets' end take the place of the words over them (one box, the
           // larger of the two), not a second row kept empty until then.
           block.over = made(`tissue-over${narrow && early ? " is-overlaid" : ""}`, [...over.map((words) => line(words)), early ? line(early, "is-early") : null], { maxWidth: roomWidth });
@@ -398,7 +422,7 @@ export class TissueLineLens {
       }
       // A key over the part's own tissues, in sight on the picture: the three dots in a cell, and a bead (on a phone, over
       // a line; a sheet's phone screen has no room for it beside its caption, and the legend holds it).
-      if (block.role === "main" && !(narrow && !block.lined)) {
+      if (block.role === "main" && !(narrow && !block.lined) && !low) {
         const first = block.rows.find((row) => row.sheet)?.item;
         const molecules = (first?.amounts || []).filter((amount) => amount.record);
         const dot = (colour, kind = "") => h("span", { class: `tissue-key-dot${kind}`, style: `background:${colour}` });
@@ -435,15 +459,17 @@ export class TissueLineLens {
           // has the whole width).
           const half = block.role === "beside" && narrow && block.rows.filter((other) => other.sheet).length > 1 ? (roomWidth - 24) / 2 : null;
           row.head = made(`tissue-head${half ? " is-wrap" : ""}`, [[slot.label, where(slot, block.role === "beside" ? null : placeSays)].filter(Boolean).join(" · ")], { maxWidth: half });
-          row.end = slot.end || quiet || early ? made(`tissue-end${half ? " is-wrap" : ""}`, [slot.end ? line(slot.end) : null, quiet ? line(quiet) : null, early ? line(early, "is-early") : null], { maxWidth: half }) : null;
+          row.end = !only && (slot.end || quiet || early) ? made(`tissue-end${half ? " is-wrap" : ""}`, [slot.end ? line(slot.end) : null, quiet ? line(quiet) : null, early ? line(early, "is-early") : null], { maxWidth: half }) : null;
         } else {
           row.head = made("tissue-head is-stacked", [line(where(slot, null) || slot.label, "is-place"), where(slot, null) ? line(slot.label, "is-value") : null]);
           // On a narrow window with more sheets than a row holds (every arm in view), their end words are left to the card
           // (each arm's row there gives them), so that the sheets and the line beside keep the room.
-          const crowded = narrow && block.rows.length > 3;
+          const crowded = (narrow && block.rows.length > 3) || only || lowest;
           row.end = !crowded && (slot.end || quiet || early) ? made("tissue-end is-stacked", [slot.end ? line(slot.end) : null, quiet ? line(quiet) : null, early ? line(early, "is-early") : null]) : null;
         }
         if (row.end && early) tags.ended.push({ tag: row.end, end: row.item.run.end });
+        row.early = early ? `${slot.label} ${early}` : null;
+        if (only && block.lined && row.early) this.leftToLegend.push(row.early);
       }
     }
     // A change's name and a chosen cell's, as tall as they are drawn (each is made when it shows: placeTags).
@@ -468,6 +494,8 @@ export class TissueLineLens {
      */
     const GAP = 10, ROW = 8, SIDE = 22;
     let switchOn = false, walkOn = false, questionOn = false;
+    // On a small phone held sideways a change's name and the chosen cell's have no row of their own under the cells: they stand beside the line's name.
+    let namesBeside = false;
     // With every sheet in view, the line beside them may stand at their right rather than under them (build tries both):
     // its top level with the sheets' first names.
     let sideBySide = false;
@@ -513,12 +541,12 @@ export class TissueLineLens {
         if (block.lined) {
           // Lines one above the other; on a wide window of the part's own, each with its map beside it; on a narrow one, under it.
           // On a narrow window the maps are left out: the room goes to the cells (the timeline's marks keep the changes).
-          const mapsBeside = block.role === "main" && !narrow, mapsUnder = false;
-          const columns = block.role === "beside" ? block.lineColumns || 2 : 1;
+          const mapsBeside = block.role === "main" && !narrow && !low, mapsUnder = false;
+          const columns = block.lineColumns || (block.role === "beside" ? 2 : 1);
           const mapWidth = mapsBeside ? 104 : 0;
           const itemWidth = (row) => Math.max(row.sheet ? row.across * s : 0, row.head?.width || 0, row.end && !sideBySide(row) ? row.end.width : 0);
           const sideBySide = (row) => !row.end || (row.head?.width || 0) + row.end.width + 16 <= (row.sheet ? row.across * s : 0);
-          const colWidth = Math.max(...block.rows.map(itemWidth)) + (mapsBeside ? SIDE + mapWidth + 4 + tickWidth : 0);
+          const colWidth = Math.max(...block.rows.map(itemWidth), namesBeside ? 216 : 0) + (mapsBeside ? SIDE + mapWidth + 4 + tickWidth : 0);
           let column = 0, rowTop = y, rowHeight = 0;
           for (const [n, row] of block.rows.entries()) {
             let ry = rowTop;
@@ -543,9 +571,9 @@ export class TissueLineLens {
               const cellsTop = ry;
               ry += row.deep * s;
               // Under the cells: a row for a change's name and the chosen cell's (side by side where both show: placeTags).
-              row.calloutY = ry + 3;
-              row.chosenY = ry + 3;
-              ry += 3 + Math.max(calloutHeight, chosenHeight) + 2;
+              row.calloutY = row.chosenY = namesBeside ? row.head.at.y : ry + 3;
+              row.namesIn = namesBeside ? [left + row.head.width + 6, left + colWidth] : null;
+              ry += namesBeside ? 0 : 3 + Math.max(calloutHeight, chosenHeight) + 2;
               if (mapsBeside) {
                 const mapHeight = Math.max(3 * tickHeight, ry - cellsTop);
                 row.mapAt = { x: left + lineWidth + SIDE, y: cellsTop, width: mapWidth, height: mapHeight };
@@ -701,16 +729,16 @@ export class TissueLineLens {
     // On a narrow window the sheets take the width: they may stand two to a row rather than three, and the line beside
     // them one arm to a row rather than two (its long lines then leave the width to the sheets), whichever gives the
     // sheets the most room that fits.
-    let found = searched();
     const sheets = blocks.filter((block) => !block.lined && block.role === "main");
-    if (narrow && sheets.length) {
+    const across = (option) => option.scale * Math.max(...sheets[0].rows.filter((row) => row.sheet).map((row) => row.across));
+    const roomiest = () => {
       const besides = blocks.filter((block) => block.lined && block.role === "beside");
-      const across = (option) => option.scale * Math.max(...sheets[0].rows.filter((row) => row.sheet).map((row) => row.across));
       const set = ([columns, lineColumns]) => {
         for (const block of sheets) block.columns = columns;
         for (const block of besides) block.lineColumns = lineColumns;
       };
-      let best = { ...found, choice: [3, 2] };
+      set([3, 2]);
+      let best = { ...searched(), choice: [3, 2] };
       for (const choice of [[3, 1], [2, 2], [2, 1]]) {
         if (choice[0] === 2 && sheets[0].rows.length <= 2) continue;
         if (choice[1] === 1 && !besides.length) continue;
@@ -719,7 +747,72 @@ export class TissueLineLens {
         if (tried.fits && (!best.fits || across(tried) > across(best) + 0.5)) best = { ...tried, choice };
       }
       set(best.choice);
-      found = best;
+      return best;
+    };
+    const largest = () => (narrow && sheets.length ? roomiest() : searched());
+    let found = largest();
+    // On a low phone (up to about 670 pixels, or held sideways) the words and the line beside took the whole room, and the sheets were drawn as specks.
+    // There what stands in the card as well gives way until a sheet is SHEET_LEAST across: the words over the sheets, else the line
+    // beside them (a view of its own, a press away), else both.
+    if ((narrow || low) && sheets.length && !(found.fits && across(found) >= SHEET_LEAST)) {
+      const all = [...blocks], { over } = sheets[0], beside = all.filter((block) => block.role === "beside");
+      const leave = ([words, line]) => {
+        sheets[0].over = words ? null : over;
+        blocks.splice(0, blocks.length, ...all.filter((block) => !(line && beside.includes(block))));
+      };
+      let kept = { ...found, without: [false, false] };
+      for (const without of [[true, false], [false, true], [true, true]]) {
+        if ((without[0] && !over) || (without[1] && !beside.length)) continue;
+        leave(without);
+        const tried = largest();
+        if (tried.fits && (!kept.fits || across(tried) > across(kept))) kept = { ...tried, without };
+        if (kept.fits && across(kept) >= SHEET_LEAST) break;
+      }
+      leave(kept.without);
+      if (kept.without[0]) this.leftToLegend.push(sheets[0].early);
+      if (kept.without[1]) this.leftToLegend.push(...beside.flatMap((block) => block.rows.map((row) => row.early)));
+      found = largest();
+      const dropped = [kept.without[0] ? over : null, ...(kept.without[1] ? beside.flatMap((block) => [block.caption, ...block.rows.flatMap((row) => [row.head, row.end])]) : [])].filter(Boolean);
+      for (const label of dropped) this.labels.remove(label);
+      tags.made = tags.made.filter((label) => !dropped.includes(label));
+      tags.ended = tags.ended.filter(({ tag }) => !dropped.includes(tag));
+    }
+    // A low phone, upright or held sideways, has no height for the lines one above the other, each with its words. The key gives way first
+    // (the legend holds it), then the words on how each line ended (each arm's row in the card gives them); held sideways the lines then
+    // stand one or two to a row, whichever draws the cells larger.
+    const lines = (narrow || low) && !sheets.length ? blocks.filter((block) => block.lined && block.role === "main") : [];
+    const drop = (dropped) => {
+      for (const label of dropped) this.labels.remove(label);
+      tags.made = tags.made.filter((label) => !dropped.includes(label));
+      tags.ended = tags.ended.filter(({ tag }) => !dropped.includes(tag));
+    };
+    if (lines.some((block) => block.key) && !found.fits) {
+      drop(lines.map((block) => block.key).filter(Boolean));
+      for (const block of lines) block.key = null;
+      found = { ...found, ...searched() };
+    }
+    if (lines.length && !found.fits) {
+      drop(lines.flatMap((block) => block.rows.map((row) => row.end)).filter(Boolean));
+      for (const block of lines) for (const row of block.rows) {
+        if (row.end) this.leftToLegend.push(row.early);
+        row.end = null;
+      }
+      const set = (columns) => lines.forEach((block) => (block.lineColumns = columns));
+      const tried = () => (narrow ? [1] : [1, 2]).map((columns) => (set(columns), { columns, ...searched() })).sort((a, b) => Number(b.fits) - Number(a.fits) || b.scale - a.scale);
+      let ways = tried();
+      const drawn = (way) => way.scale * Math.min(...lines.flatMap((block) => block.rows).filter((row) => row.sheet).map((row) => row.sheet.pitch));
+      if (low && !(ways[0].fits && drawn(ways[0]) >= 8)) {
+        // Lower still: a line is named by its place, its value left to the card, and the names that come and go stand beside that.
+        for (const row of lines.flatMap((block) => block.rows)) {
+          const place = row.sheet && where(row.slot, placeSays);
+          if (place) row.head.element.replaceChildren(place);
+          fit(row.head, null);
+        }
+        namesBeside = true;
+        ways = tried();
+      }
+      set(ways[0].columns);
+      found = { ...found, scale: ways[0].scale, fits: ways[0].fits };
     }
     if (this.everyArm && blocks.length === 2 && blocks[1].role === "beside") {
       sideBySide = true;
@@ -1120,6 +1213,8 @@ export class TissueLineLens {
       if (tag.element.classList.contains("is-overlaid")) for (const other of tag.element.querySelectorAll(".tissue-line:not(.is-early)")) other.style.visibility = past ? "hidden" : "visible";
     }
     const pxOf = (piece, x) => piece.row.cellsAt.x + x * this.pxScale * piece.row.block.scale;
+    // Where a name that comes and goes may stand beside its line's own, no nearer to it than that (namesIn).
+    const within = (piece, x, label) => (piece.row.namesIn ? Math.max(piece.row.namesIn[0] + label.width / 2, Math.min(x, piece.row.namesIn[1] - label.width / 2)) : x);
     const under = (piece, xPx, yPx, label) => piece.row.block.root.localToWorld(new THREE.Vector3(piece.row.block.xOf(xPx), 0, piece.row.block.unit(yPx + label.height)));
     // Made again only when the changes shown are others (a play draws every frame; the names stay while their record shows).
     const key = (this.changedNow || []).map(({ change }) => `${change.arm}:${change.cell}:${change.record}`).join("|");
@@ -1146,7 +1241,7 @@ export class TissueLineLens {
         const tag = labels.add({ text: words, anchor: new THREE.Vector3(), kind: "tissue-change", priority: 10, lift: 0 });
         tag.boost = 1000;
         if (lined) {
-          tag.px = pxOf(piece, x);
+          tag.px = within(piece, pxOf(piece, x), tag);
           tag.piece = piece;
           tag.anchor.copy(under(piece, tag.px, piece.row.calloutY, tag));
         } else {
@@ -1212,17 +1307,18 @@ export class TissueLineLens {
     if (item.lined) {
       tag.lift = 0;
       // In the row under the line, beside a change's name standing there.
-      let x = pxOf(piece, cell.centre[0]);
+      let x = within(piece, pxOf(piece, cell.centre[0]), tag);
       const beside = tags.changes.find((other) => other.piece === piece);
       if (beside && Math.abs(x - beside.px) < (tag.width + beside.width) / 2 + 6) {
         const right = beside.px + (beside.width + tag.width) / 2 + 6, left = beside.px - (beside.width + tag.width) / 2 - 6;
-        x = right + tag.width / 2 <= piece.row.block.size.width ? right : left;
+        x = right + tag.width / 2 <= (piece.row.namesIn?.[1] ?? piece.row.block.size.width) ? right : left;
       }
       tag.anchor.copy(under(piece, x, piece.row.chosenY, tag));
     } else {
-      // On a sheet: over the cell, on the picture.
+      // On a sheet: over the cell, on the picture; at the right of a sheet drawn alone, which is small enough for the name to hide what it names.
       tag.lift = -tag.height / 2;
-      tag.anchor.copy(piece.group.localToWorld(new THREE.Vector3(cell.centre[0], piece.thick, cell.centre[1])));
+      const x = this.only ? piece.sheet.extent + (tag.width / 2 + 8) / (this.pxScale * piece.row.block.scale) : cell.centre[0];
+      tag.anchor.copy(piece.group.localToWorld(new THREE.Vector3(x, piece.thick, cell.centre[1])));
     }
   }
 
@@ -1347,6 +1443,7 @@ export class TissueLineLens {
     const cell = this.cellOf(id);
     const changed = JSON.stringify(cell) !== JSON.stringify(this.selected);
     this.selected = cell;
+    if (this.only !== undefined && this.only !== this.alone()) this.roomChanged();
     if (!cell) this.switchRings?.delete("panel");
     // The card's switch, and the one under the tissues, are the chosen cell's.
     if (changed) {
@@ -1568,6 +1665,7 @@ export class TissueLineLens {
         ...(line.tumor ? [{ key: "tissue-bracket", text: `The outline: ${lower(line.tumor.label)} (${line.tumor.source})` }] : []),
         ...(this.blocks?.some((block) => block.maps) ? [{ key: "tissue-line", text: `${this.blocks.every((block) => block.maps) ? "Beside each tissue" : "Beside each line"} its whole run as a map: the same cells across, time running away from the tissue; the bar across it is the clock` }] : []),
         ...(this.bracket ? [{ key: "tissue-threshold", text: `The dashed line: ${lower(this.line.entry.tissue?.bracket?.says || "")}` }] : []),
+        ...(this.leftToLegend || []).filter(Boolean).map((text, k) => ({ key: `tissue-ended-${k}`, text })),
         ...(line.refused.length ? [{ key: "tissue-refused", text: "A dashed place: a pick an engine check refused, with no run to show" }] : []),
       ];
       chrome.legend.note = { text: `${this.player.speed === FOLLOW ? `The clock plays the stated changes: each is held ${DWELL} s, the time between two changes passes in a second or less; the timeline's marks are the changes, each named. ` : ""}${this.axisNow?.words || ""}` };

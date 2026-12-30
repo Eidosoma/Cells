@@ -1,0 +1,230 @@
+{
+ "format": "cells.visualizer.machine-measure@1",
+ "tool": "tools/measure_particle.py",
+ "definition": "the whole, each named part and each chain as the ellipsoid of the same spread as its polymer atoms (model 1, one place for an atom given in alternatives): along each of its own three axes a half-width of the square root of five times the atoms' variance; the farthest atoms beside it",
+ "frame": "origin at the centre of the whole's atoms; its own axes, longest first, each sign set so that its largest part is positive; z = x × y",
+ "measured": {
+  "3KIN": {
+   "entry": "3KIN",
+   "title": "KINESIN (DIMERIC) FROM RATTUS NORVEGICUS",
+   "method": "X-RAY DIFFRACTION",
+   "resolution_A": "3.1",
+   "left_out": [],
+   "whole": {
+    "atoms": 5629,
+    "axes": [
+     [
+      1.0,
+      0.0,
+      0.0
+     ],
+     [
+      0.0,
+      1.0,
+      0.0
+     ],
+     [
+      0.0,
+      0.0,
+      1.0
+     ]
+    ],
+    "across_nm": [
+     13.9,
+     6.3,
+     4.9
+    ],
+    "farthest_nm": [
+     12.0,
+     8.4,
+     6.1
+    ],
+    "middle_98_percent_nm": [
+     10.9,
+     7.1,
+     4.7
+    ],
+    "radius_of_gyration_nm": 3.59
+   },
+   "parts": {},
+   "chains": [
+    {
+     "chain": "A",
+     "entity": "1",
+     "description": "KINESIN HEAVY CHAIN",
+     "atoms": 1899,
+     "centre_nm": [
+      -3.1,
+      0.48,
+      0.31
+     ],
+     "axes": [
+      [
+       0.7513,
+       -0.1386,
+       0.6453
+      ],
+      [
+       0.3062,
+       0.9393,
+       -0.1547
+      ],
+      [
+       -0.5847,
+       0.3138,
+       0.7481
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      4.7,
+      3.6
+     ],
+     "farthest_nm": [
+      6.5,
+      4.5,
+      4.4
+     ],
+     "radius_of_gyration_nm": 1.95
+    },
+    {
+     "chain": "B",
+     "entity": "2",
+     "description": "KINESIN HEAVY CHAIN",
+     "atoms": 925,
+     "centre_nm": [
+      -1.79,
+      -0.98,
+      -0.53
+     ],
+     "axes": [
+      [
+       -0.6281,
+       0.7235,
+       -0.2864
+      ],
+      [
+       0.442,
+       0.6346,
+       0.634
+      ],
+      [
+       0.6404,
+       0.2716,
+       -0.7184
+      ]
+     ],
+     "across_nm": [
+      9.8,
+      4.2,
+      2.6
+     ],
+     "farthest_nm": [
+      8.5,
+      4.6,
+      3.0
+     ],
+     "radius_of_gyration_nm": 2.46
+    },
+    {
+     "chain": "C",
+     "entity": "1",
+     "description": "KINESIN HEAVY CHAIN",
+     "atoms": 1899,
+     "centre_nm": [
+      3.01,
+      0.62,
+      0.08
+     ],
+     "axes": [
+      [
+       0.8476,
+       0.0606,
+       -0.5271
+      ],
+      [
+       0.5301,
+       -0.0549,
+       0.8461
+      ],
+      [
+       0.0224,
+       -0.9966,
+       -0.0787
+      ]
+     ],
+     "across_nm": [
+      6.4,
+      4.7,
+      3.6
+     ],
+     "farthest_nm": [
+      6.6,
+      4.6,
+      4.3
+     ],
+     "radius_of_gyration_nm": 1.95
+    },
+    {
+     "chain": "D",
+     "entity": "2",
+     "description": "KINESIN HEAVY CHAIN",
+     "atoms": 906,
+     "centre_nm": [
+      2.02,
+      -1.31,
+      -0.28
+     ],
+     "axes": [
+      [
+       0.8852,
+       0.4597,
+       -0.0717
+      ],
+      [
+       -0.4117,
+       0.8457,
+       0.3396
+      ],
+      [
+       0.2168,
+       -0.2711,
+       0.9378
+      ]
+     ],
+     "across_nm": [
+      10.4,
+      3.8,
+      2.7
+     ],
+     "farthest_nm": [
+      9.3,
+      4.4,
+      3.3
+     ],
+     "radius_of_gyration_nm": 2.55
+    }
+   ],
+   "entities": [
+    {
+     "entity": "1",
+     "description": "KINESIN HEAVY CHAIN",
+     "copies": 2,
+     "sequence_length": 238,
+     "residues_modelled_per_copy": 238.0,
+     "modelled_share": 1.0,
+     "atoms_per_modelled_residue": 7.98
+    },
+    {
+     "entity": "2",
+     "description": "KINESIN HEAVY CHAIN",
+     "copies": 2,
+     "sequence_length": 117,
+     "residues_modelled_per_copy": 116.0,
+     "modelled_share": 0.991,
+     "atoms_per_modelled_residue": 7.89
+    }
+   ]
+  }
+ }
+}

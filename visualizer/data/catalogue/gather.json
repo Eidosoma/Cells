@@ -59,7 +59,11 @@
     {"species": "mpneumoniae", "kind": "rna-polymerase", "entry": "9SKB", "title": "Model of M. pneumoniae 30S iT-TC (stable)", "why": "Left out on 18 November 2026: the entry's own title names another complex than the machine."},
     {"species": "mpneumoniae", "kind": "rna-polymerase", "entry": "9SL4", "title": "Model of M. pneumoniae 70S eT-TC (collided)", "why": "Left out on 18 November 2026: the entry's own title names another complex than the machine."},
     {"species": "mpneumoniae", "kind": "rna-polymerase", "entry": "9SL6", "title": "Model of M. pneumoniae 70S eT-TC (flexible)", "why": "Left out on 18 November 2026: the entry's own title names another complex than the machine."},
-    {"species": "mpneumoniae", "kind": "rna-polymerase", "entry": "9SL5", "title": "Model of M. pneumoniae 70S eT-TC (stable)", "why": "Left out on 18 November 2026: the entry's own title names another complex than the machine."}
+    {"species": "mpneumoniae", "kind": "rna-polymerase", "entry": "9SL5", "title": "Model of M. pneumoniae 70S eT-TC (stable)", "why": "Left out on 18 November 2026: the entry's own title names another complex than the machine."},
+    {"species": "human", "kind": "kinesin", "entry": "9PMB", "title": "Kinesin-1 heterotetramer", "why": "Left out on 29 December 2026: every residue of its four chains has a place, at 8 Å and with no starting model named, so what was seen and what was filled in cannot be told apart; and its paper is not out."},
+    {"species": "mouse", "kind": "kinesin", "entry": "9W9H", "title": "Cryo-EM structure of the mouse kinesin-2 tail in complex with KAP3 adaptor", "why": "Left out on 29 December 2026: it holds the tail of kinesin-2 on its adaptor, and no motor."},
+    {"species": "mouse", "kind": "kinesin", "entry": "9W9I", "title": "Cryo-EM structure of the kinesin-2 tail domain in complex with KAP3 and APC", "why": "Left out on 29 December 2026: it holds the tail of kinesin-2 on its adaptor, and no motor."},
+    {"species": "fruitfly", "kind": "p97", "entry": "4RV0", "title": "Crystal structure of TN complex", "why": "Left out on 29 December 2026: it holds one end domain of the enzyme with a piece of its partner, and no ring."}
   ],
   "entries_noted": [
     {"species": "ecoli", "kind": "protein-translocon", "entry": "9RBF", "title": "Structure of a stalled E. coli 70S RNC-NuoK-86 in complex with the membrane protein insertase SecYEG-YidC", "holds": "the machine among other complexes", "why": "Noted on 18 November 2026: the entry was kept for the machine, and it holds the machine among other complexes; the measure leaves them out by entity id."},
@@ -79,6 +83,8 @@
     { "id": "folding", "label": "Folding proteins", "plain": "Cages and rings that give a new protein a closed space to fold in, using ATP." },
     { "id": "traffic", "label": "Carrying cargo", "plain": "Motors that walk along the cell's filaments, carrying cargo from place to place." },
     { "id": "light", "label": "Capturing light", "plain": "Machines of the chloroplast that catch light, make ATP and NADPH from it, and fix carbon dioxide." },
+    { "id": "defence", "label": "Defence against viruses and germs", "plain": "Machines that find an invader's DNA, or a germ's work inside the cell, and set off the answer to it." },
+    { "id": "gates", "label": "Gates, receptors and drug pumps", "plain": "Proteins in a membrane that open to a signal, pass one on, or push something out of the cell. The engine's law inventory has no unit for them." },
     { "id": "unknown", "label": "Particles whose job is not known", "plain": "Large particles whose function has not been found." }
   ],
   "kinds": [
@@ -135,6 +141,21 @@
     { "id": "photosystem-ii", "label": "Photosystem II", "group": "light", "plain": "Catches light and uses its energy to split water, releasing oxygen." },
     { "id": "cytochrome-b6f", "label": "Cytochrome b6f complex", "group": "light", "plain": "Passes electrons between the two photosystems and pumps protons as it does." },
     { "id": "rubisco", "label": "Rubisco", "group": "light", "plain": "The enzyme that fixes carbon dioxide from the air into sugar." },
+    { "id": "dna-gyrase", "label": "DNA gyrase", "group": "dna", "plain": "Cuts both strands of DNA, passes another stretch through the gap and joins them again, which takes out the twist that copying and reading put in." },
+    { "id": "nucleosome", "label": "Nucleosome", "group": "dna", "plain": "A core of eight histone proteins with DNA wound round it, the first step in packing a chromosome." },
+    { "id": "cascade", "label": "CRISPR surveillance complex (Cascade)", "group": "defence", "plain": "Carries an RNA copied from the cell's record of past viruses, and holds on to DNA that matches it so that the DNA is cut." },
+    { "id": "dicer", "label": "Dicer", "group": "genes", "plain": "Cuts long or folded RNA into the short pieces that silence genes." },
+    { "id": "p97", "label": "p97 (VCP)", "group": "breaking", "plain": "A ring of six that pulls proteins out of membranes and assemblies and unfolds them, often on their way to the proteasome." },
+    { "id": "apoptosome", "label": "Apoptosome", "group": "breaking", "plain": "A wheel that comes together when a cell is to die, and switches on the enzymes that take it apart." },
+    { "id": "resistosome", "label": "Resistosome", "group": "defence", "plain": "A wheel of disease-resistance proteins that a plant cell builds when it finds a germ's work inside it." },
+    { "id": "cellulose-synthase", "label": "Cellulose synthase", "group": "surface", "plain": "Spins chains of cellulose out through the cell membrane into the wall." },
+    { "id": "gamma-tubulin-ring", "label": "Gamma-tubulin ring complex", "group": "skeleton", "plain": "The ring a new microtubule starts to grow from." },
+    { "id": "kinesin", "label": "Kinesin", "group": "traffic", "plain": "Walks along a microtubule on two heads, most kinds toward its fast-growing end, and carries cargo." },
+    { "id": "nicotinic-receptor", "label": "Nicotinic acetylcholine receptor", "group": "gates", "plain": "A channel that opens when the messenger acetylcholine binds to it, as where a nerve meets a muscle." },
+    { "id": "ryanodine-receptor", "label": "Ryanodine receptor", "group": "gates", "plain": "The channel that lets calcium out of a muscle cell's store, so that the muscle contracts." },
+    { "id": "piezo", "label": "Piezo channel", "group": "gates", "plain": "A channel that opens when the membrane is stretched or pressed: touch is felt through it." },
+    { "id": "g-protein-receptor", "label": "Receptor with its G protein", "group": "gates", "plain": "A receptor in the cell membrane that takes up a messenger outside, and the G protein it switches on inside." },
+    { "id": "drug-efflux-pump", "label": "Multidrug efflux pump", "group": "gates", "plain": "Pushes drugs and other poisons out of a bacterium through both of its membranes." },
     { "id": "vault", "label": "Vault", "group": "unknown", "plain": "A hollow, barrel-shaped particle of protein and RNA, among the largest in a cell. What it does has not been found.",
       "identified_by": "vault",
       "identity": "Decided 19 November 2026: the vault is a named exception to how a kind is identified. The Gene Ontology has no term for it and UniProt no keyword, so its proteins are not found by a term. They are found by three footings, kept apart: the Complex Portal's entry of the species whose name holds the word vault (by record); the saved reviewed UniProt entries of the species whose FUNCTION or SUBUNIT sentences name the vault particle, found by that rule, each sentence with the evidence it carries (named by a reviewed entry); and the proteins of the species' own table that carry the signature of the major vault protein family or the PARP4 marker (candidates by family). No other kind changes its identity.",
@@ -177,7 +198,10 @@
         { "kind": "recbcd", "go": ["GO:0009338"] },
         { "kind": "degradosome", "go": ["GO:1990061"] },
         { "kind": "flagellar-motor", "go": ["GO:0009288"], "structure": false, "per_cell": [{ "fact": "Flagella", "counts": "flagella, with one motor at the foot of each" }], "why": "The motor has a file of its own (data/machines/ecoli.flagellar-motor.json) whose sizes rest on its own entries and papers, most of them of Salmonella. The rule finds no entry of E. coli that holds it: the best by the rule holds 2 of the 34 proteins (CheY and CheZ, which the ontology places in the flagellum)." },
-        { "kind": "chemoreceptor-array", "go": ["GO:0098561"] }
+        { "kind": "chemoreceptor-array", "go": ["GO:0098561"] },
+        { "kind": "dna-gyrase", "go": ["GO:0009330"], "rna_entities": {"9GBV": {"3": {"description": "Mu217 DNA (159-MER)", "part": "DNA"}, "4": {"description": "Mu217 DNA (159-MER)", "part": "DNA"}}} },
+        { "kind": "cascade", "seed": "5H9F", "rna_entities": {"5H9F": {"5": {"description": "crRNA (61-MER)", "part": "guide RNA"}, "6": {"description": "DNA (28-MER) Non-target", "part": "target DNA"}, "7": {"description": "DNA (50-MER) Target", "part": "target DNA"}}}, "entry": {"id": "5H9F", "why": "The rule's first, 4U7U, holds two copies side by side without a target; 5H9F holds one Cascade with its guide RNA laid on a DNA target, at 2.45 Å."} },
+        { "kind": "drug-efflux-pump", "go": ["GO:1990281"], "entry": {"id": "9TG4", "why": "The rule's first, 8ZAL, is another of the species' pumps, EmrAB with TolC; 9TG4 holds the one known best, AcrA, AcrB and TolC with the small AcrZ, whole at 3.17 Å. The lipoprotein YbjP that it holds too is not named with the pump and is left out of the measure."} }
       ]
     },
     "human": {
@@ -223,7 +247,17 @@
         {"kind": "condensin", "go": ["GO:0000796"]},
         {"kind": "rna-exosome", "go": ["GO:0000178"]},
         {"kind": "mediator", "go": ["GO:0016592"]},
-        {"kind": "spliceosome", "go": ["GO:0005684"], "rna_entities": {"6FF7": {"2": {"description": "U2 snRNA", "part": "U2"}, "4": {"description": "U5 snRNA", "part": "U5"}, "5": {"description": "U6 snRNA", "part": "U6"}}}}
+        {"kind": "spliceosome", "go": ["GO:0005684"], "rna_entities": {"6FF7": {"2": {"description": "U2 snRNA", "part": "U2"}, "4": {"description": "U5 snRNA", "part": "U5"}, "5": {"description": "U6 snRNA", "part": "U6"}}}},
+        {"kind": "nucleosome", "go": ["GO:0000786"], "keyword": ["Nucleosome core"], "entry": {"id": "5Y0C", "why": "The rule counts the histones an entry holds, so its first ones are mixed particles of two variants or carry an enzyme; 5Y0C holds the canonical particle, two each of H2A, H2B, H3.1 and H4 with 146 base pairs of DNA, at 2.09 Å."}, "rna_entities": {"5Y0C": {"1": {"description": "DNA (146-MER)", "part": "DNA"}}}},
+        {"kind": "dicer", "go": ["GO:0070578"], "entry": {"id": "21CB", "why": "The rule's first are Dicer at 4.4 Å and worse, or only the piece of it that meets a partner; 21CB holds Dicer with the hairpin it is about to cut, at 3.0 Å, and more of its length than 7XW2 at 3.04 Å."}, "rna_entities": {"21CB": {"2": {"description": "RNA (58-MER)", "part": "RNA hairpin"}}}},
+        {"kind": "p97", "go": ["GO:0034098"]},
+        {"kind": "apoptosome", "go": ["GO:0043293"], "entry": {"id": "5JUY", "why": "The rule's first, 4RHW and 3YGS, hold only the small ends by which the two proteins meet; 5JUY holds the whole wheel, seven of APAF1 with the ends of caspase-9 on it, at 4.1 Å. Its cytochrome c is the cattle's."}},
+        {"kind": "gamma-tubulin-ring", "go": ["GO:0000930"], "entry": {"id": "8RX1", "why": "The rule's first, 9QVM, holds one anchor protein more at 6.8 Å; 8RX1 holds the same ring at 3.57 Å."}},
+        {"kind": "kinesin", "go": ["GO:0005871"], "keyword": ["Motor protein"]},
+        {"kind": "nicotinic-receptor", "go": ["GO:0005892"]},
+        {"kind": "ryanodine-receptor", "go": ["GO:0005219"], "entry": {"id": "7UA5", "why": "The rule's first, 8UQ5 and 7U9X, are of altered proteins (S2808D; R2474S, a patient's); 7UA5 holds the unaltered RyR2, closed, at 2.83 Å."}},
+        {"kind": "piezo", "seed": "8YEZ"},
+        {"kind": "g-protein-receptor", "go": ["GO:0005834"], "seed": "8GE5"}
       ]
     },
     "mouse": {
@@ -270,7 +304,17 @@
         {"kind": "condensin", "go": ["GO:0000796"]},
         {"kind": "rna-exosome", "go": ["GO:0000178"]},
         {"kind": "mediator", "go": ["GO:0016592"]},
-        {"kind": "spliceosome", "go": ["GO:0005684"]}
+        {"kind": "spliceosome", "go": ["GO:0005684"]},
+        {"kind": "nucleosome", "go": ["GO:0000786"], "keyword": ["Nucleosome core"], "rna_entities": {"5B1M": {"5": {"description": "DNA (146-MER)", "part": "DNA"}}}},
+        {"kind": "dicer", "go": ["GO:0070578"], "entry": {"id": "7ZPK", "why": "7ZPJ, the rule's first, and 7ZPK both hold Dicer with its partner TARBP2 on a precursor of miR-15a at 3.81 Å; 7ZPK models more of the pair (1,568 residues against 1,410)."}, "rna_entities": {"7ZPK": {"2": {"description": "59-nt precursor of miR-15a", "part": "RNA hairpin"}}}},
+        {"kind": "p97", "go": ["GO:0034098"], "entry": {"id": "3CF2", "why": "The rule's first, 2PJH, is a model of two small ends of the proteins; 3CF2 holds the whole ring of six at 3.5 Å."}},
+        {"kind": "apoptosome", "go": ["GO:0043293"]},
+        {"kind": "gamma-tubulin-ring", "go": ["GO:0000930"]},
+        {"kind": "kinesin", "go": ["GO:0005871"], "keyword": ["Motor protein"]},
+        {"kind": "nicotinic-receptor", "go": ["GO:0005892"]},
+        {"kind": "ryanodine-receptor", "go": ["GO:0005219"], "entry": {"id": "9NMO", "why": "The rule looks for an entry of two of the proteins sought; the three here are three channels, each four copies of one protein and a machine by itself. 9NMO holds the whole RyR1, closed, at 2.4 Å."}},
+        {"kind": "piezo", "seed": "7WLT"},
+        {"kind": "g-protein-receptor", "go": ["GO:0005834"], "seed": "9PWS"}
       ]
     },
     "fruitfly": {
@@ -316,7 +360,16 @@
         {"kind": "condensin", "go": ["GO:0000796"]},
         {"kind": "rna-exosome", "go": ["GO:0000178"]},
         {"kind": "mediator", "go": ["GO:0016592"]},
-        {"kind": "spliceosome", "go": ["GO:0005684"]}
+        {"kind": "spliceosome", "go": ["GO:0005684"]},
+        {"kind": "nucleosome", "go": ["GO:0000786"], "keyword": ["Nucleosome core"], "rna_entities": {"2NQB": {"1": {"description": "alpha-satellite DNA", "part": "DNA"}}}},
+        {"kind": "dicer", "go": ["GO:0070578"], "entry": {"id": "8DFV", "why": "The rule's first, 8HF0 and 7V6B, are Dicer-2, which cuts the RNA of viruses; 8DFV holds Dicer-1, which makes microRNAs as the other benches' Dicer does, with its partner Loquacious on a precursor, at 3.06 Å."}, "rna_entities": {"8DFV": {"2": {"description": "RNA (60-MER)", "part": "RNA hairpin"}}}},
+        {"kind": "p97", "go": ["GO:0034098"]},
+        {"kind": "apoptosome", "go": ["GO:0043293"]},
+        {"kind": "gamma-tubulin-ring", "go": ["GO:0000930"]},
+        {"kind": "kinesin", "go": ["GO:0005871"], "keyword": ["Motor protein"], "entry": {"id": "2Y5W", "why": "The rule's first hold one motor head, or a piece of a neck; 2Y5W holds kinesin-1's two heads joined by the start of their stalk, at 2.7 Å. 2Y65 holds the same pair at 2.2 Å with the tail that shuts it off, whose one piece its first assembly lays twice over itself."}},
+        {"kind": "nicotinic-receptor", "go": ["GO:0005892"]},
+        {"kind": "ryanodine-receptor", "go": ["GO:0005219"]},
+        {"kind": "g-protein-receptor", "go": ["GO:0005834"]}
       ]
     },
     "thalecress": {
@@ -367,7 +420,12 @@
         {"kind": "photosystem-i", "go": ["GO:0009522"]},
         {"kind": "photosystem-ii", "go": ["GO:0009523"]},
         {"kind": "cytochrome-b6f", "go": ["GO:0009512"]},
-        {"kind": "rubisco", "go": ["GO:0048492"]}
+        {"kind": "rubisco", "go": ["GO:0048492"]},
+        {"kind": "nucleosome", "go": ["GO:0000786"], "keyword": ["Nucleosome core"], "entry": {"id": "9K40", "why": "9K42, the rule's first, and 9K40 hold the same canonical histones at 3.14 and 3.15 Å; the DNA of 9K42 is an artificial sequence, that of 9K40 is thale cress's own."}, "rna_entities": {"9K40": {"5": {"description": "15.2.2 DNA (147-MER)", "part": "DNA"}, "6": {"description": "15.2.2 DNA (147-MER)", "part": "DNA"}}}},
+        {"kind": "p97", "go": ["GO:0034098"]},
+        {"kind": "gamma-tubulin-ring", "go": ["GO:0000930"]},
+        {"kind": "resistosome", "seed": "6J5T"},
+        {"kind": "cellulose-synthase", "go": ["GO:0010330"]}
       ]
     },
     "planarian": {"label": "Planarian", "organism": "Schmidtea mediterranea", "taxon": 79327, "lineage": [79327, "Schmidtea mediterranea"], "route": "family", "reference": "human", "atlas": {"table": "data/proteins/planarian/predicted_proteins.tsv", "id": "id", "label": "name", "gene": "gene", "kind": "kind", "signatures": "interpro", "accessions": ["id", "match"], "match": "match", "length": "length", "source": "The planarian atlas's own table of the species' proteins (data/proteins/planarian/predicted_proteins.tsv): the gene models of one genome annotation in WormBase ParaSite (release WBPS19) with the InterPro signatures it computed on them, and the species' UniProtKB entries with the signatures UniProt gives them.", "licence": "No restrictions on use stated by WormBase ParaSite (its disclaimer: Ensembl imposes no restrictions on access to, or use of, the data provided); UniProt's entries are CC BY 4.0", "scan": {"record": "data/proteins/planarian/interproscan.json", "added": "data/proteins/planarian/interproscan_added.tsv"}}, "rcsb": "planarian/rcsb-machines-g"},

@@ -21,9 +21,14 @@
 
 import * as THREE from "../three.js";
 import STRUCTURES from "../../data/parts/structures.json" with { type: "json" };
-import { AT_ONCE, whole } from "./cell_layout.js";
+import { AT_ONCE, closeUpAngle, whole } from "./cell_layout.js";
 import { tube, tubes } from "./parts/geometry.js";
-import { ribosomesTouched, unevenSubunits, drawProteins } from "./parts/proteins.js";
+import { arcOf } from "./cell_rooms.js";
+import { ribosomesAt, ribosomesTouched, unevenSubunits, drawProteins } from "./parts/proteins.js";
+import { nucleoidOf } from "./parts/proteins_many.js";
+
+/** From how many ribosomes among its proteins a cell draws them with few faces, and how near the close-up's place they keep all of theirs, in nanometres. */
+const HUNDREDS = 300, CLOSE_BY = 150;
 
 const UP = new THREE.Vector3(0, 1, 0);
 const radial = (angle) => new THREE.Vector3(Math.cos(angle), 0, Math.sin(angle));
@@ -234,11 +239,13 @@ export function* structurePieces(env) {
   if (env.organelle("er")) {
     const er = yield* reticulum(env, random);
     out.studs = er.studs;
+    out.arcs = er.arcs;
     out.drawn.er = er.said;
     yield;
   }
   if (env.organelle("golgi")) {
     const golgi = yield* golgiOf(env, random);
+    out.arcs = [...(out.arcs ?? []), ...golgi.arcs];
     out.drawn.golgi = golgi.said;
     yield;
     // An animal cell's centrosome, drawn as scenery that can be chosen: the scenery part lists it (parts/scenery.js).
@@ -574,7 +581,7 @@ function* reticulum(env, random) {
   const um = (units) => Number((units * frame.u).toPrecision(2)).toLocaleString("en-US");
   const where = open ? `in two arms, one each side of the Golgi, which stands beside the nucleus` : `on one side of the nucleus`;
   const said = [["Drawn", `Rough endoplasmic reticulum: ${shape.layers} sheets folded to and fro ${where}, running on from the outer membrane of the nuclear envelope; ${um(shape.thickness)} µm thick and ${um(shape.gap)} µm apart${real ? ", with tubules reaching on through the cell" : ", enlarged"}. Their number, size and place are the picture's choice.`]];
-  return { studs, said };
+  return { studs, said, arcs: sheets.map(({ radius, from, to }) => arcOf(c, radius, from, to, y, shape.height)) };
 }
 
 // ------------------------------------------------------------------ the Golgi apparatus
@@ -713,7 +720,8 @@ function stackPieces(env, random, { at, facing, scale = 1, y = null, lean = fals
   const body = new THREE.CylinderGeometry(far * 0.7, far * 0.7, height, lean ? 8 : 16).translate(at.x, y, at.z);
   const cis = hub.clone().addScaledVector(radial(facing + Math.PI), g.inner + (g.count - 1) * g.gap + thickness).setY(y);
   const trans = hub.clone().addScaledVector(radial(facing + Math.PI), g.inner - thickness).setY(y);
-  return { sacs, rims, buds, body, cis, trans, facing, thickness, widths, scale, lean };
+  const arcs = widths.map((width, index) => { const radius = g.inner + (g.count - 1 - index) * g.gap, half = width / 2 / radius; return arcOf(hub, radius, facing + Math.PI - half, facing + Math.PI + half, y, height); });
+  return { arcs, sacs, rims, buds, body, cis, trans, facing, thickness, widths, scale, lean };
 }
 
 /** Stacks drawn as one: each level of cisterna one mesh for every stack, the rims and the buds one instanced mesh each, one body to click. */
@@ -732,7 +740,7 @@ function drawStacks(env, pieces, anchorAt) {
   golgi.add(env.instanced(new THREE.CapsuleGeometry(thickness * 0.64, height * 0.62, lean ? 1 : 6, lean ? 5 : 12), rimMaterial, pieces.flatMap((piece) => piece.rims)));
   golgi.add(env.instanced(new THREE.SphereGeometry(thickness * 0.62, lean ? 6 : 14, lean ? 4 : 10), golgi.material({ hue: "bioGolgi", shade: 0.12, roughness: 0.3, thin: 0.6 }), pieces.flatMap((piece) => piece.buds)));
   golgi.add(new THREE.Mesh(merged(pieces.map((piece) => piece.body)), golgi.proxyMaterial()));
-  return { cis: first.cis, trans: first.trans, facing: first.facing, thickness: first.thickness, stacks: pieces.length };
+  return { cis: first.cis, trans: first.trans, facing: first.facing, thickness: first.thickness, stacks: pieces.length, arcs: pieces.flatMap((piece) => piece.arcs) };
 }
 
 /**
@@ -804,6 +812,7 @@ function carriers(env, random, golgi) {
   const from = erNearest(env, golgi.cis) || golgi.cis.clone().addScaledVector(radial(golgi.facing + Math.PI), 1);
   const into = [0.25, 0.5, 0.75].map((t) => ({ position: from.clone().lerp(golgi.cis, t).add(new THREE.Vector3(0, Math.sin(Math.PI * t) * 0.15, 0)), scale: 0.65 + random() * 0.2 }));
   const glass = part.material({ hue: "bioGolgi", shade: 0.4, roughness: 0.25, opacity: 0.9, thin: 0.6 });
+  glass.userData.moves = "vesicle"; // loose in a living cell (cell_living.js), but for the one that meets the membrane
   part.add(env.instanced(new THREE.SphereGeometry(size, 16, 12), glass, [...out, ...into]));
   // One meets the membrane, half merged with it.
   const fusing = new THREE.Mesh(new THREE.SphereGeometry(size * 1.1, 18, 12, 0, Math.PI * 2, 0, Math.PI / 2), glass);
@@ -825,10 +834,8 @@ function carriers(env, random, golgi) {
 function chromosomeInSlab(env, random, thread) {
   const { frame, parts, nm, slab, cut } = env;
   const { at: coreAt, radius: coreRadius, reach: coreReach } = env.core;
-  const slim = frame.outline.apothem;
-  // The region it fills: a body round the cell's middle, as long as the schematic thread reaches and 0.7 of the cell's half-width across.
-  const across = slim * 0.7, length = Math.max(coreReach, across), centre = new THREE.Vector3(coreAt.x, 0, 0);
-  const inRegion = (point) => ((point.x - centre.x) / length) ** 2 + (point.y / across) ** 2 + (point.z / across) ** 2 < 1 && env.inside(point) > 4 * nm;
+  const region = nucleoidOf(env), { across, length, middle } = region; // the region it fills (parts/proteins_many.js)
+  const inRegion = (point) => region.holds(point) && env.inside(point) > 4 * nm;
   const low = cut - slab, mid = cut - slab / 2;
   const share = mid < across ? 0.75 * (1 - (mid / across) ** 2) * (slab / across) : 0; // the slab's share of the region
   const whole = parts.chromosome_kbp * 1000 * 0.34 * nm, wanted = whole * share; // in the cell's units
@@ -836,7 +843,7 @@ function chromosomeInSlab(env, random, thread) {
   let drawn = 0;
   for (let guard = 0; drawn < wanted && guard < 20000; guard++) {
     // A piece: where the chain crosses the slab, a short way, before it leaves it.
-    const at = new THREE.Vector3(centre.x + (random() * 2 - 1) * length, low + random() * slab, (random() * 2 - 1) * across);
+    const at = new THREE.Vector3(middle + (random() * 2 - 1) * length, low + random() * slab, (random() * 2 - 1) * across);
     if (!inRegion(at)) continue;
     const heading = new THREE.Vector3(random() - 0.5, (random() - 0.5) * 0.3, random() - 0.5).normalize();
     const steps = 5 + Math.floor(random() * 25);
@@ -875,7 +882,8 @@ function* ribosomes(env, random, built, bound) {
   const own = bound ? ctx.part("ribosomes", null) : null;
   if (own) own.priority = 52;
   const drift = env.byKind ? 0 : 0.06; // packed among the proteins they keep their places
-  const tone = (shade) => (own ? own.material({ hue: "bioRibosome", shade, roughness: env.byKind ? 0.6 : 0.42, drift }) : ctx.neutral({ opacity: 0.6, glass: 0.35, depthWrite: false, drift: 0.06 }));
+  const more = {}; // what else their surfaces are asked for
+  const tone = (shade) => (own ? own.material({ hue: "bioRibosome", shade, roughness: env.byKind ? 0.6 : 0.42, drift, ...more }) : ctx.neutral({ opacity: 0.6, glass: 0.35, depthWrite: false, drift: 0.06 }));
   const drawShapes = (placements, radius, shade = 0, light = false, made = null) => {
     if (!placements.length) return;
     const { large, small } = made || subunits(radius, light);
@@ -916,10 +924,16 @@ function* ribosomes(env, random, built, bound) {
   const shape = given && !parts.nucleus ? env.ribosome : null, factor = shape ? env.ribosomeFactor ?? 1 : 1;
   if (env.byKind) {
     // The slab is filled with the cell's own proteins (parts/proteins.js): of the ribosomes, those that it touches.
-    const made = measuredSubunits(shape, env.nm), touched = yield* ribosomesTouched(env, given, made.reach);
+    const made = measuredSubunits(shape, env.nm), touched = yield* ribosomesTouched(env, ribosomesAt(env, given), made.reach);
     built.touched = touched;
     free = touched.placed;
-    drawShapes(free, 0, 0, false, unevenSubunits(shape, env.nm));
+    if (free.length > HUNDREDS) {
+      // Hundreds of them: few faces each, and no contact shade, which the balls they stand among have none of either; those that the close-up is of keep all their faces.
+      const close = env.outline.point(closeUpAngle(env.has)), near = (item) => Math.hypot(item.position.x - close.x, item.position.z - close.z) < CLOSE_BY * env.nm;
+      more.contact = false;
+      drawShapes(free.filter(near), 0, 0, false, unevenSubunits(shape, env.nm));
+      drawShapes(free.filter((item) => !near(item)), 0, 0, false, unevenSubunits(shape, env.nm, true));
+    } else drawShapes(free, 0, 0, false, unevenSubunits(shape, env.nm));
     anchor = free.reduce((best, item) => (!best || item.position.x > best.x ? item.position : best), null)?.clone() || null;
   } else if (given && !parts.nucleus) {
     // Where the file's whole count is drawn, few faces each (the ceiling of 130 triangles); enlarged and few, round.
@@ -980,6 +994,9 @@ function* ribosomes(env, random, built, bound) {
     const size = (values) => values.map((value) => Number(value.toPrecision(3))).join(" by ");
     const whose = `${shape.note ? `the ribosome of ${shape.of}` : "its ribosome"}, as the viewer measured it from the Protein Data Bank's entry ${shape.entry}`;
     const measured = `Each as its two subunits, each the ellipsoid of the same spread as its atoms: ${whose}, the large subunit ${size(shape.large.across_nm)} nm across and the small one ${size(shape.small.across_nm)} nm, the whole ${size(shape.across_nm)} nm.${shape.note ? ` ${shape.note}` : ""}`;
+    if (env.byKind && parts.proteins.kinds.ribosomal?.drawn) {
+      return [["Drawn", `${count.toLocaleString("en-US")}: those that the slice of the cell's proteins, ${Math.round(env.slab / env.nm)} nm deep under the cut, touches, as dense as the copies of the ribosome's own proteins say (the cell's panel tells whose). Where each stands is chance${parts.proteins.kinds.nucleoid?.outside.includes("ribosomes") ? ", but outside the region that the chromosome fills" : ""}; one that would stand far above the cut is set lower, among the rest, so that no two meet. Each is drawn a little uneven, at its measured size: the lumps are the picture's own, not its proteins. ${measured}`]];
+    }
     if (env.byKind) {
       return [["Drawn", `${count.toLocaleString("en-US")} of the ${given.toLocaleString("en-US")} the species' file gives: those that the slice of its proteins, ${Math.round(env.slab / env.nm)} nm deep under the cut, touches, at the density the count gives. Where each stands is chance; one that would stand far above the cut is set lower, among the rest, so that no two meet. Each is drawn a little uneven, at its measured size: the lumps are the picture's own, not its proteins. ${measured}`]];
     }

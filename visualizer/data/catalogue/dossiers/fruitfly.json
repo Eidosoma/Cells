@@ -18768,6 +18768,2953 @@
      "paxdb"
     ]
    }
+  },
+  {
+   "kind": "nucleosome",
+   "label": "Nucleosome",
+   "group": "dna",
+   "group_proposed": true,
+   "plain": "A core of eight histone proteins with DNA wound round it, the first step in packing a chromosome.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q7KSJ7",
+      "BigH1",
+      "Histone H1 variant BigH1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9V6Q2",
+      "cid",
+      "Histone H3-like centromeric protein cid",
+      "part by keyword",
+      [
+       "GO:0000786",
+       "GO:0043505"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "P22058",
+      "D1",
+      "Chromosomal protein D1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9W1A9",
+      "enok",
+      "histone acetyltransferase",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P02255",
+      "His1",
+      "Histone H1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q4ABE3",
+      "His1:CG33801",
+      "Histone H1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q4ABD8",
+      "His1:CG33807",
+      "Histone H1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q4AB94",
+      "His1:CG33834",
+      "Histone H1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q4AB54",
+      "His1:CG33861",
+      "Histone H1",
+      "named",
+      [
+       "GO:0000786"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P84051",
+      "His2A",
+      "Histone H2A",
+      "part",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [
+       "4"
+      ],
+      true
+     ],
+     [
+      "Q4AB57",
+      "His2A:CG33859",
+      "Histone H2A",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "P08985",
+      "His2Av",
+      "Histone H2A.v",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "P02283",
+      "His2B",
+      "Histone H2B",
+      "part",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [
+       "5"
+      ],
+      true
+     ],
+     [
+      "P02299",
+      "His3",
+      "Histone H3",
+      "part",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [
+       "2"
+      ],
+      true
+     ],
+     [
+      "C0HL66",
+      "His3.3A",
+      "Histone H3.3A",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "C0HL67",
+      "His3.3B",
+      "Histone H3.3B",
+      "part by keyword",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [],
+      true
+     ],
+     [
+      "P84040",
+      "His4",
+      "Histone H4",
+      "part",
+      [
+       "GO:0000786"
+      ],
+      [
+       "Nucleosome core"
+      ],
+      [
+       "3"
+      ],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 8,
+     "part": 4,
+     "part by keyword": 5
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/fruitfly/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 9,
+    "parts_in_atlas": 9,
+    "held_by_entry": 4,
+    "all": 17,
+    "all_in_atlas": 17,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0000786",
+      "nucleosome"
+     ]
+    ],
+    "keyword": [
+     "Nucleosome core"
+    ],
+    "seed": null,
+    "count": 17,
+    "seed_text": null,
+    "text": "17 of the species' UniProt entries in its atlas carry the Gene Ontology's term nucleosome (GO:0000786) or a narrower one; 9 of them also carry UniProt's keyword Nucleosome core.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": {
+    "entry": "2NQB",
+    "title": "Drosophila Nucleosome Structure",
+    "method": "X-RAY DIFFRACTION",
+    "resolution_A": 2.3,
+    "released": "2007-09-11",
+    "organism": "Drosophila melanogaster",
+    "same_organism": true,
+    "measurable": true,
+    "measurable_says": "It holds 4 of the 9 proteins sought, and their residues with coordinates add up to 3.11 whole proteins.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 9,
+     "present": 4,
+     "nearly_whole": 1,
+     "equivalents": 3.11,
+     "copies": 8,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "fruitfly/wwpdb-nucleosome-g/2NQB.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 10 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "alpha-satellite DNA",
+      "type": "polydeoxyribonucleotide",
+      "accessions": [],
+      "gene": null,
+      "organism": "Homo sapiens",
+      "same_organism": false,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 1,
+      "of_protein": null,
+      "role": "part (DNA, of another organism by the entry's record)",
+      "part": "DNA",
+      "file_reference": null,
+      "file_agrees": null
+     },
+     {
+      "id": "2",
+      "description": "Histone H3",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P02299"
+      ],
+      "gene": "His3",
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.726,
+      "of_protein": 0.721,
+      "role": "part",
+      "part": "His3",
+      "file_reference": [
+       "P02299"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "3",
+      "description": "Histone H4",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P84040"
+      ],
+      "gene": "His4",
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.786,
+      "of_protein": 0.786,
+      "role": "part",
+      "part": "His4",
+      "file_reference": [
+       "P84040"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "4",
+      "description": "Histone H2A",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P84051"
+      ],
+      "gene": "His2A",
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.854,
+      "of_protein": 0.847,
+      "role": "part",
+      "part": "His2A",
+      "file_reference": [
+       "P84051"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "5",
+      "description": "Histone H2B",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P02283"
+      ],
+      "gene": "His2B",
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.756,
+      "of_protein": 0.756,
+      "role": "part",
+      "part": "His2B",
+      "file_reference": [
+       "P02283"
+      ],
+      "file_agrees": true
+     }
+    ],
+    "measure": {
+     "exclude": [],
+     "parts": {
+      "DNA": [
+       "1"
+      ],
+      "His3": [
+       "2"
+      ],
+      "His4": [
+       "3"
+      ],
+      "His2A": [
+       "4"
+      ],
+      "His2B": [
+       "5"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/fruitfly/wwpdb-nucleosome-g/2NQB.cif.gz --part DNA=1 --part His3=2 --part His4=3 --part His2A=4 --part His2B=5 --out OUT.json"
+    },
+    "chosen_by": "first by the rule",
+    "candidates": [
+     {
+      "entry": "2NQB",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 2.3,
+      "present": 4,
+      "whole": 1,
+      "equivalents": 3.11,
+      "copies": 8,
+      "others": 1
+     },
+     {
+      "entry": "2PYO",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 2.43,
+      "present": 4,
+      "whole": 1,
+      "equivalents": 3.15,
+      "copies": 8,
+      "others": 2
+     },
+     {
+      "entry": "9MU4",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.29,
+      "present": 4,
+      "whole": 1,
+      "equivalents": 3.17,
+      "copies": 8,
+      "others": 2
+     },
+     {
+      "entry": "6PWE",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.95,
+      "present": 4,
+      "whole": 1,
+      "equivalents": 3.07,
+      "copies": 8,
+      "others": 2
+     },
+     {
+      "entry": "9ZSZ",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 2.46,
+      "present": 4,
+      "whole": 2,
+      "equivalents": 3.15,
+      "copies": 8,
+      "others": 3
+     },
+     {
+      "entry": "9ZSO",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 2.71,
+      "present": 4,
+      "whole": 2,
+      "equivalents": 3.15,
+      "copies": 8,
+      "others": 3
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 87,
+     "read": 87,
+     "file": "fruitfly/rcsb-machines-g/search_nucleosome.json"
+    },
+    "sources": [
+     "pdb2nqb"
+    ],
+    "in_entry_only": {
+     "count": 0,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": []
+    }
+   },
+   "complex_portal": {
+    "note": "No complex of the Complex Portal's file for the species has a part of this machine among its members.",
+    "file": "fruitfly/complex-portal-e1/7227.tsv",
+    "complexes": [],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "sub_assemblies": {
+    "note": "Parts of the machine that its records name: narrower Gene Ontology terms its parts carry (as UniProt gives them). Nothing is matched by a name.",
+    "go": {
+     "GO:0043505": {
+      "name": "CENP-A containing nucleosome",
+      "parts": [
+       "Q9V6Q2"
+      ]
+     }
+    },
+    "sources": [
+     "go",
+     "uniprot"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "7227-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "2086389544",
+    "dataset_name": "D.melanogaster - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "Q9V6Q2",
+      "cid",
+      1.58
+     ],
+     [
+      "P84051",
+      "His2A",
+      673.0
+     ],
+     [
+      "Q4AB57",
+      "His2A:CG33859",
+      673.0
+     ],
+     [
+      "P08985",
+      "His2Av",
+      665.0
+     ],
+     [
+      "P02283",
+      "His2B",
+      260.0
+     ],
+     [
+      "P02299",
+      "His3",
+      284.0
+     ],
+     [
+      "C0HL66",
+      "His3.3A",
+      337.0
+     ],
+     [
+      "P84040",
+      "His4",
+      438.0
+     ]
+    ],
+    "missing": [
+     "C0HL67"
+    ],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "dicer",
+   "label": "Dicer",
+   "group": "genes",
+   "group_proposed": false,
+   "plain": "Cuts long or folded RNA into the short pieces that silence genes.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q9VUQ5",
+      "AGO2",
+      "Protein argonaute-2",
+      "named",
+      [
+       "GO:0070578"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VRL8",
+      "blanks",
+      "Blanks",
+      "named",
+      [
+       "GO:0070578"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VCU9",
+      "Dcr-1",
+      "Endoribonuclease Dcr-1",
+      "part",
+      [
+       "GO:0070578"
+      ],
+      [],
+      [
+       "1"
+      ],
+      true
+     ],
+     [
+      "A1ZAW0",
+      "Dcr-2",
+      "Endoribonuclease Dcr-2",
+      "named",
+      [
+       "GO:0070578"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9TW27",
+      "DIP1",
+      "DISCO interacting protein 1, isoform D",
+      "named",
+      [
+       "GO:0070578"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VJY9",
+      "loqs",
+      "Protein Loquacious",
+      "part",
+      [
+       "GO:0070578"
+      ],
+      [],
+      [
+       "3"
+      ],
+      true
+     ],
+     [
+      "Q9VLW8",
+      "r2d2",
+      "R2d2, isoform A",
+      "named",
+      [
+       "GO:0070578"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 5,
+     "part": 2
+    }
+   },
+   "uniprot_subunit": {
+    "note": "The sentences of each part's UniProt entry (its SUBUNIT comment) that say how many copies of the protein go together, in UniProt's own words, its evidence tags left out.",
+    "sources": [
+     "uniprot"
+    ],
+    "items": [
+     {
+      "id": "Q9VJY9",
+      "gene": "loqs",
+      "says": [
+       "Homodimer."
+      ]
+     }
+    ]
+   },
+   "join": {
+    "atlas": "data/proteins/fruitfly/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 2,
+    "parts_in_atlas": 2,
+    "held_by_entry": 2,
+    "all": 7,
+    "all_in_atlas": 7,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0070578",
+      "RISC-loading complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 7,
+    "seed_text": null,
+    "text": "7 of the species' UniProt entries in its atlas carry the Gene Ontology's term RISC-loading complex (GO:0070578) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": {
+    "entry": "8DFV",
+    "title": "Structural Basis of MicroRNA Biogenesis by Dicer-1 and Its Partner Protein Loqs-PB - complex IIa",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.06,
+    "released": "2022-11-16",
+    "organism": "Drosophila melanogaster",
+    "same_organism": true,
+    "measurable": false,
+    "measurable_says": "It holds 2 of the 7 proteins sought, and their residues with coordinates add up to 1.28 whole proteins. That is less than 70 per cent of the proteins it holds: no size of the machine should be read from it.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 7,
+     "present": 2,
+     "nearly_whole": 0,
+     "equivalents": 1.28,
+     "copies": 2,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "fruitfly/wwpdb-dicer-g/8DFV.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 3 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "Endoribonuclease Dcr-1",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q9VCU9"
+      ],
+      "gene": "Dcr-1",
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.74,
+      "of_protein": 0.74,
+      "role": "part",
+      "part": "Dcr-1",
+      "file_reference": [
+       "Q9VCU9"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "2",
+      "description": "RNA (60-MER)",
+      "type": "polyribonucleotide",
+      "accessions": [],
+      "gene": null,
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 1,
+      "of_protein": null,
+      "role": "part (RNA)",
+      "part": "RNA hairpin",
+      "file_reference": null,
+      "file_agrees": null
+     },
+     {
+      "id": "3",
+      "description": "Loquacious, isoform B",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q9VJY9"
+      ],
+      "gene": "loqs",
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 1,
+      "copies_in_assembly": 1,
+      "with_coordinates": 0.544,
+      "of_protein": 0.544,
+      "role": "part",
+      "part": "loqs",
+      "file_reference": [
+       "Q9VJY9"
+      ],
+      "file_agrees": true
+     }
+    ],
+    "measure": {
+     "exclude": [],
+     "parts": {
+      "Dcr-1": [
+       "1"
+      ],
+      "RNA hairpin": [
+       "2"
+      ],
+      "loqs": [
+       "3"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/fruitfly/wwpdb-dicer-g/8DFV.cif.gz --part Dcr-1=1 --part RNA hairpin=2 --part loqs=3 --out OUT.json"
+    },
+    "chosen_by": "The rule's first, 8HF0 and 7V6B, are Dicer-2, which cuts the RNA of viruses; 8DFV holds Dicer-1, which makes microRNAs as the other benches' Dicer does, with its partner Loquacious on a precursor, at 3.06 Å.",
+    "candidates": [
+     {
+      "entry": "8HF0",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.72,
+      "present": 3,
+      "whole": 1,
+      "equivalents": 1.34,
+      "copies": 5,
+      "others": 1
+     },
+     {
+      "entry": "8HF1",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.7,
+      "present": 3,
+      "whole": 1,
+      "equivalents": 1.34,
+      "copies": 7,
+      "others": 2
+     },
+     {
+      "entry": "7V6B",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.3,
+      "present": 2,
+      "whole": 1,
+      "equivalents": 1.45,
+      "copies": 2,
+      "others": 0
+     },
+     {
+      "entry": "7V6C",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.3,
+      "present": 2,
+      "whole": 2,
+      "equivalents": 1.73,
+      "copies": 2,
+      "others": 4
+     },
+     {
+      "entry": "7W0B",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.33,
+      "present": 2,
+      "whole": 1,
+      "equivalents": 0.96,
+      "copies": 2,
+      "others": 0
+     },
+     {
+      "entry": "8DGI",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.94,
+      "present": 2,
+      "whole": 0,
+      "equivalents": 0.93,
+      "copies": 2,
+      "others": 0
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 28,
+     "read": 28,
+     "file": "fruitfly/rcsb-machines-g/search_dicer.json"
+    },
+    "sources": [
+     "pdb8dfv"
+    ],
+    "in_entry_only": {
+     "count": 0,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": []
+    }
+   },
+   "complex_portal": {
+    "note": "The Complex Portal's curated complexes that hold parts of this machine, matched by UniProt accession: the most parts first, then the fewest members that are not parts. Stoichiometry is the Complex Portal's (0 where it gives none).",
+    "file": "fruitfly/complex-portal-e1/7227.tsv",
+    "complexes": [
+     {
+      "id": "CPX-2737",
+      "name": "miRNA RISC-loading complex",
+      "parts_held": 1,
+      "of_parts": 2,
+      "members": 2,
+      "stoichiometry": {
+       "Q9VCU9": 0
+      },
+      "members_not_parts": [
+       "Q32KD4"
+      ],
+      "other_members": 0
+     },
+     {
+      "id": "CPX-2732",
+      "name": "siRNA RISC-loading complex, loqs variant",
+      "parts_held": 1,
+      "of_parts": 2,
+      "members": 3,
+      "stoichiometry": {
+       "Q9VJY9": 0
+      },
+      "members_not_parts": [
+       "A1ZAW0",
+       "Q9VUQ5"
+      ],
+      "other_members": 0
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "7227-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "2086389544",
+    "dataset_name": "D.melanogaster - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "Q9VCU9",
+      "Dcr-1",
+      1.69
+     ]
+    ],
+    "missing": [
+     "Q9VJY9"
+    ],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "p97",
+   "label": "p97 (VCP)",
+   "group": "breaking",
+   "group_proposed": false,
+   "plain": "A ring of six that pulls proteins out of membranes and assemblies and unfolds them, often on their way to the proteasome.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q8IRD1",
+      "Dmel\\CG12010",
+      "AAA+ ATPase domain-containing protein",
+      "named",
+      [
+       "GO:0034098"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VBP9",
+      "Npl4",
+      "Nuclear protein localization protein 4 homolog",
+      "named",
+      [
+       "GO:0034098"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q7KN62",
+      "TER94",
+      "Transitional endoplasmic reticulum ATPase TER94",
+      "named",
+      [
+       "GO:0034098"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VTF9",
+      "Ufd1",
+      "Ubiquitin fusion degradation protein 1 homolog",
+      "named",
+      [
+       "GO:0034098"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 4
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/fruitfly/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 0,
+    "parts_in_atlas": 0,
+    "held_by_entry": 0,
+    "all": 4,
+    "all_in_atlas": 4,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0034098",
+      "VCP-NPL4-UFD1 AAA ATPase complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 4,
+    "seed_text": null,
+    "text": "4 of the species' UniProt entries in its atlas carry the Gene Ontology's term VCP-NPL4-UFD1 AAA ATPase complex (GO:0034098) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": null,
+   "no_structure": "None in hand of the species' own: every entry of RCSB's search of 2026-12-29 that holds its proteins is left out by gather.json, each because its own title names another complex (left_out).",
+   "structure_elsewhere": {
+    "organism": "Homo sapiens",
+    "entry": "31ON",
+    "title": "CryoEM structure of substrate engaged p97 in complex with Ufd1/Npl4 and C-terminal FAF1-State I",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.2,
+    "measurable": true,
+    "file": "human/wwpdb-p97-g/31ON.cif.gz",
+    "call": "python3 -I tools/measure_particle.py --machine DATASETS/human/wwpdb-p97-g/31ON.cif.gz --exclude 3 --part VCP=1 --part NPLOC4=2 --part FAF1=4 --part UFD1=5 --out OUT.json",
+    "from": "the human dossier's own structure: its parts are that species' proteins, by entity ids",
+    "sources": [
+     "reference_human"
+    ]
+   },
+   "left_out": [
+    {
+     "entry": "4RV0",
+     "title": "Crystal structure of TN complex",
+     "why": "Left out on 29 December 2026: it holds one end domain of the enzyme with a piece of its partner, and no ring."
+    }
+   ],
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "7227-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "2086389544",
+    "dataset_name": "D.melanogaster - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "apoptosome",
+   "label": "Apoptosome",
+   "group": "breaking",
+   "group_proposed": false,
+   "plain": "A wheel that comes together when a cell is to die, and switches on the enzymes that take it apart.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q7KLI1",
+      "Dark",
+      "Apoptosome protein Dark",
+      "part",
+      [
+       "GO:0043293"
+      ],
+      [],
+      [
+       "1"
+      ],
+      true
+     ],
+     [
+      "Q9XYF4",
+      "Dronc",
+      "Caspase Dronc",
+      "part",
+      [
+       "GO:0043293"
+      ],
+      [],
+      [
+       "2"
+      ],
+      true
+     ]
+    ],
+    "counts": {
+     "part": 2
+    }
+   },
+   "uniprot_subunit": {
+    "note": "The sentences of each part's UniProt entry (its SUBUNIT comment) that say how many copies of the protein go together, in UniProt's own words, its evidence tags left out.",
+    "sources": [
+     "uniprot"
+    ],
+    "items": [
+     {
+      "id": "Q7KLI1",
+      "gene": "Dark",
+      "says": [
+       "In vitro, at high protein concentrations or in the presence of non-physiologically high dATP concentrations, assembles into homooctameric rings 300A in diameter to form the apoptosome complex; two rings can interact face to face (via CARD domains with some involvement of the WD repeat beta-propellors) to form a double ring structure (PubMed:16310803, PubMed:21220123, PubMed:25644603, PubMed:27916517).",
+       "The octameric ring may represent a non-functional or off-pathway conformation (Probable)."
+      ]
+     }
+    ]
+   },
+   "join": {
+    "atlas": "data/proteins/fruitfly/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 2,
+    "parts_in_atlas": 2,
+    "held_by_entry": 2,
+    "all": 2,
+    "all_in_atlas": 2,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0043293",
+      "apoptosome"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 2,
+    "seed_text": null,
+    "text": "2 of the species' UniProt entries in its atlas carry the Gene Ontology's term apoptosome (GO:0043293) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": {
+    "entry": "3J9K",
+    "title": "Structure of Dark apoptosome in complex with Dronc CARD domain",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 4.1,
+    "released": "2015-02-25",
+    "organism": "Drosophila melanogaster",
+    "same_organism": true,
+    "measurable": false,
+    "measurable_says": "It holds 2 of the 2 proteins sought, and their residues with coordinates add up to 0.96 whole proteins. That is less than 70 per cent of the proteins it holds: no size of the machine should be read from it.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 2,
+     "present": 2,
+     "nearly_whole": 0,
+     "equivalents": 0.96,
+     "copies": 32,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "fruitfly/wwpdb-apoptosome-g/3J9K.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 32 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "Apaf-1 related killer DARK",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q7KLI1"
+      ],
+      "gene": "Dark",
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 16,
+      "copies_in_assembly": 16,
+      "with_coordinates": 0.965,
+      "of_protein": 0.738,
+      "role": "part",
+      "part": "Dark",
+      "file_reference": [
+       "Q7KLI1"
+      ],
+      "file_agrees": true
+     },
+     {
+      "id": "2",
+      "description": "Caspase Nc",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "Q9XYF4"
+      ],
+      "gene": "Dronc",
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 16,
+      "copies_in_assembly": 16,
+      "with_coordinates": 0.227,
+      "of_protein": 0.227,
+      "role": "part",
+      "part": "Dronc",
+      "file_reference": [
+       "Q9XYF4"
+      ],
+      "file_agrees": true
+     }
+    ],
+    "measure": {
+     "exclude": [],
+     "parts": {
+      "Dark": [
+       "1"
+      ],
+      "Dronc": [
+       "2"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/fruitfly/wwpdb-apoptosome-g/3J9K.cif.gz --part Dark=1 --part Dronc=2 --out OUT.json"
+    },
+    "chosen_by": "first by the rule",
+    "candidates": [
+     {
+      "entry": "3J9K",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 4.1,
+      "present": 2,
+      "whole": 0,
+      "equivalents": 0.96,
+      "copies": 32,
+      "others": 0
+     },
+     {
+      "entry": "8Y6Q",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 7.0,
+      "present": 2,
+      "whole": 0,
+      "equivalents": 0.97,
+      "copies": 16,
+      "others": 0
+     },
+     {
+      "entry": "8Y6P",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 3.9,
+      "present": 1,
+      "whole": 1,
+      "equivalents": 0.85,
+      "copies": 1,
+      "others": 0
+     },
+     {
+      "entry": "5JUL",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 4.4,
+      "present": 1,
+      "whole": 1,
+      "equivalents": 0.86,
+      "copies": 16,
+      "others": 0
+     },
+     {
+      "entry": "3J9L",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 4.0,
+      "present": 1,
+      "whole": 0,
+      "equivalents": 0.74,
+      "copies": 16,
+      "others": 0
+     },
+     {
+      "entry": "4V4L",
+      "method": "ELECTRON MICROSCOPY",
+      "resolution_A": 6.9,
+      "present": 1,
+      "whole": 1,
+      "equivalents": 0.84,
+      "copies": 16,
+      "others": 0
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 8,
+     "read": 8,
+     "file": "fruitfly/rcsb-machines-g/search_apoptosome.json"
+    },
+    "sources": [
+     "pdb3j9k"
+    ],
+    "in_entry_only": {
+     "count": 0,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": []
+    }
+   },
+   "complex_portal": {
+    "note": "The Complex Portal's curated complexes that hold parts of this machine, matched by UniProt accession: the most parts first, then the fewest members that are not parts. Stoichiometry is the Complex Portal's (0 where it gives none).",
+    "file": "fruitfly/complex-portal-e1/7227.tsv",
+    "complexes": [
+     {
+      "id": "CPX-2729",
+      "name": "Apoptosome",
+      "parts_held": 2,
+      "of_parts": 2,
+      "members": 2,
+      "stoichiometry": {
+       "Q7KLI1": 8,
+       "Q9XYF4": 8
+      },
+      "members_not_parts": [],
+      "other_members": 0
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "forms": {
+    "note": "The Complex Portal's curated entries that are forms of this machine, by the rule: An entry is a form of a kind where at least 80 per cent of its protein members are parts of the kind in the species' own dossier (the tiers part and part by keyword) and at least two are. A member that is no protein (an RNA, a ligand, an ion) is not counted either way. An entry that fits two kinds stops the build. Each is a line of the machine's panel, never a machine of its own.",
+    "items": [
+     {
+      "id": "CPX-2729",
+      "name": "Apoptosome",
+      "proteins": 2,
+      "parts_held": 2,
+      "of_parts": 2,
+      "stoichiometry": {
+       "most": 8,
+       "n_most": 2,
+       "except": [],
+       "not_given": 0
+      },
+      "evidence": "ECO:0000353"
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "7227-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "2086389544",
+    "dataset_name": "D.melanogaster - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "Q9XYF4",
+      "Dronc",
+      3.12
+     ]
+    ],
+    "missing": [
+     "Q7KLI1"
+    ],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "gamma-tubulin-ring",
+   "label": "Gamma-tubulin ring complex",
+   "group": "skeleton",
+   "group_proposed": false,
+   "plain": "The ring a new microtubule starts to grow from.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q9VTE0",
+      "Blos2",
+      "Biogenesis of lysosome-related organelles complex 1 subunit 2",
+      "named",
+      [
+       "GO:0000930"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "A0A6H2EDQ6",
+      "Dmel\\CG46427",
+      "Mitotic-spindle organizing protein 1",
+      "named",
+      [
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P23257",
+      "gammaTub23C",
+      "Tubulin gamma-1 chain",
+      "named",
+      [
+       "GO:0000930",
+       "GO:0000931",
+       "GO:0008275"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P42271",
+      "gammaTub37C",
+      "Tubulin gamma-2 chain",
+      "named",
+      [
+       "GO:0000931",
+       "GO:0008275"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VJ57",
+      "Grip71",
+      "Grip71",
+      "named",
+      [
+       "GO:0000930",
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VKU7",
+      "Grip75",
+      "Gamma-tubulin complex component 4 homolog",
+      "named",
+      [
+       "GO:0000930",
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9XYP7",
+      "Grip84",
+      "Gamma-tubulin complex component 2 homolog",
+      "named",
+      [
+       "GO:0000930",
+       "GO:0000931",
+       "GO:0008275"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9XYP8",
+      "Grip91",
+      "Gamma-tubulin complex component 3",
+      "named",
+      [
+       "GO:0000930",
+       "GO:0000931",
+       "GO:0008275"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VXU8",
+      "Grip128",
+      "Gamma-tubulin complex component",
+      "named",
+      [
+       "GO:0000930",
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VTS3",
+      "Grip163",
+      "Grip163",
+      "named",
+      [
+       "GO:0000930",
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q6ILY6",
+      "Mzt1",
+      "Mitotic spindle organizing protein 1",
+      "named",
+      [
+       "GO:0000931"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VS91",
+      "t-Grip84",
+      "Gamma-tubulin complex component",
+      "named",
+      [
+       "GO:0000930"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q4LDP4",
+      "t-Grip91",
+      "Testis-specific gamma-tubulin ring protein 91",
+      "named",
+      [
+       "GO:0000930"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q8IRA1",
+      "t-Grip128",
+      "Testis-specific gamma-tubulin ring protein 128",
+      "named",
+      [
+       "GO:0000930"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 14
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/fruitfly/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 0,
+    "parts_in_atlas": 0,
+    "held_by_entry": 0,
+    "all": 14,
+    "all_in_atlas": 14,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0000930",
+      "gamma-tubulin complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 14,
+    "seed_text": null,
+    "text": "14 of the species' UniProt entries in its atlas carry the Gene Ontology's term gamma-tubulin complex (GO:0000930) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": null,
+   "no_structure": "None in hand of the species' own: RCSB's search of 2026-12-29 found no experimental entry with a polymer entity from an organism under taxon 7227 (Drosophila melanogaster) that is one of the machine's proteins.",
+   "structure_elsewhere": {
+    "organism": "Homo sapiens",
+    "entry": "8RX1",
+    "title": "CryoEM structure of the gTuRC-CM1dim complex",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.57,
+    "measurable": false,
+    "file": "human/wwpdb-gamma-tubulin-ring-g/8RX1.cif.gz",
+    "call": "python3 -I tools/measure_particle.py --machine DATASETS/human/wwpdb-gamma-tubulin-ring-g/8RX1.cif.gz --exclude 2,5 --part TUBG1=1 --part TUBGCP2=3 --part TUBGCP3=4 --part TUBGCP4=6 --part TUBGCP5=7 --part TUBGCP6=8 --part MZT1=9 --part MZT2A=10 --out OUT.json",
+    "from": "the human dossier's own structure: its parts are that species' proteins, by entity ids",
+    "sources": [
+     "reference_human"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "7227-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "2086389544",
+    "dataset_name": "D.melanogaster - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "kinesin",
+   "label": "Kinesin",
+   "group": "traffic",
+   "group_proposed": true,
+   "plain": "Walks along a microtubule on two heads, most kinds toward its fast-growing end, and carries cargo.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "O16844",
+      "cos",
+      "Kinesin-like protein costa",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9VC13",
+      "Dmel\\CG10845",
+      "Kinesin motor domain-containing protein",
+      "named",
+      [
+       "GO:0005871"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VZ07",
+      "Kap3",
+      "Kinesin-associated protein 3",
+      "named",
+      [
+       "GO:0016939"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P17210",
+      "Khc",
+      "Kinesin heavy chain",
+      "part",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [
+       "1"
+      ],
+      true
+     ],
+     [
+      "A0A0B4KFR5",
+      "Khc-73",
+      "Kinesin heavy chain 73, isoform E",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9V4A1",
+      "Kif3C",
+      "Kinesin-like protein",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q7KSK2",
+      "Kif19A",
+      "Kinesin family member 19A",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "P46824",
+      "Klc",
+      "Kinesin light chain",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q960Z0",
+      "Klp10A",
+      "Kinesin-like protein Klp10A",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9VKW4",
+      "Klp31E",
+      "Kinesin-like protein at 31E, isoform A",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "A0A126GUN8",
+      "Klp54D",
+      "Kinesin-like protein",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9W1U4",
+      "Klp59C",
+      "Kinesin-like protein Klp59C",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9W1U1",
+      "Klp59D",
+      "Kinesin-like protein at 59D",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "P46863",
+      "Klp61F",
+      "Kinesin-like protein Klp61F",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9VRK9",
+      "Klp64D",
+      "Kinesin-like protein",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9VSW5",
+      "Klp67A",
+      "Kinesin-like protein at 67A, isoform A",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "P46867",
+      "Klp68D",
+      "Kinesin-like protein Klp68D",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9VB25",
+      "Klp98A",
+      "Kinesin-like protein Klp98A",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9VIP4",
+      "neb",
+      "Nebbish",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "P18105",
+      "nod",
+      "Kinesin-like protein Nod",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9VT70",
+      "nudE",
+      "Nuclear distribution protein nudE homolog",
+      "named",
+      [
+       "GO:0005871"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9W3Y7",
+      "Pat1",
+      "Protein interacting with APP tail-1, isoform A",
+      "named",
+      [
+       "GO:0005871"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VZF5",
+      "pav",
+      "Kinesin-like protein",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "Q9V877",
+      "sub",
+      "Kinesin-like protein subito",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ],
+     [
+      "A1ZAJ2",
+      "unc-104",
+      "Kinesin-like protein unc-104",
+      "part by keyword",
+      [
+       "GO:0005871"
+      ],
+      [
+       "Motor protein"
+      ],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 4,
+     "part": 1,
+     "part by keyword": 20
+    }
+   },
+   "uniprot_subunit": {
+    "note": "The sentences of each part's UniProt entry (its SUBUNIT comment) that say how many copies of the protein go together, in UniProt's own words, its evidence tags left out.",
+    "sources": [
+     "uniprot"
+    ],
+    "items": [
+     {
+      "id": "O16844",
+      "gene": "cos",
+      "says": [
+       "Homodimer (Potential)."
+      ]
+     },
+     {
+      "id": "P46863",
+      "gene": "Klp61F",
+      "says": [
+       "Homotetramer (PubMed:24714498, PubMed:8538794, PubMed:9885249).",
+       "Consists of two pairs of polypeptides associated by coiled-coil interactions to form two homodimers (PubMed:8538794).",
+       "The homodimers are linked by lateral interactions between their coiled-coil regions to form a bipolar homotetramer consisting of a central rod with two motor domains projecting from either end (PubMed:8538794)."
+      ]
+     }
+    ]
+   },
+   "join": {
+    "atlas": "data/proteins/fruitfly/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 21,
+    "parts_in_atlas": 21,
+    "held_by_entry": 1,
+    "all": 25,
+    "all_in_atlas": 25,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0005871",
+      "kinesin complex"
+     ]
+    ],
+    "keyword": [
+     "Motor protein"
+    ],
+    "seed": null,
+    "count": 25,
+    "seed_text": null,
+    "text": "25 of the species' UniProt entries in its atlas carry the Gene Ontology's term kinesin complex (GO:0005871) or a narrower one; 21 of them also carry UniProt's keyword Motor protein.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": {
+    "entry": "2Y5W",
+    "title": "Crystal structure of Drosophila melanogaster kinesin-1 motor domain dimer",
+    "method": "X-RAY DIFFRACTION",
+    "resolution_A": 2.7,
+    "released": "2011-08-24",
+    "organism": "Drosophila melanogaster",
+    "same_organism": true,
+    "measurable": false,
+    "measurable_says": "It holds 1 of the 21 proteins sought, and their residues with coordinates add up to 0.34 whole proteins. That is less than 70 per cent of the proteins it holds: no size of the machine should be read from it.",
+    "compared": [],
+    "whole": {
+     "proteins_wanted": 21,
+     "present": 1,
+     "nearly_whole": 0,
+     "equivalents": 0.34,
+     "copies": 2,
+     "rule": "a protein is nearly whole where the entity's residues with coordinates (RCSB's count of residues without coordinates, in every copy) are at least 80 per cent of its UniProt entry's length"
+    },
+    "file": "fruitfly/wwpdb-kinesin-g/2Y5W.cif.gz",
+    "file_to_fetch": null,
+    "assembly": null,
+    "assembly_note": "The deposited model and the first biological assembly hold the same 2 chains: measure the entry's own file.",
+    "entities": [
+     {
+      "id": "1",
+      "description": "KINESIN HEAVY CHAIN",
+      "type": "polypeptide(L)",
+      "accessions": [
+       "P17210"
+      ],
+      "gene": "Khc",
+      "organism": "Drosophila melanogaster",
+      "same_organism": true,
+      "copies": 2,
+      "copies_in_assembly": 2,
+      "with_coordinates": 0.904,
+      "of_protein": 0.338,
+      "role": "part",
+      "part": "Khc",
+      "file_reference": [
+       "P17210"
+      ],
+      "file_agrees": true
+     }
+    ],
+    "measure": {
+     "exclude": [],
+     "parts": {
+      "Khc": [
+       "1"
+      ]
+     },
+     "frame": null,
+     "call": "python3 -I tools/measure_particle.py --machine DATASETS/fruitfly/wwpdb-kinesin-g/2Y5W.cif.gz --part Khc=1 --out OUT.json"
+    },
+    "chosen_by": "The rule's first hold one motor head, or a piece of a neck; 2Y5W holds kinesin-1's two heads joined by the start of their stalk, at 2.7 Å. 2Y65 holds the same pair at 2.2 Å with the tail that shuts it off, whose one piece its first assembly lays twice over itself.",
+    "candidates": [
+     {
+      "entry": "7LXR",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 1.744,
+      "present": 1,
+      "whole": 0,
+      "equivalents": 0.32,
+      "copies": 1,
+      "others": 0
+     },
+     {
+      "entry": "3DC4",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 1.9,
+      "present": 1,
+      "whole": 0,
+      "equivalents": 0.44,
+      "copies": 1,
+      "others": 0
+     },
+     {
+      "entry": "5JVU",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 1.948,
+      "present": 1,
+      "whole": 0,
+      "equivalents": 0.07,
+      "copies": 2,
+      "others": 0
+     },
+     {
+      "entry": "5JVR",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 2.1,
+      "present": 1,
+      "whole": 0,
+      "equivalents": 0.06,
+      "copies": 2,
+      "others": 0
+     },
+     {
+      "entry": "2Y65",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 2.2,
+      "present": 1,
+      "whole": 0,
+      "equivalents": 0.34,
+      "copies": 4,
+      "others": 0
+     },
+     {
+      "entry": "5JVS",
+      "method": "X-RAY DIFFRACTION",
+      "resolution_A": 2.248,
+      "present": 1,
+      "whole": 0,
+      "equivalents": 0.07,
+      "copies": 2,
+      "others": 0
+     }
+    ],
+    "search": {
+     "asked": "2026-12-29",
+     "hits": 21,
+     "read": 21,
+     "file": "fruitfly/rcsb-machines-g/search_kinesin.json"
+    },
+    "sources": [
+     "pdb2y5w"
+    ],
+    "in_entry_only": {
+     "count": 0,
+     "note": "Proteins of the species that the entry holds and the ontology does not name with the machine: left out of the measure.",
+     "proteins": []
+    }
+   },
+   "complex_portal": {
+    "note": "The Complex Portal's curated complexes that hold parts of this machine, matched by UniProt accession: the most parts first, then the fewest members that are not parts. Stoichiometry is the Complex Portal's (0 where it gives none).",
+    "file": "fruitfly/complex-portal-e1/7227.tsv",
+    "complexes": [
+     {
+      "id": "CPX-2700",
+      "name": "Hedgehog signalling complex",
+      "parts_held": 1,
+      "of_parts": 21,
+      "members": 3,
+      "stoichiometry": {
+       "O16844": 0
+      },
+      "members_not_parts": [
+       "P19538",
+       "P23647"
+      ],
+      "other_members": 0
+     }
+    ],
+    "sources": [
+     "complex_portal"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "7227-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "2086389544",
+    "dataset_name": "D.melanogaster - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [
+     [
+      "O16844",
+      "cos",
+      1.9
+     ],
+     [
+      "P17210",
+      "Khc",
+      96.2
+     ],
+     [
+      "A0A0B4KFR5",
+      "Khc-73",
+      2.58
+     ],
+     [
+      "Q9V4A1",
+      "Kif3C",
+      0.328
+     ],
+     [
+      "Q7KSK2",
+      "Kif19A",
+      0.737
+     ],
+     [
+      "P46824",
+      "Klc",
+      55.2
+     ],
+     [
+      "Q960Z0",
+      "Klp10A",
+      32.8
+     ],
+     [
+      "Q9VKW4",
+      "Klp31E",
+      1.19
+     ],
+     [
+      "A0A126GUN8",
+      "Klp54D",
+      0.392
+     ],
+     [
+      "Q9W1U4",
+      "Klp59C",
+      1.3
+     ],
+     [
+      "Q9W1U1",
+      "Klp59D",
+      2.11
+     ],
+     [
+      "P46863",
+      "Klp61F",
+      17.9
+     ],
+     [
+      "Q9VRK9",
+      "Klp64D",
+      2.06
+     ],
+     [
+      "Q9VSW5",
+      "Klp67A",
+      3.74
+     ],
+     [
+      "P46867",
+      "Klp68D",
+      3.76
+     ],
+     [
+      "Q9VB25",
+      "Klp98A",
+      1.22
+     ],
+     [
+      "Q9VIP4",
+      "neb",
+      3.66
+     ],
+     [
+      "P18105",
+      "nod",
+      0.307
+     ],
+     [
+      "Q9VZF5",
+      "pav",
+      15.2
+     ],
+     [
+      "Q9V877",
+      "sub",
+      3.63
+     ],
+     [
+      "A1ZAJ2",
+      "unc-104",
+      1.31
+     ]
+    ],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "nicotinic-receptor",
+   "label": "Nicotinic acetylcholine receptor",
+   "group": "gates",
+   "group_proposed": true,
+   "plain": "A channel that opens when the messenger acetylcholine binds to it, as where a nerve meets a muscle.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "P09478",
+      "nAChRalpha1",
+      "Acetylcholine receptor subunit alpha-like 1",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P17644",
+      "nAChRalpha2",
+      "Acetylcholine receptor subunit alpha-like 2",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9W3G6",
+      "nAChRalpha3",
+      "Nicotinic acetylcholine receptor alpha3, isoform B",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "A0A0S0WNY8",
+      "nAChRalpha4",
+      "Nicotinic acetylcholine receptor alpha4, isoform H",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "A0A499GGQ3",
+      "nAChRalpha5",
+      "Nicotinic acetylcholine receptor alpha5, isoform I",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q7KTF8",
+      "nAChRalpha6",
+      "Nicotinic acetylcholine receptor alpha6, isoform E",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "E1JJR2",
+      "nAChRalpha7",
+      "Nicotinic acetylcholine receptor alpha7, isoform E",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P04755",
+      "nAChRbeta1",
+      "Acetylcholine receptor subunit beta-like 1",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P25162",
+      "nAChRbeta2",
+      "Acetylcholine receptor subunit beta-like 2",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9VPQ8",
+      "nAChRbeta3",
+      "Nicotinic acetylcholine receptor beta3",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9W288",
+      "NtR",
+      "NtR, isoform A",
+      "named",
+      [
+       "GO:0005892"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 11
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/fruitfly/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 0,
+    "parts_in_atlas": 0,
+    "held_by_entry": 0,
+    "all": 11,
+    "all_in_atlas": 11,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0005892",
+      "acetylcholine-gated channel complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 11,
+    "seed_text": null,
+    "text": "11 of the species' UniProt entries in its atlas carry the Gene Ontology's term acetylcholine-gated channel complex (GO:0005892) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": null,
+   "no_structure": "None in hand of the species' own: RCSB's search of 2026-12-29 found no experimental entry with a polymer entity from an organism under taxon 7227 (Drosophila melanogaster) that is one of the machine's proteins.",
+   "structure_elsewhere": {
+    "organism": "Homo sapiens",
+    "entry": "9DMG",
+    "title": "Human muscle nAChR apo state",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 2.05,
+    "measurable": true,
+    "file": "human/wwpdb-nicotinic-receptor-g/9DMG.cif.gz",
+    "call": "python3 -I tools/measure_particle.py --machine DATASETS/human/wwpdb-nicotinic-receptor-g/9DMG.cif.gz --part CHRNA1=1 --part CHRNB1=2 --part CHRND=3 --part CHRNE=4 --out OUT.json",
+    "from": "the human dossier's own structure: its parts are that species' proteins, by entity ids",
+    "sources": [
+     "reference_human"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "7227-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "2086389544",
+    "dataset_name": "D.melanogaster - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "ryanodine-receptor",
+   "label": "Ryanodine receptor",
+   "group": "gates",
+   "group_proposed": true,
+   "plain": "The channel that lets calcium out of a muscle cell's store, so that the muscle contracts.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q24498",
+      "RyR",
+      "Ryanodine receptor",
+      "named",
+      [
+       "GO:0005219"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 1
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/fruitfly/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 0,
+    "parts_in_atlas": 0,
+    "held_by_entry": 0,
+    "all": 1,
+    "all_in_atlas": 1,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0005219",
+      "ryanodine-sensitive calcium-release channel activity"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 1,
+    "seed_text": null,
+    "text": "1 of the species' UniProt entries in its atlas carry the Gene Ontology's term ryanodine-sensitive calcium-release channel activity (GO:0005219) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": null,
+   "no_structure": "None in hand of the species' own: RCSB's search of 2026-12-29 found no experimental entry with a polymer entity from an organism under taxon 7227 (Drosophila melanogaster) that is one of the machine's proteins.",
+   "structure_elsewhere": {
+    "organism": "Homo sapiens",
+    "entry": "7UA5",
+    "title": "Structure of dephosphorylated human RyR2 in the closed state",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 2.83,
+    "measurable": true,
+    "file": "human/wwpdb-ryanodine-receptor-g/7UA5.cif.gz",
+    "call": "python3 -I tools/measure_particle.py --machine DATASETS/human/wwpdb-ryanodine-receptor-g/7UA5.cif.gz --exclude 2 --part RYR2=1 --out OUT.json",
+    "from": "the human dossier's own structure: its parts are that species' proteins, by entity ids",
+    "sources": [
+     "reference_human"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "7227-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "2086389544",
+    "dataset_name": "D.melanogaster - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
+  },
+  {
+   "kind": "g-protein-receptor",
+   "label": "Receptor with its G protein",
+   "group": "gates",
+   "group_proposed": true,
+   "plain": "A receptor in the cell membrane that takes up a messenger outside, and the G protein it switches on inside.",
+   "proteins": {
+    "columns": [
+     "id",
+     "gene",
+     "label",
+     "tier",
+     "go",
+     "keyword",
+     "entities",
+     "in_atlas"
+    ],
+    "rows": [
+     [
+      "Q0E9A6",
+      "BcDNA:SD21019",
+      "Guanine nucleotide-binding protein subunit alpha",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P25157",
+      "cta",
+      "Guanine nucleotide-binding protein subunit alpha homolog",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q0E9A7",
+      "Dmel\\CG30054",
+      "Guanine nucleotide-binding protein subunit alpha",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "A0A0B4K838",
+      "Dmel\\CG43324",
+      "Guanine nucleotide-binding protein subunit gamma",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q05337",
+      "Galphaf",
+      "Guanine nucleotide-binding protein G(f) subunit alpha",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P20353",
+      "Galphai",
+      "G protein alpha i subunit",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P16378",
+      "Galphao",
+      "G protein alpha o subunit",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P23625",
+      "Galphaq",
+      "G protein alpha q subunit",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P20354",
+      "Galphas",
+      "G protein alpha s subunit",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9W3J1",
+      "Gbeta5",
+      "G protein beta subunit 5",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P26308",
+      "Gbeta13F",
+      "Guanine nucleotide-binding protein subunit beta-1",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P29829",
+      "Gbeta76C",
+      "Guanine nucleotide-binding protein subunit beta-2",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "P38040",
+      "Ggamma1",
+      "Guanine nucleotide-binding protein subunit gamma-1",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ],
+     [
+      "Q9NFZ3",
+      "Ggamma30A",
+      "Guanine nucleotide-binding protein subunit gamma-e",
+      "named",
+      [
+       "GO:0005834"
+      ],
+      [],
+      [],
+      true
+     ]
+    ],
+    "counts": {
+     "named": 14
+    }
+   },
+   "join": {
+    "atlas": "data/proteins/fruitfly/proteins.tsv",
+    "by": "the atlas's id: a UniProt accession",
+    "parts": 0,
+    "parts_in_atlas": 0,
+    "held_by_entry": 0,
+    "all": 14,
+    "all_in_atlas": 14,
+    "not_in_atlas": []
+   },
+   "named": {
+    "by": "Gene Ontology",
+    "terms": [
+     [
+      "GO:0005834",
+      "heterotrimeric G-protein complex"
+     ]
+    ],
+    "keyword": [],
+    "seed": null,
+    "count": 14,
+    "seed_text": null,
+    "text": "14 of the species' UniProt entries in its atlas carry the Gene Ontology's term heterotrimeric G-protein complex (GO:0005834) or a narrower one.",
+    "sources": [
+     "uniprot",
+     "go"
+    ]
+   },
+   "structure": null,
+   "no_structure": "None in hand of the species' own: RCSB's search of 2026-12-29 found no experimental entry with a polymer entity from an organism under taxon 7227 (Drosophila melanogaster) that is one of the machine's proteins.",
+   "structure_elsewhere": {
+    "organism": "Homo sapiens",
+    "entry": "8GGF",
+    "title": "CryoEM structure of beta-2-adrenergic receptor in complex with GTP-bound Gs heterotrimer (transition intermediate #20 of 20)",
+    "method": "ELECTRON MICROSCOPY",
+    "resolution_A": 3.6,
+    "measurable": true,
+    "file": "human/wwpdb-g-protein-receptor-g/8GGF.cif.gz",
+    "call": "python3 -I tools/measure_particle.py --machine DATASETS/human/wwpdb-g-protein-receptor-g/8GGF.cif.gz --part GNAS=1 --part GNB1=2 --part GNG2=3 --part ADRB2=4 --out OUT.json",
+    "from": "the human dossier's own structure: its parts are that species' proteins, by entity ids",
+    "sources": [
+     "reference_human"
+    ]
+   },
+   "paxdb": {
+    "note": "PaxDb's abundance of each part in one of its datasets, as that database gives it: parts per million of the dataset's protein molecules (PaxDb's page calls its values protein abundance, ppm). It is no count of copies in a cell.",
+    "dataset": "7227-WHOLE_ORGANISM-integrated.txt",
+    "dataset_id": "2086389544",
+    "dataset_name": "D.melanogaster - Whole organism (Integrated)",
+    "unit": "ppm",
+    "items": [],
+    "missing": [],
+    "sources": [
+     "paxdb"
+    ]
+   }
   }
  ],
  "by_protein": {
@@ -18777,9 +21724,27 @@
     "tier": "part by keyword"
    }
   ],
+  "A0A0B4KFR5": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
+  "A0A126GUN8": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
   "A1Z9J6": [
    {
     "machine": "mitochondrial-ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "A1ZAJ2": [
+   {
+    "machine": "kinesin",
     "tier": "part by keyword"
    }
   ],
@@ -18819,6 +21784,18 @@
     "tier": "part by keyword"
    }
   ],
+  "C0HL66": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "C0HL67": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "O16130": [
    {
     "machine": "ribosome",
@@ -18835,6 +21812,12 @@
    {
     "machine": "origin-recognition-complex",
     "tier": "part"
+   }
+  ],
+  "O16844": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
    }
   ],
   "O17445": [
@@ -18870,6 +21853,18 @@
   "O97418": [
    {
     "machine": "complex-i",
+    "tier": "part"
+   }
+  ],
+  "P02283": [
+   {
+    "machine": "nucleosome",
+    "tier": "part"
+   }
+  ],
+  "P02299": [
+   {
+    "machine": "nucleosome",
     "tier": "part"
    }
   ],
@@ -18921,6 +21916,12 @@
     "tier": "part by keyword"
    }
   ],
+  "P08985": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "P09180": [
    {
     "machine": "ribosome",
@@ -18945,6 +21946,12 @@
     "tier": "part"
    }
   ],
+  "P17210": [
+   {
+    "machine": "kinesin",
+    "tier": "part"
+   }
+  ],
   "P17704": [
    {
     "machine": "ribosome",
@@ -18955,6 +21962,12 @@
    {
     "machine": "ribosome",
     "tier": "part"
+   }
+  ],
+  "P18105": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
    }
   ],
   "P18929": [
@@ -19095,6 +22108,24 @@
     "tier": "part"
    }
   ],
+  "P46824": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
+  "P46863": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
+  "P46867": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
   "P48149": [
    {
     "machine": "ribosome",
@@ -19164,6 +22195,18 @@
   "P80455": [
    {
     "machine": "ribosome",
+    "tier": "part"
+   }
+  ],
+  "P84040": [
+   {
+    "machine": "nucleosome",
+    "tier": "part"
+   }
+  ],
+  "P84051": [
+   {
+    "machine": "nucleosome",
     "tier": "part"
    }
   ],
@@ -19259,6 +22302,12 @@
     "tier": "part"
    }
   ],
+  "Q4AB57": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q5LJU7": [
    {
     "machine": "mitochondrial-ribosome",
@@ -19277,6 +22326,12 @@
     "tier": "part by keyword"
    }
   ],
+  "Q7KLI1": [
+   {
+    "machine": "apoptosome",
+    "tier": "part"
+   }
+  ],
   "Q7KR04": [
    {
     "machine": "ribosome",
@@ -19286,6 +22341,12 @@
   "Q7KS38": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q7KSK2": [
+   {
+    "machine": "kinesin",
     "tier": "part by keyword"
    }
   ],
@@ -19373,6 +22434,12 @@
     "tier": "part"
    }
   ],
+  "Q960Z0": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9I7Q9": [
    {
     "machine": "mitochondrial-ribosome",
@@ -19421,6 +22488,12 @@
     "tier": "part"
    }
   ],
+  "Q9V4A1": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9V4E0": [
    {
     "machine": "complex-i",
@@ -19433,9 +22506,21 @@
     "tier": "part"
    }
   ],
+  "Q9V6Q2": [
+   {
+    "machine": "nucleosome",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9V6Y3": [
    {
     "machine": "mitochondrial-ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9V877": [
+   {
+    "machine": "kinesin",
     "tier": "part by keyword"
    }
   ],
@@ -19487,6 +22572,12 @@
     "tier": "part"
    }
   ],
+  "Q9VB25": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9VBH8": [
    {
     "machine": "ribosome",
@@ -19529,6 +22620,12 @@
    {
     "machine": "mitochondrial-ribosome",
     "tier": "part by keyword"
+   }
+  ],
+  "Q9VCU9": [
+   {
+    "machine": "dicer",
+    "tier": "part"
    }
   ],
   "Q9VCX3": [
@@ -19687,6 +22784,12 @@
     "tier": "part by keyword"
    }
   ],
+  "Q9VIP4": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9VIZ0": [
    {
     "machine": "rna-polymerase-i",
@@ -19721,6 +22824,12 @@
     "tier": "part"
    }
   ],
+  "Q9VJY9": [
+   {
+    "machine": "dicer",
+    "tier": "part"
+   }
+  ],
   "Q9VJZ4": [
    {
     "machine": "complex-i",
@@ -19730,6 +22839,12 @@
   "Q9VKC1": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9VKW4": [
+   {
+    "machine": "kinesin",
     "tier": "part by keyword"
    }
   ],
@@ -19883,6 +22998,12 @@
     "tier": "part"
    }
   ],
+  "Q9VRK9": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9VS34": [
    {
     "machine": "ribosome",
@@ -19892,6 +23013,12 @@
   "Q9VSR5": [
    {
     "machine": "mitochondrial-ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9VSW5": [
+   {
+    "machine": "kinesin",
     "tier": "part by keyword"
    }
   ],
@@ -20063,6 +23190,12 @@
     "tier": "part by keyword"
    }
   ],
+  "Q9VZF5": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
   "Q9VZL1": [
    {
     "machine": "tom-complex",
@@ -20138,6 +23271,18 @@
   "Q9W1T1": [
    {
     "machine": "ribosome",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9W1U1": [
+   {
+    "machine": "kinesin",
+    "tier": "part by keyword"
+   }
+  ],
+  "Q9W1U4": [
+   {
+    "machine": "kinesin",
     "tier": "part by keyword"
    }
   ],
@@ -20261,6 +23406,12 @@
     "tier": "part"
    }
   ],
+  "Q9XYF4": [
+   {
+    "machine": "apoptosome",
+    "tier": "part"
+   }
+  ],
   "Q9XYU0": [
    {
     "machine": "cmg-helicase",
@@ -20299,9 +23450,27 @@
    "licence": "CC BY 4.0, as PaxDb's home page declares for the database; saved in human/terms-paxdb-g",
    "class": "permissive"
   },
+  "pdb2nqb": {
+   "text": "Protein Data Bank entry 2NQB: Drosophila Nucleosome Structure. X-ray diffraction, 2.3 Å.",
+   "url": "https://www.rcsb.org/structure/2NQB",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
+  "pdb2y5w": {
+   "text": "Protein Data Bank entry 2Y5W: Crystal structure of Drosophila melanogaster kinesin-1 motor domain dimer. X-ray diffraction, 2.7 Å.",
+   "url": "https://www.rcsb.org/structure/2Y5W",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
   "pdb3fm7": {
    "text": "Protein Data Bank entry 3FM7: Quaternary Structure of Drosophila melanogaster IC/Tctex-1/LC8; Allosteric Interactions of Dynein Light Chains with Dynein Intermediate Chain. X-ray diffraction, 3.5 Å.",
    "url": "https://www.rcsb.org/structure/3FM7",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
+  "pdb3j9k": {
+   "text": "Protein Data Bank entry 3J9K: Structure of Dark apoptosome in complex with Dronc CARD domain. Electron microscopy, 4.1 Å.",
+   "url": "https://www.rcsb.org/structure/3J9K",
    "licence": "CC0 1.0",
    "class": "permissive"
   },
@@ -20332,6 +23501,12 @@
   "pdb8b9z": {
    "text": "Protein Data Bank entry 8B9Z: Drosophila melanogaster complex I in the Active state (Dm1). Electron microscopy, 3.28 Å.",
    "url": "https://www.rcsb.org/structure/8B9Z",
+   "licence": "CC0 1.0",
+   "class": "permissive"
+  },
+  "pdb8dfv": {
+   "text": "Protein Data Bank entry 8DFV: Structural Basis of MicroRNA Biogenesis by Dicer-1 and Its Partner Protein Loqs-PB - complex IIa. Electron microscopy, 3.06 Å.",
+   "url": "https://www.rcsb.org/structure/8DFV",
    "licence": "CC0 1.0",
    "class": "permissive"
   },

@@ -184,16 +184,56 @@ are drawn since 15 November 2026):
   at the membrane. The view scatters membrane proteins evenly and has no part for a
   patch.
 - **The periplasm as a place.** The two shells are drawn, to scale at their measured
-  widths, but nothing stands between them, though 177 proteins are free there.
-- **Its crowd of proteins.** To scale, the cell is drawn without its proteins in the
-  slab under the cut: seven studies count from about 95,000 to 11.2 million protein
-  molecules in a cell, a hundredfold apart (compiled in Dolgalev and others 2023, Int J
-  Mol Sci 24:2081, CC BY, Table 1), and no one figure is chosen.
-- **The two membranes as different.** Both shells look alike; the outer membrane's
-  porins and the inner membrane's transporters are not told apart.
+  widths; to scale the slab under the cut holds the proteins that are free there (below),
+  and the schematic picture shows nothing between them.
+- **The two membranes as different.** Both shells look alike in the schematic picture;
+  to scale, since 29 December 2026, each has its own proteins in the slab (below).
 
 Each would be a general feature of the cell view (an appendage, a patch on a membrane, a
 filled space between two shells), useful for any bacterium, not a part for E. coli alone.
+
+## Its proteins, counted
+
+Since 29 December 2026 the cell drawn to scale is filled, in the slab 10 nm deep under the
+cut, with its own proteins by kind, as Syn3A's is (`schema/SPECIES_SHAPES.md`, "The cell's
+proteins by kind"). Until then it was drawn without them, since seven studies count from
+about 95,000 to 11.2 million protein molecules in a cell (compiled in Dolgalev and others
+2023, Int J Mol Sci 24:2081, CC BY, Table 1). They still disagree. What changed is that one
+study is now taken, named, and set beside the others on the page:
+
+- **The copies** are those of Soufi and others 2015 (Front Microbiol 6:103, CC BY), its
+  table S2, for strain BW25113 growing in M9 with 0.5% glucose at an optical density of
+  0.5: its table names the strain, the medium and the moment, counts the cells, and its
+  licence lets the numbers be kept here. Of 4,403 proteins 1,782 have a number, 10.8
+  million copies in all.
+- **It counts the most of the seven.** The cell that was counted is taken as 3.2 µm³, 3 by
+  1.4 µm (Volkmer and Heinemann 2011, the same strain and medium), which makes 3.4 million
+  proteins in a cubic micrometre: within the 2 to 4 million of one review (Milo 2013) and
+  over the 1 to 3 million of the other. So the slice may be drawn too full, and the
+  cell's panel says so.
+- **Two other studies beside it**, as PaxDb gives them (CC BY 4.0): Arike and others 2012
+  and Wiśniewski and Rakus 2014. For single proteins their shares differ from these by 2
+  and 2.5 times at the middle, and by up to 8.5 and 19 times for nine in ten.
+- **The slab** holds what a slab of its size holds of the cell that was counted, which is
+  larger than the rod drawn. The ribosomes among the proteins are as many as the median of
+  the ribosome's own proteins (28,500 in the counted cell); the 6,800 of the file, another
+  paper's, are what the schematic picture draws.
+- **Where each stands** is the shelves' side: in the inner membrane, between the two, on the
+  outer one's inner face, in it or outside it. One stated at the outer membrane with no side
+  is set on its inner face; 1,730 kinds have a row, and those whose side is not known are
+  drawn inside.
+- **Seven machines stand whole**, their chains where the viewer's own measure of a Protein Data
+  Bank entry has their middles (`data/catalogue/measures/`): RNA polymerase (6P1K), GroEL with
+  GroES (8BKZ), ClpXP (8E91), DNA gyrase (9GBV), Lon (6U5Z) and the porins OmpF and OmpC (2OMF,
+  2J1N). As many as the scarcest chain makes up; what is left over stands singly. Each chain is
+  still a plain ball, one for each protein counted. The ATP synthase and the AcrAB-TolC pump are not
+  among them: the table has no number for the ring of the one and for AcrB of the other.
+- **Round the chromosome.** In growing cells the ribosomes were seen mostly outside the DNA's
+  region and the RNA polymerases mostly inside it (Zhu and others 2020, mBio 11:e00143-20, CC BY,
+  Fig. 2): so they stand here, the ribosomes the denser for it. That paper saw smaller parts of
+  ribosomes inside too, which are not drawn; how large the region is, is the picture's choice.
+- **Its job**, the colour, is the first of five that its Gene Ontology terms fit
+  (`tools/lib/protein_copies.py`).
 
 ## Appendages: flagella and fimbriae, as data
 

@@ -47,6 +47,7 @@
 //     Pictures of each look go to DIR/pictures (the root page also on a phone of 360 px, and with script off).
 //     --no-pictures keeps every check and clock threshold when a software screenshot stalls the next sample.
 //     --rows cover runs the cover's rows alone (and what the site says of itself), for a change to them.
+//     --rows scene runs those and the rows of the page's data file that did not arrive.
 //   - the root files, served as --release will put them at the root (the release's own, before the pointer moves):
 //     robots.txt lets every reader read everything and never closes /r/, and names the sitemap; the sitemap lists the
 //     root; llms.txt names the release's files, its cards, the contracts and the source.
@@ -81,6 +82,8 @@
 //     this machine, nothing of "this machine"), and the page says it is not a local page;
 //   - the page's list of its packages dropped by the browser: once, a package's link opens all the same; at every try, the
 //     package's card and the landing each say so, and “Try again” brings it (planted, caught: the ask handed on at once);
+//   - the page's data file (its scene) dropped by the browser: once, the page opens all the same; at every try, it says so,
+//     and “Try again” opens it;
 //   - planted faults, each caught: by the staging (sitePackages, on copies of the release's own packages): a package
 //     marked private, one that states no licence, one over the cap (the cap given smaller than the package), one not on
 //     the list, a stray file in a package's folder and one beside the folders; and on a copy of the release (its files
@@ -127,7 +130,7 @@ import path from "node:path";
 import zlib from "node:zlib";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
 import { launchPage } from "./lib/browser_page.mjs";
-import { ROOT } from "./lib/build_page.mjs";
+import { ROOT, THREE_FILES } from "./lib/build_page.mjs";
 import { COMPRESSIBLE, TEXTUAL, COVER_WAIT, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, UNLISTED_PAGE, UNLISTED_ROBOTS, contentType, jpegSize, packageAddress, pageColours, sitePolicy, verifyRelease } from "./stage_site.mjs";
 import { UUID_V4 } from "../src/core/host.js";
 import { checkUnlisted, newUnlisted } from "./unlisted_experiment.mjs";
@@ -142,9 +145,10 @@ const savePictures = !args.includes("--no-pictures");
 const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 // --rows cover: the cover's rows alone (with what the site says of itself, which needs no browser), for a change to them
 // to be held without the whole check; the site's check is every row, as before, unless it is given.
+// --rows scene: with those, the rows of the page's data file that did not arrive.
 const ROWS = value("--rows", null);
-if (ROWS !== null && ROWS !== "cover") {
-  console.error(`--rows names the rows run alone: cover (not ${JSON.stringify(ROWS)})`);
+if (ROWS !== null && ROWS !== "cover" && ROWS !== "scene") {
+  console.error(`--rows names the rows run alone: cover or scene (not ${JSON.stringify(ROWS)})`);
   process.exit(2);
 }
 const everyRow = ROWS === null;
@@ -695,8 +699,8 @@ try {
   // The network's own id of each request it said it sent, by the request's address: for a held request the interception
   // gave no network id, so that the network's word that it ended can end it on the record.
   const sentBy = new Map(); // network id -> path
-  // The page's list of its packages, and how a row drops it: { times, hold }, `times` requests of it failed as they come, each
-  // at once or, where `hold` is given, when it says; null on every other visit.
+  // The page's list of its packages, and how a row drops it: { times, hold, at }, `times` requests of it (or of the file `at`)
+  // failed as they come, each at once or, where `hold` is given, when it says; null on every other visit.
   const LIST_AT = `${PACKAGES_FOLDER}/index.json`;
   let dropping = null;
   const hear = (message) => {
@@ -735,7 +739,7 @@ try {
         const sentId = message.params.networkId ? null : [...sentBy].reverse().find(([id, sent]) => sent === path && ![...holding.values()].some((held) => held.sentId === id))?.[0] ?? null;
         holding.set(requestId, { path, network: message.params.networkId ?? null, sentId, letOn: false });
         // A row drops the page's list of its packages (`dropping`), as a connection lost before the server had the request.
-        if (dropping?.times > 0 && path.endsWith(`/${LIST_AT}`)) {
+        if (dropping?.times > 0 && path.endsWith(`/${dropping.at ?? LIST_AT}`)) {
           dropping.times -= 1;
           const drop = () => letOn.set(browser.tell("Fetch.failRequest", { requestId, errorReason: "ConnectionReset" }, message.sessionId), requestId);
           if (dropping.hold) dropping.hold(drop);
@@ -1149,6 +1153,40 @@ try {
     const away = await evaluate(`(() => { const t = document.getElementById("cells-text"); return { present: Boolean(t), hidden: t ? getComputedStyle(t).display === "none" : null, drawn: Boolean(document.querySelector("cells-viewer")?.model) }; })()`).catch((error) => ({ error: error.message }));
     check(`${which}, with script: the page put the text away once it had drawn`, ready && away.present && away.hidden && away.drawn, JSON.stringify(away));
     record.text.push({ page: which, address: at, without_script: text, with_script: away });
+  }
+  // ---------------------------------------------------------------- the page's data file, not arrived
+  // The page's data file, its scene, that did not arrive: the page asks again by itself; dropped at every try, it says so
+  // and offers “Try again”, which opens it. An ordinary opening asks for it once.
+  if (everyRow || ROWS === "scene") {
+    const asksFrom = (from) => paused.slice(from).filter((row) => row.path.endsWith("/scene.json")).length;
+    // The asks of the page's own, over the browser's (the head's preload is the first, handed to the page as it ended).
+    const tried = () => evaluate(`[...${V}.sceneWaits.asked.values()].join()`).catch(() => null);
+    const said = () => evaluate(`(() => { const box = ${V}?.fallback, again = box?.querySelector(".fallback-again"); return { open: Boolean(${V}?.model && ${V}.current), words: box && !box.hidden ? box.firstElementChild?.textContent ?? box.textContent : "", again: Boolean(again && !again.hidden) }; })()`).catch(() => null);
+    try {
+      let from = paused.length;
+      await open("/");
+      const plain = asksFrom(from);
+      from = paused.length;
+      dropping = { times: 1, at: "scene.json" };
+      const ready = await open("/"), once = await said(), twice = await tried();
+      check("the page's data file dropped once by the browser: the page opens all the same, the file asked for again by itself, and says nothing of it once it is open; an ordinary opening asks for it once", plain === 1 && ready && once?.open && once.words === "" && !once.again && asksFrom(from) === 2 && twice === "2", JSON.stringify({ plain, tried: twice, asks: asksFrom(from), ...once }));
+      from = paused.length;
+      dropping = { times: 5, at: "scene.json" };
+      const visit = open("/");
+      let held = null;
+      for (let k = 0; k < 100 && !held?.again; k++) {
+        await sleep(250);
+        held = await said();
+      }
+      await picture("scene-dropped");
+      // The site's cover, which stands until the page has drawn, does not lie over the words and the button.
+      const over = await evaluate(`(() => { const r = ${V}.fallback.querySelector(".fallback-again").getBoundingClientRect(); return document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.tagName ?? null; })()`).catch(() => null);
+      dropping = null;
+      const tries = asksFrom(from), pressed = await press(".fallback-again"), opened = await visit, after = await said();
+      check("the page's data file dropped at every try: the page says that it did not arrive, with no cover over it, and “Try again” opens it", over === "CELLS-VIEWER" && held?.again && !held.open && held.words === "The map's data did not arrive." && pressed && opened && after?.open && after.words === "" && asksFrom(from) === tries + 1, JSON.stringify({ held, over, tries, pressed, after, asks: asksFrom(from) }));
+    } finally {
+      dropping = null;
+    }
   }
   // ---------------------------------------------------------------- the play packages, in the browser
   if (carried.length && everyRow) {
@@ -1607,9 +1645,9 @@ try {
         .filter(Boolean);
     {
       const strays = whereAsked(browserRows), storeAsked = browserRows.filter((row) => row.path.startsWith("/r/store/"));
-      const threeAt = OBJECTS.find((object) => object.key?.endsWith("/three.module.min.js"))?.address;
+      const threeAt = THREE_FILES.map((name) => OBJECTS.find((object) => object.key?.endsWith(`/${name}`))?.address);
       const atAddress = (address) => storeAsked.some((row) => (address.endsWith("/") ? row.path.startsWith(address) : row.path === address));
-      const seen = { "the script": atAddress(SHELL.script), "the scene": atAddress(SHELL.scene), "three.js": Boolean(threeAt) && atAddress(threeAt), "the fonts": Boolean(FONTS_AT) && atAddress(FONTS_AT), "the cards": Boolean(cardsObject) && atAddress(cardsObject.address), "a package's files": PACKAGE_ADDRESSES.some(atAddress) };
+      const seen = { "the script": atAddress(SHELL.script), "the scene": atAddress(SHELL.scene), "three.js": threeAt.every((address) => address && atAddress(address)), "the fonts": Boolean(FONTS_AT) && atAddress(FONTS_AT), "the cards": Boolean(cardsObject) && atAddress(cardsObject.address), "a package's files": PACKAGE_ADDRESSES.some(atAddress) };
       check(`every file the files block names is asked at its address in the store and none at the release's: over the ${browserRows.length} requests of this run's visits, each under /r/${ID}/ is a file of the release's own, each under /r/store/ at an address release.json lists, none elsewhere; the script, the scene, three.js, the fonts, the cards and a package's files each asked there`, browserRows.length > 0 && !strays.length && Object.values(seen).every(Boolean) && storeAsked.every((row) => row.status === 200), JSON.stringify({ requests: browserRows.length, store: storeAsked.length, strays: strays.slice(0, 4), seen, failed: storeAsked.filter((row) => row.status !== 200).slice(0, 3).map((row) => `${row.status} ${row.path}`) }));
       // Planted: the root page with its files block taken out: it then asks for every file at the release's folder.
       const stripped = path.join(plants, "root-no-block.html");

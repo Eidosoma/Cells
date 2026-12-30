@@ -17,6 +17,11 @@
 // Protein atlas says it is the organism's; an address's stage opens it, a named one its card, an unknown one the
 // opening stage; a species without stages shows no strip. Every wait is on the page's own state.
 //
+// And of a drawn life (the repository's own frog): that nothing of it is made or fetched before Play is pressed on the strip of stages, what a press begins and
+// how it is left again (the browser's back, the strip's own way out, another species); then, by its link (`life=1`), its stops, its words, a hand on the strip before anything is made, each stop's own link,
+// the way from stop to stop with something drawn at every moment, its plain form under "Colour: Status", and its arrival at the adult's own picture.
+// The server makes the life's shapes at their first asking (two minutes, or several on a busy machine); they are kept, and a second run does not wait for them.
+//
 // One browser, through the browser lock (tools/lib/browser_lock.mjs). The first page of the fresh browser is not pictured.
 
 import { spawnSync } from "node:child_process";
@@ -83,7 +88,8 @@ const release = await acquireBrowser();
 const server = createServer({ offline: true, scene: sceneFile, runs: path.join(HERE, "runs"), log: () => {} });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 const base = `http://127.0.0.1:${server.address().port}/`;
-const browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 30000, hideScrollbars: true });
+const thrown = [];
+const browser = await launchPage({ profile: release.profile, width: WIDTH, height: HEIGHT, within: 30000, hideScrollbars: true, onMessage: (message) => message.method === "Runtime.exceptionThrown" && thrown.push(message.params.exceptionDetails?.exception?.description?.split("\n").slice(0, 2).join(" ") ?? "an error") });
 const { page, evaluate } = browser;
 const V = "document.querySelector('cells-viewer')";
 const L = `${V}.lenses.get("cell")`;
@@ -246,6 +252,143 @@ try {
   // Every number on the picture of the egg comes from its stage: the cell a millimetre across.
   s = await strip();
   check("the egg is drawn at its own size (a millimetre: about 54 units of the reference cell)", Math.abs(s.u - 1000 / 18.3597385602301) < 1e-6, String(s.u));
+
+  // A drawn life: one form from the egg to the adult, where the address asks for it.
+  const LIFE = "egg two-cell four-cell hollow-ball tadpole legs froglet adult", F = `${L}.lifetime`;
+  const drawnNow = `Boolean(${F}.egg?.group.visible || ${F}.figure?.group.visible)`;
+  const asked = `performance.getEntriesByType("resource").filter(({ name }) => /xenopus-life/.test(name)).length`;
+  check("without its word in the address the frog has its stages, a Play, and nothing of a drawn life made or fetched", (await open("entry=xenopus&lens=cell")) && (await evaluate(`${F} === null && ${asked} === 0`)) && (s = await strip()).play && !s.stops.some((stop) => stop.stage === "legs"), JSON.stringify([s.play, await evaluate(asked)]));
+  await page("Runtime.enable");
+  await page("Page.enable"); // without it the hand below is taken and never comes
+  thrown.length = 0;
+  // A hand on the strip in the first moment there is one: nothing is made yet.
+  const { identifier } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { let n = 0; const go = () => { const life = document.querySelector("cells-viewer")?.current?.lifetime; if (life?.on && !life.figure?.worn) { window.early = (window.early ?? 0) + 1; life.player.seek(3 + (n++ % 40)); } if (n < 60) requestAnimationFrame(go); }; requestAnimationFrame(go); })()` });
+  check("the frog's life opens, and a hand on its strip before anything is made stops nothing", (await open("entry=xenopus&lens=cell&life=1")) && (await waitFor(`window.early > 0 && Boolean(${F}.figure?.worn)`, 600000)) && !thrown.length, thrown[0] ?? "");
+  await page("Page.removeScriptToEvaluateOnNewDocument", { identifier });
+  check("it opens on its egg, whole", (await open("entry=xenopus&lens=cell&life=1")) && (await waitFor(`${F}.state === "egg" && Boolean(${F}.egg?.worn) && ${L}.pictureWeight < 0.01`, 20000)));
+  s = await strip();
+  check("its strip has the life's stops, none of them hollow, and play", s.stops.map((stop) => stop.stage).join(" ") === LIFE && !s.stops.some((stop) => stop.named) && s.play, JSON.stringify(s.stops.map((stop) => stop.stage)));
+  check("its words stand on the picture: it is no run", /^Illustration: not a run/.test(s.caveat ?? ""), s.caveat);
+  await shot("life-egg");
+  await seenRow({ check, evaluate, where: "the strip of a drawn life, at its egg", plant: false });
+  for (const stage of LIFE.split(" ").slice(1, -1)) {
+    const opened = (await open(`entry=xenopus&lens=cell&life=1&stage=${stage}`)) && (await waitFor(`${F}.stop === "${stage}" && ${F}.state === "between" && ${drawnNow} && Boolean(${F}.figure?.worn)`, 60000));
+    s = await strip();
+    check(`stage=${stage} opens there: the animal alone is drawn, its words on it, the rail at the animal`, opened && !thrown.length && s.weight === 0 && /^Illustration: not a run/.test(s.caveat ?? "") && new RegExp(`stage=${stage}`).test(s.address), thrown[0] ?? JSON.stringify([s.weight, s.address]));
+    await shot(`life-${stage}`);
+  }
+  // From one stop to a far one: through all that lies between, and never an empty picture.
+  await open("entry=xenopus&lens=cell&life=1&stage=tadpole");
+  await waitFor(`Boolean(${F}.figure?.worn)`, 60000);
+  await evaluate(`(() => { const seen = (window.seen = []); const go = () => { seen.push([${F}.at, Boolean(${drawnNow})]); if (seen.length < 4000) requestAnimationFrame(go); }; go(); })()`);
+  await pressStop("froglet");
+  const there = await waitFor(`!${F}.way && ${F}.at === 54`, 20000), seen = await evaluate("window.seen");
+  check("a press on a far stop goes through what lies between, forward all the way, with something drawn at every moment", there && seen.some(([at]) => at > 42 && at < 50) && seen.every(([at, any], i) => any && (!i || at >= seen[i - 1][0])), JSON.stringify([seen.length, seen.at(-1)]));
+  // Its card, from the strip's own button.
+  await evaluate(`${V}.shadowRoot.querySelector("cells-timeline .tl-about").click()`);
+  check("what is known of the stop opens as its card, with its papers", await waitFor(`${V}.state.selected === "stage:xenopus.froglet" && /doi\.org|epa\.gov/.test(${V}.shadowRoot.querySelector("cells-panel").innerHTML)`, 6000));
+  await shot("life-card");
+  await evaluate(`${V}.select(null)`);
+  // Colour: Status. The form alone, plain; nothing of it looks finished.
+  await evaluate(`${V}.current.setColourBy("status")`);
+  check("by status only its plain form shows", await waitFor(`${F}.figure.worn.plain.group.visible && ${F}.figure.worn.layers.every((layer) => !layer.mesh.visible)`, 10000));
+  await shot("life-status");
+  await evaluate(`${V}.current.setColourBy("biology")`);
+  // Play carries it to the adult, and there the page's own picture stands again.
+  await evaluate(`${F}.player.seek(57)`);
+  await evaluate(`${V}.shadowRoot.querySelector("cells-timeline .tl-play").click()`);
+  check("play carries it to the adult's own picture, with every level of its file", await waitFor(`${F}.state === "adult" && !${F}.player.playing && ${L}.pictureWeight === 1 && ${L}.stageId === "adult" && ${L}.bodies.stands && !${drawnNow}`, 40000), JSON.stringify(await evaluate(`[${F}.state, ${F}.at, ${L}.pictureWeight, ${L}.stageId]`)));
+  await shot("life-adult");
+  // The way in and the way out: Play on the strip of stages, the browser's back, the strip's own way out, another species.
+  const control = async (name) => {
+    const box = await evaluate(`(() => { const r = ${V}.shadowRoot.querySelector("cells-timeline ${name}")?.getBoundingClientRect(); return r?.width ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()`);
+    if (box) await click(...box);
+    return Boolean(box);
+  };
+  // On a phone it stands in the card that "What is known" opens.
+  const door = `[...${V}.shadowRoot.querySelector("cells-panel").querySelectorAll("button")].find((button) => /Back to stages/.test(button.textContent))`;
+  const leave = async () => (await control(".tl-leave")) || ((await control(".tl-about")) && Boolean(await waitFor(door, 6000)) && (await evaluate(`${door}.click(), true`)));
+  const plays = `${F}?.on && ${F}.player.playing && ${F}.at > 0 && ${F}.at < 20 && ${drawnNow} && ${L}.pictureWeight === 0 && /life=1/.test(location.search)`;
+  const stands = (stage) => `!${F}?.on && !/life=1/.test(location.search) && ${L}.stageShown === "${stage}" && ${L}.pictureWeight === 1 && !${V}.stage.cover`;
+  const now = () => evaluate(`JSON.stringify([${F}?.on, ${F}?.state, ${F}?.at, ${F}?.player.playing, ${L}.stageShown, ${L}.pictureWeight, location.search])`);
+  await open("entry=xenopus&lens=cell&stage=adult");
+  await waitFor(`${stands("adult")} && !${V}.stage.rig.flight`, 10000);
+  await evaluate(`${V}.stage.rig.setView({ ...${V}.stage.rig.view(), distance: 0.8 * ${V}.stage.rig.distance })`);
+  const eye = await evaluate(`${V}.stage.rig.distance`);
+  check("Play on the strip of stages begins the life at its egg, wherever the visitor stands, and its address opens it", (await control(".tl-play")) && (await waitFor(plays, 20000)) && (await strip()).stops.map((stop) => stop.stage).join(" ") === LIFE, await now());
+  await evaluate("history.back()");
+  check("the browser's back gives the stage and the eye that stood before", await waitFor(`${stands("adult")} && Math.abs(${V}.stage.rig.distance / ${eye} - 1) < 0.01`, 10000), `${await now()} ${eye} ${await evaluate(`${V}.stage.rig.distance`)}`);
+  await control(".tl-play");
+  await waitFor(plays, 20000);
+  await evaluate(`${F}.player.seek(57)`);
+  await waitFor(`${F}.state === "adult" && !${F}.player.playing`, 40000);
+  check("Play again at its end starts at the egg", (await control(".tl-play")) && (await waitFor(plays, 20000)), await now());
+  check("the strip's own way out leads back to the stage it was begun from", (await leave()) && (await waitFor(stands("adult"), 10000)) && (await strip()).play, await now());
+  await control(".tl-play");
+  await waitFor(plays, 20000);
+  // A level comes to a picture that rests: the film stands still for one that is chosen, and goes on.
+  await evaluate(`${V}.stage.quality.choose("high")`);
+  const came = await waitFor(`${V}.stage.level === "high"`, 25000), then = await evaluate(`${F}.at`);
+  check("a level chosen while it plays comes, and the film goes on", came && (await waitFor(`${F}.player.playing && ${F}.at > ${then} + 0.3`, 20000)), await now());
+  // And for the page's own first step up, where Play is pressed before it: the film would else run to its end at Standard. (A machine the page keeps at Standard plays it there.)
+  await leave();
+  await waitFor(stands("adult"), 10000);
+  await evaluate(`(() => { const own = ${V}.stage.quality; own.facts = own.out = null; own.choose("auto"); own.named = true; })()`);
+  const low = await evaluate(`${V}.stage.level === "standard" && ${V}.stage.quality.wondering`), early = await control(".tl-play");
+  const begun = await waitFor(`${F}?.on && ${F}.at > 0.3 && ${V}.stage.quality.met && [${V}.stage.level, ${V}.stage.quality.out ?? null, ${F}.at]`, 30000);
+  check("Play pressed before the page's own step up from Standard has the film in that level from its start", low && early && Boolean(begun) && (begun[0] !== "standard" || Boolean(begun[1])), `${JSON.stringify([low, early, begun])} ${await now()}`);
+  await evaluate(`${V}.stage.quality.choose("standard")`);
+  await waitFor(`${V}.stage.level === "standard"`, 25000);
+  await evaluate(`${V}.setEntry("mouse", { user: true })`);
+  const other = await waitFor(`${L}.file.id === "mouse" && !/life=1/.test(location.search) && ${L}.pictureWeight === 1`, 10000);
+  await evaluate(`${V}.setEntry("xenopus", { user: true })`);
+  check("another species ends it, and the frog chosen again opens as ever", other && (await waitFor(stands("egg"), 10000)), await now());
+  // A link to a later stop shows its form as soon as it can, at Standard, and does not wait for the page's own step up. Written down frame by frame, as the step can come before `open` is back.
+  const { identifier: watch } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const look = () => { const worn = document.querySelector("cells-viewer")?.current?.lifetime?.figure?.worn; if (worn) window.form = worn.level; else requestAnimationFrame(look); }; requestAnimationFrame(look); })()` });
+  await open("entry=xenopus&lens=cell&life=1&stage=tadpole&quality=auto");
+  const form = await waitFor("window.form", 30000);
+  await page("Page.removeScriptToEvaluateOnNewDocument", { identifier: watch });
+  check("a link to the tadpole has its form before the page's own step up from Standard", form === "standard", JSON.stringify(form));
+  check("nothing threw while the life was drawn", !thrown.length, thrown[0] ?? "");
+  // The wait for its shapes ends with what it was for: the level changed or the frog left while they are on their way, and the card lost while they are made and once more at rest.
+  const { identifier: slow } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const own = window.fetch; window.fetch = async (...asked) => { if (/xenopus-life/.test(asked[0])) await new Promise((r) => setTimeout(r, 2500)); return own(...asked); }; })()` });
+  const made = (more) => `${F}.figure?.worn && ${V}.stage.renderer.getContext().isBuffer(${F}.figure.worn.shape.morphs[0].out[0].buffer) && !${V}.busy().some((one) => /waited for/.test(one)) && ${more}`, told = () => evaluate(`JSON.stringify([${V}.busy(), [...${F}.shapes].map(([name, { job }]) => [name, Boolean(job)]), ${F}.work?.gone ?? null])`);
+  const lose = `(() => { const lost = ${V}.stage.renderer.getContext().getExtension("WEBGL_lose_context"); window.lost = true; lost.loseContext(); setTimeout(() => lost.restoreContext(), 300); })()`;
+  await open("entry=xenopus&lens=cell&life=1&stage=four-cell");
+  await evaluate(`${V}.stage.quality.choose("standard")`);
+  await waitFor(`${F}.shapes.has("xenopus standard")`);
+  await evaluate(`${V}.stage.quality.choose("high")`);
+  const both = await waitFor(`${F}.shapes.size === 2`, 8000);
+  await evaluate(`${V}.stage.quality.choose("standard")`);
+  check("the level changed while its shapes are on their way: no wait is left once they are drawn", both && (await waitFor(made("true"), 20000)), await told());
+  // Left before they came: for another species, and for a view without a picture of the stage's.
+  for (const [where, leave] of [["another species", `setEntry("mouse", { user: true })`], ["another tab", `setLens("experiments")`]]) {
+    await open("entry=xenopus&lens=cell&life=1&stage=four-cell");
+    const waited = await waitFor(`${V}.busy().some((one) => /shapes of a life/.test(one))`, 8000);
+    await evaluate(`void ${V}.${leave}`);
+    check(`the frog left for ${where} while its shapes are on their way: that view does not wait for them`, waited && (await waitFor(`!${V}.busy().some((one) => /shapes of a life/.test(one))`, 1500)), JSON.stringify([waited, await evaluate(`${V}.busy()`)]));
+  }
+  await open("entry=xenopus&lens=cell&life=1&stage=four-cell");
+  await waitFor(`${F}.shapes.size === 1`, 8000);
+  await evaluate(`(() => { const viewer = ${V}, from = viewer.parentNode; viewer.remove(); from.append(viewer); })()`);
+  check("the viewer taken from its page meanwhile and put in again: no wait is left of the first time", await waitFor(made("true"), 20000), await evaluate(`JSON.stringify(${V}.busy())`));
+  await open("entry=xenopus&lens=cell&life=1&stage=tadpole");
+  await evaluate(`(() => { const go = () => (${F}.work && !${F}.work.gone && [...${F}.shapes.values()].some((file) => file.bytes) ? ${lose} : requestAnimationFrame(go)); go(); })()`);
+  check("the card lost while they are made: they are made anew", (await waitFor("window.lost", 20000)) && (await waitFor(made("true"), 20000)), await told());
+  await evaluate(lose);
+  check("the card lost with them on it: they are fetched and made again", await waitFor(made(`${F}.figure.group.visible`), 20000), await told());
+  check("and nothing threw", !thrown.length, thrown[0] ?? "");
+  await page("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow });
+  // A phone held sideways: the room the animal is framed in ends left of the look's switch and over the strip, and beside an open card at the card.
+  await page("Emulation.setDeviceMetricsOverride", { width: 640, height: 360, deviceScaleFactor: 1, mobile: true });
+  await open("entry=xenopus&lens=cell&life=1&stage=tadpole&still=1");
+  const room = async () => JSON.parse(await evaluate(`(() => { const root = ${V}.shadowRoot, { x, y, wide, tall } = ${F}.room(), { insets, width, height } = ${V}.stage, box = (name) => root.querySelector(name).getBoundingClientRect(), panel = root.querySelector("cells-panel"); return JSON.stringify({ right: (width - (insets?.right ?? 0) + wide) / 2 + x, foot: (height - (insets?.bottom ?? 0) + tall) / 2 - y, look: box(".look-switch").left, lookTop: box(".look-switch").top, strip: box("cells-timeline").top, card: panel.hidden ? null : box("cells-panel").left }); })()`));
+  const alone = await room();
+  check("on a phone held sideways the animal is framed left of the look's switch and over the strip", alone.right <= alone.look && alone.foot <= alone.strip, JSON.stringify(alone));
+  await evaluate(`${V}.select("stage:xenopus.tadpole")`);
+  await waitFor(`${V}.stage.insets?.right > 100`, 6000);
+  const beside = await room();
+  check("and beside an open card, over the look's switch", beside.card !== null && beside.right <= beside.card && beside.foot <= beside.lookTop, JSON.stringify(beside));
 } catch (error) {
   check("the check ran to its end", false, error.message);
 } finally {

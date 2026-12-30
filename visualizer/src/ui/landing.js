@@ -620,12 +620,11 @@ export const LANDING_CSS = /* css */ `
 .exp-back { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 64px; display: inline-flex; align-items: center; gap: 8px; z-index: 2; }
 .exp-back-chevron { width: 7px; height: 7px; margin-left: 2px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
 .has-back .view { top: 106px; }
-.has-back .view.card { max-height: calc(100% - 106px - 16px); }
+@media (min-width: 761px) { .has-back .view.card { max-height: calc(100% - 106px - 16px); } }
 @media (max-width: 760px) {
   .exp-back { top: max(68px, calc(var(--bar-height, 0px) + 8px)); }
-  .has-back .view { top: max(120px, calc(var(--bar-height, 0px) + 60px)); max-height: calc(100% - 120px - 160px); }
-  /* A run's card ends above the timeline and scrolls inside: the rule for a wide window, written of .view.card, was the stronger here, and a card with a sweep's chart lay over the timeline. */
-  .has-back:not(.has-panel) .view.run-card { max-height: calc(100% - max(120px, calc(var(--bar-height, 0px) + 60px)) - 160px); }
+  /* The view's card ends above the timeline and the legend's title, and scrolls inside. */
+  .has-back .view { top: max(120px, calc(var(--bar-height, 0px) + 60px)); max-height: calc(100% - max(120px, calc(var(--bar-height, 0px) + 60px)) - max(160px, var(--over))); }
   .has-back.has-panel .view-toggle, .has-back.card-folds .view-toggle { left: calc(max(16px, env(safe-area-inset-left, 0px)) + var(--back-width, 0px) + 8px); max-width: calc(100% - 40px - var(--back-width, 0px)); }
 }
 

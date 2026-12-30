@@ -25,7 +25,7 @@ const dossiers = Object.fromEntries(SPECIES.map((species) => [species, json(`dat
 const DATASETS = process.env.GATHER_DATASETS || "/mnt/datasets/Cells";
 const SAVED = SPECIES.every((species) => existsSync(path.join(DATASETS, gather.species[species].rcsb, "MANIFEST.json")));
 // The groups the Machines tab already has (the catalogue's overlay, data/catalogue/overlay.json), which the kinds may name beside the ones proposed here.
-const KNOWN_GROUPS = ["proteins", "genes", "atp", "ions", "membranes", "breaking", "moving"];
+const KNOWN_GROUPS = ["proteins", "genes", "atp", "ions", "membranes", "breaking", "moving", "surface", "skeleton"];
 const MACHINE = /\/home\/|\/mnt\/|\/Users\/|\/tmp\//;
 const SAYS_MODEL = /\b(modelled|modeled|qualified|judged|simulated)\b/i;
 // The same classes as tests/licence_classes.test.mjs.

@@ -27,7 +27,10 @@
 // plays, `named: true` writes each stop's short name under it (the one shown alone where they would meet: styles.js),
 // and `onStop(event)` is called when a stop is pressed (or Page Up and Page Down reach one) in place of moving
 // there. A stop whose event says `enterable: false` (a stage named and not drawn) is hollow, says so, and Page Up and
-// Page Down pass over it.
+// Page Down pass over it. `onRead()`, where given, is called by a button after the read-out, "What is known": the card
+// of where the playhead stands. `film`, `{ label, play }`: a strip that plays nothing of itself has something else to play
+// (a species' whole life, src/lenses/life_play.js): play shows, with those words, and a press on it, or Space, calls `play()`.
+// `onLeave()`, where given, is called by a button under the pace, "Back to stages": the strip that such a life was begun from.
 
 import { h, svg } from "./dom.js";
 import { clock, duration } from "../replay/format.js";
@@ -42,7 +45,7 @@ class CellsTimeline extends HTMLElement {
     if (this.built) return;
     this.built = true;
     this.icon = svg("path", { d: PLAY });
-    this.playButton = h("button", { class: "tl-play", type: "button", onclick: () => this.player?.toggle() }, svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, this.icon));
+    this.playButton = h("button", { class: "tl-play", type: "button", onclick: (event) => this.pressed(event) }, svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, this.icon));
     // The previous and the next stop, where a binding asks for stops (drawn, not typed: no font is needed for them).
     const stepButton = (direction) => h("button", { class: "tl-step", type: "button", hidden: true, dataset: { step: direction > 0 ? "next" : "previous" }, onclick: () => this.toEvent(direction) }, svg("svg", { viewBox: "0 0 24 24", "aria-hidden": "true" }, svg("path", { d: direction > 0 ? "M6 5v14l9-7zM16 5h3v14h-3z" : "M18 5v14l-9-7zM5 5h3v14H5z" })));
     this.previousButton = stepButton(-1);
@@ -54,14 +57,17 @@ class CellsTimeline extends HTMLElement {
     this.range = h("input", { id: "cells-timeline-range", class: "tl-range", type: "range", step: "any", "aria-label": "Time in the run" });
     this.now = h("b", {});
     this.rest = h("span", {});
+    this.aboutButton = h("button", { class: "tl-about", type: "button", hidden: true, onclick: () => this.onRead?.() }, "What is known");
+    this.leaveButton = h("button", { class: "tl-leave", type: "button", hidden: true, onclick: () => (this.onLeave?.(), this.playButton.focus({ preventScroll: true })) }, "Back to stages");
     this.speedButton = h("button", { class: "tl-speed", type: "button", "aria-haspopup": "true", "aria-expanded": "false", "aria-controls": "cells-timeline-speeds", onclick: () => this.showSpeeds(this.speedList.hidden) });
     this.speedList = h("div", { id: "cells-timeline-speeds", class: "tl-speeds", role: "group", "aria-label": "Speed of the replay", hidden: true });
     this.append(
       this.playButton,
       this.previousButton,
       this.nextButton,
-      h("div", { class: "tl-body" }, h("div", { class: "tl-track" }, h("div", { class: "tl-rail" }, this.fill), this.marks, this.flag, this.range, this.stops), h("p", { class: "tl-read" }, this.now, this.rest)),
+      h("div", { class: "tl-body" }, h("div", { class: "tl-track" }, h("div", { class: "tl-rail" }, this.fill), this.marks, this.flag, this.range, this.stops), h("div", { class: "tl-line" }, h("p", { class: "tl-read" }, this.now, this.rest), this.aboutButton)),
       this.speedButton,
+      this.leaveButton,
       this.speedList
     );
     // The list of speeds closes with Escape, and with a press anywhere else.
@@ -94,7 +100,7 @@ class CellsTimeline extends HTMLElement {
       else if (event.key === "Home") player.seek(player.start);
       else if (event.key === "End") player.seek(player.end);
       else if (event.key === "PageDown" || event.key === "PageUp") this.toEvent(event.key === "PageDown" ? 1 : -1);
-      else if ((event.key === " " || event.key === "Enter") && this.canPlay !== false) player.toggle();
+      else if ((event.key === " " || event.key === "Enter") && (this.canPlay !== false || this.film)) this.toggle();
       else if (event.key === "<" || event.key === ">") this.stepSpeed(event.key === ">" ? 1 : -1);
       else return;
       event.preventDefault();
@@ -108,7 +114,7 @@ class CellsTimeline extends HTMLElement {
   }
 
   /** Follow a player. `words` names the run's events ("replacement"). */
-  bind(player, { eventWord = "event", stops = false, play = true, label = RANGE_LABEL, read = null, onStop = null, named = false, slack = 1e-3, marks = null } = {}) {
+  bind(player, { eventWord = "event", stops = false, play = true, label = RANGE_LABEL, read = null, onRead = null, onLeave = null, onStop = null, named = false, slack = 1e-3, marks = null, film = null } = {}) {
     // How far past the playhead an event must lie to be the next one. A spatial replay gives 0: its times are compared exactly.
     this.slack = slack;
     // Marks a view adds that are no events of the run (the spatial view's epochs of a field shown): [{ time, title }],
@@ -116,9 +122,14 @@ class CellsTimeline extends HTMLElement {
     this.extra = marks ?? [];
     // What a binding may change while it follows the same player (a life stage's strip: whether play shows here).
     const same = this.player === player && this.eventWord === eventWord && this.run === player.run && this.withStops === stops;
-    const looks = `${play}|${label}|${named}|${this.extra.map((mark) => `${mark.time} ${mark.title}`).join("\n")}`;
+    const looks = `${play}|${film?.label ?? ""}|${label}|${named}|${this.extra.map((mark) => `${mark.time} ${mark.title}`).join("\n")}`;
     this.read = read;
+    this.onRead = onRead;
+    this.onLeave = onLeave;
     this.onStop = onStop;
+    this.film = play ? null : film;
+    this.classList.toggle("has-about", Boolean(onRead)); // a life drawn as one form (styles.js)
+    if (this.built) this.aboutButton.hidden = !onRead, this.leaveButton.hidden = !onLeave;
     if (same && looks === this.looks) return;
     this.canPlay = play;
     this.label = label;
@@ -152,6 +163,19 @@ class CellsTimeline extends HTMLElement {
     this.player = null;
   }
 
+  /** Play pressed. The second press of a double one is none where the first began something else: it would stop it as it starts. */
+  pressed({ detail = 1 } = {}) {
+    if (detail > 1 && this.began) return;
+    this.began = Boolean(this.film);
+    this.toggle();
+  }
+
+  /** Play, or pause; where the strip plays nothing of itself, what its binding has to play instead. */
+  toggle() {
+    if (this.film) this.film.play();
+    else this.player?.toggle();
+  }
+
   /** Everything that changes when the run, the speed or playing changes. */
   sync() {
     const player = this.player;
@@ -173,13 +197,16 @@ class CellsTimeline extends HTMLElement {
       button.setAttribute("aria-label", `Go to the ${which} ${word}`);
       button.title = `The ${which} ${word}`;
     }
-    this.playButton.hidden = this.canPlay === false;
-    this.classList.toggle("no-play", this.canPlay === false); // its column goes with it (styles.js)
+    this.aboutButton.hidden = !this.onRead;
+    this.leaveButton.hidden = !this.onLeave;
+    this.playButton.hidden = this.canPlay === false && !this.film;
+    this.classList.toggle("no-play", this.playButton.hidden); // its column goes with it (styles.js)
+    this.classList.toggle("has-film", Boolean(this.film));
     this.classList.toggle("is-stages", Boolean(this.onStop)); // a strip of stages: dots, not ticks (styles.js)
     this.classList.toggle("has-names", Boolean(this.named));
     this.range.setAttribute("aria-label", this.label || RANGE_LABEL);
     this.icon.setAttribute("d", player.playing ? PAUSE : PLAY);
-    this.playButton.setAttribute("aria-label", player.playing ? "Pause" : player.atEnd ? "Play again from the start" : "Play");
+    this.playButton.setAttribute("aria-label", this.film ? this.film.label : player.playing ? "Pause" : player.atEnd ? "Play again from the start" : "Play");
     this.playButton.title = this.playButton.getAttribute("aria-label");
     const words = (player.base || SECONDS).words(player.speed);
     this.speedButton.textContent = words.short;
