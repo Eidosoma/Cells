@@ -347,7 +347,7 @@ export class Lifetime {
 
   /** The part of the window that the page's cards leave the picture, in pixels: how wide and tall, and how far its middle lies to the right of the window's and above it. */
   room() {
-    const { width, height, insets, cardsLeft = 0 } = this.stage, wide = width >= 760, left = wide ? Math.max(cardsLeft, insets?.left ?? 0) + 16 : 10, right = wide ? Math.max(insets?.right ?? 0, 178) + 12 : 10, low = Math.max(insets?.bottom ?? 0, wide ? 150 : 320), top = wide ? 70 : low > 320 ? 120 : 225; // on a phone below the species' card and above the foot
+    const { width, height, insets, cardsLeft = 0 } = this.stage, wide = width >= 760, left = wide ? Math.max(cardsLeft, insets?.left ?? 0) + 16 : 10, right = wide ? Math.max(insets?.right ?? 0, 178) + 12 : 10, low = Math.max(insets?.bottom ?? 0, wide ? 150 : 320), top = wide ? 70 : low > 320 ? 120 : 250; // on a phone below the species' card and above the foot
     // The stage has moved its picture for an open card already (core/stage.js, `applyInsets`): that much is not moved again.
     return { wide: Math.max(120, width - left - right), tall: Math.max(120, height - top - low), x: (left - right - (insets?.left ?? 0) + (insets?.right ?? 0)) / 2, y: (low - top - (insets?.bottom ?? 0)) / 2 };
   }
