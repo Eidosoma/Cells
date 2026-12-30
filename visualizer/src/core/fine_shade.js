@@ -5,14 +5,15 @@
 // was then smoothed over 24 more; and where the shade reaches far on the screen, those places lie so far apart that the card finds
 // few of them in its texture memory (measured: 4.5 ms with a reach of 92 pixels, 1.9 with the same reads of a small picture). So here
 //
-//   sizes    the solid parts' depth is put once more into one picture, at a half, a quarter, an eighth and a sixteenth of its size side by
-//            side, and a place far off is read from a small one: near ones from the whole. Each of its texels is the depth of one true
+//   sizes    the solid parts' depth is put once more into one picture, at a quarter, an eighth and a sixteenth of its size side by side, and
+//            a place far off is read from a small one, a near one from the whole. Each of its texels is the depth of one true
 //            point, never a mean, which would be a surface that is not there (M. McGuire, M. Mara and D. Luebke, "Scalable Ambient
 //            Obscurance", High Performance Graphics 2012);
 //   shade    is worked out for as many points as Standard has, not for each pixel of a finer picture. Four neighbours, two by two, look in
 //            four ways between them;
-//   smooth   takes the mean of the points round each, by one half at the sides and a quarter at the corners: each of the four ways then counts
-//            the same, and what differs by the way each looked is gone, not only less. On one surface only;
+//   smooth   takes the mean of the points round each, on its own surface, the outermost by half: each of the four ways then counts the same, and
+//            what differs by the way each looked is gone, not only less. ROUND says how far: two points each way, for with
+//            one the picture was sharper by nothing one could see, and soft blots came and went in narrow folds while it moved;
 //   lay      gives each pixel of the picture the shade of the points round it that lie on its own surface, by depth and by facing, while it
 //            lays it over the picture: of the four nearest, and at a rim of the sixteen nearest.
 //
@@ -23,10 +24,10 @@ import * as THREE from "../three.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { shadersOf } from "./making.js";
 
-/** A pixel is content with so much of its own surface in the four points nearest to it (ENOUGH). */
-const ENOUGH = 0.5;
-/** How many smaller sizes of the depth there are, and from how many texels off a place is read from the next smaller one (the paper's q': 8 to 32 are alike). */
-const SIZES = 4, NEAR = 8;
+/** A point is given the mean of those up to ROUND from it, each way. A pixel is content with so much of its own surface in the four points nearest to it (ENOUGH). */
+const ENOUGH = 0.5, ROUND = 2;
+/** How many smaller sizes of the depth there are, the first being 1 / 2 ** FIRST; and how many of a size's own texels off a place is at least that is read from it (the paper's q': 8 to 32 are alike). */
+const SIZES = 3, FIRST = 2, NEAR = 8;
 
 const QUAD = /* glsl */ `void main() { gl_Position = vec4(position.xy, 1.0, 1.0); }`; // as far away as can be
 
@@ -57,6 +58,8 @@ vec3 unfolded(vec2 p) {
 
 /** Which points are taken for one surface: both the smoothing's and the laying's. How like the facing, and how near the one lies to the other's plane (settled/contact.js, denoiseSample). */
 const LIKE = /* glsl */ `
+/** A point of the shade as it is kept: how open, how far off in units of the reach (its numbers are of half precision), and its facing in two. Where nothing stands: below nought. */
+const vec4 NOTHING = vec4(1.0, -1.0, 0.0, 0.0);
 float likeness(vec3 place, vec3 facing, vec3 other, vec3 otherFacing) {
   float alike = max(dot(facing, otherFacing), 0.0);
   return alike * alike * alike * max(1.0 - abs(dot(place - other, facing)) / (2.0 * uReach), 0.0);
@@ -72,7 +75,7 @@ void main() {
   for (int k = 0; k < SIZES; k++) {
     ivec2 at = here - uSizes[k].xy;
     if (at.x < 0 || at.y < 0 || at.x >= uSizes[k].z || at.y >= uSizes[k].w) continue;
-    gl_FragColor.r = awayOf(texelFetch(tDepth, min((at << (k + 1)) + (1 << k), uWhole - 1), 0).x);
+    gl_FragColor.r = awayOf(texelFetch(tDepth, min((at << (k + FIRST)) + (1 << (k + FIRST - 1)), uWhole - 1), 0).x);
     return;
   }
 }`,
@@ -88,11 +91,11 @@ uniform ivec4 uSizes[SIZES]; // where each smaller size stands in their picture,
 uniform vec2 uPixels; // how many pixels of the solids' picture one of the scene's units is across, one unit from the camera
 uniform float uReach;
 uniform float uPower;
-/** What stands at a place of the solids' picture (at, in its pixels), read from the size that suits how far off it is: 0 is the whole. */
+/** What stands at a place of the solids' picture (at, in its pixels), read from the size that suits how far off it is: 0 is the whole, and else its texels are 2 ** size pixels wide. */
 vec3 standsAt(vec2 at, int size) {
   vec2 held = clamp(at, vec2(0.0), vec2(uWhole) - 0.5);
   if (size == 0) return placeOf(at, awayOf(texelFetch(tDepth, ivec2(held), 0).x));
-  ivec4 box = uSizes[size - 1];
+  ivec4 box = uSizes[size - FIRST];
   ivec2 texel = min(ivec2(held) >> size, box.zw - 1);
   return placeOf(vec2((texel << size) + (1 << (size - 1))) + 0.5 + at - held, texelFetch(tSizes, box.xy + texel, 0).x);
 }
@@ -109,7 +112,7 @@ float openAt(vec2 at, vec3 place, vec3 facing, float turn) {
     float pixels = length(whole);
     for (int j = 0; j < STEPS; j++) {
       float part = pow(float(j + 1) / float(STEPS), 1.4), far = pixels * part, less = 2.0 / float(j + 2);
-      int size = far < NEAR_TEXELS ? 0 : min(int(log2(far / NEAR_TEXELS)), SIZES);
+      int size = far < NEAR_TEXELS * float(1 << FIRST) ? 0 : min(int(log2(far / NEAR_TEXELS)), FIRST + SIZES - 1);
       vec3 other = standsAt(at + whole * part, size) - place;
       if (abs(other.z) < uReach) horizons.x += max(0.0, (dot(viewDir, normalize(other)) - horizons.x) * less);
       other = standsAt(at - whole * part, size) - place;
@@ -127,15 +130,15 @@ float turnOf(ivec2 point) { return (float(((point.x ^ point.y) & 1) * 2 + (point
 `;
 
 const shade = {
-  fragmentShader: /* glsl */ `${HEAD}${OPEN}
+  fragmentShader: /* glsl */ `${HEAD}${OPEN}${LIKE}
 void main() {
   ivec2 point = ivec2(gl_FragCoord.xy), pixel = pixelOf(point);
   float depth = texelFetch(tDepth, pixel, 0).x;
-  if (depth >= 1.0) { gl_FragColor = vec4(1.0, uRoom.y, 0.0, 0.0); return; }
+  if (depth >= 1.0) { gl_FragColor = NOTHING; return; }
   float away = awayOf(depth);
   vec2 at = vec2(pixel) + 0.5;
   vec3 facing = unpackRGBToNormal(texelFetch(tNormal, pixel, 0).rgb);
-  gl_FragColor = vec4(openAt(at, placeOf(at, away), facing, turnOf(point)), away, folded(facing));
+  gl_FragColor = vec4(openAt(at, placeOf(at, away), facing, turnOf(point)), away / uReach, folded(facing));
 }`,
 };
 
@@ -148,14 +151,15 @@ void main() {
   ivec2 point = ivec2(gl_FragCoord.xy);
   vec4 own = texelFetch(tShade, point, 0);
   gl_FragColor = own;
-  if (own.y >= uRoom.y) return;
-  vec3 facing = unfolded(own.zw), place = placeOf(vec2(pixelOf(point)) + 0.5, own.y);
+  if (own.y < 0.0) return;
+  vec3 facing = unfolded(own.zw), place = placeOf(vec2(pixelOf(point)) + 0.5, own.y * uReach);
   float sum = own.x, weight = 1.0;
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
+  for (int y = -ROUND; y <= ROUND; y++) for (int x = -ROUND; x <= ROUND; x++) {
     if (x == 0 && y == 0) continue;
     ivec2 there = clamp(point + ivec2(x, y), ivec2(0), uPoints - 1);
     vec4 other = texelFetch(tShade, there, 0);
-    float w = (x == 0 ? 1.0 : 0.5) * (y == 0 ? 1.0 : 0.5) * likeness(place, facing, placeOf(vec2(pixelOf(there)) + 0.5, other.y), unfolded(other.zw));
+    if (other.y < 0.0) continue;
+    float w = (abs(x) < ROUND ? 1.0 : 0.5) * (abs(y) < ROUND ? 1.0 : 0.5) * likeness(place, facing, placeOf(vec2(pixelOf(there)) + 0.5, other.y * uReach), unfolded(other.zw));
     sum += w * other.x;
     weight += w;
   }
@@ -176,7 +180,9 @@ uniform float uStrength;
 vec2 sharedWith(vec3 place, vec3 facing, ivec2 point) {
   ivec2 there = clamp(point, ivec2(0), uPoints - 1);
   vec4 other = texelFetch(tShade, there, 0);
-  return vec2(other.x, likeness(place, facing, placeOf(vec2(pixelOf(there)) + 0.5, other.y), unfolded(other.zw)) + 0.001 * uReach / (uReach + abs(place.z + other.y)));
+  if (other.y < 0.0) return vec2(1.0, 0.000001);
+  float away = other.y * uReach;
+  return vec2(other.x, likeness(place, facing, placeOf(vec2(pixelOf(there)) + 0.5, away), unfolded(other.zw)) + 0.001 * uReach / (uReach + abs(place.z + away)));
 }
 void main() {
   vec2 at = gl_FragCoord.xy / uPicture * vec2(uWhole);
@@ -231,7 +237,7 @@ export class FineShade {
       uPixels: value(new THREE.Vector2()), uSizes: value(new Int32Array(4 * SIZES)), uReach: value(1), uPower: value(1), uStrength: value(1),
     };
     this.surface = ({ fragmentShader }, steps = 1, more = {}) => {
-      const made = new THREE.ShaderMaterial({ defines: { SIZES, STEPS: steps, NEAR_TEXELS: NEAR.toFixed(1), ENOUGH: ENOUGH.toFixed(3) }, vertexShader: QUAD, fragmentShader, blending: THREE.NoBlending, depthTest: false, depthWrite: false, toneMapped: false, ...more });
+      const made = new THREE.ShaderMaterial({ defines: { SIZES, FIRST, ROUND, STEPS: steps, NEAR_TEXELS: NEAR.toFixed(1), ENOUGH: ENOUGH.toFixed(3) }, vertexShader: QUAD, fragmentShader, blending: THREE.NoBlending, depthTest: false, depthWrite: false, toneMapped: false, ...more });
       made.uniforms = this.uniforms; // one set for all of them
       return made;
     };
@@ -253,10 +259,10 @@ export class FineShade {
     u.uStep.value.set(width / points[0], height / points[1]);
     this.points.setSize(...points);
     this.smoothed.setSize(...points);
-    // The half on the left; the quarter, the eighth and the sixteenth one over the other on its right.
+    // The largest on the left, the others one over the other on its right.
     let across = 0, up = 0, most = 0;
     for (let k = 0; k < SIZES; k++) {
-      const w = Math.ceil(width / 2 ** (k + 1)), h = Math.ceil(height / 2 ** (k + 1));
+      const w = Math.ceil(width / 2 ** (k + FIRST)), h = Math.ceil(height / 2 ** (k + FIRST));
       u.uSizes.value.set([across, up, w, h], 4 * k);
       most = Math.max(most, up + h);
       if (k) up += h;

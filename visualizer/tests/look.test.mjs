@@ -975,9 +975,9 @@ test("above Standard the shade is worked out for as many points as Standard has,
   assert.deepEqual([fine.laying.blendSrc, fine.laying.blendDst, fine.laying.blendSrcAlpha, u.uStrength.value], [THREE.DstColorFactor, THREE.ZeroFactor, THREE.DstAlphaFactor, 0.6]);
   assert.equal(finish.contact.pass, null, "Standard's own pass is not made for it");
   // Each smaller size of the depth has a place of its own in their one picture, with a texel for every place of the whole.
-  const boxes = [0, 1, 2, 3].map((k) => [...u.uSizes.value.slice(4 * k, 4 * k + 4)]);
+  const boxes = [0, 1, 2].map((k) => [...u.uSizes.value.slice(4 * k, 4 * k + 4)]);
   for (const [k, [x, y, w, h]] of boxes.entries()) {
-    assert.ok(w * 2 ** (k + 1) >= 1282 && h * 2 ** (k + 1) >= 962 && x + w <= fine.sizes.width && y + h <= fine.sizes.height, `size ${k + 1}`);
+    assert.ok(w * 2 ** (k + 2) >= 1282 && h * 2 ** (k + 2) >= 962 && x + w <= fine.sizes.width && y + h <= fine.sizes.height, `size ${k + 1}`);
     for (const [a, b, c, d] of boxes.slice(k + 1)) assert.ok(x + w <= a || a + c <= x || y + h <= b || b + d <= y, `size ${k + 1} lies over another`);
   }
   // A pixel of the solids' picture and its depth give back the place it shows, also where the camera's middle lies to one side.
