@@ -840,24 +840,29 @@ def _td_peer_offer_rn_scalar(
     v1: float,
     v2: float,
     short_lo: float = 0.0,
+    d0: float = 0.0,
+    d1: float = 0.0,
+    d2: float = 0.0,
 ) -> float:
-    """Exact 3-limb offer ``(2*(c_bg - old - short_hi - short_lo)*V - (2*I + p)) / (2*V)``.
+    """Exact 3-limb offer ``(2*(c_bg - old - short_hi - short_lo)*V - (2*D + 2*I + p)) / (2*V)``.
 
     Implements Lean's ``PeriodicContact.peer_offer_pos`` and
     ``PeriodicOffer.split_decision`` sign-preserving numerator without collapsing
-    ``short_hi + short_lo`` before subtracting from ``c_bg - old`` and peer terms.
-    Uses bounded iterative deferred-limb scaling uniformly for zero and nonzero
-    peer uptake (preserving monotonicity across ``I = p = 0`` vs ``I > 0``) so
-    extreme exponent spans never drop or subnormal-truncate lower limbs before
-    cancellation. The 3-limb product ``2*(c_bg - old - short_hi - short_lo)*V``
-    is exact on 1-limb and 2-limb volumes with ``old = short = 0`` and accurate
-    to the full ~159-bit 3-limb product envelope on general 3-limb volumes.
+    ``short_hi + short_lo`` or the 3-limb ``k = 0`` delayed mass ``D`` before
+    subtracting from ``c_bg - old_non_dc`` and peer terms. Uses bounded iterative
+    deferred-limb scaling uniformly for zero and nonzero ``D``, ``I``, ``p``
+    (preserving monotonicity across ``I = p = 0`` vs ``I > 0`` and ``D = 0`` vs
+    ``D > 0``) so extreme exponent spans never drop or subnormal-truncate lower
+    limbs before cancellation.
     """
     if not (
         math.isfinite(c_bg)
         and math.isfinite(old_val)
         and math.isfinite(short_val)
         and math.isfinite(short_lo)
+        and math.isfinite(d0)
+        and math.isfinite(d1)
+        and math.isfinite(d2)
         and math.isfinite(i0)
         and math.isfinite(i1)
         and math.isfinite(i2)
@@ -871,6 +876,7 @@ def _td_peer_offer_rn_scalar(
     c0, c1, c2, c3 = _sort4_abs_desc(c_bg, -old_val, -short_val, -short_lo)
     i0, i1, i2 = _sort3_abs_desc(i0, i1, i2)
     p0, p1, p2 = _sort3_abs_desc(p0, p1, p2)
+    d0, d1, d2 = _sort3_abs_desc(d0, d1, d2)
 
     _, exp_v = math.frexp(v0)
     ev = -exp_v
@@ -880,15 +886,26 @@ def _td_peer_offer_rn_scalar(
     res_shift = 0
     sentinel = -100000
 
-    for pass_idx in range(8):
+    for pass_idx in range(10):
         exp_cv = (1 + math.frexp(c0)[1] + exp_v) if c0 != 0.0 else sentinel
         exp_i2 = (1 + math.frexp(i0)[1]) if i0 != 0.0 else sentinel
         exp_p = math.frexp(p0)[1] if p0 != 0.0 else sentinel
         exp_r = (math.frexp(res0)[1] + res_shift) if res0 != 0.0 else sentinel
+        exp_d2 = (1 + math.frexp(d0)[1]) if d0 != 0.0 else sentinel
 
-        exps = [exp_cv, exp_i2, exp_p, exp_r]
-        tags = [0, 1, 2, 3]
-        for a_i, b_i in ((0, 1), (2, 3), (0, 2), (1, 3), (1, 2)):
+        exps = [exp_cv, exp_i2, exp_p, exp_r, exp_d2]
+        tags = [0, 1, 2, 3, 4]
+        for a_i, b_i in (
+            (0, 1),
+            (2, 3),
+            (0, 2),
+            (1, 3),
+            (1, 2),
+            (3, 4),
+            (2, 3),
+            (1, 2),
+            (0, 1),
+        ):
             if exps[a_i] < exps[b_i]:
                 exps[a_i], exps[b_i] = exps[b_i], exps[a_i]
                 tags[a_i], tags[b_i] = tags[b_i], tags[a_i]
@@ -902,9 +919,10 @@ def _td_peer_offer_rn_scalar(
         ei = e_scale + 1
         ep = e_scale
         er = e_scale + res_shift
+        ed = e_scale + 1
 
         n0 = n1 = n2 = 0.0
-        for idx_t in range(4):
+        for idx_t in range(5):
             if exps[idx_t] == sentinel:
                 break
             tag = tags[idx_t]
@@ -922,14 +940,18 @@ def _td_peer_offer_rn_scalar(
                 s0, s1, s2, p0, p1, p2 = _split_scale_td(p0, p1, p2, ep)
                 if s0 != 0.0:
                     n0, n1, n2 = _td_add_td(n0, n1, n2, -s0, -s1, -s2)
-            else:
+            elif tag == 3:
                 r0_s = _ldexp_safe(res0, er)
                 r1_s = _ldexp_safe(res1, er)
                 r2_s = _ldexp_safe(res2, er)
                 n0, n1, n2 = _td_add_td(n0, n1, n2, r0_s, r1_s, r2_s)
+            else:
+                s0, s1, s2, d0, d1, d2 = _split_scale_td(d0, d1, d2, ed)
+                if s0 != 0.0:
+                    n0, n1, n2 = _td_add_td(n0, n1, n2, -s0, -s1, -s2)
 
-        has_rem = (c0 != 0.0) or (i0 != 0.0) or (p0 != 0.0)
-        if not has_rem or pass_idx == 7:
+        has_rem = (c0 != 0.0) or (i0 != 0.0) or (p0 != 0.0) or (d0 != 0.0)
+        if not has_rem or pass_idx == 9:
             return _td_div_td_scaled_rn_scalar(n0, n1, n2, v0_s, v1_s, v2_s, ev - e_scale - 1)
         if n0 == 0.0:
             res0 = res1 = res2 = 0.0
@@ -957,6 +979,9 @@ def _td_peer_offer_rn(
     v1: float,
     v2: float,
     short_lo: np.ndarray | None = None,
+    dm0: np.ndarray | None = None,
+    dm1: np.ndarray | None = None,
+    dm2: np.ndarray | None = None,
 ) -> np.ndarray:
     """Elementwise compensated offer matching CUDA ``cells_pcc_math::td_peer_offer_rn``."""
     out = np.empty(old_val.shape, dtype=np.float64)
@@ -968,7 +993,22 @@ def _td_peer_offer_rn(
         if short_lo is None
         else np.asarray(short_lo, dtype=np.float64)
     )
-    for idx, (ov, sv, sl, i0, i1, i2, p0, p1, p2) in enumerate(
+    dm0_arr = (
+        np.zeros(old_val.shape, dtype=np.float64)
+        if dm0 is None
+        else np.broadcast_to(np.asarray(dm0, dtype=np.float64), old_val.shape)
+    )
+    dm1_arr = (
+        np.zeros(old_val.shape, dtype=np.float64)
+        if dm1 is None
+        else np.broadcast_to(np.asarray(dm1, dtype=np.float64), old_val.shape)
+    )
+    dm2_arr = (
+        np.zeros(old_val.shape, dtype=np.float64)
+        if dm2 is None
+        else np.broadcast_to(np.asarray(dm2, dtype=np.float64), old_val.shape)
+    )
+    for idx, (ov, sv, sl, i0, i1, i2, p0, p1, p2, d0, d1, d2) in enumerate(
         zip(
             old_val.ravel(),
             short_val.ravel(),
@@ -979,6 +1019,9 @@ def _td_peer_offer_rn(
             pu0.ravel(),
             pu1.ravel(),
             pu2.ravel(),
+            dm0_arr.ravel(),
+            dm1_arr.ravel(),
+            dm2_arr.ravel(),
             strict=True,
         )
     ):
@@ -996,6 +1039,9 @@ def _td_peer_offer_rn(
             v1_f,
             v2_f,
             float(sl),
+            float(d0),
+            float(d1),
+            float(d2),
         )
     return out
 
@@ -1428,37 +1474,132 @@ class PeriodicCubeContactSpec:
     def estimated_short_lag_quadrature_tol(self) -> float:
         """O(1) Bernstein-strip estimate of worst-case short-lag relative quadrature error.
 
-        Diagnostic-only (excluded from ``to_dict()`` and ``sha256``). Signals when
-        default ``(40, 12)`` nodes already clear ``< 1e-11`` vs when extreme small-cube
-        ratios (``b_max / W > 60``) in ``SHARED`` mode benefit from ``(80, 24)``.
+        Diagnostic-only (excluded from ``to_dict()`` and ``sha256``). Reflects the
+        actual panel schedule across ``SHARED`` (including wide-cube/anisotropic
+        ``W > min(L)/2`` and arbitrary peer separations ``d >= 0``) and moving
+        ``FOCAL_*`` regimes, and drives near-depletion adaptive quadrature refinement.
         """
-        b_max = math.sqrt(4.0 * float(self.diffusivity_um2_s) * float(self.dt_s))
-        w_val = float(self.cube_side_um)
-        gap = min(float(v) for v in self.box_lengths_um) - w_val
-        n_in = int(self.gl_inner_nodes)
-        if w_val <= gap:
-            if self.is_focal and b_max > 60.0 * w_val and 20 <= n_in < 60:
-                u_s = min(0.10 * w_val / b_max, 0.10)
-                if u_s <= 0.0:
-                    return 1.0
-                t_max = math.asinh(1.0 / u_s)
-                return min(1.0, max(1.0e-15, math.exp(-math.pi * n_in / (0.5 * t_max))))
-            if n_in >= 60:
-                u_s = min(0.12 * w_val / b_max, 0.12)
-                if u_s <= 0.0:
-                    return 1.0
-                t_max = math.acosh(1.0 + 1.0 / u_s)
-            else:
-                u_s = min(0.10 * w_val / b_max, 0.10)
-                if u_s <= 0.0:
-                    return 1.0
-                t_max = math.asinh(1.0 / u_s)
-        else:
-            u_s = min(0.10 * max(gap, 1.0e-30) / b_max, 0.10)
+        return _estimate_short_lag_quadrature_tol(
+            self.box_lengths_um,
+            self.cube_side_um,
+            self.diffusivity_um2_s,
+            self.dt_s,
+            self.gl_inner_nodes,
+            self.gl_outer_nodes,
+            self.mode_enum == PeriodicCubeContactMode.SHARED,
+        )
+
+
+_QUAD_REFINE_TRIGGER_TOL = 1.0e-12
+_QUAD_REFINE_SAFETY_FACTOR = 64.0
+_QUAD_REFINE_ORDERS: tuple[tuple[int, int], ...] = ((80, 24), (160, 48), (256, 64))
+
+
+def _estimate_short_lag_quadrature_tol(
+    box_lengths_um: Sequence[float],
+    cube_side_um: float,
+    diffusivity_um2_s: float,
+    dt_s: float,
+    gl_inner_nodes: int,
+    gl_outer_nodes: int,
+    off_diagonal: bool,
+) -> float:
+    """Bernstein-strip relative quadrature error bound matching the active panel schedule."""
+    b_max = math.sqrt(4.0 * float(diffusivity_um2_s) * float(dt_s))
+    w_val = float(cube_side_um)
+    gap = min(float(v) for v in box_lengths_um) - w_val
+    ell = min(w_val, gap) if gap > 0.0 else w_val
+    n_in = int(gl_inner_nodes)
+    n_out = int(gl_outer_nodes)
+    if ell <= 0.0 or b_max <= 0.0:
+        return 1.0
+
+    outer_tol = 1.0e-15 if n_out >= 12 else min(1.0, math.exp(-1.5 * n_out))
+
+    if off_diagonal or w_val <= gap:
+        if (not off_diagonal) and w_val <= gap and b_max > 60.0 * w_val and 20 <= n_in < 60:
+            # Focal log-knee panel has n0 = max(4, n_in // 10) on Panel 0, so moving
+            # focal displacements (0 < d < W/6) do not gain the stationary 2x rate.
+            u_s = min(0.10 * ell / b_max, 0.10)
             if u_s <= 0.0:
                 return 1.0
             t_max = math.asinh(1.0 / u_s)
-        return min(1.0, max(1.0e-15, math.exp(-math.pi * n_in / t_max)))
+            est = math.exp(-math.pi * n_in / t_max)
+            return min(1.0, max(1.0e-15, outer_tol, est))
+        if n_in >= 60:
+            u_s = min(0.12 * ell / b_max, 0.12)
+            if u_s <= 0.0:
+                return 1.0
+            t_max = math.acosh(1.0 + 1.0 / u_s)
+            if 2.0 * t_max > n_in:
+                return 1.0
+            est = math.exp(-math.pi * n_in / t_max)
+            return min(1.0, max(1.0e-15, outer_tol, est))
+        if n_in >= 20:
+            u_s = min(0.10 * ell / b_max, 0.10)
+            if u_s <= 0.0:
+                return 1.0
+            t_max = math.asinh(1.0 / u_s)
+            if 2.0 * t_max > n_in:
+                return 1.0
+            est = math.exp(-math.pi * n_in / t_max)
+            if off_diagonal:
+                # Arbitrary peer separations d != 0 can place a kink |d - W| << u_s * b_max
+                # in the linear origin region of sinh(t), yielding an O(exp(-0.55*n_in))
+                # floor (~2.8e-10 at n_in=40) that cosh-1 at n_in>=80 eliminates.
+                est = max(est, math.exp(-0.55 * n_in))
+            return min(1.0, max(1.0e-15, outer_tol, est))
+        # n_in < 20 quartic v-panel fallback
+        u_s = min(0.10 * ell / b_max, 0.10)
+        if u_s <= 0.0:
+            return 1.0
+        t_max = math.asinh(1.0 / u_s)
+        est = max(math.exp(-math.pi * n_in / t_max), math.exp(-0.55 * n_in))
+        return min(1.0, max(1.0e-15, outer_tol, est))
+
+    # Focal wide-cube regime (not off_diagonal and W > min(L)/2):
+    u_s = min(0.10 * ell / b_max, 0.10)
+    if u_s <= 0.0:
+        return 1.0
+    t_max = math.asinh(1.0 / u_s)
+    est = math.exp(-math.pi * n_in / t_max)
+    if ell < 0.25 * b_max and n_in >= 20:
+        est = max(est, math.exp(-0.55 * n_in))
+    return min(1.0, max(1.0e-15, outer_tol, est))
+
+
+def _quad_refine_stages(spec: PeriodicCubeContactSpec) -> tuple[tuple[int, int, float], ...]:
+    """Return adaptive near-zero ``cosh - 1`` refinement stages ``(n_in, n_out, band_tol)``.
+
+    Empty whenever the base spec already clears ``<= 1e-12`` (including all Lean
+    wide-cube fixed-order proofs and already-converged high-order specs).
+    """
+    tol = spec.estimated_short_lag_quadrature_tol
+    if tol <= _QUAD_REFINE_TRIGGER_TOL:
+        return ()
+    cur_in = int(spec.gl_inner_nodes)
+    cur_out = int(spec.gl_outer_nodes)
+    stages: list[tuple[int, int, float]] = []
+    prev_tol = tol
+    for cand_in, cand_out in _QUAD_REFINE_ORDERS:
+        nxt_in = max(cand_in, cur_in)
+        nxt_out = max(cand_out, cur_out)
+        if nxt_in == cur_in and nxt_out == cur_out:
+            continue
+        stages.append((nxt_in, nxt_out, _QUAD_REFINE_SAFETY_FACTOR * prev_tol))
+        cur_in, cur_out = nxt_in, nxt_out
+        prev_tol = _estimate_short_lag_quadrature_tol(
+            spec.box_lengths_um,
+            spec.cube_side_um,
+            spec.diffusivity_um2_s,
+            spec.dt_s,
+            cur_in,
+            cur_out,
+            True,
+        )
+        if prev_tol <= _QUAD_REFINE_TRIGGER_TOL:
+            break
+    return tuple(stages)
 
 
 @dataclass(frozen=True)
@@ -1821,17 +1962,22 @@ def _build_gauss_legendre_nodes_dd_cached(
     if w_val is not None:
         ell = min(w_val, gap) if (gap is not None and gap > 0.0) else w_val
 
-    if w_val is not None and (gap is None or w_val <= gap):
-        # Cube-in-box regime (W <= min(L) / 2):
-        # - Focal self-contact (off_diagonal=False) at extreme b_max / W > 60 and
-        #   n_in < 60 preserves < 1e-12 self-contact log-knee accuracy down to W = 0.005 um.
-        # - Otherwise (all SHARED modes, all focal modes with b_max/W <= 60, and all
-        #   n_in >= 60): unsplit smooth analytic map evaluated in 44-digit Decimal:
-        #     * n_in >= 60: u(t) = u_s * (cosh(t) - 1), u_s = min(0.12 * W / b_max, 0.12)
-        #     * 20 <= n_in < 60: u(t) = u_s * sinh(t), u_s = min(0.10 * W / b_max, 0.10)
-        #   eliminating the Panel-0 narrow-gap bottleneck for any separation d >= 0.
+    if w_val is not None and (off_diagonal or gap is None or w_val <= gap):
+        # Analytic map regime (all SHARED geometries including wide-cube/anisotropic
+        # W > min(L)/2, plus cube-in-box focal modes W <= min(L)/2):
+        # - Focal self-contact (off_diagonal=False, W <= min(L)/2) at b_max / W > 60 and
+        #   20 <= n_in < 60 preserves < 1e-12 stationary self-contact accuracy down to
+        #   W = 0.005 um.
+        # - Otherwise: unsplit smooth analytic map scaled by ell = min(W, gap) evaluated
+        #   in 44-digit Decimal:
+        #     * n_in >= 60: u(t) = u_s * (cosh(t) - 1), u_s = min(0.12 * ell / b_max, 0.12)
+        #     * 20 <= n_in < 60: u(t) = u_s * sinh(t), u_s = min(0.10 * ell / b_max, 0.10)
+        #   resolving self-contact, overlapping pairs, wide-cube/anisotropic boxes, and
+        #   narrow nonoverlapping gaps uniformly for any separation d >= 0.
+        assert ell is not None
         if (
             (not off_diagonal)
+            and (gap is None or w_val <= gap)
             and b_max > 60.0 * w_val
             and 20 <= n_in < 60
             and (w_val / 6.0) / b_max > 0.0
@@ -1866,7 +2012,7 @@ def _build_gauss_legendre_nodes_dd_cached(
                 _append_log_u_panel(rows_hi, rows_lo, u0, u1, c[0], bmax_h, bmax_l)
                 _append_log_u_panel(rows_hi, rows_lo, u1, 1.0, c[1], bmax_h, bmax_l)
         elif n_in >= 60:
-            u_s = min(0.12 * w_val / b_max, 0.12)
+            u_s = min(0.12 * ell / b_max, 0.12)
             t_max = math.acosh(1.0 + 1.0 / u_s) if u_s > 0.0 else math.inf
             if 2.0 * t_max <= n_in:
                 _append_analytic_u_panel(
@@ -1875,7 +2021,7 @@ def _build_gauss_legendre_nodes_dd_cached(
             else:
                 _append_quartic_v_panel(rows_hi, rows_lo, 0.0, 1.0, n_in, bmax_h, bmax_l)
         elif n_in >= 20:
-            u_s = min(0.10 * w_val / b_max, 0.10)
+            u_s = min(0.10 * ell / b_max, 0.10)
             t_max = math.asinh(1.0 / u_s) if u_s > 0.0 else math.inf
             if 2.0 * t_max <= n_in:
                 _append_analytic_u_panel(
@@ -1886,13 +2032,13 @@ def _build_gauss_legendre_nodes_dd_cached(
         else:
             _append_quartic_v_panel(rows_hi, rows_lo, 0.0, 1.0, n_in, bmax_h, bmax_l)
     elif ell is not None and ell < 0.25 * b_max and n_in >= 20:
-        # Ultra-wide-cube regime (gap = min(L) - W < 0.25 * b_max < W):
+        # Ultra-wide-cube focal regime (off_diagonal=False, gap = min(L) - W < 0.25 * b_max < W):
         # exact polynomial on [0, gap/6], log across periodic-image erfc knee
         # [gap/6, 1.8*gap], transition log panel, and linear tail to 1.0.
         assert gap is not None
         u0 = (gap / 6.0) / b_max
         u1 = min((1.8 * gap) / b_max, 0.45)
-        n0 = max(4, min(n_in // 10, 12))
+        n0 = max(4, n_in // 10)
         rem = n_in - n0
         _append_lin_u_panel(rows_hi, rows_lo, 0.0, u0, n0, bmax_h, bmax_l)
         if u1 < 0.35 and rem >= 16:
@@ -1952,11 +2098,13 @@ def build_gauss_legendre_nodes_dd(
     Each returned array has contiguous FP64 shape ``[gl_inner_nodes + gl_outer_nodes, 3]``
     storing high and low words for all three columns ``(b, w_lag0, w_lag1)``.
     Uses an unsplit smooth analytic map (``sinh`` for ``20 <= n_in < 60``,
-    ``cosh - 1`` for ``n_in >= 60``) in the cube-in-box regime (``W <= min(L) / 2``)
-    so narrow nonoverlapping gaps, overlapping pairs, and self-contact are resolved
-    uniformly; preserves focal self-contact log-knee precision for ``off_diagonal=False``
-    at extreme ``b_max / W > 60`` when ``n_in < 60``; and keeps wide-cube
-    (``W > min(L) / 2``) and geometry-free linear-in-``u`` composite panels unchanged.
+    ``cosh - 1`` for ``n_in >= 60``, scaled by ``ell = min(W, min(L) - W)``) across
+    all ``off_diagonal=True`` (``SHARED``) geometries (including wide-cube and
+    anisotropic boxes ``W > min(L) / 2``) as well as cube-in-box focal modes;
+    preserves focal self-contact log-knee precision for ``off_diagonal=False`` at
+    extreme ``b_max / W > 60`` when ``n_in < 60``; and keeps ``off_diagonal=False``
+    wide-cube (``W > min(L) / 2``) and geometry-free linear-in-``u`` composite
+    panels unchanged.
     """
     if not (_is_real_finite(diffusivity_um2_s) and float(diffusivity_um2_s) > 0.0):
         raise ValueError(f"diffusivity_um2_s must be > 0, got {diffusivity_um2_s!r}")
@@ -3204,6 +3352,102 @@ def _eval_form_factors_1d(
     return out
 
 
+@dataclass(frozen=True)
+class _ShortLagGeomPack:
+    """Cached immutable GL node tables and pre-sliced lag-0/lag-1 geometry arrays."""
+
+    nodes: np.ndarray
+    nodes_lo: np.ndarray
+    self_k0_hi: float
+    self_k0_lo: float
+    self_k1_hi: float
+    self_k1_lo: float
+    b0: np.ndarray
+    b0_lo: np.ndarray
+    wt0: np.ndarray
+    wt0_lo: np.ndarray
+    b1: np.ndarray
+    b1_lo: np.ndarray
+    wt1: np.ndarray
+    wt1_lo: np.ndarray
+    k1d_x0_h_lag0: np.ndarray
+    k1d_x0_l_lag0: np.ndarray
+    k1d_y0_h_lag0: np.ndarray
+    k1d_y0_l_lag0: np.ndarray
+    k1d_z0_h_lag0: np.ndarray
+    k1d_z0_l_lag0: np.ndarray
+    k1d_x0_h_lag1: np.ndarray
+    k1d_x0_l_lag1: np.ndarray
+    k1d_y0_h_lag1: np.ndarray
+    k1d_y0_l_lag1: np.ndarray
+    k1d_z0_h_lag1: np.ndarray
+    k1d_z0_l_lag1: np.ndarray
+
+
+@functools.lru_cache(maxsize=64)
+def _cached_short_lag_geom_pack(
+    box_lengths_um: tuple[float, float, float],
+    cube_side_um: float,
+    diffusivity_um2_s: float,
+    dt_s: float,
+    gl_inner_nodes: int,
+    gl_outer_nodes: int,
+    off_diagonal: bool = True,
+) -> _ShortLagGeomPack:
+    (
+        nodes,
+        nodes_lo,
+        self_k0_hi,
+        self_k0_lo,
+        self_k1_hi,
+        self_k1_lo,
+        kx0_h,
+        kx0_l,
+        ky0_h,
+        ky0_l,
+        kz0_h,
+        kz0_l,
+    ) = _cached_short_lag_geometry(
+        box_lengths_um,
+        cube_side_um,
+        diffusivity_um2_s,
+        dt_s,
+        gl_inner_nodes,
+        gl_outer_nodes,
+        off_diagonal,
+    )
+    nz0 = nodes[:, 1] != 0.0
+    nz1 = nodes[:, 2] != 0.0
+    return _ShortLagGeomPack(
+        nodes=nodes,
+        nodes_lo=nodes_lo,
+        self_k0_hi=self_k0_hi,
+        self_k0_lo=self_k0_lo,
+        self_k1_hi=self_k1_hi,
+        self_k1_lo=self_k1_lo,
+        b0=nodes[nz0, 0],
+        b0_lo=nodes_lo[nz0, 0],
+        wt0=nodes[nz0, 1],
+        wt0_lo=nodes_lo[nz0, 1],
+        b1=nodes[nz1, 0],
+        b1_lo=nodes_lo[nz1, 0],
+        wt1=nodes[nz1, 2],
+        wt1_lo=nodes_lo[nz1, 2],
+        k1d_x0_h_lag0=kx0_h[nz0],
+        k1d_x0_l_lag0=kx0_l[nz0],
+        k1d_y0_h_lag0=ky0_h[nz0],
+        k1d_y0_l_lag0=ky0_l[nz0],
+        k1d_z0_h_lag0=kz0_h[nz0],
+        k1d_z0_l_lag0=kz0_l[nz0],
+        k1d_x0_h_lag1=kx0_h[nz1],
+        k1d_x0_l_lag1=kx0_l[nz1],
+        k1d_y0_h_lag1=ky0_h[nz1],
+        k1d_y0_l_lag1=ky0_l[nz1],
+        k1d_z0_h_lag1=kz0_h[nz1],
+        k1d_z0_l_lag1=kz0_l[nz1],
+    )
+
+
 class PeriodicCubeContactCpu:
     """Exact FP64 CPU reference solver for the continuous periodic cube-contact operator."""
 
@@ -3229,20 +3473,7 @@ class PeriodicCubeContactCpu:
             float(self._spec.box_lengths_um[1]),
             float(self._spec.box_lengths_um[2]),
         )
-        (
-            self._nodes,
-            self._nodes_lo,
-            self._self_k0_hi,
-            self._self_k0_lo,
-            self._self_k1_hi,
-            self._self_k1_lo,
-            self._k1d_x0_h,
-            self._k1d_x0_l,
-            self._k1d_y0_h,
-            self._k1d_y0_l,
-            self._k1d_z0_h,
-            self._k1d_z0_l,
-        ) = _cached_short_lag_geometry(
+        self._base_geom = _cached_short_lag_geom_pack(
             box_key,
             float(self._spec.cube_side_um),
             float(self._spec.diffusivity_um2_s),
@@ -3251,29 +3482,18 @@ class PeriodicCubeContactCpu:
             int(self._spec.gl_outer_nodes),
             self._spec.mode_enum == PeriodicCubeContactMode.SHARED,
         )
+        self._nodes = self._base_geom.nodes
+        self._nodes_lo = self._base_geom.nodes_lo
+        self._self_k0_hi = self._base_geom.self_k0_hi
+        self._self_k0_lo = self._base_geom.self_k0_lo
+        self._self_k1_hi = self._base_geom.self_k1_hi
+        self._self_k1_lo = self._base_geom.self_k1_lo
         self._self_k0 = self._self_k0_hi if self._spec.is_focal else 0.0
-        nz0 = self._nodes[:, 1] != 0.0
-        nz1 = self._nodes[:, 2] != 0.0
-        self._b0 = self._nodes[nz0, 0]
-        self._b0_lo = self._nodes_lo[nz0, 0]
-        self._wt0 = self._nodes[nz0, 1]
-        self._wt0_lo = self._nodes_lo[nz0, 1]
-        self._b1 = self._nodes[nz1, 0]
-        self._b1_lo = self._nodes_lo[nz1, 0]
-        self._wt1 = self._nodes[nz1, 2]
-        self._wt1_lo = self._nodes_lo[nz1, 2]
-        self._k1d_x0_h_lag0 = self._k1d_x0_h[nz0]
-        self._k1d_x0_l_lag0 = self._k1d_x0_l[nz0]
-        self._k1d_y0_h_lag0 = self._k1d_y0_h[nz0]
-        self._k1d_y0_l_lag0 = self._k1d_y0_l[nz0]
-        self._k1d_z0_h_lag0 = self._k1d_z0_h[nz0]
-        self._k1d_z0_l_lag0 = self._k1d_z0_l[nz0]
-        self._k1d_x0_h_lag1 = self._k1d_x0_h[nz1]
-        self._k1d_x0_l_lag1 = self._k1d_x0_l[nz1]
-        self._k1d_y0_h_lag1 = self._k1d_y0_h[nz1]
-        self._k1d_y0_l_lag1 = self._k1d_y0_l[nz1]
-        self._k1d_z0_h_lag1 = self._k1d_z0_h[nz1]
-        self._k1d_z0_l_lag1 = self._k1d_z0_l[nz1]
+        self._quad_stages = (
+            ()
+            if self._short_lag_precision == ShortLagPrecision.FP64
+            else _quad_refine_stages(self._spec)
+        )
         b_max_nodes = float(np.max(np.abs(self._nodes[:, 0])))
         bw_ratio = b_max_nodes / float(self._spec.cube_side_um)
         self._short_guard_eps = max(1.0e-10, 1.0e-12 * bw_ratio * bw_ratio)
@@ -3307,6 +3527,12 @@ class PeriodicCubeContactCpu:
         self._recent = np.zeros(self._spec.spectrum_shape, dtype=np.float64)
         self._recent_err = np.zeros(self._spec.deficit_shape, dtype=np.float64)
         self._recent_err2 = np.zeros(self._spec.deficit_shape, dtype=np.float64)
+        self._delayed_mass = np.zeros(self._spec.deficit_shape, dtype=np.float64)
+        self._delayed_mass_err = np.zeros(self._spec.deficit_shape, dtype=np.float64)
+        self._delayed_mass_err2 = np.zeros(self._spec.deficit_shape, dtype=np.float64)
+        self._recent_mass = np.zeros(self._spec.deficit_shape, dtype=np.float64)
+        self._recent_mass_err = np.zeros(self._spec.deficit_shape, dtype=np.float64)
+        self._recent_mass_err2 = np.zeros(self._spec.deficit_shape, dtype=np.float64)
         self._prev_pos = np.zeros((m, n, 3), dtype=np.float64)
         self._cur_pos = np.zeros((m, n, 3), dtype=np.float64)
         self._last_q = np.zeros((m, n), dtype=np.float64)
@@ -3370,6 +3596,7 @@ class PeriodicCubeContactCpu:
 
     def _eval_short_pairs_dd_1d(
         self,
+        geom: _ShortLagGeomPack,
         dx_s: np.ndarray,
         dy_s: np.ndarray,
         dz_s: np.ndarray,
@@ -3380,17 +3607,17 @@ class PeriodicCubeContactCpu:
         lx, ly, lz = (float(v) for v in self._spec.box_lengths_um)
         w = float(self._spec.cube_side_um)
         if is_lag1:
-            b_n, b_lo_n = self._b1, self._b1_lo
-            wt_n, wt_lo_n = self._wt1, self._wt1_lo
-            zx_h, zx_l = self._k1d_x0_h_lag1, self._k1d_x0_l_lag1
-            zy_h, zy_l = self._k1d_y0_h_lag1, self._k1d_y0_l_lag1
-            zz_h, zz_l = self._k1d_z0_h_lag1, self._k1d_z0_l_lag1
+            b_n, b_lo_n = geom.b1, geom.b1_lo
+            wt_n, wt_lo_n = geom.wt1, geom.wt1_lo
+            zx_h, zx_l = geom.k1d_x0_h_lag1, geom.k1d_x0_l_lag1
+            zy_h, zy_l = geom.k1d_y0_h_lag1, geom.k1d_y0_l_lag1
+            zz_h, zz_l = geom.k1d_z0_h_lag1, geom.k1d_z0_l_lag1
         else:
-            b_n, b_lo_n = self._b0, self._b0_lo
-            wt_n, wt_lo_n = self._wt0, self._wt0_lo
-            zx_h, zx_l = self._k1d_x0_h_lag0, self._k1d_x0_l_lag0
-            zy_h, zy_l = self._k1d_y0_h_lag0, self._k1d_y0_l_lag0
-            zz_h, zz_l = self._k1d_z0_h_lag0, self._k1d_z0_l_lag0
+            b_n, b_lo_n = geom.b0, geom.b0_lo
+            wt_n, wt_lo_n = geom.wt0, geom.wt0_lo
+            zx_h, zx_l = geom.k1d_x0_h_lag0, geom.k1d_x0_l_lag0
+            zy_h, zy_l = geom.k1d_y0_h_lag0, geom.k1d_y0_l_lag0
+            zz_h, zz_l = geom.k1d_z0_h_lag0, geom.k1d_z0_l_lag0
 
         reach = np.maximum(dx_s, np.maximum(dy_s, dz_s))
         kx_h, kx_l = _eval_1d_axis_dd_vec(dx_s, b_n, b_lo_n, w, lx, zx_h, zx_l)
@@ -3423,18 +3650,24 @@ class PeriodicCubeContactCpu:
                 acc_lo = np.where(active, s1, acc_lo)
         return acc_hi, acc_lo
 
-    def _eval_short_range_dd(
-        self, pos: np.ndarray, cell_mask: np.ndarray | None = None
-    ) -> tuple[np.ndarray, np.ndarray]:
+    def _eval_short_range_dd_with_geom(
+        self,
+        pos: np.ndarray,
+        geom: _ShortLagGeomPack,
+        *,
+        cell_mask: np.ndarray | None = None,
+        need_abs: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray | None]:
         m, n = self._spec.n_chambers, self._spec.n_bodies
         if self._step_idx == 0:
             z = np.zeros((m, n), dtype=np.float64)
-            return z, z.copy()
+            return z, z.copy(), (z.copy() if need_abs else None)
         lx, ly, lz = (float(v) for v in self._spec.box_lengths_um)
 
         if self._spec.mode_enum == PeriodicCubeContactMode.SHARED:
             out_hi = np.zeros((m, n), dtype=np.float64)
             out_lo = np.zeros((m, n), dtype=np.float64)
+            out_abs = np.zeros((m, n), dtype=np.float64) if need_abs else None
             for ch in range(m):
                 q_last = self._last_q[ch]
                 nz_j = np.flatnonzero(q_last != 0.0)
@@ -3458,12 +3691,12 @@ class PeriodicCubeContactCpu:
                 dy0 = _periodic_shortest_dist_vec(p_rows[:, None, 1] - p_src0[None, :, 1], ly)
                 dz0 = _periodic_shortest_dist_vec(p_rows[:, None, 2] - p_src0[None, :, 2], lz)
                 is_zero0 = (dx0 == 0.0) & (dy0 == 0.0) & (dz0 == 0.0)
-                k0_hi = np.full((nr, nk), self._self_k0_hi, dtype=np.float64)
-                k0_lo = np.full((nr, nk), self._self_k0_lo, dtype=np.float64)
+                k0_hi = np.full((nr, nk), geom.self_k0_hi, dtype=np.float64)
+                k0_lo = np.full((nr, nk), geom.self_k0_lo, dtype=np.float64)
                 if not bool(np.all(is_zero0)):
                     nz0_m = ~is_zero0
                     p0_hi, p0_lo = self._eval_short_pairs_dd_1d(
-                        dx0[nz0_m], dy0[nz0_m], dz0[nz0_m], is_lag1=False
+                        geom, dx0[nz0_m], dy0[nz0_m], dz0[nz0_m], is_lag1=False
                     )
                     k0_hi[nz0_m] = p0_hi
                     k0_lo[nz0_m] = p0_lo
@@ -3473,12 +3706,12 @@ class PeriodicCubeContactCpu:
                 dy1 = _periodic_shortest_dist_vec(p_rows[:, None, 1] - p_src1[None, :, 1], ly)
                 dz1 = _periodic_shortest_dist_vec(p_rows[:, None, 2] - p_src1[None, :, 2], lz)
                 is_zero1 = (dx1 == 0.0) & (dy1 == 0.0) & (dz1 == 0.0)
-                k1_hi = np.full((nr, nk), self._self_k1_hi, dtype=np.float64)
-                k1_lo = np.full((nr, nk), self._self_k1_lo, dtype=np.float64)
+                k1_hi = np.full((nr, nk), geom.self_k1_hi, dtype=np.float64)
+                k1_lo = np.full((nr, nk), geom.self_k1_lo, dtype=np.float64)
                 if not bool(np.all(is_zero1)):
                     nz1_m = ~is_zero1
                     p1_hi, p1_lo = self._eval_short_pairs_dd_1d(
-                        dx1[nz1_m], dy1[nz1_m], dz1[nz1_m], is_lag1=True
+                        geom, dx1[nz1_m], dy1[nz1_m], dz1[nz1_m], is_lag1=True
                     )
                     k1_hi[nz1_m] = p1_hi
                     k1_lo[nz1_m] = p1_lo
@@ -3486,17 +3719,26 @@ class PeriodicCubeContactCpu:
                 kt_hi, kt_lo = _dd_add_dd(k0_hi, k0_lo, k1_hi, k1_lo)
                 acc_hi = np.zeros(nr, dtype=np.float64)
                 acc_lo = np.zeros(nr, dtype=np.float64)
+                acc_abs = np.zeros(nr, dtype=np.float64) if need_abs else None
                 for j_pos in range(nk):
                     qj = float(q_last[nz_j[j_pos]])
                     t0, t1 = _dd_mul_dd(kt_hi[:, j_pos], kt_lo[:, j_pos], qj, 0.0)
                     acc_hi, acc_lo = _dd_add_dd(acc_hi, acc_lo, t0, t1)
+                    if acc_abs is not None:
+                        acc_abs += abs(qj) * (
+                            np.abs(k0_hi[:, j_pos]) + np.abs(k1_hi[:, j_pos])
+                        )
                 if row_idx is None:
                     out_hi[ch] = acc_hi
                     out_lo[ch] = acc_lo
+                    if out_abs is not None and acc_abs is not None:
+                        out_abs[ch] = acc_abs
                 else:
                     out_hi[ch, row_idx] = acc_hi
                     out_lo[ch, row_idx] = acc_lo
-            return out_hi, out_lo
+                    if out_abs is not None and acc_abs is not None:
+                        out_abs[ch, row_idx] = acc_abs
+            return out_hi, out_lo, out_abs
 
         # Focal modes: diagonal self lag-0 + self lag-1 in DD (exact d=(0,0,0) cached fast-path)
         active_q = self._last_q != 0.0
@@ -3504,8 +3746,9 @@ class PeriodicCubeContactCpu:
             active_q = active_q & cell_mask
         out_hi = np.zeros((m, n), dtype=np.float64)
         out_lo = np.zeros((m, n), dtype=np.float64)
+        out_abs = np.zeros((m, n), dtype=np.float64) if need_abs else None
         if not np.any(active_q):
-            return out_hi, out_lo
+            return out_hi, out_lo, out_abs
         p_sel = pos[active_q]
         prv_sel = self._prev_pos[active_q]
         q_sel = self._last_q[active_q]
@@ -3513,19 +3756,29 @@ class PeriodicCubeContactCpu:
         dy1 = _periodic_shortest_dist_vec(p_sel[:, 1] - prv_sel[:, 1], ly)
         dz1 = _periodic_shortest_dist_vec(p_sel[:, 2] - prv_sel[:, 2], lz)
         is_zero1 = (dx1 == 0.0) & (dy1 == 0.0) & (dz1 == 0.0)
-        k1_hi = np.full(p_sel.shape[0], self._self_k1_hi, dtype=np.float64)
-        k1_lo = np.full(p_sel.shape[0], self._self_k1_lo, dtype=np.float64)
+        k1_hi = np.full(p_sel.shape[0], geom.self_k1_hi, dtype=np.float64)
+        k1_lo = np.full(p_sel.shape[0], geom.self_k1_lo, dtype=np.float64)
         if not bool(np.all(is_zero1)):
             nz1_m = ~is_zero1
             p1_hi, p1_lo = self._eval_short_pairs_dd_1d(
-                dx1[nz1_m], dy1[nz1_m], dz1[nz1_m], is_lag1=True
+                geom, dx1[nz1_m], dy1[nz1_m], dz1[nz1_m], is_lag1=True
             )
             k1_hi[nz1_m] = p1_hi
             k1_lo[nz1_m] = p1_lo
-        tot_hi, tot_lo = _dd_add_dd(self._self_k0_hi, self._self_k0_lo, k1_hi, k1_lo)
+        tot_hi, tot_lo = _dd_add_dd(geom.self_k0_hi, geom.self_k0_lo, k1_hi, k1_lo)
         sh_hi, sh_lo = _dd_mul_dd(tot_hi, tot_lo, q_sel, 0.0)
         out_hi[active_q] = sh_hi
         out_lo[active_q] = sh_lo
+        if out_abs is not None:
+            out_abs[active_q] = np.abs(q_sel) * (abs(geom.self_k0_hi) + np.abs(k1_hi))
+        return out_hi, out_lo, out_abs
+
+    def _eval_short_range_dd(
+        self, pos: np.ndarray, cell_mask: np.ndarray | None = None
+    ) -> tuple[np.ndarray, np.ndarray]:
+        out_hi, out_lo, _ = self._eval_short_range_dd_with_geom(
+            pos, self._base_geom, cell_mask=cell_mask, need_abs=False
+        )
         return out_hi, out_lo
 
     def _eval_short_range_fp64(
@@ -3651,9 +3904,20 @@ class PeriodicCubeContactCpu:
         short_hi, _ = self._eval_short_range_dd(pos)
         return short_hi
 
+    def _delayed_mass_view(self) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        m, n = self._spec.n_chambers, self._spec.n_bodies
+        if self._spec.mode_enum == PeriodicCubeContactMode.SHARED:
+            return (
+                np.broadcast_to(self._delayed_mass[:, None], (m, n)),
+                np.broadcast_to(self._delayed_mass_err[:, None], (m, n)),
+                np.broadcast_to(self._delayed_mass_err2[:, None], (m, n)),
+            )
+        return self._delayed_mass, self._delayed_mass_err, self._delayed_mass_err2
+
     def _eval_offer_from_short(
         self, old_val: np.ndarray, short_hi: np.ndarray, short_lo: np.ndarray
     ) -> np.ndarray:
+        dm0, dm1, dm2 = self._delayed_mass_view()
         if self._spec.mode_enum == PeriodicCubeContactMode.FOCAL_MATCHED:
             return _td_peer_offer_rn(
                 float(self._spec.background_conc_uM),
@@ -3669,6 +3933,9 @@ class PeriodicCubeContactCpu:
                 self._vol_1,
                 self._vol_2,
                 short_lo=short_lo,
+                dm0=dm0,
+                dm1=dm1,
+                dm2=dm2,
             )
         zeros = np.zeros_like(old_val)
         return _td_peer_offer_rn(
@@ -3681,11 +3948,65 @@ class PeriodicCubeContactCpu:
             zeros,
             zeros,
             zeros,
-            1.0,
-            0.0,
-            0.0,
+            self._vol_0,
+            self._vol_1,
+            self._vol_2,
             short_lo=short_lo,
+            dm0=dm0,
+            dm1=dm1,
+            dm2=dm2,
         )
+
+    def _apply_quad_refinement(
+        self,
+        pos: np.ndarray,
+        old_val: np.ndarray,
+        conc: np.ndarray,
+        short_abs: np.ndarray,
+        *,
+        cell_mask: np.ndarray | None = None,
+    ) -> np.ndarray:
+        """Refine only cells inside the near-zero quadrature safety band using cosh-1 DD."""
+        if not self._quad_stages or self._step_idx == 0:
+            return conc
+        box_key = (
+            float(self._spec.box_lengths_um[0]),
+            float(self._spec.box_lengths_um[1]),
+            float(self._spec.box_lengths_um[2]),
+        )
+        cur_conc = conc
+        cur_abs = short_abs
+        cur_mask = np.ones_like(conc, dtype=bool) if cell_mask is None else cell_mask
+        n_stages = len(self._quad_stages)
+        for stage_idx, (n_in_r, n_out_r, band_tol) in enumerate(self._quad_stages):
+            qband = band_tol * cur_abs
+            need_q = (
+                cur_mask
+                & (cur_abs > 0.0)
+                & ~(np.isfinite(cur_conc) & np.isfinite(qband) & (np.abs(cur_conc) > qband))
+            )
+            if not np.any(need_q):
+                break
+            geom_r = _cached_short_lag_geom_pack(
+                box_key,
+                float(self._spec.cube_side_um),
+                float(self._spec.diffusivity_um2_s),
+                float(self._spec.dt_s),
+                int(n_in_r),
+                int(n_out_r),
+                True,
+            )
+            need_next_abs = (stage_idx + 1) < n_stages
+            r_hi, r_lo, r_abs = self._eval_short_range_dd_with_geom(
+                pos, geom_r, cell_mask=need_q, need_abs=need_next_abs
+            )
+            conc_r = self._eval_offer_from_short(old_val, r_hi, r_lo)
+            cur_conc = np.where(need_q, conc_r, cur_conc)
+            if need_next_abs:
+                assert r_abs is not None
+                cur_abs = np.where(need_q, r_abs, cur_abs)
+            cur_mask = need_q
+        return cur_conc
 
     def offer(self, positions_um: np.ndarray) -> np.ndarray:
         """Evaluate exact offered solute concentrations ``c_offer`` (uM) at ``positions_um``."""
@@ -3702,13 +4023,20 @@ class PeriodicCubeContactCpu:
         az = _eval_form_factors_1d(pos[:, :, 2], lz, fz, sz)  # [M, N, nz]
 
         carry = self._tables.carry
-        if self._spec.mode_enum == PeriodicCubeContactMode.SHARED:
+        # Separate k = 0 (handled in exact 3-limb delayed_mass) from k != 0 spectral modes.
+        if self._tables.dims == (1, 1, 1):
+            old_val = np.zeros(
+                (self._spec.n_chambers, self._spec.n_bodies), dtype=np.float64
+            )
+        elif self._spec.mode_enum == PeriodicCubeContactMode.SHARED:
             weighted = self._delayed * carry[None, :, :, :]  # [M, nx, ny, nz]
+            weighted[:, 0, 0, 0] = 0.0
             tmp_z = np.einsum("mxyz,miz->mixy", weighted, az)
             tmp_y = np.einsum("mixy,miy->mix", tmp_z, ay)
             old_val = np.einsum("mix,mix->mi", tmp_y, ax)
         else:
             weighted = self._delayed * carry[None, None, :, :, :]  # [M, N, nx, ny, nz]
+            weighted[:, :, 0, 0, 0] = 0.0
             tmp_z = np.einsum("mixyz,miz->mixy", weighted, az)
             tmp_y = np.einsum("mixy,miy->mix", tmp_z, ay)
             old_val = np.einsum("mix,mix->mi", tmp_y, ax)
@@ -3716,8 +4044,14 @@ class PeriodicCubeContactCpu:
         if self._short_lag_precision == ShortLagPrecision.DOUBLE_DOUBLE or (
             self._short_lag_precision == ShortLagPrecision.AUTO and self._auto_force_dd
         ):
-            short_hi, short_lo = self._eval_short_range_dd(pos)
+            want_abs = bool(self._quad_stages) and self._step_idx > 0
+            short_hi, short_lo, short_abs = self._eval_short_range_dd_with_geom(
+                pos, self._base_geom, need_abs=want_abs
+            )
             conc = self._eval_offer_from_short(old_val, short_hi, short_lo)
+            if want_abs:
+                assert short_abs is not None
+                conc = self._apply_quad_refinement(pos, old_val, conc, short_abs)
         elif self._short_lag_precision == ShortLagPrecision.FP64:
             short_hi, short_lo, _ = self._eval_short_range_fp64(pos)
             conc = self._eval_offer_from_short(old_val, short_hi, short_lo)
@@ -3730,19 +4064,33 @@ class PeriodicCubeContactCpu:
                 ) / self._vol_0
             else:
                 peer_mag = 0.0
+            dm0, _, _ = self._delayed_mass_view()
+            dm_mag = np.abs(dm0) / self._vol_0
             scale = np.maximum(
                 1.0,
-                abs(float(self._spec.background_conc_uM))
-                + np.abs(old_val)
-                + short_abs
-                + peer_mag,
+                (abs(float(self._spec.background_conc_uM)) + (np.abs(old_val) + dm_mag))
+                + (short_abs + peer_mag),
             )
             guard = self._short_guard_eps * scale
             need_dd = ~(np.isfinite(conc) & np.isfinite(guard) & (conc > guard))
+            if self._quad_stages and self._step_idx > 0:
+                qband0 = self._quad_stages[0][2] * short_abs + guard
+                need_q0 = (short_abs > 0.0) & ~(
+                    np.isfinite(conc) & np.isfinite(qband0) & (np.abs(conc) > qband0)
+                )
+                need_dd = need_dd | need_q0
             if np.any(need_dd):
-                dd_hi, dd_lo = self._eval_short_range_dd(pos, cell_mask=need_dd)
+                want_abs = bool(self._quad_stages) and self._step_idx > 0
+                dd_hi, dd_lo, dd_abs = self._eval_short_range_dd_with_geom(
+                    pos, self._base_geom, cell_mask=need_dd, need_abs=want_abs
+                )
                 conc_dd = self._eval_offer_from_short(old_val, dd_hi, dd_lo)
                 conc = np.where(need_dd, conc_dd, conc)
+                if want_abs:
+                    assert dd_abs is not None
+                    conc = self._apply_quad_refinement(
+                        pos, old_val, conc, dd_abs, cell_mask=need_dd
+                    )
         if not np.all(np.isfinite(conc)) or float(np.min(conc)) <= 0.0:
             self._offer_ready = False
             self._cur_factors = None
@@ -3832,6 +4180,24 @@ class PeriodicCubeContactCpu:
                 self._inv_sqrt_vol_1,
                 self._inv_sqrt_vol_2,
             )
+            dm_0 = self._delayed_mass.copy()
+            dm_1 = self._delayed_mass_err.copy()
+            dm_2 = self._delayed_mass_err2.copy()
+            if has_prev:
+                dm_0, dm_1, dm_2 = _td_add_td(
+                    dm_0,
+                    dm_1,
+                    dm_2,
+                    self._recent_mass,
+                    self._recent_mass_err,
+                    self._recent_mass_err2,
+                )
+            self._delayed_mass[...] = dm_0
+            self._delayed_mass_err[...] = dm_1
+            self._delayed_mass_err2[...] = dm_2
+            self._recent_mass[...] = q_0
+            self._recent_mass_err[...] = q_1
+            self._recent_mass_err2[...] = q_2
             self._delayed[:, 0, 0, 0] = d0_0
             self._delayed_err[...] = d0_1
             self._delayed_err2[...] = d0_2
@@ -3870,6 +4236,24 @@ class PeriodicCubeContactCpu:
             r0_0, r0_1, r0_2 = _td_mul_d(
                 q, self._inv_sqrt_vol_0, self._inv_sqrt_vol_1, self._inv_sqrt_vol_2
             )
+            dm_0 = self._delayed_mass.copy()
+            dm_1 = self._delayed_mass_err.copy()
+            dm_2 = self._delayed_mass_err2.copy()
+            if has_prev:
+                dm_0, dm_1, dm_2 = _td_add_td(
+                    dm_0,
+                    dm_1,
+                    dm_2,
+                    self._recent_mass,
+                    self._recent_mass_err,
+                    self._recent_mass_err2,
+                )
+            self._delayed_mass[...] = dm_0
+            self._delayed_mass_err[...] = dm_1
+            self._delayed_mass_err2[...] = dm_2
+            self._recent_mass[...] = q
+            self._recent_mass_err.fill(0.0)
+            self._recent_mass_err2.fill(0.0)
             self._delayed[:, :, 0, 0, 0] = d0_0
             self._delayed_err[...] = d0_1
             self._delayed_err2[...] = d0_2
@@ -3957,6 +4341,12 @@ class PeriodicCubeContactCpu:
         cu_0, cu_1, cu_2 = _td_mul_d(
             m0, self._sqrt_vol_0, self._sqrt_vol_1, self._sqrt_vol_2
         )
+        self._delayed_mass[...] = cu_0
+        self._delayed_mass_err[...] = cu_1
+        self._delayed_mass_err2[...] = cu_2
+        self._recent_mass.fill(0.0)
+        self._recent_mass_err.fill(0.0)
+        self._recent_mass_err2.fill(0.0)
         self._cum_uptake[...] = cu_0
         self._cum_err[...] = cu_1
         self._cum_err2[...] = cu_2
@@ -3977,6 +4367,12 @@ class PeriodicCubeContactCpu:
             "recent": self._recent.copy(),
             "recent_err": self._recent_err.copy(),
             "recent_err2": self._recent_err2.copy(),
+            "delayed_mass": self._delayed_mass.copy(),
+            "delayed_mass_err": self._delayed_mass_err.copy(),
+            "delayed_mass_err2": self._delayed_mass_err2.copy(),
+            "recent_mass": self._recent_mass.copy(),
+            "recent_mass_err": self._recent_mass_err.copy(),
+            "recent_mass_err2": self._recent_mass_err2.copy(),
             "prev_pos": self._prev_pos.copy(),
             "last_q": self._last_q.copy(),
             "cum_uptake": self._cum_uptake.copy(),
@@ -4016,7 +4412,13 @@ class PeriodicCubeContactCpu:
         if not isinstance(state_sha, str):
             raise ValueError("State spec_sha256 does not match solver specification")
         if not allow_precision_change:
-            if state_prec is not None and state_prec != self.short_lag_precision:
+            if state_prec is None:
+                raise ValueError(
+                    "Legacy state is missing 'short_lag_precision', so its runtime "
+                    "short-lag precision cannot be verified; pass "
+                    "allow_precision_change=True to resume"
+                )
+            if state_prec != self.short_lag_precision:
                 raise ValueError(
                     f"State short_lag_precision ({state_prec!r}) does not match solver "
                     f"({self.short_lag_precision!r}); pass allow_precision_change=True to "
@@ -4091,12 +4493,81 @@ class PeriodicCubeContactCpu:
             else:
                 parsed[key] = np.zeros(exp_shape, dtype=np.float64)
 
+        def_shape = self._spec.deficit_shape
+        if "delayed_mass" in state:
+            parsed["delayed_mass"] = _parse_state_array(
+                state["delayed_mass"], "delayed_mass", def_shape
+            )
+            parsed["delayed_mass_err"] = (
+                _parse_state_array(state["delayed_mass_err"], "delayed_mass_err", def_shape)
+                if "delayed_mass_err" in state
+                else np.zeros(def_shape, dtype=np.float64)
+            )
+            parsed["delayed_mass_err2"] = (
+                _parse_state_array(state["delayed_mass_err2"], "delayed_mass_err2", def_shape)
+                if "delayed_mass_err2" in state
+                else np.zeros(def_shape, dtype=np.float64)
+            )
+        else:
+            if "delayed_mass_err" in state or "delayed_mass_err2" in state:
+                raise ValueError(
+                    "State contains delayed_mass_err/delayed_mass_err2 without delayed_mass"
+                )
+            dm0, dm1, dm2 = _td_mul_td_const(
+                parsed["delayed"][..., 0, 0, 0],
+                parsed["delayed_err"],
+                parsed["delayed_err2"],
+                self._sqrt_vol_0,
+                self._sqrt_vol_1,
+                self._sqrt_vol_2,
+            )
+            parsed["delayed_mass"] = dm0
+            parsed["delayed_mass_err"] = dm1
+            parsed["delayed_mass_err2"] = dm2
+
+        if "recent_mass" in state:
+            parsed["recent_mass"] = _parse_state_array(
+                state["recent_mass"], "recent_mass", def_shape
+            )
+            parsed["recent_mass_err"] = (
+                _parse_state_array(state["recent_mass_err"], "recent_mass_err", def_shape)
+                if "recent_mass_err" in state
+                else np.zeros(def_shape, dtype=np.float64)
+            )
+            parsed["recent_mass_err2"] = (
+                _parse_state_array(state["recent_mass_err2"], "recent_mass_err2", def_shape)
+                if "recent_mass_err2" in state
+                else np.zeros(def_shape, dtype=np.float64)
+            )
+        else:
+            if "recent_mass_err" in state or "recent_mass_err2" in state:
+                raise ValueError(
+                    "State contains recent_mass_err/recent_mass_err2 without recent_mass"
+                )
+            rm0, rm1, rm2 = _td_mul_td_const(
+                parsed["recent"][..., 0, 0, 0],
+                parsed["recent_err"],
+                parsed["recent_err2"],
+                self._sqrt_vol_0,
+                self._sqrt_vol_1,
+                self._sqrt_vol_2,
+            )
+            parsed["recent_mass"] = rm0
+            parsed["recent_mass_err"] = rm1
+            parsed["recent_mass_err2"] = rm2
+
         self._delayed[...] = parsed["delayed"]
         self._delayed_err[...] = parsed["delayed_err"]
         self._delayed_err2[...] = parsed["delayed_err2"]
         self._recent[...] = parsed["recent"]
         self._recent_err[...] = parsed["recent_err"]
         self._recent_err2[...] = parsed["recent_err2"]
+        self._delayed_mass[...] = parsed["delayed_mass"]
+        self._delayed_mass_err[...] = parsed["delayed_mass_err"]
+        self._delayed_mass_err2[...] = parsed["delayed_mass_err2"]
+        self._recent_mass[...] = parsed["recent_mass"]
+        self._recent_mass_err[...] = parsed["recent_mass_err"]
+        self._recent_mass_err2[...] = parsed["recent_mass_err2"]
         self._prev_pos[...] = parsed["prev_pos"]
         self._last_q[...] = parsed["last_q"]
         self._cum_uptake[...] = parsed["cum_uptake"]
@@ -4680,6 +5151,15 @@ def _bind_pcc_cdll(so_path: Path) -> ct.CDLL:
     ]
     dll.cells_pcc_open.restype = ct.c_int
 
+    dll.cells_pcc_add_quad_refine_stage.argtypes = [
+        vp,
+        ct.c_int,
+        dp,
+        dp,
+        ct.c_double,
+    ]
+    dll.cells_pcc_add_quad_refine_stage.restype = ct.c_int
+
     dll.cells_pcc_offer.argtypes = [vp, dp, dp]
     dll.cells_pcc_offer.restype = ct.c_int
 
@@ -4912,6 +5392,38 @@ class PeriodicCubeContactGpu:
         if rc != 0 or not handle.value:
             raise PeriodicContactError(f"cells_pcc_open failed ({rc}): {decode_pcc_error(rc)}")
         self._handle = handle
+        self._quad_stages = (
+            ()
+            if self._short_lag_precision == ShortLagPrecision.FP64
+            else _quad_refine_stages(self._spec)
+        )
+        if self._quad_stages:
+            try:
+                for n_in_r, n_out_r, band_tol in self._quad_stages:
+                    tbl_r, tbl_lo_r = _build_gauss_legendre_nodes_dd_cached(
+                        float(self._spec.diffusivity_um2_s),
+                        float(self._spec.dt_s),
+                        int(n_in_r),
+                        int(n_out_r),
+                        float(self._spec.cube_side_um),
+                        box_key,
+                        True,
+                    )
+                    rc_q = self._dll.cells_pcc_add_quad_refine_stage(
+                        handle,
+                        int(tbl_r.shape[0]),
+                        _as_double_ptr(tbl_r),
+                        _as_double_ptr(tbl_lo_r),
+                        float(band_tol),
+                    )
+                    if rc_q != 0:
+                        raise PeriodicContactError(
+                            f"cells_pcc_add_quad_refine_stage failed ({rc_q}): "
+                            f"{decode_pcc_error(rc_q)}"
+                        )
+            except Exception:
+                self.close()
+                raise
         self._offer_buf = np.empty(
             (int(self._spec.n_chambers), int(self._spec.n_bodies)), dtype=np.float64
         )
