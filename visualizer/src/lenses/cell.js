@@ -1491,7 +1491,8 @@ export class CellLens {
    */
   lookChrome() {
     const look = this.stage.look, still = this.stage.decoration.still, near = ["cell", "molecule"].includes(this.activeStop) ? this.living : null, trembling = near?.note() ?? null;
-    const drifts = !still && !trembling && !near?.stands, shimmers = !still && !near?.stands;
+    const far = Boolean(this.living) && !near; // from the sheet outward a living cell stands: nothing of it is seen to move
+    const drifts = !still && !trembling && !near?.stands && !far, shimmers = !still && !near?.stands && !far;
     const notes = [];
     if (look.rich) {
       const { row, gel } = this.finery ?? {};
@@ -1821,6 +1822,8 @@ export class CellLens {
       showZone(zone, fade, this.dustFade, this.finery.inkOf(zone));
       for (const label of zone.labels) label.hidden = fade < 0.55 || !zone.root.visible;
     }
+    // A living cell that stands until the sheet is made (`late`) stands without its names: they go where they would have gone.
+    if (this.living && late) for (const zone of this.zones) if (zone.name === "cell" && zone.root.visible) for (const label of zone.labels) label.hidden = Math.min(zone.fade, this.reachOf(zone)) < 0.55;
     this.bodies.fades();
     if (this.active) this.finery.ground();
     this.machine?.watch(distance); // zoomed or flown out far enough, the closer view ends
