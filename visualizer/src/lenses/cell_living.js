@@ -3,9 +3,9 @@
 // paces, not a run of Cells: the walkers do not push one another, bind nothing, and nothing is made or used up. It is worn with the look (cell_levels.js), only while colour says the kind of part
 // and no flux and no saved run shows.
 //
-// One clock for all of it. At the cell's own stop a second of the page is a thousandth of a second in the cell. A thing that is seen twice as near is seen to go twice as far, so on the way in the clock
+// One clock for all of it. At the cell's own stop a second of the page is a fifth of a thousandth of a second in the cell (SLOWER; a thousandth until 30 December 2026). A thing that is seen twice as near is seen to go twice as far, so on the way in the clock
 // slows with the square of how much nearer the eye is, as a bar of scale changes with the zoom, and the page says how much time goes by. So a thing goes equally far on the page at every
-// scale: a protein some seven of the page's pixels in a second, a lipid three, a ribosome less than one, an organelle a third of one.
+// scale: a protein some three of the page's pixels in a second, a lipid one or two, a ribosome and an organelle a small part of one.
 //
 // The paces (PACES), each from one study or a few, and so an indication. Everything not named here stands, for at this clock it would move less than a pixel in a second: the organelles (0.03 to
 // 0.07 µm²/s for grains of 1.3 to 0.5 µm: 2014, 10.1371/journal.pone.0086847), the chromatin, the ER, the Golgi, channels and pumps, machines, and the ribosomes on a thread or on the ER.

@@ -704,6 +704,19 @@ the strip and in a machine's closer view it is off, whole, and the level keeps i
 No crowd, fluid, concentration or optical property is modelled by any of it, and nothing in it moves. The page says beside the look's switch
 that the light, its shadows and the gel are scenery.
 
+### A living cell, by its address
+
+Added on 30 December 2026 (`src/lenses/cell_living.js`, `cell_walk.js`, `cell_rooms.js`, `cell_near.js`, `cell_field.js`), behind `living=1`; without that word the page is as it was. In the human, mouse, planarian, fruit
+fly and thale cress cells what is loose goes about as heat drives it: proteins, fuel, ions, signals, vesicles, free ribosomes and the membrane's lipids each take independent random steps, at the pace measured for their kind,
+in the rooms that the membrane, the organelles and the cut leave them. It holds at every level, Standard too, and in both Sizes.
+
+- **It is an illustration at measured paces, not a run of Cells**, and the page says so beside how much time goes by. The walkers do not push one another and bind nothing. Organelles, channels, pumps and machines stand: at
+  this clock they would move less than a pixel in a second.
+- **Its clock** is slowed 5,000 times at One cell, the slower of two the owner was shown, and further with the square of how much nearer the eye comes. A larger number in the word (`living=1000`) sets another.
+- **How warm each cell is** is the picture's choice where it is not a warm-blooded one (`kept`, `schema/SPECIES_SHAPES.md`), and the paces follow from it. *E. coli* and the frog say none, and their cells stand as before.
+- **The paces** and their papers are in the comments of `cell_living.js`. Each rests on one study or a few and is an indication. The page shows a value only where its paper is openly licensed.
+- `tests/cell_walk.test.mjs` holds the steps as physics: a mean square way of 2 D t on each axis, no drift, nothing through a wall, the same at every frame rate.
+
 ### The sheet of cells, at every level
 
 Added on 27 December 2026 (`src/lenses/sheet_parts.js`, `sheet_shapes.js`). Its cells are irregular, as a living layer's are, and lie among plain ones that fade into the ground. The finished cell stands in the middle; the sheet comes
