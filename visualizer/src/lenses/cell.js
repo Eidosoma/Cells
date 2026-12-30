@@ -773,6 +773,7 @@ export class CellLens {
     }
     this.redress();
     this.fades(true);
+    if (this.living && this.sheetFinery.due) this.heldNext(); // the level came after the sheet: its dress is still to be made
   }
 
   /** Which picture of the finished cell is shown: its Sizes, its look and whether its colour says a status, whose sketches are other surfaces. */
