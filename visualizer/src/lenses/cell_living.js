@@ -232,9 +232,10 @@ export class Living {
     return Boolean(stage.reducedMotion || stage.rig?.instant);
   }
 
-  /** Whether the look is on and nothing stands against it: no colour by status, no flux, no saved run. */
+  /** Whether the look is on and nothing stands against it: no colour by status, no flux, no saved run. At Standard the cell has no dress, and lives as well, but on a device that had to give its crowd's drift up. */
   get dressed() {
-    return Boolean(this.lens.finery?.row) && quiet(this.lens);
+    const { finery, stage } = this.lens;
+    return Boolean(finery?.row || (finery && stage.level === "standard" && stage.look?.on("drift"))) && quiet(this.lens);
   }
 
   /** Whether what is loose may be anywhere but at its first place now. */
@@ -280,10 +281,10 @@ export class Living {
     const { lens } = this, cell = lens.cells[lens.sizeMode], set = this.loose();
     this.go(this.free && set.ready ? set : null);
     if (this.roaming && this.wanted) {
-      const page = Math.min(real, MOST) / 1000, dt = page * this.clock, least = (0.25 * this.near) / STOP / cell.frame.u, { distance } = lens.stage.rig, hurried = distance !== this.from;
+      const page = Math.min(real, MOST) / 1000, dt = page * this.clock, least = (0.25 * this.near) / STOP / cell.frame.u, { level, rig: { distance } } = lens.stage, hurried = distance !== this.from, few = level === "standard" ? 1 : 2;
       this.from = distance;
       if (page > 0 && this.wanted) this.sight(set, cell.frame.u);
-      for (const crowd of set.crowds) if (crowd.zone.fade > 0.01 && crowd.object?.geometry.drawRange.count !== 0) crowd.step(dt, page, this.shutter, least, hurried); // what is not drawn stands meanwhile
+      for (const crowd of set.crowds) if (crowd.zone.fade > 0.01 && crowd.object?.geometry.drawRange.count !== 0) crowd.step(dt, page, this.shutter, least, hurried, few); // what is not drawn stands meanwhile
     }
     return this.stands;
   }
@@ -346,6 +347,7 @@ export class Living {
   follow() {
     const { lens } = this, own = lens.active && lens.living === this, set = own && lens.cells[lens.sizeMode] ? this.loose() : null, near = set?.ready ? set.near : null;
     this.field.follow(own);
+    if (own && this.roaming && lens.stage.numbers) lens.stage.numbers.drift.value = 0; // each time the look is put on (a level taken) it sets the drift going again
     if (own && this.stood !== this.stands) this.enter();
     if (this.nearest !== near) this.nearest?.follow(false);
     if (near) near.follow(this.dressed, smooth(0.9, 0.5, lens.stage.rig.distance / this.road().marks.find(({ id }) => id === "cell").distance));
@@ -552,4 +554,4 @@ export class Living {
 
 // What a visitor reads who points at the sentence: a value only where its paper is openly licensed.
 const SOURCES = "Brownian motion: each loose thing takes steps by chance alone, at the pace measured for its kind, and walls turn it back. Ribosomes: 0.1 to 0.4 µm²/s (doi 10.7554/eLife.10415). Vesicles: 0.06, in a nerve's ending (10.7554/eLife.15133). How fast the others go is set from 10.1016/S0006-3495(97)78835-0 (proteins), 10.1016/0304-4165(96)00053-0 and 10.1126/science.166.3910.1297 (ATP), 10.1002/mrm.20444 (ions, water) and 10.1083/jcb.200202050 (lipids). Each is one study: an indication. Organelles, at 0.03 to 0.07 (10.1371/journal.pone.0086847), would go less than a pixel in a second, and stand; so do chromatin, channels and pumps.";
-const NEARBY = " Sizes and numbers as in a cell, but 1 ion in 20; shapes, and how a lipid trembles, are the picture's choice.", DENSE = " How dense: set from 10.1016/j.cell.2018.05.042 (ribosomes), 10.1002/bies.201300066 (proteins) and 10.1007/BF00928361 (ATP).";
+const NEARBY = " Sizes and numbers as in a cell, but 1 ion in 20; shapes, and how a lipid trembles, are the picture's choice.", DENSE = " No ribosome is drawn between the eye and the channel or the pump. How dense: set from 10.1016/j.cell.2018.05.042 (ribosomes), 10.1002/bies.201300066 (proteins) and 10.1007/BF00928361 (ATP).";

@@ -103,23 +103,26 @@ test("in a cleft narrower than a step the law holds along it, and at a gate alon
   assert.ok(Math.abs(along(true) - 1) < 0.035 && along(false) < 0.94, `${along(true)} and ${along(false)}`);
 });
 
+/** What is wrong with each of the eight parts of a crowd of 4,000, the time of so many pictures having gone by for it. */
+const told = (crowd, gone, pace, dt, axes) => gone.map((pictures, part) => judged({ at: crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 8 === part), home: nowhere(500), count: 500 }, pace, pictures * dt, axes)), ALL_WELL = [[], [], [], [], [], [], [], []];
+
 test("a large crowd of any kind of walker that goes on a part at a time, as a crowd is drawn, keeps the law, and its dots their place in the order of drawing", () => {
   const [real, dt] = PICTURES[0], pace = PACES.protein, open = { ends: [-50, 50], width: () => 1 }, lane = { spans: [[-0.2, 0.2], [-0.02, 0.02]], stretch: () => 1 };
   for (const [walkers, axes] of [[new Walkers(nowhere(4000), { pace, seed: 23 })], [new LaneWalkers(nowhere(4000), { pace, seed: 29, ...lane }), 1], [new GateWalkers(nowhere(4000), { pace, seed: 31, ...open }), 1]]) {
     const crowd = new Crowd(ready(walkers));
     crowd.write = () => {};
     for (let n = 0; n < 121; n++) crowd.step(dt, real, 0.25, 0);
-    // A quarter in each short picture: the last of 121 took the first quarter along, and the others stand where they were one to three pictures before.
-    assert.deepEqual([121, 118, 119, 120].map((gone, part) => judged({ at: crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 4 === part), home: nowhere(1000), count: 1000 }, pace, gone * dt, axes)), [[], [], [], []], walkers.constructor.name);
+    // Two of its eight parts in each short picture: the last of 121 took the first two along, and the others stand where they were one to three pictures before.
+    assert.deepEqual(told(crowd, [121, 121, 118, 118, 119, 119, 120, 120], pace, dt, axes), ALL_WELL, walkers.constructor.name);
   }
-  // On the way a quarter goes on in a long picture too, where all of them do at rest: the picture costs a quarter, and each still goes by its own time.
-  for (const [hurried, parts] of [[true, 1], [false, 4]]) {
+  // On the way so few go on in a long picture too, where all of them do at rest: the picture costs a quarter, at Standard an eighth, and each still goes by its own time.
+  for (const [hurried, few, parts, gone] of [[true, 2, 2, [121, 121, 118, 118, 119, 119, 120, 120]], [true, 1, 1, [121, 114, 115, 116, 117, 118, 119, 120]], [false, 1, 8, new Array(8).fill(121)]]) {
     const crowd = new Crowd(ready(new Walkers(nowhere(4000), { pace, seed: 37 })));
     crowd.write = () => {};
-    crowd.step(dt, 0.25, 0.25, 0, hurried);
-    assert.equal(new Set(Array.from(crowd.walkers.at, (x, i) => (x ? Math.floor(i / 3) % 4 : -1)).filter((part) => part >= 0)).size, parts);
-    for (let n = 1; n < 121; n++) crowd.step(dt, 0.25, 0.25, 0, hurried);
-    assert.deepEqual([121, 118, 119, 120].map((gone, part) => judged({ at: crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 4 === part), home: nowhere(1000), count: 1000 }, pace, (hurried ? gone : 121) * dt)), [[], [], [], []]);
+    crowd.step(dt, 0.25, 0.25, 0, hurried, few);
+    assert.equal(new Set(Array.from(crowd.walkers.at, (x, i) => (x ? Math.floor(i / 3) % 8 : -1)).filter((part) => part >= 0)).size, parts);
+    for (let n = 1; n < 121; n++) crowd.step(dt, 0.25, 0.25, 0, hurried, few);
+    assert.deepEqual(told(crowd, gone, pace, dt), ALL_WELL);
   }
   // The dots it carries are drawn in the order of their spheres' centres: a sphere grows about its own centre, and never moves to the middle of the cell.
   const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array([4, 0, 0, 6, 0, 0]), 3)));

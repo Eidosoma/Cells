@@ -12,6 +12,8 @@ export const ROAD_STYLES = `
 .scale-road::-moz-range-track { width: 2px; background: color-mix(in srgb, var(--muted) 45%, transparent); border-radius: 1px; }
 .scale-road::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; box-sizing: border-box; width: 16px; height: 16px; margin-left: -7px; border: 3px solid var(--bg-raised, #fff); border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
 .scale-road::-moz-range-thumb { box-sizing: border-box; width: 16px; height: 16px; border: 3px solid var(--bg-raised, #fff); border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 1px var(--fg); }
+/* At the molecules a sentence keeps a plate behind it on the plain ground too: proteins go past under it. */
+.frame:not([data-ground]):has(.rail.has-road button[data-stop="molecule"][aria-pressed="true"]) .label-note { --plate: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--fg); background: var(--plate); box-shadow: 0 0 0 3px var(--plate); border-radius: 5px; }
 @media (max-width: 760px), (max-height: 500px), (pointer: coarse) {
   .rail.has-road { --road: 44px; }
   .rail.has-road .rail-motion button { min-height: 44px; }

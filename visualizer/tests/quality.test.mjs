@@ -666,6 +666,13 @@ test("a living cell (`living=1`): who has one, how it says its time, and its roa
   for (const [species, there] of [["human", true], ["mouse", false], [undefined, false]]) assert.equal(Boolean(Object.assign(asked, { species: { id: species } }).living), there, `${species}`);
   // The page's own words for how fast time goes there: one figure, two where one would be off by more than a tenth, and one of a thing is one.
   for (const [seconds, words] of [[2e-3, "2 milliseconds"], [1e-3, "1 millisecond"], [9.7e-4, "1 millisecond"], [2.5e-4, "250 microseconds"], [3.3e-9, "3 nanoseconds"], [1.2e-8, "12 nanoseconds"], [9.6e-10, "1 nanosecond"], [3e-10, "300 picoseconds"]]) assert.equal(timeWords(seconds), words);
+  // Standard has no dress and lives too, but where a device gave its crowd's drift up or a colour says a status. While all walks, a level taken sets the look's own drift going again: before each picture it is off; where nothing walks it is left alone.
+  for (const [level, drifts, colourBy, lives] of [["standard", true, "biology", true], ["standard", false, "biology", false], ["standard", true, "status", false], ["high", true, "biology", false]]) for (const [roaming, drift] of [[{ crowds: [] }, 0], [null, 1]]) {
+    const stage = { level, look: { on: () => drifts }, numbers: { drift: { value: 1 } }, rig: {}, decoration: { pause() {}, resume() {} } }, lens = { active: true, cells: {}, colourBy, flux: {}, finery: { row: null }, stage };
+    const living = (lens.living = Object.assign(new Living(lens, livingAsked("?species=human&living=1")), { roaming, field: { follow() {} } }));
+    living.follow();
+    assert.deepEqual([living.dressed, stage.numbers.drift.value], [lives, drift], `${level}, ${colourBy}`);
+  }
   // The road, on the human cell's own stops: at each mark it looks where the stop does, a distance and its place are one, and the nearer mark is never out of the window.
   const at = (id, distance, ...target) => ({ id, distance, target: new THREE.Vector3(...target) });
   const road = new Road([at("cell", 50.7, 0.8, -1, 0.2), at("molecule", 5.89, 2.41, 1.6, 8.69), at("organism", 3.03e6, 144000, -111000, 76500), at("tissue", 390, 0, -6, 0), at("organ", 402000, -70000, -68800, 11000)]);

@@ -188,7 +188,7 @@ export class GateWalkers extends Walkers {
 /** So many seconds of the page somebody is taken to look on. */
 const WATCHED = 20;
 /** From how many walkers on a crowd goes on a part at a time, and in how many parts. */
-const LARGE = 1000, QUARTERS = 4;
+const LARGE = 1000, EIGHTHS = 8;
 
 /** Walkers and the drawn things they carry: dots, copies of a shape (or of two that go together), or shapes of their own. */
 export class Crowd {
@@ -196,21 +196,22 @@ export class Crowd {
     this.walkers = walkers;
     this.waits = 0; // time of the cell that has gone by and is still to be walked
     this.turn = 0; // which part goes next, of a large crowd, and the time each is owed
-    this.owed = new Array(QUARTERS).fill(0);
+    this.owed = new Array(EIGHTHS).fill(0);
     this.shown = Float64Array.from(walkers.home);
   }
 
   /** `dt` seconds go by in the cell, `real` on the page. What would go less than `least` (a part of the page's pixel) in that time waits until it has more to go: its time is kept. */
-  step(dt, real, shutter, least, hurried = false) {
+  step(dt, real, shutter, least, hurried = false, few = 2) {
     const { walkers } = this, all = (this.waits += dt);
     if (2 * walkers.pace * all < least * least && 2 * walkers.turns * all < 1e-3) return;
     if (real > 0) walkers.watched = (WATCHED * dt) / real;
     if (walkers.count > LARGE) {
-      // A large crowd goes on a part at a time, each by the time that has gone by since it went last, and each at least once in the time over which what is shown is smoothed: a quarter in a short picture, all in a long one. While the eye is on its way (`hurried`) a quarter in any: a long picture would else make the next one longer.
-      const now = hurried ? 1 : shutter > 0 ? Math.min(QUARTERS, Math.ceil((QUARTERS * real) / shutter)) : QUARTERS;
-      for (let part = 0; part < QUARTERS; part++) this.owed[part] += all;
-      for (let n = 0; n < now; n++, this.turn = (this.turn + 1) % QUARTERS) {
-        walkers.step(this.owed[this.turn], this.turn, QUARTERS);
+      // A large crowd goes on a part at a time, each by the time that has gone by since it went last, and each at least once in the time over which what is shown is smoothed: `few` parts in a short
+      // picture, all in a long one. While the eye is on its way (`hurried`) so few in any: a long picture would else make the next one longer.
+      const now = hurried ? few : shutter > 0 ? Math.min(EIGHTHS, Math.max(few, Math.ceil((EIGHTHS * real) / shutter))) : EIGHTHS;
+      for (let part = 0; part < EIGHTHS; part++) this.owed[part] += all;
+      for (let n = 0; n < now; n++, this.turn = (this.turn + 1) % EIGHTHS) {
+        walkers.step(this.owed[this.turn], this.turn, EIGHTHS);
         this.owed[this.turn] = 0;
       }
     } else walkers.step(all);
