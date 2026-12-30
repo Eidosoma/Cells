@@ -1155,6 +1155,20 @@ cells-trace { display: grid; gap: 4px; }
   /* And the words on how to turn it start where the cards at the left end, clear of that choice. */
   .frame .hint { left: calc(max(16px, env(safe-area-inset-left, 0px)) + 280px); transform: none; }
 }
+/* Where one road leads through all the scales (lenses/cell_road_styles.js) the Scale's card is folded in a window at most 500 px high. Its button, and
+   beside it the choice of a quality level where that has no look's switch to stand at, stands under the bar at the right, where the card stands in other
+   views: at the foot it lay on the look's switch. The card opens at the left of the buttons, from the bar to the foot. */
+@media (min-width: 761px) and (max-width: 1279px) and (max-height: 500px) {
+  .frame:not(.has-panel):has(.rail.has-road:not([hidden])) .picks { --edge: max(16px, env(safe-area-inset-right, 0px)); top: 64px; bottom: auto; right: var(--edge); }
+  .frame:has(.rail.has-road:not([hidden])) .picks .graphics-list { top: calc(100% + 6px); bottom: auto; }
+  .frame.rail-open:not(.has-panel) .rail.has-road { top: 64px; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 146px); max-height: calc(100% - 72px - env(safe-area-inset-bottom, 0px)); }
+  .frame.rail-open:not(.has-panel):has(.picks .graphics-pick:not([hidden])) .rail.has-road { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 318px); }
+}
+/* In such a window, and on a phone, the levels are taller than the card: they scroll, and the switch of the motion stays in sight under them. */
+@media (max-width: 760px), (max-height: 500px) {
+  .frame .rail.has-road { gap: 0; padding: 4px 6px; }
+  .frame .rail.has-road .rail-motion { position: sticky; bottom: -4px; z-index: 1; margin: 4px 0 -4px; padding-bottom: 4px; background: var(--bg-raised); }
+}
 /* With a panel open the words on how to turn the picture stand in the middle of what it leaves: they ran under it. */
 @media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) { .frame.has-panel .hint { left: calc(50% - 188px); transform: translateX(-50%); } }
 /* Between those and a wide window: a replay's bar keeps to one row too, its mark shortened (on two, List and About stood on the picture,

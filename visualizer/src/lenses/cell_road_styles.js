@@ -24,7 +24,7 @@ export const ROAD_STYLES = `
   .frame:has(.rail.has-road) .rail-toggle .seg-label { display: none; }
   .frame:has(.rail.has-road) .rail-toggle .chevron { transform: rotate(45deg); margin-top: -4px; }
   .frame:has(.rail.has-road) .rail-toggle.is-open .chevron { transform: rotate(-135deg); margin-top: 3px; }
-  .frame:not(.rail-open) .rail.has-road, .frame.has-panel .rail-toggle { display: none; }
+  .frame:not(.rail-open) .rail.has-road, .frame.has-panel:has(.rail.has-road) .rail-toggle { display: none; }
   .frame.rail-open .rail.has-road { top: 62px; right: 272px; transform: none; z-index: 2; }
   .rail.has-road .rail-title { display: none; }
 }

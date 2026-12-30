@@ -1922,7 +1922,8 @@ try {
     // Then what a drawn life and a living cell add to a phone held sideways: the taller strip, the Scale's card behind its button, and the words on how much time goes by, which stand in the legend there.
     let openHere = "";
     for (const [width, height, over, under, old, species = "xenopus&still=1"] of [[768, 1024, ".caveat", "cells-timeline", ".caveat { bottom: 96px !important; }"], [844, 390, ".rail", ".scalebar-line", ".rail { max-height: calc(100% - 88px - var(--strip)) !important; }"], [1024, 768, "cells-timeline", ".scalebar", ".scalebar { bottom: calc(26px + var(--strip)) !important; }"],
-      [667, 375, ".rail-toggle", ".look-switch", ".has-stages .scalebar { bottom: calc(var(--over) + 58px) !important; }", "xenopus&life=1&still=1"]]) {
+      [667, 375, ".rail-toggle", ".look-switch", ".has-stages .scalebar { bottom: calc(var(--over) + 58px) !important; }", "xenopus&life=1&still=1"],
+      [844, 390, ".rail-toggle", ".look-switch", ".frame:not(.has-panel) .picks { top: auto !important; bottom: 16px !important; right: 172px !important; }", "human&living=1&look=full"]]) {
       const beside = width === 1024, living = species.startsWith("human"); // at 1024 the scale bar stands in the strip's own row, off the names over it
       if (openHere !== `${width} ${species}`) {
         await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
