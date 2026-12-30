@@ -749,6 +749,7 @@ export class CellLens {
     if (this.sheetAhead?.gone) this.sheetAhead = null; // the card was lost under it: begun anew
     if (there) {
       if (sheet.ready && !sheetFinery.due) return;
+      if (this.living && sheet.ready && sheet.drawn && stage.rig.instant) return void (this.sheetAhead ??= stage.meanwhile(this.dressSheet())); // with transitions off a change waits for nothing that is made: its dress would never come
       this.leaveSheet();
       if (!stage.asked) stage.changeWhenMade((this.arrival = () => this.arrive()));
     } else if (!sheet.ready) {
@@ -773,7 +774,7 @@ export class CellLens {
     }
     this.redress();
     this.fades(true);
-    if (this.living && this.sheetFinery.due) this.heldNext(); // the level came after the sheet: its dress is still to be made
+    if (this.living && this.sheetFinery.due) this.heldNext(); // its dress is still to be made, and is begun from a frame
   }
 
   /** Which picture of the finished cell is shown: its Sizes, its look and whether its colour says a status, whose sketches are other surfaces. */
