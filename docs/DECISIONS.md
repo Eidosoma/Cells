@@ -4371,6 +4371,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Independent Adversarial Audit **`APPROVE`** (`0` blockers; **`12/12`** Lean reaction/potential CPU checks pass; `36/36` `species_reactions_crossrev` jaxpr texts & constants identical; `0-ULP` forward primal parity; cold single-core `test_species_reactions_against_references.py` `5 passed in 140.49 s`).
   - Passed **`done = 0`** on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `480 s` (`ruff` `0` issues, `12583 == 12583` IDs, `8/8` prelock files), `crossrev` **`11/11` identical** (`159 s`), Tiers 1+2 **`537/537` (`529` ran, `8` reused, `0` changed, `1300 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `173 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
 
+## D598: Lean D596 field and D597 mixed-derivative replays and `FluxCurvature` proofs (`486555417` → `5e7fb950b`) landed
+
+2026-12-30.
+
+- **Lean proofs, checks & D596/D597 replay record (`lean-d597-replays-20261230`, `4865554179b8` → `5e7fb950b`, `3` commits, `13` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `2` verified & axiom-checked proofs in `lean/CellsProofs/Chemistry/FluxCurvature.lean`, extends `lean/checks/flux_curvature.py` with mixed-derivative ideal-rate checks, refreshes `lean/registry.json`, and records D596 field and D597 derivative replays across claims, coverage, and docs (`75/75` laws, `40/40` operators, `221` proved claims, `1,764` distinct theorems; `210` checked, `7` failed, `4` open; pre-fix D596 source pins preserved).
+  - Independently confirms D597 (`0e0912284`) restores both log Hessians to **`13/13`** across all four CPU JAX modes (up from `5/13` on D596) while passing all `9` earlier derivative commands, and confirms D596 (`cf1e3122a`) matches all `184/184` rounded sequential-posting field results (with exact two-word stock recovery remaining open under `SplitReturns.lean`).
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-d597-replays-20261230/qualification-retry1`):**
+  - Re-verified exact-tip `lean-ready.sh` against D597 `origin/main` (`0e0912284`): **`GO`** (`gate done = 0` on `4865554179b8`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes, including all `222` cycle tests in `193 s` — on physical cores `8–11` under the Lane B lock in `2043 s` (`prelock` `121 s` + `tiers` `1922 s`), `ruff` `0` issues, `jax_cache_entries: 0`, empty patch, clean trial merge, `13` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `3` commits and messages).
+
 
 
 
