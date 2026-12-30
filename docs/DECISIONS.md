@@ -4325,6 +4325,20 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-binding-trials-tubes-20261229/qualification`):**
   - Re-verified exact-tip `lean-ready.sh` against D592 `origin/main` (`c6941ec63`): **`GO`** (`gate done = 0` on `1919a954ac49`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `1752 s` (`prelock` `168 s` + `tiers` `1584 s`), `ruff` `0` issues, `jax_cache_entries: 0`, empty patch, clean trial merge, `25` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `6` commits and messages).
 
+## D594: FR-84 zero-buffer scatter-add `optimization_barrier` isolation in `continuum_grid.py` (`3093030e8` → `cdc778a13`) landed
+
+2026-12-30.
+
+- **Scope (`continuum-grid-d588-scatter-barrier-20261229`, `3093030e8539` → `cdc778a13cb2`, `2` files: `src/cells/numerics/continuum_grid.py` (`+10/-2`), `tests/unit/test_field_solver_composite.py` (`+97/-0`), `+0` pytest IDs: `12583 == 12583`):**
+  - Wraps the zero-buffer scatter outputs in `_canonical_scatter_add_1d` and `_canonical_scatter_add_batched` behind `jax.lax.optimization_barrier(out)` so XLA `AlgebraicSimplifier` cannot fuse `stock + delta_total` into stock-first scatter-add, closing the D586/D587 compiled-CPU-JAX vs NumPy scatter-order discrepancy on FR-84 sub-molecule port returns (`16/80` rows, `4` acceptance flips).
+  - Places the compiled-JAX vs NumPy permutation & zero-buffer regression inside non-parametrized Tier-1 `tests/unit/test_field_solver_composite.py` (`34 passed in 38.88 s` cold single-core; `0` diff on `tests/unit/test_species_exchange.py`).
+  - Explicitly distinguishes this rounded zero-buffer sequential-posting parity (`80/80` 2/4-port, `80/80` 8-port, `24/24` pairing) from exact two-word remaining-stock recovery (`SplitReturns.lean`), which remains a separate open follow-up.
+- **Independent audit & Lean verification:**
+  - Independent Audit Round 2 **`APPROVE`** (`0` blockers; all `13` HLO contexts zero-buffer isolated, `344/344` sub-molecule permutations match NumPy == compiled CPU JAX).
+  - Lean independently verified `80/80` 2/4-port kernels, `80/80` 8-port debits, `24/24` pairing cases, and `9/9` passive histories against the sequential zero-buffer rule.
+- **Full `src/` Gate (`/mnt/workspaces/Cells/stack-d594-continuum-grid-20261230/out`):**
+  - Passed **`done = 0`** on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `210 s` (`ruff` `0` issues, `12583 == 12583` IDs, `8/8` prelock files), `crossrev` **`11/11` identical** (`168 s`), Tiers 1+2 **`537/537` (`529` ran, `8` reused, `0` changed, `1257 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `174 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`.
+
 
 
 
