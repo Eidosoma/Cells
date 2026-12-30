@@ -33,6 +33,8 @@ export function chanceOf(seed) {
 const AT_ONCE = 400;
 /** The most steps one call takes for one walker: with fewer, longer steps the law still holds, only walls are met more coarsely. */
 const MOST_STEPS = 24;
+/** The same of a large crowd while the eye is on its way from one stop to another, when its pictures are to come quickly: walls are then met more coarsely still, for a second or two. */
+const MOST_HURRIED = 4;
 
 /**
  * Some walkers of one kind.
@@ -69,10 +71,10 @@ export class Walkers {
   }
 
   /** `dt` seconds of their time go by: for all of them, or for every `each`th from the `first` on. */
-  step(dt, first = 0, each = 1) {
+  step(dt, first = 0, each = 1, most = MOST_STEPS) {
     const { at, own, room, pace, chance, only } = this, count = only ? only.length : this.count;
     if (!own || !(dt > 0)) return;
-    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), bare = Math.sqrt((2 * pace * dt) / steps), far = room?.among ? room.among(bare, Math.sqrt(2 * pace * this.watched)) : bare, told = Boolean(room?.taken), flat = room?.flat ?? null;
+    const steps = Math.min(most, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), bare = Math.sqrt((2 * pace * dt) / steps), far = room?.among ? room.among(bare, Math.sqrt(2 * pace * this.watched)) : bare, told = Boolean(room?.taken), flat = room?.flat ?? null;
     for (let m = first; m < count; m += each) {
       const k = only ? only[m] : m, i = 3 * k;
       if (!own[k]) continue;
@@ -141,10 +143,10 @@ export class LaneWalkers extends Walkers {
     this.spans = spans;
   }
 
-  step(dt, first = 0, each = 1) {
+  step(dt, first = 0, each = 1, most = MOST_STEPS) {
     const { at, own, room, pace, chance, count, spans: [low, side] } = this;
     if (!own || !(dt > 0)) return;
-    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
+    const steps = Math.min(most, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
     for (let k = first, i = 3 * first; k < count; k += each, i += 3 * each) {
       if (!own[k]) continue;
       for (let n = 0; n < steps; n++) {
@@ -186,10 +188,10 @@ export class GateWalkers extends Walkers {
     Object.assign(this, { ends, width });
   }
 
-  step(dt, first = 0, each = 1) {
+  step(dt, first = 0, each = 1, most = MOST_STEPS) {
     const { at, own, pace, chance, count, ends: [from, to], width } = this;
     if (!own || !(dt > 0)) return;
-    const steps = Math.min(MOST_STEPS, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
+    const steps = Math.min(most, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
     for (let i = 3 * first; i < 3 * count; i += 3 * each) for (let n = 0; n < steps; n++) {
       const wide = width((at[i] = mirrored(at[i] + far * chance.next(), from, to)));
       at[i + 1] = mirrored(at[i + 1] + (far / wide) * chance.next(), -1, 1);
@@ -226,7 +228,7 @@ export class Crowd {
       const now = hurried ? few : shutter > 0 ? Math.min(EIGHTHS, Math.max(few, Math.ceil((EIGHTHS * real) / shutter))) : EIGHTHS;
       for (let part = 0; part < EIGHTHS; part++) this.owed[part] += all;
       for (let n = 0; n < now; n++, this.turn = (this.turn + 1) % EIGHTHS) {
-        walkers.step(this.owed[this.turn], this.turn, EIGHTHS);
+        walkers.step(this.owed[this.turn], this.turn, EIGHTHS, hurried ? MOST_HURRIED : MOST_STEPS);
         this.owed[this.turn] = 0;
       }
     } else walkers.step(all);

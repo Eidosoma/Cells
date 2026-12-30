@@ -210,6 +210,21 @@ class Signals extends Crowd {
   }
 }
 
+/** A crowd so large that of it only what is seen goes on. */
+const isLarge = ({ walkers }) => walkers.constructor === Walkers && walkers.count >= 1000;
+/** Which of a crowd are in a window or not far out of it. */
+function inWindow({ walkers, place, balls }, { u, eye, way, wide, more }) {
+  const { at, count } = walkers, sees = (walkers.sight ??= new Int32Array(count)), own = balls && place, spot = [0, 0, 0];
+  let n = 0;
+  for (let k = 0, i = 0; k < count; k++, i += 3) {
+    if (own) place(at[i], at[i + 1], at[i + 2], spot, 0);
+    else spot[0] = at[i], spot[1] = at[i + 1], spot[2] = at[i + 2];
+    const x = spot[0] * u - eye.x, y = spot[1] * u - eye.y, z = spot[2] * u - eye.z, far = x * way.x + y * way.y + z * way.z;
+    if (far > 0 && x * x + y * y + z * z - far * far < (wide * far + more) ** 2) sees[n++] = k;
+  }
+  return sees.subarray(0, n);
+}
+
 // ------------------------------------------------------------ the living cell
 
 export class Living {
@@ -284,6 +299,7 @@ export class Living {
     beforeDraw?.delete(this.drawing);
     decoration.resume("motion");
     this.go(null);
+    this.drifts();
   }
 
   /** A step of `real` milliseconds. Returns whether the picture may stand still from here on. */
@@ -311,35 +327,33 @@ export class Living {
 
   /** Seen from near, only what is in the window or not far out of it goes on: what is out of sight stands meanwhile, and nobody can tell. Looked at anew as the eye moves. */
   sight(set, u) {
-    const { camera, rig } = this.lens.stage, { near } = this, spot = [0, 0, 0], eye = camera.position, all = near > 0.5, turned = this.eyed ? Math.max(eye.distanceTo(this.eyed.eye), rig.target.distanceTo(this.eyed.target)) : Infinity;
+    const { camera, rig } = this.lens.stage, { near } = this, eye = camera.position, all = near > 0.5, turned = this.eyed ? Math.max(eye.distanceTo(this.eyed.eye), rig.target.distanceTo(this.eyed.target)) : Infinity;
     if (this.eyed?.set === set && this.eyed.all === all && (all || turned < 0.1 * rig.distance)) return;
     this.eyed = { set, all, eye: eye.clone(), target: rig.target.clone() };
-    const way = rig.target.clone().sub(eye).normalize(), wide = 1.35 * Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect);
-    for (const { walkers, place, balls } of set.crowds) {
-      if (walkers.constructor !== Walkers || walkers.count < 1000) continue;
-      if (all) {
-        walkers.only = null;
-        continue;
-      }
-      const { at, count } = walkers, sees = (walkers.sight ??= new Int32Array(count)), own = balls && place;
-      let n = 0;
-      for (let k = 0, i = 0; k < count; k++, i += 3) {
-        if (own) place(at[i], at[i + 1], at[i + 2], spot, 0);
-        else spot[0] = at[i], spot[1] = at[i + 1], spot[2] = at[i + 2];
-        const x = spot[0] * u - eye.x, y = spot[1] * u - eye.y, z = spot[2] * u - eye.z, far = x * way.x + y * way.y + z * way.z;
-        if (far > 0 && x * x + y * y + z * z - far * far < (wide * far + 0.1 * rig.distance) ** 2) sees[n++] = k;
-      }
-      walkers.only = sees.subarray(0, n);
-    }
+    const large = set.crowds.filter(isLarge), window = this.window(u);
+    for (const crowd of large) crowd.walkers.only = all ? null : inWindow(crowd, window);
+  }
+
+  /** What the window holds now, for `inWindow`. */
+  window(u) {
+    const { camera, rig } = this.lens.stage;
+    return { u, eye: camera.position, way: rig.target.clone().sub(camera.position).normalize(), wide: 1.35 * Math.tan((camera.fov * Math.PI) / 360) * Math.hypot(1, camera.aspect), more: 0.1 * rig.distance };
   }
 
   /** What is loose leaves its first place, or is back there at once, before a colour, a flux or a still picture goes by it. */
   go(set) {
     if (set === this.roaming) return;
-    const { stage } = this.lens;
     this.roaming?.crowds.forEach((crowd) => crowd.home());
     this.roaming = set;
-    if (stage.numbers) stage.numbers.drift.value = !set && stage.look?.on("drift") ? 1 : 0; // the crowd's own drift (core/materials.js) gives way to this
+  }
+
+  /**
+   * The look's own drift of the crowd (core/materials.js) gives way to the walk, and already while that is being made: all would else leap to its place as it begins. Set before each picture,
+   * for each time the look is put on (a level taken) it sets the drift going again.
+   */
+  drifts() {
+    const { active, stage: { numbers, look } } = this.lens;
+    if (numbers) numbers.drift.value = look?.on("drift") && !(active && (this.free || this.roaming)) ? 1 : 0;
   }
 
   /** How much nearer than at the cell's own stop, in a window as high as that, the eye is: 1 there, and less the nearer it is; farther off no more than a little. */
@@ -357,7 +371,7 @@ export class Living {
   follow() {
     const { lens } = this, own = lens.active && lens.living === this, set = own && lens.cells[lens.sizeMode] ? this.loose() : null, near = set?.ready ? set.near : null;
     this.field.follow(own);
-    if (own && this.roaming && lens.stage.numbers) lens.stage.numbers.drift.value = 0; // each time the look is put on (a level taken) it sets the drift going again
+    if (own) this.drifts();
     if (own && this.stood !== this.stands) this.enter();
     if (this.nearest !== near) this.nearest?.follow(false);
     if (near) near.follow(this.dressed, smooth(0.9, 0.5, lens.stage.rig.distance / this.road().marks.find(({ id }) => id === "cell").distance));
@@ -478,7 +492,7 @@ export class Living {
         // Some keep to the picture's own part of the cytoplasm that bears their name.
         const places = placesOf(object), name = new THREE.Vector3(-0.9, CUT + 0.2, 7.3), marked = real ? [] : Array.from({ length: places.length / 3 }, (_, k) => P.fromArray(places, 3 * k).distanceTo(name) < 2.6);
         const room = rooms.room(real ? { clear: 0.01, high: CUT + 0.2 } : { clear: 0.15, low: CUT - 1.6, high: CUT + 0.45, stay: { at: name, within: 2.6, one: (k) => marked[k] } });
-        const walkers = new Walkers(places, { pace: paces.atp, reach: 0.125, seed, room });
+        const walkers = new Walkers(places, { pace: paces.atp, reach: real ? 0.25 : 0.125, seed, room }); // to scale so many that half the way at a time would cost four times as much; a wall that thin is still met (`crosses`)
         yield* add(walkers, object.isPoints ? new Dots(walkers, object, reach) : new Copies(walkers, [object], reach));
       } else if (kind === "ribosome" && object.isPoints) {
         const walkers = new Walkers(placesOf(object), { pace: paces.ribosome, reach: 0.12, seed, room: rooms.room({ clear: 0.012 }) });
@@ -495,6 +509,7 @@ export class Living {
     yield* this.tokens({ cell, layout, paces, add, zone, close, rooms, seed: seed + 1 });
     if (real && cell.molecule.lipids) yield* this.nearby({ cell, set, found, rooms, paces, add, zone, close, reach, seed: seed + 20 });
     if (set.near && lens.stage.renderer) yield* shadersOf(lens.stage.renderer, [...set.near.dots, ...set.near.group.children], lens.drawnHow);
+    for (const crowd of crowds.filter(isLarge)) yield void inWindow(crowd, this.window(u)); // as `Walkers.tried`: gone through once before somebody waits for it
     Object.assign(set, { crowds, rooms, ready: true });
     lens.stage.invalidate?.();
   }

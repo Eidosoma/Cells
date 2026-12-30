@@ -12,6 +12,8 @@ import { radial } from "./parts/geometry.js";
 
 /** How wide the boxes are in which it is kept what stands anywhere near, and half the way across one. What a box says (`boxes`): that it was looked at, and what is to be asked there; none of these: it is open. */
 const BOX = 0.3, NEAR = (BOX * Math.sqrt(3)) / 2;
+/** From so far off it is asked whether a step leads through a sheet: four times the longest steps there are, fuel's to scale. */
+const BESIDE = 4 * NEAR;
 const LOOKED = 1, WALL = 2, NUCLEUS = 4, BODY = 8, SHEET = 16;
 /** How far apart the points are at which the distance from a side is worked out beforehand, for the flat-sided cells. */
 const GRID = 0.08;
@@ -107,7 +109,7 @@ export class Cytoplasm {
   look(box) {
     const { low, size, nucleus, arcs } = this, [w, h] = size, x = low[0] + ((box % w) + 0.5) * BOX, y = low[1] + ((Math.floor(box / w) % h) + 0.5) * BOX, z = low[2] + (Math.floor(box / (w * h)) + 0.5) * BOX;
     const wall = this.vacuole || this.deep(x, y, z) < 0.55 + NEAR, core = nucleus && Math.hypot(x - nucleus.x, y - nucleus.y, z - nucleus.z) < this.radius + 0.25 + NEAR;
-    const sheet = arcs.some(({ x: cx, z: cz, radius, low: from, high }) => y > from - 2 * NEAR && y < high + 2 * NEAR && Math.abs(Math.hypot(x - cx, z - cz) - radius) < 2 * NEAR);
+    const sheet = arcs.some(({ x: cx, z: cz, radius, low: from, high }) => y > from - BESIDE && y < high + BESIDE && Math.abs(Math.hypot(x - cx, z - cz) - radius) < BESIDE);
     return (this.boxes[box] |= LOOKED | (wall ? WALL : 0) | (core ? NUCLEUS : 0) | (sheet ? SHEET : 0));
   }
 
