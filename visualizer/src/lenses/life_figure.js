@@ -63,9 +63,9 @@ export class LifeShape {
   dispose() { for (const { geometry } of [...this.pieces, this.embryo ?? []].flat()) geometry.dispose(); for (const morph of this.morphs) morph.dispose(); }
 }
 
-/** A file made into a shape, as pieces of work (core/making.js); returns the shape. */
-export function* shapeOf(renderer, buffer, told) {
-  const shape = new LifeShape(renderer, told), list = readLife(buffer, (set, k, bytes) => { if (!set && !k) shape.egg = new Int16Array(bytes); shape.morphs[set].key(k, bytes); });
+/** A file made into a shape, as pieces of work (core/making.js); returns the shape. `onCuts(tree)`: the egg's cuts, as soon as they are read: all that it divides by. */
+export function* shapeOf(renderer, buffer, told, onCuts = null) {
+  const shape = new LifeShape(renderer, told), list = readLife(buffer, (set, k, bytes) => { if (!set && !k) shape.egg = new Int16Array(bytes); shape.morphs[set].key(k, bytes); }, onCuts);
   for (;;) { const { done, value } = list.next(); if (done) { shape.cuts = value.cuts; yield* shape.nets(value.sets); return shape; } yield; }
 }
 

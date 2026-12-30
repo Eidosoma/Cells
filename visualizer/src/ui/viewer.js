@@ -36,7 +36,7 @@ import { SMALL, widthOf } from "../charts/scene.js";
 import { renderAtlasNav } from "./atlas_nav.js";
 import { nameProtein, renderProteinKey, PROTEIN_KEY_CSS } from "./protein_key.js";
 import { modelSystemOf, modelSystems, switchRows, switchSections } from "../scene/entries.js";
-import { speciesAt, stageFromAddress, writeStage } from "../scene/life_stages.js";
+import { askLife, lifeAsked, lifeIn, speciesAt, stageFromAddress, writeStage } from "../scene/life_stages.js";
 import { makeEntryLens, entryTab } from "./entry_views.js";
 import { SpatialLens } from "../lenses/spatial.js";
 import { MANIFEST_FILE, ReplayProblem } from "../spatial/contract.js";
@@ -700,6 +700,10 @@ class CellsViewer extends HTMLElement {
         lens.onStage = (stage) => {
           if (this.current === lens) this.stageChosen(stage);
         };
+        // The species' whole life, drawn as one changing form, is asked for on its strip, or left there.
+        lens.onLife = (on) => {
+          if (this.current === lens) this.showLife(on);
+        };
         this.lenses.set(key, lens);
       }
       this.current = this.lenses.get(key);
@@ -787,7 +791,9 @@ class CellsViewer extends HTMLElement {
    * ("show": which of the atlas's two drawings) with one set of them picked out (a mark and its value);
    * a structure of the cell opens it on the shelf of its membrane ("shelf"), with no set picked out.
    */
-  openDoor({ lens, show, mark, value, shelf, ids, look, machine, select, find, card, entry }) {
+  openDoor({ lens, show, mark, value, shelf, ids, look, machine, select, find, card, entry, life }) {
+    // Out of a species' whole life, from the card of one of its moments, to its stages.
+    if (life === false) return void this.showLife(false);
     // A replay's card on the Experiments landing, from its detail: the view the card opens (openCard).
     if (card && this.landingView?.byId?.has(card)) {
       const opened = this.landingView.opened(card);
@@ -1290,12 +1296,13 @@ class CellsViewer extends HTMLElement {
    * Keep the page's address as it stands as an entry of the browser's history, so that what is written next is a new entry
    * and the browser's back returns here (a visit from a card to the Laws library or the Engine map: `select`'s `visit`).
    * The part chosen and the time it was read at are kept with the entry as well, for a package with no address of its own
-   * (a folder of this machine's), and the entry of the switch shown, which a visit to a species' bench changes.
+   * (a folder of this machine's), and the entry of the switch shown, which a visit to a species' bench changes; `place`: and
+   * where the Scope view stood, for a species' life begun there (showLife).
    */
-  keepAddress() {
+  keepAddress(place) {
     try {
       const player = this.current?.player;
-      history.replaceState({ ...(history.state ?? {}), cells: { selected: this.state.selected, time: player ? player.time : null, side: player?.side ?? null, entry: this.entryShown() } }, "", location.href);
+      history.replaceState({ ...(history.state ?? {}), cells: { selected: this.state.selected, time: player ? player.time : null, side: player?.side ?? null, entry: this.entryShown(), ...(place ? { place } : {}) } }, "", location.href);
       history.pushState(null, "", location.href);
       this.keptAddress = true;
     } catch {
@@ -1351,9 +1358,11 @@ class CellsViewer extends HTMLElement {
    * writes one) is the hash's, as before.
    */
   followAddress() {
-    if (!this.model || !this.keptAddress) return;
+    const life = lifeIn(location.search), turned = life !== lifeAsked(), place = history.state?.cells?.place ?? null; // a species' life, and where the visitor stood before it: also of a page read again since
+    if (!this.model || !(this.keptAddress || turned || place)) return;
     const query = new URLSearchParams(location.search), kept = history.state?.cells ?? null;
-    const lens = this.addressLens() || this.state.lens, select = kept ? kept.selected : query.get("select");
+    if (turned) askLife(life);
+    const lens = this.addressLens() || (place ? "cell" : this.state.lens), select = kept ? kept.selected : query.get("select");
     const time = kept ? kept.time : query.get("time") !== null ? Number(query.get("time")) : null, side = (kept ? kept.side : query.get("side")) === "before" ? "before" : "at";
     const named = this.pageKind() === "unlisted" ? null : query.get("package"), pack = named && named !== this.state.package?.id ? this.pagePackage(named) : null;
     // The entry of the switch it showed (a visit to a species' bench of machines shows another), before its view: what it
@@ -1370,7 +1379,25 @@ class CellsViewer extends HTMLElement {
       this.packageWords(query);
     }
     if (time !== null && Number.isFinite(time) && this.current?.id === "spatial") this.current.seek(time, side);
+    const cell = this.lenses.get("cell");
+    if (turned) cell?.setLife?.(life, { place, stage: query.get("stage") });
+    else if (place && !life) cell?.setPlace?.(place);
+    if (turned || place) this.state.stage = query.get("stage");
     this.select(select ?? null);
+  }
+
+  /**
+   * The species' whole life, drawn as one changing form, begun on the Scope view's strip (it plays) or left there. Either is
+   * an entry of its own in the browser's history: its back returns to what stood before (followAddress). The address says
+   * `life=1` while it is shown, so that a link given on opens it.
+   */
+  showLife(on) {
+    const cell = this.current, { place } = cell;
+    this.keepAddress(place);
+    this.select(null);
+    askLife(on);
+    cell.setLife(on, on ? { play: true, place } : {});
+    this.stageChosen(cell.stageShown);
   }
 
   // ------------------------------------------------------------ the switch's entries (schema/ENTRIES.md)
@@ -1384,6 +1411,7 @@ class CellsViewer extends HTMLElement {
     const [speciesId, typeId] = String(id || "").split(".");
     const entry = modelSystemOf(this.model?.raw, id);
     const was = this.state.model;
+    if (user && (entry || speciesId !== this.state.species)) askLife(false); // a species' life ends with it: chosen again, it opens as ever
     if (entry) {
       if (was === entry.id) return;
       this.state.model = entry.id;
@@ -1437,6 +1465,8 @@ class CellsViewer extends HTMLElement {
       const cell = this.lenses.get("cell");
       if (!this.state.model && cell?.cellType && !cell.cellType.own) url.searchParams.set("cell", cell.cellType.id);
       writeStage(url.searchParams, this.state.model ? null : cell?.file, cell?.stageShown);
+      if (lifeAsked()) url.searchParams.set("life", "1");
+      else url.searchParams.delete("life");
       history.replaceState(null, "", url);
     } catch {
       // A page in a frame that keeps its address: the choice holds while the page is open.

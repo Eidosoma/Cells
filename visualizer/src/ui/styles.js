@@ -546,7 +546,11 @@ cells-timeline.has-stops { grid-template-columns: auto auto auto minmax(0, 1fr) 
    drawn hollow, the one shown ringed, and their short names under them on a wide window. The picture's words rise above it. */
 cells-timeline.no-play { grid-template-columns: minmax(0, 1fr); }
 cells-timeline.has-stops.no-play { grid-template-columns: auto auto minmax(0, 1fr); }
-cells-timeline.no-play .tl-speed { display: none; } /* a pace is for playing */
+cells-timeline.no-play .tl-speed, cells-timeline.has-film .tl-speed { display: none; } /* a pace is for playing */
+cells-timeline.has-stops.has-film { grid-template-columns: auto auto auto minmax(0, 1fr); }
+/* On a narrow phone each stop keeps its 44 px beside it, and from here down the previous and the next give their room: the stops are pressed themselves. */
+@media (max-width: 400px) { cells-timeline.has-stops.has-film { gap: 6px; } }
+@media (max-width: 389px) { cells-timeline.has-film .tl-step { display: none; } cells-timeline.has-stops.has-film { grid-template-columns: auto minmax(0, 1fr); } }
 cells-timeline.is-stages .tl-stop { width: 22px; margin-left: -11px; }
 cells-timeline.is-stages .tl-stop::before { left: 6px; top: 11px; bottom: auto; width: 10px; height: 10px; border-radius: 50%; background: var(--fg); }
 cells-timeline.is-stages .tl-stop:hover::before, cells-timeline.is-stages .tl-stop:focus-visible::before { left: 5px; top: 10px; width: 12px; height: 12px; }
@@ -592,8 +596,17 @@ cells-timeline.is-choosing { z-index: 4; }
 /* The strip's read-out with a button after it, where a view gives one (timeline.js, onRead): the card of where the playhead stands. */
 .tl-line { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
 .tl-line .tl-read { min-width: 0; }
-.tl-about { flex: none; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--accent-text, var(--accent)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
-.tl-about[hidden] { display: none; }
+.tl-about, .tl-leave { flex: none; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--accent-text, var(--accent)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.tl-about[hidden], .tl-leave[hidden] { display: none; }
+/* The way back to the stages stands under the pace, on the read-out's line. For a finger there is no room for it at 44 px: it is in the card that "What is known" opens (life_play.js, panel). */
+@media (min-width: 761px) and (not (pointer: coarse)) {
+  cells-timeline.has-about:has(.tl-leave:not([hidden])) { row-gap: 0; }
+  cells-timeline.has-about:has(.tl-leave:not([hidden])) > :not(.tl-speeds, .tl-speed, .tl-leave) { grid-row: 1 / span 2; }
+  .tl-leave { grid-column: -2; grid-row: 2; align-self: end; }
+  cells-timeline.has-about .tl-speed { justify-self: end; }
+}
+@media (max-width: 760px), (pointer: coarse) { .tl-leave { display: none; } }
+@media (min-width: 761px) and (pointer: coarse) { .tl-about { padding: 14px 6px; margin: -14px -6px; } }
 /* A drawn life (has-about, set where its view gives onRead) has more stops than the strips that only stand: where their names would meet, the one shown keeps its own. */
 @container (max-width: 440px) { cells-timeline.is-stages.has-about .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
 @media (min-width: 761px) { .has-panel cells-timeline.is-stages.has-about { right: 392px; } } /* an open card is wider than the look's note */
@@ -601,7 +614,7 @@ cells-timeline.is-choosing { z-index: 4; }
 @media (max-width: 1120px) { cells-timeline.is-stages.has-about .tl-step { display: none; } cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
 @media (max-width: 1500px) { .has-panel cells-timeline.is-stages.has-about .tl-step { display: none; } .has-panel cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
 /* Where the words and their button need more than one line, the name under the dot, which the words begin with, gives its line to them: the age is not cut off. */
-@media (min-width: 980px) and (max-width: 1270px) {
+@media (min-width: 761px) and (max-width: 1300px) {
   .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-stop-name { display: none; }
   .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-track { margin-bottom: 0; }
   .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-line { display: block; line-height: 1.3; font-size: 12px; }

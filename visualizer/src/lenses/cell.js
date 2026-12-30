@@ -35,7 +35,7 @@ import { proteinJobs, proteinKey, proteinNamed, proteinPanel } from "./protein_w
 import { REF, cellAcross } from "./shapes.js";
 import { buildOutline } from "./outline_parts.js";
 import { Bodies } from "./body_stops.js";
-import { lifetimeOf } from "./life_play.js";
+import { hasLife, Lifetime, lifetimeOf } from "./life_play.js";
 import { middle, words } from "./cell_scenery.js";
 import { structureAbsence, structureDoors } from "./cell_structures.js";
 import { CellFlux, FLUX_SWITCH } from "../layers/cellflux.js";
@@ -291,6 +291,40 @@ export class CellLens {
   /** The stage shown, or the one a plain change under way is going to. */
   get stageShown() {
     return this.change?.to ?? this.stageId;
+  }
+
+  /** Where the visitor stands, for the browser's back to bring back (viewer.js): the stage, the eye and the flux; of the species' life its second. */
+  get place() {
+    const { rig } = this.stage;
+    return this.lifetime?.on ? { life: this.lifetime.at } : { stage: this.stageShown, stop: this.change?.level ?? this.activeStop, view: this.change || this.machine?.open ? null : (rig.flight?.to ?? rig.view()), flux: this.flux.on };
+  }
+
+  /** Stand there again: at the stop itself where no eye was kept, and at the stage the species opens on where none is named. */
+  setPlace({ stage = null, stop = "cell", view = null, flux = false } = {}) {
+    const next = stage ?? openingStage(this.file);
+    this.activeStop = stop;
+    this.change = null;
+    this.pictureWeight = 1;
+    if (next !== this.stageId) this.enterStage(next);
+    else {
+      this.seekStrip(next);
+      if (this.active) this.enter();
+    }
+    if (this.active && view) {
+      this.stage.rig.limits.minDistance = 0.03 * Math.min(1, this.u); // as on the way to a stop: what holds the eye off is worked out where it stands
+      this.stage.rig.setView(view);
+    }
+    if (!this.active) return;
+    this.flux.setOn(flux);
+    this.fades(true);
+  }
+
+  /** The species' whole life as one changing form, begun or left as the page asks (viewer.js; life_play.js): made at the first asking. */
+  setLife(on, { play = false, stage = null, place = null } = {}) {
+    if (!on) return void this.lifetime?.leaveFor(place);
+    this.lifetime ??= new Lifetime(this);
+    if (play) this.lifetime.from = place;
+    this.lifetime.begin(place?.life ?? stage, play);
   }
 
   /** Build the species at a stage now, keeping the visitor's cell type where the stage has it; `seek`: the strip's playhead goes there too. */
@@ -1226,10 +1260,10 @@ export class CellLens {
     return this.lifetime?.chrome(said) ?? said;
   }
 
-  /** What the strip's timeline is bound with: the journey's Player, its stops and words, and play only where a run fills a span. */
+  /** What the strip's timeline is bound with: the journey's Player, its stops and words, and play only where a run fills a span, or for the species' whole life, where it has one drawn (life_play.js). */
   stripChrome() {
     const player = this.stagePlayer, journey = this.journey;
-    return { player, eventWord: "stage", stops: true, named: this.stage.width >= 760, label: "Life stage", play: player.playing || journey.stretchEnd(player.time) !== null, read: (time) => journey.read(time), onStop: (event) => this.pressStage(event) };
+    return { player, eventWord: "stage", stops: true, named: this.stage.width >= 760, label: "Life stage", play: player.playing || journey.stretchEnd(player.time) !== null, film: !journey.playable && this.onLife && hasLife(this.file) ? { label: `Play the ${this.file.label.toLowerCase()}'s life, drawn as one changing form`, play: () => this.onLife(true) } : null, read: (time) => journey.read(time), onStop: (event) => this.pressStage(event) };
   }
 
   /** The words that stand on the picture while one stage gives way to another, a run's span plays, or the playhead rests on a stage not drawn. */

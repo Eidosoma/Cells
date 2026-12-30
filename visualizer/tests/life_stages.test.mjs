@@ -27,7 +27,7 @@ import { cellTypeOf, cellTypesOf } from "../src/scene/entries.js";
 import {
   readStages, stageProblems, hasStages, speciesAt, fileOf, stripOf, elapsedBetween, passagesOf, illustration, recordsPlayer,
   journeyOf, levelFor, openingStage, stageFromAddress, stageToAddress, writeStage, FILL_KINDS, FILL_WORDS, ILLUSTRATION_SECONDS, HOLD, PACES,
-  drawnLife, lifeClock, lifeProblems,
+  drawnLife, lifeAsked, askLife, lifeIn, lifeClock, lifeProblems,
 } from "../src/scene/life_stages.js";
 import { quiet } from "../src/lenses/cell_levels.js";
 import LIVES from "../data/species/stages/lives.mjs";
@@ -472,10 +472,13 @@ test("a drawn life: its words are held to their contract, its stops stand evenly
     [(one) => { one.stops[2].at_s = 1; }, /rise from 0/],
     [(one) => { one.run = "a-run"; }, /does not give: run/],
   ]) assert.match(wrong(change).join("\n"), says);
-  // Only where the address asks, and only for a species that has one.
+  // Only where it is asked for, by the address or by the strip's Play, and only for a species that has one.
   assert.equal(drawnLife(frog, true), life);
   assert.equal(drawnLife(frog, false), null);
   assert.equal(drawnLife({ ...frog, id: "mouse" }, true), null);
+  assert.deepEqual([lifeAsked(), lifeIn("?entry=xenopus&life=1"), lifeIn("?entry=xenopus")], [false, true, false]);
+  try { askLife(true); assert.equal(drawnLife(frog), life); } finally { askLife(false); }
+  assert.equal(drawnLife(frog), null);
   const clock = lifeClock(life), { place, timeAt } = clock.timeBase, last = life.stops.length - 1;
   life.stops.forEach((stop, i) => { assert.ok(Math.abs(place(stop.at_s) - i / last) < 1e-12, stop.id); assert.equal(clock.stopAt(stop.at_s).id, stop.id); assert.equal(clock.placeOf(stop.id), stop.at_s); });
   for (const s of [0.3, 5, 21.7, 40, 59.99]) assert.ok(Math.abs(timeAt(place(s)) - s) < 1e-9, String(s));

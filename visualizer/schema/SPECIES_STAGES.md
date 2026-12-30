@@ -147,10 +147,21 @@ below is made up.
 
 ## A drawn life
 
-Behind the address word `life=1` (29 December 2026, until the owner has seen it): a species with
-stages may also have its whole life drawn as **one changing form**, played or drawn along the strip.
-It is an illustration from end to end. It is not a fill of a span, it is kept apart from the block
-above and from what a run fills, and no run is ever shown by it.
+A species with stages may also have its whole life drawn as **one changing form**, played or drawn
+along the strip. It is an illustration from end to end. It is not a fill of a span, it is kept apart
+from the block above and from what a run fills, and no run is ever shown by it.
+
+- **Its way in** is Play on the strip of stages, which stands there for a species that has such a
+  life, where the page carries its shapes and no saved run fills a span. A press begins it at the
+  egg, from whatever stage, level or card the visitor stands at, and it plays. Before the press
+  nothing of it is made or fetched, and the strip's marks and words are the stages' own.
+- **Its way out** is the browser's Back, which gives back the stage, the eye and the card that stood
+  before the press, or "Back to stages": under the pace, and for a finger in the card that "What is
+  known" opens. At rest at the grown frog only the strip changes; else the stage it was begun from
+  stands again. Another species ends it.
+- **In the address** it is `life=1`, set by the press and taken away on the way out (`askLife`,
+  `src/scene/life_stages.js`); an address that has it opens the life's strip at its egg, or at the
+  stop `stage=` names, at rest. In a frame that keeps its address the page's own word holds.
 
 - **Its words** are `data/species/stages/lives.mjs`, by the species' id, held by `lifeProblems`
   (`src/scene/life_stages.js`) and the stages' tests. They are not in the species file, so the scene
@@ -190,7 +201,7 @@ above and from what a run fills, and no run is ever shown by it.
 - A visitor goes from one drawn stage to another by pressing its mark on the strip, or by the
   keyboard; the press makes the viewer's plain change (four seconds, the picture's choice). The
   strip is one clock (`journeyOf`), and **its play control shows only where a saved run fills a
-  span**: play then plays that run's span at the speed its replay opens at, and stops where it
+  span, or for a drawn life** (above), which is another strip's: over a span play plays that run's span at the speed its replay opens at, and stops where it
   ends. Playing the viewer's own change along the strip is built and held by the tests, and is
   switched off in the Scope view (`PLAIN_CHANGE_PLAYS` in `src/lenses/cell.js`) until the user has
   seen it. Its words never say "true speed". Every stretch and every layer

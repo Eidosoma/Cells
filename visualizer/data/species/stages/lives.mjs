@@ -1,6 +1,6 @@
 // The frog's life as one changing form (address word `life=1`; schema/SPECIES_STAGES.md, "A drawn life"): its words, its stops and phases in the seconds it plays, and
 // the papers they rest on. An illustration, and kept apart from the species' own stages and from what a saved run fills: nothing here is a run, and nothing here is
-// read unless the address asks for it. What is known carries its source; `drawn` says what is the picture's choice. `src/scene/life_stages.js` holds it to its contract.
+// read unless its strip's Play or the address asks for it. What is known carries its source; `drawn` says what is the picture's choice. `src/scene/life_stages.js` holds it to its contract.
 //
 // Papers: the text says what was taken from each. The two of the species' own file (zahn2022, sato2025) are named here by their keys.
 
