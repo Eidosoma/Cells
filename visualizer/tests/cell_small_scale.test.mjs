@@ -523,6 +523,6 @@ test("to scale, the fuel's steps lead through no sheet of the ER or the Golgi un
     rooms.asked = asked;
     return turned;
   };
-  for (let n = 0; n < 800; n++) walkers.step(2e-4, n % 8, 8);
+  for (let n = 0; n < 136; n++) walkers.step(4e-3, n % 8, 8); // as long a time as one call takes in its most steps: they are as long there as they come
   assert.ok(met[0] > 200 && met[1] === 0, `${met[0]} turned back, ${met[1]} went through`);
 });
