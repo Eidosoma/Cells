@@ -399,6 +399,7 @@ class CellsViewer extends HTMLElement {
           if (this.lowPhone() !== this.lowSeen) this.renderChrome(); // a low phone's card folds
           if (this.sidePanel() !== this.sideSeen) (this.sideSeen = this.sidePanel()), this.renderPanel(); // its panel goes to the side, or back to the foot
           if (this.graphicsPlace() !== this.graphicsAt) this.renderLook(); // a window made lower or higher
+          else this.placePace();
         }
       });
       // On a phone the panel is a sheet along the bottom: what stands on its top edge follows its height.
@@ -2603,9 +2604,22 @@ class CellsViewer extends HTMLElement {
       this.lookBox.hidden = !look && !graphics;
       this.lookBox.replaceChildren(
         ...(graphics ? [graphics] : []),
-        ...(look ? [place === "look" ? h("div", { class: "look-row" }, pick, card) : card, ...look.notes.map((note) => h("p", { class: "look-note" }, note))] : [])
+        ...(look ? [place === "look" ? h("div", { class: "look-row" }, pick, card) : card, ...look.notes.map((note) => h("p", { class: typeof note === "string" ? "look-note" : "look-note is-pace" }, note))] : [])
       );
     });
+    this.placePace();
+  }
+
+  /**
+   * A living cell's words on how much time goes by (lenses/cell_living.js, `note`) are one piece of the page that keeps up with the zoom, so they stand in
+   * one place at a time: under the look's switch, or, where the window has no room for the look's few words (which styles.js then does not show: a phone held
+   * sideways, a low one, beside a phone's panel), at the head of the legend.
+   */
+  placePace() {
+    const words = this.lookShown?.notes.find((note) => typeof note !== "string"), place = words && this.lookBox.querySelector(".is-pace");
+    const folded = Boolean(place) && getComputedStyle(place).display === "none";
+    if (place && !folded && place.firstChild !== words) place.append(words);
+    if (this.legend.setPace(folded ? words : null)) this.liftCards();
   }
 
   /** Put the folded graphics' button in its place: taken out and put in again, it keeps the keyboard's focus. */
@@ -2828,6 +2842,7 @@ class CellsViewer extends HTMLElement {
     if (!open) this.toggleViewCard(false); // the card folds again with the next panel
     if (had !== open && this.clientWidth < 760) this.renderLegend(); // the Flux switch moves to the legend's head, or back
     if (this.graphicsPlace() !== this.graphicsAt) this.renderLook(); // beside a panel the choice of a quality level folds
+    else this.placePace();
     this.placeSheet();
     this.placeFoot();
     if (this.state.lens === "proteins" && this.current?.mounted) renderAtlasNav(this, this.current.chrome().nav || null); // the trail names what is chosen
