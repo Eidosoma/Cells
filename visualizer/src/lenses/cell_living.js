@@ -474,11 +474,6 @@ export class Living {
     yield* this.tokens({ cell, layout, paces, add, zone, close, rooms, seed: seed + 1 });
     if (real && cell.molecule.lipids) yield* this.nearby({ cell, set, found, rooms, paces, add, zone, close, reach, seed: seed + 20 });
     if (set.near && lens.stage.renderer) yield* shadersOf(lens.stage.renderer, [...set.near.dots, ...set.near.group.children], lens.drawnHow);
-    // Walked a little and put back before anybody sees it go: the first steps cost a browser many times what later ones do.
-    if (!this.still) {
-      for (let n = 0; n < 12; n++) for (const crowd of crowds) yield crowd.step(1 / 60 / this.slower, 1 / 60, 0.25, 0);
-      for (const crowd of crowds) yield crowd.home();
-    }
     Object.assign(set, { crowds, rooms, ready: true });
     lens.stage.invalidate?.();
   }
