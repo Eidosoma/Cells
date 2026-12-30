@@ -606,7 +606,7 @@ cells-timeline.is-choosing { z-index: 4; }
   cells-timeline.has-about .tl-speed { justify-self: end; }
 }
 @media (max-width: 760px), (pointer: coarse) { .tl-leave { display: none; } }
-@media (min-width: 761px) and (pointer: coarse) { .tl-about { padding: 13px 6px 14px; margin: -13px -6px -14px; } }
+@media (min-width: 761px) and (pointer: coarse) { .tl-about { padding: 14px 6px; margin: -14px -6px; } }
 /* A drawn life (has-about, set where its view gives onRead) has more stops than the strips that only stand: where their names would meet, the one shown keeps its own. */
 @container (max-width: 440px) { cells-timeline.is-stages.has-about .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
 @media (min-width: 761px) { .has-panel cells-timeline.is-stages.has-about { right: 392px; } } /* an open card is wider than the look's note */
