@@ -26,6 +26,18 @@ function charted(of, wide) {
     return (point(i, k) * (1 - s) + point(i + 1, k) * s) * (1 - t) + (point(i, k + 1) * (1 - s) + point(i + 1, k + 1) * s) * t;
   };
 }
+
+/** How wide the squares are of which it is kept what is the same all over them, and what it is: not the same, so that it is asked at each place; nothing loose can be there; a gap; a cleft. */
+const SQUARE = 0.04, ASK = 1, NONE = 2, GAP = 3, CLEFT = 4;
+/** What `of` says of the square round each place, asked once: `of(x, z, half)` is given its middle and half the way across it. */
+function squared(of, wide) {
+  const count = Math.ceil((2 * wide) / SQUARE), known = new Uint8Array(count * count), half = SQUARE * Math.SQRT1_2;
+  return (x, z) => {
+    const i = Math.floor((x + wide) / SQUARE), k = Math.floor((z + wide) / SQUARE), n = k * count + i;
+    if (!(i >= 0 && k >= 0 && i < count && k < count)) return ASK;
+    return known[n] || (known[n] = of((i + 0.5) * SQUARE - wide, (k + 0.5) * SQUARE - wide, half));
+  };
+}
 // The rooms' numbers: the cytoplasm; the room above a plant's cut vacuole, where the picture draws some of what lies beside it; and from WITHIN on what is in each organelle.
 const CYTOPLASM = 1, OVER = 2, WITHIN = 3;
 
@@ -152,7 +164,7 @@ export function gapsRoom({ layout, clear }) {
   const shown = real ? [] : [...taken, ...SPOT.charges.map((angle) => [angle, 0.6]), [SPOT.channels[1], 3.4]].map(([angle, stretch]) => [outline.reach(angle), stretch - 0.4]); // a little less than the builder keeps: a place out from a corner is told here by its angle alone
   // How far out of the cells a place is, and how far along the cell's own outline: read from charts, for it is asked at every step.
   const free = charted((x, z) => Math.min(...cells.map((one) => -outline.depth(x - one.x, z - one.z))), pack.radius + wide + 0.2), own = charted((x, z) => -outline.depth(x, z), pack.radius + wide + 0.2);
-  const top = CUT + 0.1001, room = (x, y, z) => {
+  const top = CUT + 0.1001, asked = (x, y, z) => {
     if (y > top || y < BASE + 0.4) return 0;
     let corner = -1;
     for (let k = 0; k < at.length; k++) if ((x - at[k].x) ** 2 + (z - at[k].z) ** 2 < (wide + 0.001) ** 2) corner = k;
@@ -164,7 +176,31 @@ export function gapsRoom({ layout, clear }) {
     const s = outline.reach(Math.atan2(z, x));
     return shown.some(([place, stretch]) => outline.apart(s, place) < stretch) ? 0 : 2;
   };
-  return { at: room, corners: at, wide };
+  // Most places are far enough from every edge that what holds in the middle of their square holds all over it: that is looked up, and nothing comes out otherwise than asked.
+  const square = squared((x, z, half) => {
+    const from = free(x, z) - clear, off = Math.SQRT2 * half + 1e-6; // a distance read from a chart changes by no more than that within the square
+    if (from < -off) return NONE;
+    if (from < off) return ASK;
+    const away = at.map((corner) => Math.hypot(x - corner.x, z - corner.z) - wide - 0.001), corner = away.findLastIndex((one) => one < 0);
+    if (away.some((one) => Math.abs(one) < off)) return ASK;
+    if (corner >= 0) return !real && Math.abs(corners[corner] - SPOT.wound) < 0.01 ? ASK : GAP;
+    const beyond = own(x, z) - style.neighbourGap;
+    if (real || beyond > off) return NONE;
+    const s = outline.reach(Math.atan2(z, x)), beside = shown.map(([place, stretch]) => outline.apart(s, place) - stretch);
+    return beyond > -off || beside.some((one) => Math.abs(one) < 2 * off) ? ASK : beside.some((one) => one < 0) ? NONE : CLEFT;
+  }, pack.radius + wide + 0.2);
+  const room = (x, y, z) => {
+    if (y > top || y < BASE + 0.4) return 0;
+    const says = square(x, z);
+    if (says === ASK) return asked(x, y, z);
+    if (says === CLEFT) return y < CUT - 1.06 ? 0 : 2;
+    if (says === NONE) return 0;
+    if (!real) return 1;
+    let layer = 1;
+    for (const depth of LAYERS) if (top - y > depth) layer++;
+    return layer;
+  };
+  return { at: room, asked, corners: at, wide };
 }
 
 /** To scale, the cleft along the cell's cut edge, 40 nm wide: its places by how far along the outline they are, their height and how far out. `place(s, y, out, into, i)` writes one in the cell's frame. */

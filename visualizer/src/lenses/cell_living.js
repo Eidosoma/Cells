@@ -69,7 +69,7 @@ const RIBOSOME = 0.0125;
 export function timeWords(seconds) {
   let units = [["second", 1], ["millisecond", 1e-3], ["microsecond", 1e-6], ["nanosecond", 1e-9], ["picosecond", 1e-12]], [name, size] = units.find(([, one]) => seconds >= 0.95 * one) ?? units.at(-1), count = seconds / size;
   const ten = 10 ** Math.floor(Math.log10(Math.max(count, 1e-9))), one = Number((Math.round(count / ten) * ten).toPrecision(1)), round = Math.abs(one - count) > 0.1 * count ? Number(count.toPrecision(2)) : one;
-  return `${round.toLocaleString("en-US")} ${name}${round === 1 ? "" : "s"}`;
+  return `${round < 1000 ? round : round.toLocaleString("en-US")} ${name}${round === 1 ? "" : "s"}`;
 }
 
 /** How many copies of a mesh stand alone, before the first string of ribosomes on one thread: those that follow it, and those on the ER, are held by what they sit on. */
@@ -458,6 +458,7 @@ export class Living {
     };
     const add = function* (walkers, crowd, of = zone) {
       yield* walkers.settle?.() ?? [];
+      yield* walkers.tried?.() ?? [];
       crowds.push(Object.assign(crowd, { zone: of }));
       yield;
     };

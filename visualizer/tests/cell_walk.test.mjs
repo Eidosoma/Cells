@@ -14,7 +14,12 @@ import { seeded } from "../src/lenses/parts/geometry.js";
 /** The time of the cell that a picture of the page takes: at the cell's stop, at 60 pictures a second and at 10. */
 const PICTURES = [[1 / 60, 1 / 30000], [1 / 10, 1 / 5000]];
 const run = (walkers, dt, seconds) => { for (let n = Math.round(seconds / dt); n > 0; n--) walkers.step(dt); return walkers; };
-const ready = (walkers) => { for (const _ of walkers.settle()); return walkers; };
+/** Settled, and walked once unseen as the page has it (`tried`), which leaves all of them where they began: whatever is judged below is judged after that. */
+const ready = (walkers) => {
+  for (const step of ["settle", "tried"]) for (const _ of walkers[step]());
+  assert.ok(walkers.only === null && walkers.at.every((x, i) => x === walkers.home[i]));
+  return walkers;
+};
 /** Where some walkers stand against the law after `t` seconds: what is wrong, in words, on each axis: the mean square way more than 4.5 of its errors off 2 D t, or the mean way more than 4.5 of its own off nothing. */
 function judged({ at, home, count }, D, t, axes = 3) {
   const wrong = [], due = 2 * D * t;

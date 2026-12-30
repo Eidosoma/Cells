@@ -88,6 +88,21 @@ export class Walkers {
     if (this.turn) this.spin(dt, first, each);
   }
 
+  /**
+   * Walks them once before anybody looks on, all of them and then a few alone, in pieces, and puts them back. A browser goes through such a loop slowly until it has met all that
+   * comes in it, and anew at each thing it has not met yet: on the way in that made single pictures some tens of milliseconds longer.
+   */
+  *tried() {
+    const once = this.reach ** 2 / (2 * this.pace), few = Int32Array.from({ length: Math.min(this.count, 256) }, (_, k) => k);
+    for (const only of [null, few]) for (let part = 0; part < EIGHTHS; part++) {
+      this.only = only;
+      this.step(once, part, EIGHTHS);
+      if (this.count > LARGE) yield;
+    }
+    this.only = null;
+    this.reset();
+  }
+
   /** Their turning: each a small turn about an axis that chance gives, after the turns before it. */
   spin(dt, first = 0, each = 1) {
     const { turn, turns, chance, own, only } = this, count = only ? only.length : this.count, steps = Math.min(4, Math.max(1, Math.ceil((2 * turns * dt) / 0.16))), half = 0.5 * Math.sqrt((2 * turns * dt) / steps);

@@ -18,6 +18,8 @@ import * as THREE from "three";
 import { buildCell, buildMolecules, CUT } from "../src/lenses/cell_parts.js";
 import { stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
 import { cellFrame } from "../src/lenses/shapes.js";
+import { gapsRoom } from "../src/lenses/cell_rooms.js";
+import { seeded } from "../src/lenses/parts/geometry.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { acrossOf, fromEllipsoid, inMembrane, jobsShow } from "../src/lenses/parts/proteins.js";
 import { proteinKey, proteinNamed } from "../src/lenses/protein_words.js";
@@ -490,4 +492,18 @@ test("to scale, a small cell's close-up and dots give way at distances of its ow
   const stub = { u: 0.0218, levels: { cell: {} }, modes: ["schematic", "real"], stops: { schematic: [{ id: "molecule", size: [1, 1] }, { id: "cell", size: [0.67, 0.67] }] }, zones: [{ name: "studs", mode: "real" }], cells: { schematic: { frame: { long: 1 }, reach: 0 }, real: { scale: { fine: true } } } };
   CellLens.prototype.setRanges.call(stub);
   assert.equal(stub.zones[0].range.in, undefined);
+});
+
+test("between the cells, where a loose ion may be is looked up by squares, and is the same as asked at the place itself", () => {
+  for (const id of ["human", "thalecress"]) for (const mode of ["schematic", "real"]) {
+    const { layout } = built(id, mode).handles.walls, { at, asked, corners, wide } = gapsRoom({ layout, clear: mode === "real" ? 0.0035 : 0.175 }), random = seeded(5), far = layout.pack.radius + wide, places = [];
+    // Everywhere round the cell, and as many again about its corners, where nearly all of them are.
+    for (let k = 0; k < 40000; k++) {
+      const corner = corners[k % corners.length], [x, z] = k % 2 ? [corner.x, corner.z].map((c) => c + 1.1 * wide * (2 * random() - 1)) : [far * (2 * random() - 1), far * (2 * random() - 1)];
+      places.push([x, layout.BASE + (CUT + 0.3 - layout.BASE) * (k % 3 ? random() : 1 - 0.2 * random()), z]);
+    }
+    const [all, wrong] = [new Map(), places.filter((place) => at(...place) !== asked(...place))];
+    for (const place of places) all.set(at(...place), (all.get(at(...place)) ?? 0) + 1);
+    assert.deepEqual([wrong.length, all.has(1), all.has(2)], [0, true, true], `${id}, ${mode}: ${wrong.slice(0, 3).join(" | ")}`);
+  }
 });
