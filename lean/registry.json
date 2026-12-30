@@ -9,7 +9,7 @@
     "cells.assembly_mechanics.pore_episode@1": "src/cells/models/assembly_lineages_v2/pore_episode.py#L266",
     "cells.assembly_observable.root_component_has_cycle@1": "src/cells/assembly_pool/observables.py#L88",
     "cells.assembly_representation.rate_equations@1": "src/cells/models/assembly_lineages_v2/rate_equations.py#L294",
-    "cells.binding.rapid_binding@1": "src/cells/laws/reactions/rapid_binding.py#L672",
+    "cells.binding.rapid_binding@1": "src/cells/laws/reactions/rapid_binding.py#L1290",
     "cells.channel.cav1p2_m2h@1": "src/cells/laws/channels/cav1p2_m2h.py#L69",
     "cells.channel.clleak_always_open@1": "src/cells/laws/channels/clleak_always_open.py#L21",
     "cells.channel.kir2p1_mh2@1": "src/cells/laws/channels/kir2p1_mh2.py#L47",
@@ -89,7 +89,7 @@
     "cells.operator.isopotential_partition@1": "src/cells/operators/partition.py#L1116",
     "cells.operator.k_anion_symport_mass_action@1": "src/cells/operators/k_anion_symport.py#L208",
     "cells.operator.liquid_routing@1": "src/cells/operators/liquid_routing.py#L2311",
-    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L5912",
+    "cells.operator.local_species_reactions@1": "src/cells/operators/species_reactions.py#L5978",
     "cells.operator.membrane_entity_state@1": "src/cells/operators/membrane_state.py#L193",
     "cells.operator.moving_slot_division@1": "src/cells/operators/moving_slot_division.py#L2734",
     "cells.operator.neutral_arrival_labels@1": "src/cells/operators/species_labels.py#L2437",
@@ -119,5 +119,5 @@
     "cells.operator.tension_hold@1": "src/cells/models/assembly_lineages_v2/tension_hold.py#L172",
     "cells.operator.volume_surface_exchange@1": "src/cells/operators/volume_surface_exchange.py#L1898"
   },
-  "revision": "5be84c2a9b3f6055d79599f62f6f25fb72609867"
+  "revision": "0e0912284c8d66ecde5ae1b2961ffb2688779d7d"
 }

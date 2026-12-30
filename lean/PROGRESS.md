@@ -2,6 +2,42 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d597-mixed"></a>
+
+## D597 restores both mixed derivatives at large log differences
+
+For J = s(exp F − exp R) at fixed scale s, changing R leaves the F slope of J unchanged. [Lean proves](CellsProofs/Chemistry/FluxCurvature.lean) that both mixed derivatives of J vanish and both mixed derivatives of J² equal −2s² exp(F + R). This gives a zero and a nonzero check with the same inputs.
+
+The [compiled CPU JAX reader](docs/CPU_REPLAYS.md#replaying-the-d597-checks) compares both 2 × 2 log Hessians. Each of 13 inputs runs in four combinations of forward and reverse differentiation. A case passes only if all four agree with the reference within the stated tolerances.
+
+| Check | D596 | D597 |
+| --- | ---: | ---: |
+| Both mixed entries of J exactly zero | 24/52 | 52/52 |
+| All four entries for J² within tolerance | 36/52 | 52/52 |
+| Both matrices pass in every mode | 5/13 | 13/13 |
+
+At (F, R, s) = (350, 0, 1), D596 returned 1 and 0 for the two mixed entries of J in forward-over-forward mode. One mixed entry of J² vanished. [D597](https://github.com/Eidosoma/Cells/blob/0e0912284c8d66ecde5ae1b2961ffb2688779d7d/src/cells/laws/reactions/mass_action.py#L62-L118) gave two zeros for J and about −2.014 × 10¹⁵² for each mixed entry of J². The tests include both orders of the inputs immediately below, at and immediately above the switch at |F − R| = 1. The largest relative error among nonzero entries on D597 was below 5.6 × 10⁻¹⁶.
+
+All nine [earlier derivative commands](docs/CPU_REPLAYS.md#d589-derivatives) also passed on D597. This includes 24 rate and squared-rate cases, 52 joint potential cases and all 208 directional bounds. The common-shift check still passed 9/9 in forward mode and only 3/9 for the diagnostic reverse sums. The six remaining sums were the nearest values on the grid of the stored partials. The three non-normal curvature references and 16 unresolved ordering intervals remain outside the score.
+
+<a id="d596-field"></a>
+
+## D596 agrees on the return order but still loses small amounts
+
+The [D594 scatter change](https://github.com/Eidosoma/Cells/blob/cf1e3122a4c7ef73dcde57cfcec44ff408839f2a/src/cells/numerics/continuum_grid.py#L2513-L2564) keeps the sum of signed changes separate from the initial voxel stock. On [D596](docs/CPU_REPLAYS.md#replaying-the-d596-checks), NumPy and compiled CPU JAX followed the prescribed rounding order on all 184 kernel rows. The two eight-port checks still exit 1 because they also require the exact amount left in the voxel.
+
+| One-voxel check | Matched rounded rule | Accepted | Accepted with exact stock |
+| --- | ---: | ---: | ---: |
+| Two or four ports | 80/80 | 56 | 56 |
+| Eight exact debits | 80/80 | 80 | 32 |
+| Eight-port grouping check | 24/24 | 24 | 8 |
+
+A row compares one backend, storage convention, chemistry and port order on one input. The rounded rule sorts the debit magnitudes, adds them from zero with one rounding per addition, then subtracts the result from 1 fmol. Of the 24 refusals, 16 lost an individual endpoint in increment storage and eight rounded the voxel stock to zero. Each restored the original stock and cleared the debits. Exact stock uses the sum of the port endpoints before any debit rounding.
+
+For example, with eight endpoints of three ticks each, every debit fits in one word. [D589](#d589-pairing) left 15 or 16 ticks. D596 consistently left **16 ticks instead of 24**. One tick here is 2⁻⁵⁶ fmol. The [separate subtraction control](#d591-split-returns) again recovered 22/22 final stocks in each of three CPU modes. The compensated addition control matched all 4,889 predicted orders per backend, including the case where forming the debit already discards the endpoint.
+
+The [nine moving-contact runs](docs/CPU_REPLAYS.md#d586-field-replay) matched their final boundary checks for one, two and four ports. The one- and two-port runs each refused once and restored the boundary inputs. In the seven accepted runs the stored stock differed from the exact sum of the final port amounts. This comparison uses the engine's own post-transport endpoints so the difference arises in the return step.
+
 <a id="d591-split-returns"></a>
 
 ## Keep the subtraction error when returning shares
