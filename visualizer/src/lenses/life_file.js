@@ -13,7 +13,7 @@ export const MAGIC = 0x464c4243; // "CBLF"
 export const FACE = 511, MARK = 63, COLUMNS = 7;
 /** Bytes of one point at one key as the card takes it: four numbers of 16 bits for its place, two for its facing, four of 8 for its marks. */
 export const STRIDE = 16;
-const PIECE = 120_000;
+const PIECE_MS = 4;
 
 export function toldOf(buffer) {
   const head = buffer.byteLength >= 16 ? new DataView(buffer) : null;
@@ -38,13 +38,32 @@ export function beforeOf(index, n) {
   return out;
 }
 
+/** One column of a net's points at a key: each number's difference from the key before, by its neighbours', added to `own`. */
+function columnRead(bytes, at, n, before, own) {
+  const step = new Int32Array(n);
+  for (let i = 0; i < n; i++) {
+    let sum = 0, many = 0;
+    for (let k = 4 * i, end = k + 4; k < end && before[k] >= 0; k++) { sum += step[before[k]]; many++; }
+    const guess = many ? Math.round(sum / many) : i ? step[i - 1] : 0, code = bytes[at + i] | (bytes[at + n + i] << 8);
+    step[i] = guess + ((code >>> 1) ^ -(code & 1));
+    own[i] += step[i];
+  }
+}
+
+/** The same column as the card takes it, laid among the others. */
+function columnLaid(c, own, first, n, short, byte) {
+  if (c < 3) for (let i = 0; i < n; i++) short[8 * (first + i) + c] = own[i];
+  else if (c < 5) for (let i = 0; i < n; i++) short[8 * (first + i) + c + 1] = Math.round((own[i] * 32767) / FACE);
+  else for (let i = 0; i < n; i++) byte[STRIDE * (first + i) + 7 + c] = Math.round((own[i] * 255) / MARK);
+}
+
 /**
  * A file read, as pieces of work (core/making.js). It yields after every few milliseconds; `onKey(set, k, bytes)` is given each key of each set of nets as soon as it is read, as the
  * card takes it, and `onCuts(tree)` the egg's cuts, which come first. Returns { told, cuts: the tree of the egg's cuts (life_skin.js), sets: [[{ ...told, index }]] }.
  */
 export function* readLife(buffer, onKey, onCuts = null) {
   const { told, from } = toldOf(buffer), bytes = new Uint8Array(buffer);
-  let at = from, since = 0;
+  let at = from;
   const sets = [], { cuts } = told, tree = new Int16Array(4 * cuts), halves = new Uint8Array(tree.buffer);
   for (let k = 0; k < 4; k++) for (let i = 0; i < cuts; i++) { halves[2 * (4 * i + k)] = bytes[at + 2 * k * cuts + i]; halves[2 * (4 * i + k) + 1] = bytes[at + (2 * k + 1) * cuts + i]; }
   at += 8 * cuts;
@@ -65,26 +84,18 @@ export function* readLife(buffer, onKey, onCuts = null) {
       pieces.push({ ...piece, index, before: beforeOf(index, n), last: Array.from({ length: COLUMNS }, () => new Int32Array(n)) });
       yield;
     }
+    let until = performance.now() + PIECE_MS; // by the clock, not by the count: the first key takes many times as long as a later one
     for (let key = 0; key < set.keys.length; key++) {
       const room = new ArrayBuffer(STRIDE * total), short = new Int16Array(room), byte = new Uint8Array(room);
       for (const { points: n, first, before, last } of pieces) for (let c = 0; c < COLUMNS; c++) {
-        const own = last[c], step = new Int32Array(n);
-        for (let i = 0; i < n; i++) {
-          let sum = 0, many = 0;
-          for (let k = 4 * i, end = k + 4; k < end && before[k] >= 0; k++) { sum += step[before[k]]; many++; }
-          const guess = many ? Math.round(sum / many) : i ? step[i - 1] : 0, code = bytes[at + i] | (bytes[at + n + i] << 8);
-          step[i] = guess + ((code >>> 1) ^ -(code & 1));
-          own[i] += step[i];
-        }
+        columnRead(bytes, at, n, before, last[c]);
         at += 2 * n;
-        if (c < 3) for (let i = 0; i < n; i++) short[8 * (first + i) + c] = own[i];
-        else if (c < 5) for (let i = 0; i < n; i++) short[8 * (first + i) + c + 1] = Math.round((own[i] * 32767) / FACE);
-        else for (let i = 0; i < n; i++) byte[STRIDE * (first + i) + 7 + c] = Math.round((own[i] * 255) / MARK);
-        since += n;
-        if (since > PIECE) { since = 0; yield; }
+        columnLaid(c, last[c], first, n, short, byte);
+        if (performance.now() > until) { yield; until = performance.now() + PIECE_MS; }
       }
       onKey(which, key, room);
       yield;
+      until = performance.now() + PIECE_MS;
     }
     sets.push(pieces.map(({ before, last, ...piece }) => piece));
   }
