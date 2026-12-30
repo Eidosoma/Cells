@@ -7795,6 +7795,73 @@ def validate_direction_tape_schedules(
             )
 
 
+def _validate_direction_initial_motor_states(
+    raw: Any,
+    *,
+    batch_size: int,
+    n_shafts: int | None,
+    label: str = "DirectionTapeBundle.initial_motor_states",
+) -> np.ndarray:
+    """Validate and normalize direction-tape starting motor states to ``(B, n_shafts)`` int32."""
+    if isinstance(raw, (str, bytes, bytearray)):
+        raise ValueError(
+            f"{label} must be an integer array of shape (n_shafts,) or "
+            f"({batch_size}, n_shafts), got {type(raw).__name__}"
+        )
+    if not isinstance(raw, np.ndarray):
+        def _chk_strict_int(obj: Any) -> None:
+            if isinstance(obj, np.ndarray):
+                if obj.dtype == np.dtype(object):
+                    for elem in obj.flat:
+                        _chk_strict_int(elem)
+                elif obj.dtype == np.bool_ or not np.issubdtype(obj.dtype, np.integer):
+                    raise ValueError(f"{label} must have an integer dtype, got {obj.dtype}")
+            elif isinstance(obj, (list, tuple)):
+                for item in obj:
+                    _chk_strict_int(item)
+            elif not _is_strict_int(obj):
+                raise ValueError(
+                    f"{label} must contain strict integers in {{0, 1}}, got {obj!r}"
+                )
+
+        _chk_strict_int(raw)
+    arr = np.asarray(raw)
+    if arr.dtype == np.dtype(object):
+        vals: list[int] = []
+        for elem in arr.flat:
+            if not _is_strict_int(elem):
+                raise ValueError(
+                    f"{label} must contain strict integers in {{0, 1}}, got {elem!r}"
+                )
+            iv = int(elem)
+            if iv not in (0, 1):
+                raise ValueError(f"{label} entries must be strictly in {{0, 1}}, got {iv!r}")
+            vals.append(iv)
+        arr = np.array(vals, dtype=np.int32).reshape(arr.shape)
+    elif arr.dtype == np.bool_ or not np.issubdtype(arr.dtype, np.integer):
+        raise ValueError(f"{label} must have an integer dtype, got {arr.dtype}")
+
+    bs = int(batch_size)
+    if n_shafts is None:
+        if arr.ndim not in (1, 2) or arr.shape[-1] < 1:
+            raise ValueError(
+                f"{label} must have shape (n_shafts,) or ({bs}, n_shafts) with n_shafts >= 1, "
+                f"got {arr.shape}"
+            )
+        ns = int(arr.shape[-1])
+    else:
+        ns = int(n_shafts)
+    if arr.shape == (ns,):
+        arr_2d = np.broadcast_to(arr[None, :], (bs, ns))
+    elif arr.shape == (bs, ns):
+        arr_2d = arr
+    else:
+        raise ValueError(f"{label} must have shape ({ns},) or ({bs}, {ns}), got {arr.shape}")
+    if bool(np.any((arr_2d != 0) & (arr_2d != 1))):
+        raise ValueError(f"{label} entries must be strictly in {{0, 1}}")
+    return np.array(arr_2d, dtype=np.int32, order="C", copy=True)
+
+
 @dataclass(frozen=True)
 class DirectionTapeBundle:
     """Tagged per-cell signed mark-direction replay tape with values strictly in ``{-1, 0, +1}``."""
@@ -7809,6 +7876,7 @@ class DirectionTapeBundle:
     duration_s: float | None = None
     event_schedules: tuple[np.ndarray, ...] | None = None
     complete: bool = True
+    initial_motor_states: np.ndarray | None = None
 
     def __post_init__(self) -> None:
         if isinstance(self.tapes, (str, bytes)) or not isinstance(self.tapes, Sequence):
@@ -7938,6 +8006,15 @@ class DirectionTapeBundle:
                 f"DirectionTapeBundle.complete must be a bool, got {self.complete!r}"
             )
 
+        if self.initial_motor_states is not None:
+            clean_ims = _validate_direction_initial_motor_states(
+                self.initial_motor_states,
+                batch_size=len(clean),
+                n_shafts=int(self.n_shafts),
+                label="DirectionTapeBundle.initial_motor_states",
+            )
+            object.__setattr__(self, "initial_motor_states", clean_ims)
+
     @property
     def issue_hz(self) -> float | None:
         return None if self.issue_dt_s is None else (1.0 / float(self.issue_dt_s))
@@ -7986,6 +8063,8 @@ class DirectionTapeBundle:
             out["duration_s"] = float(self.duration_s)
         if self.event_schedules is not None:
             out["event_schedules"] = list(self.event_schedules)
+        if self.initial_motor_states is not None:
+            out["initial_motor_states"] = self.initial_motor_states.copy()
         return out
 
     @classmethod
@@ -8012,6 +8091,7 @@ class DirectionTapeBundle:
             duration_s=payload.get("duration_s"),
             event_schedules=None if sched_raw is None else tuple(sched_raw),
             complete=complete_raw,
+            initial_motor_states=payload.get("initial_motor_states"),
         )
 
     def __len__(self) -> int:
@@ -8025,6 +8105,11 @@ class DirectionTapeBundle:
             if self.event_schedules is None
             else tuple(self.event_schedules[int(i)] for i in idx)
         )
+        init_ms_sub = (
+            None
+            if self.initial_motor_states is None
+            else np.array(self.initial_motor_states[idx], dtype=np.int32, order="C", copy=True)
+        )
         return DirectionTapeBundle(
             tapes=tuple(self.tapes[int(i)] for i in idx),
             bound_rate_s=self.bound_rate_s,
@@ -8036,6 +8121,7 @@ class DirectionTapeBundle:
             duration_s=self.duration_s,
             event_schedules=sched_sub,
             complete=self.complete,
+            initial_motor_states=init_ms_sub,
         )
 
     @classmethod
@@ -8089,10 +8175,23 @@ class DirectionTapeBundle:
                     f"Contradictory complete flags across concatenated direction tapes: "
                     f"bundles[0]={b0.complete!r} vs bundles[{idx}]={b.complete!r}"
                 )
+            if (b.initial_motor_states is None) != (b0.initial_motor_states is None):
+                raise ValueError(
+                    "Contradictory presence of initial_motor_states across concatenated "
+                    "direction tapes"
+                )
         concat_sched = (
             None
             if b0.event_schedules is None
             else tuple(sc for b in bundles for sc in (b.event_schedules or ()))
+        )
+        concat_init_ms = (
+            None
+            if b0.initial_motor_states is None
+            else np.concatenate(
+                [b.initial_motor_states for b in bundles if b.initial_motor_states is not None],
+                axis=0,
+            )
         )
         return cls(
             tapes=tuple(t for b in bundles for t in b.tapes),
@@ -8105,6 +8204,7 @@ class DirectionTapeBundle:
             duration_s=b0.duration_s,
             event_schedules=concat_sched,
             complete=b0.complete,
+            initial_motor_states=concat_init_ms,
         )
 
 

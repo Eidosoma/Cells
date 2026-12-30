@@ -4192,6 +4192,8 @@ class FusedGraphIR:
         final_ring_states: np.ndarray | None = None,
         initial_motor_states: np.ndarray | None = None,
         final_motor_states: np.ndarray | None = None,
+        final_native_ring_states: np.ndarray | None = None,
+        decoupled_native_ring: bool | None = None,
         use_direction_log: bool | None = None,
         policies: Sequence[int | str | PolicyMode] | np.ndarray | None = None,
     ) -> AuditSummary:
@@ -4258,6 +4260,41 @@ class FusedGraphIR:
             pol_arr_aud = np.array(
                 [int(parse_policy_mode(p)) for p in pol_items_aud], dtype=np.int32
             )
+
+        decoupled_native_opt: bool | None = None
+        if decoupled_native_ring is not None:
+            if not isinstance(decoupled_native_ring, (bool, np.bool_)):
+                raise ValueError(
+                    "decoupled_native_ring must be a bool or None, "
+                    f"got {decoupled_native_ring!r}"
+                )
+            decoupled_native_opt = bool(decoupled_native_ring)
+        if decoupled_native_opt is True:
+            if self.switch_rings is None:
+                raise ValueError(
+                    "decoupled_native_ring=True requires FusedGraphIR.switch_rings to be enabled"
+                )
+            if use_direction_log is not None and not bool(use_direction_log):
+                raise ValueError(
+                    "decoupled_native_ring=True contradicts use_direction_log=False in audit_batch"
+                )
+            if pol_arr_aud is not None and not bool(
+                np.any(pol_arr_aud == int(PolicyMode.IMPOSED_DIRECTION_TAPE))
+            ):
+                raise ValueError(
+                    "decoupled_native_ring=True requires at least one "
+                    "PolicyMode.IMPOSED_DIRECTION_TAPE policy in audit_batch"
+                )
+        if final_native_ring_states is not None:
+            if self.switch_rings is None:
+                raise ValueError(
+                    "final_native_ring_states requires FusedGraphIR.switch_rings to be enabled"
+                )
+            if decoupled_native_opt is False:
+                raise ValueError(
+                    "final_native_ring_states contradicts decoupled_native_ring=False in "
+                    "audit_batch"
+                )
 
         seed_x_raw = np.asarray(seed_x)
         if seed_x_raw.dtype == np.bool_:
@@ -5033,6 +5070,80 @@ class FusedGraphIR:
         # 5a. Hook D reversible mark-switch heat & conformational free-energy closure
         # Never substitute zeros for missing partner arrays; in mode="study", both
         # switch_heat_pJ and switch_dG_pJ are required whenever self.switch_rings is enabled.
+        ns_aud = int(self.n_shafts)
+
+        def _parse_state_bits(raw_st: Any, label_st: str, *, allow_1d: bool) -> np.ndarray:
+            if not isinstance(raw_st, np.ndarray):
+                def _chk_bit_seq(obj: Any) -> None:
+                    if isinstance(obj, np.ndarray):
+                        if obj.dtype == np.bool_ or not np.issubdtype(
+                            obj.dtype, np.integer
+                        ):
+                            raise ValueError(
+                                f"{label_st} must have integer dtype (values in {{0, 1}})"
+                            )
+                    elif isinstance(obj, (list, tuple)):
+                        for itm in obj:
+                            _chk_bit_seq(itm)
+                    elif isinstance(obj, (bool, np.bool_)) or not isinstance(
+                        obj, (int, np.integer)
+                    ):
+                        raise ValueError(
+                            f"{label_st} must contain strict integers in {{0, 1}}, "
+                            f"got {obj!r}"
+                        )
+
+                _chk_bit_seq(raw_st)
+            arr_st = np.asarray(raw_st)
+            if arr_st.dtype == np.bool_ or not np.issubdtype(arr_st.dtype, np.integer):
+                raise ValueError(
+                    f"{label_st} must have an integer dtype (values in {{0, 1}}), "
+                    f"got {arr_st.dtype}"
+                )
+            valid_shapes = ((ns_aud,), (B, ns_aud)) if allow_1d else ((B, ns_aud),)
+            if arr_st.shape not in valid_shapes:
+                raise ValueError(
+                    f"{label_st} shape {arr_st.shape} != expected {valid_shapes}"
+                )
+            out_st = arr_st.astype(np.int64, copy=False)
+            if bool(np.any((out_st != 0) & (out_st != 1))):
+                raise ValueError(f"{label_st} entries must be in {{0, 1}}")
+            if out_st.ndim == 1:
+                return np.broadcast_to(out_st[None, :], (B, ns_aud))
+            return out_st
+
+        fin_motor_mat = (
+            _parse_state_bits(final_motor_states, "final_motor_states", allow_1d=False)
+            if final_motor_states is not None
+            else None
+        )
+        fin_native_mat = (
+            _parse_state_bits(
+                final_native_ring_states, "final_native_ring_states", allow_1d=False
+            )
+            if final_native_ring_states is not None
+            else None
+        )
+        if (
+            fin_motor_mat is not None
+            and fin_native_mat is not None
+            and not bool(np.array_equal(fin_motor_mat, fin_native_mat))
+        ):
+            raise ValueError(
+                "final_motor_states disagrees with final_native_ring_states in audit_batch"
+            )
+        eff_final_motor: np.ndarray | None = (
+            fin_native_mat if fin_motor_mat is None else fin_motor_mat
+        )
+        has_imposed_dir_pol = (
+            pol_arr_aud is not None
+            and bool(np.any(pol_arr_aud == int(PolicyMode.IMPOSED_DIRECTION_TAPE)))
+        )
+        disallow_view_motor_fallback = (
+            decoupled_native_opt is True
+            or (has_imposed_dir_pol and decoupled_native_opt is not False)
+        )
+
         switch_work_err: float | None = None
         switch_phys_ok = True
         if switch_heat_pJ is not None and switch_dG_pJ is not None:
@@ -5059,7 +5170,6 @@ class FusedGraphIR:
             if has_coop_ring_jumps:
                 assert self.switch_rings is not None
                 sw_r_aud = self.switch_rings
-                ns_aud = int(self.n_shafts)
                 cap_aud = int(sw_r_aud.max_ring_sites)
                 couple_dir_cfg = bool(sw_r_aud.refresh_couple_direction_log)
                 is_conf_mode = sw_r_aud.switch_table_mode == "conformational"
@@ -5103,48 +5213,10 @@ class FusedGraphIR:
                             f"uncoupled switch_log_table: {dl_aud_errs[0]}"
                         )
 
-                def _parse_state_bits(raw_st: Any, label_st: str, *, allow_1d: bool) -> np.ndarray:
-                    if not isinstance(raw_st, np.ndarray):
-                        def _chk_bit_seq(obj: Any) -> None:
-                            if isinstance(obj, np.ndarray):
-                                if obj.dtype == np.bool_ or not np.issubdtype(
-                                    obj.dtype, np.integer
-                                ):
-                                    raise ValueError(
-                                        f"{label_st} must have integer dtype (values in {{0, 1}})"
-                                    )
-                            elif isinstance(obj, (list, tuple)):
-                                for itm in obj:
-                                    _chk_bit_seq(itm)
-                            elif isinstance(obj, (bool, np.bool_)) or not isinstance(
-                                obj, (int, np.integer)
-                            ):
-                                raise ValueError(
-                                    f"{label_st} must contain strict integers in {{0, 1}}, "
-                                    f"got {obj!r}"
-                                )
-
-                        _chk_bit_seq(raw_st)
-                    arr_st = np.asarray(raw_st)
-                    if arr_st.dtype == np.bool_ or not np.issubdtype(arr_st.dtype, np.integer):
-                        raise ValueError(
-                            f"{label_st} must have an integer dtype (values in {{0, 1}}), "
-                            f"got {arr_st.dtype}"
-                        )
-                    valid_shapes = ((ns_aud,), (B, ns_aud)) if allow_1d else ((B, ns_aud),)
-                    if arr_st.shape not in valid_shapes:
-                        raise ValueError(
-                            f"{label_st} shape {arr_st.shape} != expected {valid_shapes}"
-                        )
-                    out_st = arr_st.astype(np.int64, copy=False)
-                    if bool(np.any((out_st != 0) & (out_st != 1))):
-                        raise ValueError(f"{label_st} entries must be in {{0, 1}}")
-                    if out_st.ndim == 1:
-                        return np.broadcast_to(out_st[None, :], (B, ns_aud))
-                    return out_st
-
                 if final_ring_states is None:
                     unmeasured.append("cooperative_ring_potential_pJ")
+                    if disallow_view_motor_fallback and eff_final_motor is None:
+                        switch_phys_ok = False
                 else:
                     s_fin_mat = _parse_state_bits(
                         final_ring_states, "final_ring_states", allow_1d=False
@@ -5165,12 +5237,13 @@ class FusedGraphIR:
                         else s_seed_mat
                     )
                     d_fin_mat: np.ndarray | None = None
-                    if final_motor_states is not None:
-                        d_fin_mat = _parse_state_bits(
-                            final_motor_states, "final_motor_states", allow_1d=False
-                        )
+                    if eff_final_motor is not None:
+                        d_fin_mat = eff_final_motor
                     elif not any_ring_pol:
                         d_fin_mat = np.zeros((B, ns_aud), dtype=np.int64)
+                    elif disallow_view_motor_fallback:
+                        unmeasured.append("cooperative_ring_potential_pJ")
+                        switch_phys_ok = False
                     elif all(f"motor{j}" in view_row for j in range(ns_aud)):
                         m_cols = np.stack(
                             [_view_col(f"motor{j}") for j in range(ns_aud)], axis=1
@@ -5259,8 +5332,13 @@ class FusedGraphIR:
         else:
             if self.switch_rings is not None:
                 unmeasured.append("switch_ring_heat_pJ")
-            if has_coop_ring_jumps and final_ring_states is None:
+            if has_coop_ring_jumps and (
+                final_ring_states is None
+                or (disallow_view_motor_fallback and eff_final_motor is None)
+            ):
                 unmeasured.append("cooperative_ring_potential_pJ")
+            if has_coop_ring_jumps and disallow_view_motor_fallback and eff_final_motor is None:
+                switch_phys_ok = False
             world_err = float(np.max(np.abs(dG_fuel + dG_sig + heat + work - bath)))
 
         # 5b. Independent Hook B mechanical power-closure check (never zero-fill missing partners!)
@@ -5503,6 +5581,8 @@ class FusedGraphIR:
         final_ring_states: np.ndarray | None = None,
         initial_motor_states: np.ndarray | None = None,
         final_motor_states: np.ndarray | None = None,
+        final_native_ring_states: np.ndarray | None = None,
+        decoupled_native_ring: bool | None = None,
         use_direction_log: bool | None = None,
         policies: Sequence[int | str | PolicyMode] | np.ndarray | None = None,
     ) -> AuditSummary:
@@ -5537,6 +5617,7 @@ class FusedGraphIR:
         sx_1 = seed_x[:1] if np.ndim(seed_x) == 2 else seed_x
         sd_1 = seed_delta[:1] if np.ndim(seed_delta) == 2 else seed_delta
         pol_1: list[int | str | PolicyMode] | None = None
+        pol_full_ids: list[int] | None = None
         if policies is not None:
             if isinstance(policies, (str, bytes, bytearray)):
                 raise ValueError("policies must be a 1D sequence or ndarray of length B")
@@ -5546,12 +5627,85 @@ class FusedGraphIR:
                         f"policies must be a 1D non-bool array of length {B}, got "
                         f"shape={policies.shape}, dtype={policies.dtype}"
                     )
-                pol_1 = [policies.tolist()[0]]
+                pol_l = policies.tolist()
             else:
                 pol_l = list(policies)
                 if len(pol_l) != B:
                     raise ValueError(f"policies length {len(pol_l)} != expected {B}")
-                pol_1 = [pol_l[0]]
+            pol_full_ids = [int(parse_policy_mode(p)) for p in pol_l]
+            pol_1 = [pol_l[0]]
+        decoupled_1: bool | None = None
+        if decoupled_native_ring is not None:
+            if not isinstance(decoupled_native_ring, (bool, np.bool_)):
+                raise ValueError(
+                    "decoupled_native_ring must be a bool or None, "
+                    f"got {decoupled_native_ring!r}"
+                )
+            dec_b = bool(decoupled_native_ring)
+            if dec_b and pol_full_ids is not None and not any(
+                p == int(PolicyMode.IMPOSED_DIRECTION_TAPE) for p in pol_full_ids
+            ):
+                raise ValueError(
+                    "decoupled_native_ring=True requires at least one "
+                    "PolicyMode.IMPOSED_DIRECTION_TAPE policy in verify_planted_fault"
+                )
+            if (
+                dec_b
+                and pol_full_ids is not None
+                and pol_full_ids[0] != int(PolicyMode.IMPOSED_DIRECTION_TAPE)
+            ):
+                decoupled_1 = None
+            else:
+                decoupled_1 = dec_b
+        if (
+            final_motor_states is not None
+            and np.ndim(final_motor_states) == 2
+            and np.asarray(final_motor_states).shape[0] != B
+        ):
+            raise ValueError(
+                f"final_motor_states shape {np.asarray(final_motor_states).shape} "
+                f"!= expected ({B}, {self.n_shafts})"
+            )
+        if (
+            final_native_ring_states is not None
+            and np.ndim(final_native_ring_states) == 2
+            and np.asarray(final_native_ring_states).shape[0] != B
+        ):
+            raise ValueError(
+                f"final_native_ring_states shape {np.asarray(final_native_ring_states).shape} "
+                f"!= expected ({B}, {self.n_shafts})"
+            )
+        if (
+            final_motor_states is not None
+            and final_native_ring_states is not None
+            and np.ndim(final_motor_states) == 2
+            and np.ndim(final_native_ring_states) == 2
+        ):
+            fm_chk = np.asarray(final_motor_states)
+            fnr_chk = np.asarray(final_native_ring_states)
+            if (
+                fm_chk.shape == (B, self.n_shafts)
+                and fnr_chk.shape == (B, self.n_shafts)
+                and fm_chk.dtype != np.bool_
+                and fnr_chk.dtype != np.bool_
+                and np.issubdtype(fm_chk.dtype, np.integer)
+                and np.issubdtype(fnr_chk.dtype, np.integer)
+                and not bool(np.array_equal(fm_chk, fnr_chk))
+            ):
+                raise ValueError(
+                    "final_motor_states disagrees with final_native_ring_states in "
+                    "verify_planted_fault"
+                )
+        fm_1 = (
+            final_motor_states[:1]
+            if (final_motor_states is not None and np.ndim(final_motor_states) == 2)
+            else final_motor_states
+        )
+        fnr_1 = (
+            final_native_ring_states[:1]
+            if (final_native_ring_states is not None and np.ndim(final_native_ring_states) == 2)
+            else final_native_ring_states
+        )
         res = self.audit_batch(
             sx_1,
             sd_1,
@@ -5575,7 +5729,9 @@ class FusedGraphIR:
                 if (initial_motor_states is not None and np.ndim(initial_motor_states) == 2)
                 else initial_motor_states
             ),
-            final_motor_states=final_motor_states[:1] if final_motor_states is not None else None,
+            final_motor_states=fm_1,
+            final_native_ring_states=fnr_1,
+            decoupled_native_ring=decoupled_1,
             use_direction_log=use_direction_log,
             policies=pol_1,
         )
@@ -5610,9 +5766,9 @@ class FusedGraphIR:
                     if (initial_motor_states is not None and np.ndim(initial_motor_states) == 2)
                     else initial_motor_states
                 ),
-                final_motor_states=(
-                    final_motor_states[:1] if final_motor_states is not None else None
-                ),
+                final_motor_states=fm_1,
+                final_native_ring_states=fnr_1,
+                decoupled_native_ring=decoupled_1,
                 use_direction_log=use_direction_log,
                 policies=pol_1,
             )
