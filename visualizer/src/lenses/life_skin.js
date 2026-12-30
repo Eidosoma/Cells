@@ -165,14 +165,17 @@ export function plainColours(material, palette, { width, height }) { const { uFi
 
 /** The egg's ball, its triangles all about as large: six faces of a cube drawn out to a ball, `n` steps along each. */
 export function ballGeometry(n) {
-  const one = (n + 1) ** 2, position = new Float32Array(18 * one), marks = new Float32Array(24 * one), index = new Uint32Array(36 * n * n); let v = 0, f = 0;
-  for (let side = 0; side < 6; side++) {
-    const axis = side >> 1, sign = side & 1 ? 1 : -1, first = v;
-    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) {
-      const a = Math.tan(((2 * i) / n - 1) * (Math.PI / 4)), b = Math.tan(((2 * j) / n - 1) * (Math.PI / 4)), p = [0, 0, 0]; p[axis] = sign; p[(axis + 1) % 3] = a; p[(axis + 2) % 3] = b;
-      const l = Math.hypot(...p); position.set([p[0] / l, p[1] / l, p[2] / l], 3 * v); marks.set([1, 0.1, 0, 0], 4 * v); v++;
+  const one = (n + 1) ** 2, position = new Float32Array(18 * one), marks = new Float32Array(24 * one), index = new Uint32Array(36 * n * n), at = Array.from({ length: n + 1 }, (_, i) => Math.tan(((2 * i) / n - 1) * (Math.PI / 4)));
+  for (let side = 0, v = 0, f = 0; side < 6; side++) {
+    const x = side >> 1, y = (x + 1) % 3, z = (x + 2) % 3, sign = side & 1 ? 1 : -1, first = v;
+    for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++, v++) {
+      const l = Math.sqrt(1 + at[i] * at[i] + at[j] * at[j]), p = 3 * v;
+      position[p + x] = sign / l; position[p + y] = at[i] / l; position[p + z] = at[j] / l; marks[4 * v] = 1; marks[4 * v + 1] = 0.1;
     }
-    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) { const a = first + i * (n + 1) + j, b = a + 1, c = a + n + 1, d = c + 1; index.set(sign > 0 ? [a, c, b, b, c, d] : [a, b, c, b, d, c], f); f += 6; }
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++, f += 6) {
+      const a = first + i * (n + 1) + j, b = a + 1, c = a + n + 1, d = c + 1, [p, q] = sign > 0 ? [c, b] : [b, c];
+      index[f] = a; index[f + 1] = p; index[f + 2] = q; index[f + 3] = b; index[f + 4] = sign > 0 ? c : d; index[f + 5] = sign > 0 ? d : c;
+    }
   }
   const geometry = new THREE.BufferGeometry(), places = new THREE.BufferAttribute(position, 3);
   geometry.setAttribute("position", places); geometry.setAttribute("normal", places); geometry.setAttribute("marks", new THREE.BufferAttribute(marks, 4)); geometry.setIndex(new THREE.BufferAttribute(index, 1));
@@ -182,11 +185,17 @@ export function ballGeometry(n) {
 
 /** What is within: the two faces of the opened quarter, and the wall of the hollow. */
 export function withinGeometry(n) {
-  const position = [], normal = [], part = [], index = [], marks = [];
-  for (const side of [0, 1]) { const first = position.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= n; j++) { const r = 0.999 * (i / n), a = (Math.PI * j) / n; position.push(-r * Math.cos(a), r * Math.sin(a), 0); normal.push(0, 0, 1); part.push(side); marks.push(1, 0.1, 0, 0); if (i && j) { const p = first + i * (n + 1) + j; index.push(p, p - 1, p - n - 2, p, p - n - 2, p - n - 1); } } }
-  { const first = position.length / 3; for (let i = 0; i <= n; i++) for (let j = 0; j <= 2 * n; j++) { const a = (Math.PI * i) / n, b = (Math.PI * j) / n; position.push(Math.cos(a), Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b)); normal.push(0, 0, 1); part.push(2); marks.push(0.75, 0.1, 0, 0); if (i && j) { const p = first + i * (2 * n + 1) + j; index.push(p, p - 1, p - 2 * n - 2, p, p - 2 * n - 2, p - 2 * n - 1); } } }
+  const sheets = [[n, 0], [n, 1], [2 * n, 2]], count = 2 * (n + 1) ** 2 + (n + 1) * (2 * n + 1), position = new Float32Array(3 * count), normal = new Float32Array(3 * count), part = new Float32Array(count), marks = new Float32Array(4 * count), index = new Uint32Array(24 * n * n);
+  let v = 0, f = 0;
+  for (const [m, of] of sheets) for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++, v++) {
+    const wall = of === 2, r = 0.999 * (i / n), a = (Math.PI * (wall ? i : j)) / n, b = (Math.PI * j) / n, p = 3 * v, c = Math.cos(a), s = Math.sin(a);
+    position[p] = wall ? c : -r * c; position[p + 1] = wall ? s * Math.cos(b) : r * s; position[p + 2] = wall ? s * Math.sin(b) : 0;
+    normal[p + 2] = 1; part[v] = of; marks[4 * v] = wall ? 0.75 : 1; marks[4 * v + 1] = 0.1;
+    if (i && j) { index[f++] = v; index[f++] = v - 1; index[f++] = v - m - 2; index[f++] = v; index[f++] = v - m - 2; index[f++] = v - m - 1; }
+  }
   const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute("position", new THREE.Float32BufferAttribute(position, 3)); geometry.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3)); geometry.setAttribute("part", new THREE.Float32BufferAttribute(part, 1)); geometry.setAttribute("marks", new THREE.Float32BufferAttribute(marks, 4)); geometry.setIndex(index);
+  for (const [name, list, size] of [["position", position, 3], ["normal", normal, 3], ["part", part, 1], ["marks", marks, 4]]) geometry.setAttribute(name, new THREE.BufferAttribute(list, size));
+  geometry.setIndex(new THREE.BufferAttribute(index, 1));
   geometry.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1.05);
   return geometry;
 }

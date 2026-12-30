@@ -264,11 +264,11 @@ export class Lifetime {
     else if (file && (file.shape || file.bytes) && (this.figure.worn?.level !== level || this.figure.worn.shape !== file.shape)) this.work = stage.meanwhile(this.making(level, file));
   }
 
-  how() { const { stage, lens } = this; return { scene: stage.scene, camera: stage.camera, dark: stage.palette.dark, toneMapping: CURVES[stage.look.on("filmic") && lens.colourBy === "biology" ? "filmic" : "plain"] }; }
+  how() { const { stage, lens } = this; return { plain: !quiet(lens), scene: stage.scene, camera: stage.camera, dark: stage.palette.dark, toneMapping: CURVES[stage.look.on("filmic") && lens.colourBy === "biology" ? "filmic" : "plain"] }; }
 
   *making(level, file) {
     const { stage, figure, egg } = this;
-    if (!file) egg.wear(yield* egg.making(level, this.how()));
+    if (!file) { egg.wear(yield* egg.making(level, this.how())); stage.invalidate(); yield* egg.after(egg.worn, this.how()); }
     else {
       if (!file.shape) { file.shape = yield* shapeOf(stage.renderer, file.bytes, toldOf(file.bytes).told); file.bytes = null; }
       figure.skin.uCuts.value = this.cuts ??= cutsTexture(file.shape.cuts);

@@ -16,13 +16,15 @@ export class LifeEgg {
     this.group.rotation.z = -Math.PI / 2; // the animal pole up
   }
 
-  *making(level, { scene, camera, toneMapping, dark }) {
+  /** What its first picture is drawn with (`plain`: its form alone). The rest of it comes after, so that the egg is not waited for longer than it must be. */
+  *making(level, { scene, camera, toneMapping, dark, plain: asPlain = false }) {
     if (!this.dresses.has(level)) {
       const lamps = { ball: lampsOf(), within: lampsOf() }, group = new THREE.Group(), n = STEPS[level], studio = level === "standard" ? makeStudio(this.renderer) : makeWetStudio(this.renderer), made = [];
-      for (const [on, geometry] of [["ball", ballGeometry(n)], ["within", withinGeometry(n)]]) {
+      yield;
+      for (const [on, shape] of [["ball", ballGeometry], ["within", withinGeometry]]) {
         const { material } = embryoSurface(level, { lamps: lamps[on], uniforms: this.skin, on, spacing: 1.4 / n });
         material.envMap = studio;
-        const mesh = Object.assign(new THREE.Mesh(geometry, material), { raycast: () => {} });
+        const mesh = Object.assign(new THREE.Mesh(shape(n), material), { raycast: () => {} });
         group.add(mesh); made.push({ mesh, material, on });
         yield;
       }
@@ -31,13 +33,20 @@ export class LifeEgg {
       group.add(plain);
       group.visible = false;
       this.group.add(group);
-      const dress = { level, group, lamps, made, plain, finish: FINISH[level], ready: false };
+      const dress = { level, group, lamps, made, plain, finish: FINISH[level], rest: null };
       this.dresses.set(level, dress);
       this.tint(dark, dress);
-      yield* shadersOf(this.renderer, [...made.map(({ mesh }) => mesh), ...plain.children], { scene, camera, toneMapping });
-      dress.ready = true;
+      const [ball, within] = made.map(({ mesh }) => mesh), first = asPlain ? plain.children : [ball];
+      yield* shadersOf(this.renderer, first, { scene, camera, toneMapping });
+      dress.rest = asPlain ? [ball, within] : [within, ...plain.children];
     }
     return this.dresses.get(level);
+  }
+
+  *after(dress, { scene, camera, toneMapping }) {
+    const { rest } = dress;
+    if (rest) yield* shadersOf(this.renderer, rest, { scene, camera, toneMapping });
+    dress.rest = null;
   }
 
   tint(dark, only = null) {
