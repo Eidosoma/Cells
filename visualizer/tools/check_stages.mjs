@@ -360,6 +360,16 @@ try {
   check("the card lost with them on it: they are fetched and made again", await waitFor(made(`${F}.figure.group.visible`), 20000), await told());
   check("and nothing threw", !thrown.length, thrown[0] ?? "");
   await page("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow });
+  // A phone held sideways: the room the animal is framed in ends left of the look's switch and over the strip, and beside an open card at the card.
+  await page("Emulation.setDeviceMetricsOverride", { width: 640, height: 360, deviceScaleFactor: 1, mobile: true });
+  await open("entry=xenopus&lens=cell&life=1&stage=tadpole&still=1");
+  const room = async () => JSON.parse(await evaluate(`(() => { const root = ${V}.shadowRoot, { x, y, wide, tall } = ${F}.room(), { insets, width, height } = ${V}.stage, box = (name) => root.querySelector(name).getBoundingClientRect(), panel = root.querySelector("cells-panel"); return JSON.stringify({ right: (width - (insets?.right ?? 0) + wide) / 2 + x, foot: (height - (insets?.bottom ?? 0) + tall) / 2 - y, look: box(".look-switch").left, lookTop: box(".look-switch").top, strip: box("cells-timeline").top, card: panel.hidden ? null : box("cells-panel").left }); })()`));
+  const alone = await room();
+  check("on a phone held sideways the animal is framed left of the look's switch and over the strip", alone.right <= alone.look && alone.foot <= alone.strip, JSON.stringify(alone));
+  await evaluate(`${V}.select("stage:xenopus.tadpole")`);
+  await waitFor(`${V}.stage.insets?.right > 100`, 6000);
+  const beside = await room();
+  check("and beside an open card, over the look's switch", beside.card !== null && beside.right <= beside.card && beside.foot <= beside.lookTop, JSON.stringify(beside));
 } catch (error) {
   check("the check ran to its end", false, error.message);
 } finally {
