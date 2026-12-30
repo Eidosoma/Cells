@@ -149,7 +149,7 @@ export class MachinesLens {
       if (this.species !== species || this.disposed) return;
       // What was chosen while it was read (a unit pressed meanwhile, the List): chosen again on the bench as laid out
       // now, at its own levels; the camera that was sent to it goes to its place, else to the whole bench.
-      const held = this.selected, aim = this.focused?.id;
+      const held = this.selected, aim = this.focused?.id, from = this.focused?.from;
       this.measured = {};
       this.selected = this.selectedPart = null;
       this.build();
@@ -158,7 +158,7 @@ export class MachinesLens {
         this.afterBuild(false);
         // Where it now stands on the bench (a machine the species lacks stands nowhere: the whole bench, then).
         const there = aim && aim === this.selected && this.layout.items.some((item) => item.id === (this.partOf(aim) || this.measuredPart(aim)?.owner || aim));
-        if (there) this.focus(aim);
+        if (there) this.focus(aim, from);
         else this.stage.rig?.setView(this.homeView());
       }
       this.onChrome?.();
@@ -181,7 +181,7 @@ export class MachinesLens {
   /** Where the bench is laid out anew (a new width, a machine's own file read): the camera sent to the choice follows it. */
   reaim() {
     const aim = this.focused?.id;
-    if (aim && this.active && (aim === this.selected || aim === this.selectedPart)) this.focus(aim);
+    if (aim && this.active && (aim === this.selected || aim === this.selectedPart)) this.focus(aim, this.focused.from);
   }
 
   item(id) {
@@ -1552,7 +1552,8 @@ export class MachinesLens {
     return spread >= 0.6 ? this.fitOnScreen(bench, 0.04) : this.fitOnScreen(box, 0.06);
   }
 
-  fitOnScreen(box, margin) {
+  /** The view that shows a box in the room the page's cards leave. `middle`: its own middle in the middle of that room (a machine's), rather than its outline's, which the nearer edge pulls aside. */
+  fitOnScreen(box, margin, from = null, middle = false) {
     const { stage } = this, { bottom = 0, left = 0 } = stage.insets || {};
     const width = stage.width || 1600, height = stage.height || 1000, fov = stage.camera?.fov || 34;
     // On a wide window the scale rail stands at the right of the picture (beside a panel too): what is framed keeps clear of it.
@@ -1561,7 +1562,8 @@ export class MachinesLens {
     const right = (stage.insets?.right || 0) + rail;
     const seen = Math.max(0.2, (height - bottom) / height);
     const narrowed = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * seen) * 180) / Math.PI;
-    const view = fitView(box, { fov: narrowed, aspect: Math.max(0.3, (width - right - left) / Math.max(1, height - bottom)), ...VIEW, margin });
+    const view = fitView(box, { fov: narrowed, aspect: Math.max(0.3, (width - right - left) / Math.max(1, height - bottom)), ...VIEW, ...from, margin });
+    if (middle) box.getCenter(view.target);
     // The page centres the picture between its insets, where the rail is none: the target moves right by half the rail's width (in
     // the scene's units at its distance), so that what is framed stands in the middle of the room the rail leaves (20 November 2026:
     // the bench and the small organelles' plank stood under the rail at their stops).
@@ -2078,8 +2080,19 @@ export class MachinesLens {
     this.finery.dress();
   }
 
-  /** A move toward what was chosen: its shape or card with its neighbours in the tray. */
-  focus(id) {
+  /**
+   * A machine pressed in the picture, or its name: the camera goes to it as to one chosen in the List, so that it stands in the middle of the room its card leaves; but
+   * it is seen from the side one stands at. A press on a part of the machine that was chosen before (`held`) moves nothing; an organelle is gone to as it is chosen.
+   */
+  pressed(id, held = null) {
+    const whole = (one) => one && (this.partOf(one) || this.measuredPart(one)?.owner || one), rig = this.stage.rig;
+    if (!this.active || id === BENCH_ID || organelleKind(id) || whole(id) === whole(held)) return;
+    const { azimuth, polar } = rig?.flight?.to ?? rig?.view?.() ?? VIEW;
+    this.focus(id, { azimuth, polar });
+  }
+
+  /** A move toward what was chosen: its shape or card with its neighbours in the tray. `from`: the side it is seen from, if not the bench's own. */
+  focus(id, from = null) {
     // The bench as a stop, and an organelle on the shelf: the camera travels there.
     if (id === BENCH_ID) {
       this.goToScale("bench");
@@ -2088,7 +2101,7 @@ export class MachinesLens {
     }
     if (organelleKind(id)) {
       if (!this.item(id)) {
-        this.focused = { id, box: null };
+        this.focused = { id, box: null, from };
         return;
       }
       this.stop = this.plankOf(id);
@@ -2100,11 +2113,11 @@ export class MachinesLens {
     const entry = this.layout?.items.find((item) => item.id === owner);
     // Not on the bench yet (its species' machines are being read): the camera is sent to it once they are laid out.
     if (!entry) {
-      this.focused = { id, box: null };
+      this.focused = { id, box: null, from };
       return;
     }
     this.stop = "bench";
-    this.flyToBox(this.focusBox(entry), id);
+    this.flyToBox(this.focusBox(entry), id, from);
   }
 
   /** The box a move toward a machine frames: its shape or card with its neighbours in the tray. */
@@ -2118,11 +2131,11 @@ export class MachinesLens {
     return new THREE.Box3(new THREE.Vector3(entry.x - entry.w / 2 - pad, entry.y, entry.z - entry.d / 2 - pad), new THREE.Vector3(entry.x + entry.w / 2 + pad, entry.y + entry.h + LIFT + 1, entry.z + entry.d / 2 + pad));
   }
 
-  flyToBox(box, id = null) {
+  flyToBox(box, id = null, from = null) {
     const { stage } = this, rig = stage.rig;
     if (!rig?.flyTo || box.isEmpty()) return;
     this.homeHeld = null;
-    const view = this.fitOnScreen(box, 0.1);
+    const view = this.fitOnScreen(box, 0.1, from, Boolean(id));
     // A move to or from the shelf's side (the shelf down to a machine) is a travel, its time the same for each power of ten; a move
     // on the bench is a flight of a second, as it always was (the bench's checks press what it flies to once it has arrived).
     const shelfward = this.organelles.length > 0 && Math.max(view.distance, rig.distance) > this.shelfward();
@@ -2131,7 +2144,7 @@ export class MachinesLens {
       this.travel = null;
       rig.flyTo(view, 1000);
     }
-    this.focused = { id, box: box.clone(), insets: JSON.stringify(stage.insets || {}), until: now() + 1600 };
+    this.focused = { id, box: box.clone(), from, insets: JSON.stringify(stage.insets || {}), until: now() + 1600 };
   }
 
   /** The camera's view where it rests (no travel, no flight, no spin), else null. */
@@ -2198,7 +2211,7 @@ export class MachinesLens {
       this.stage.rig?.setView?.(this.homeView());
     }
     const focused = this.focused;
-    if (focused?.box && now() < focused.until && focused.insets !== insets) this.flyToBox(focused.box, focused.id);
+    if (focused?.box && now() < focused.until && focused.insets !== insets) this.flyToBox(focused.box, focused.id, focused.from);
     // An organelle travelled to: framed again in what a panel that opened meanwhile leaves of the picture.
     if ((focused?.organelle || focused?.stop) && now() < focused.until && focused.insets !== insets) {
       focused.insets = insets;

@@ -353,7 +353,7 @@ class CellsViewer extends HTMLElement {
       this.stage = null;
     }
     if (this.stage) {
-      this.labels = new LabelLayer(this.labelBox, this.stage, (id) => this.select(id, { fly: false }));
+      this.labels = new LabelLayer(this.labelBox, this.stage, (id) => this.select(id, { pressed: true }));
       // The panels the labels keep clear of, read at the frame's start, before the view writes its card and the labels
       // their places: read after those writes, each frame's read laid the whole page out again (100 ms a frame at 32
       // bodies of five parts, 9 December 2026). Where none was read this frame (a layout asked outside one), at once.
@@ -838,7 +838,7 @@ class CellsViewer extends HTMLElement {
 
   // ------------------------------------------------------------ state changes
 
-  select(id, { fly = false, waited = false, visit = false, entry = null } = {}) {
+  select(id, { fly = false, pressed = false, waited = false, visit = false, entry = null } = {}) {
     // A visit from a card to another view (a piece's card in the Laws library, its place on the Engine map): the address
     // it leaves is kept as an entry of the browser's history before anything is written, so that its back returns to it.
     if (visit && id) this.keepAddress();
@@ -855,7 +855,7 @@ class CellsViewer extends HTMLElement {
     // A view still reading what would name it (a species' bench of machines, for a part of one): the choice waits for it, once.
     const view = this.current, waiting = id && !waited ? view?.waitsFor?.(id) : null;
     if (waiting) {
-      waiting.then(() => this.current === view && this.select(id, { fly, waited: true }));
+      waiting.then(() => this.current === view && this.select(id, { fly, pressed, waited: true }));
       return;
     }
     if (id && !this.lookup(id)) return;
@@ -875,6 +875,7 @@ class CellsViewer extends HTMLElement {
     // Letting go of everything also lets go of what a view has open (a family of proteins).
     if (!this.state.selected) this.current?.letGo?.(held);
     if (fly && this.state.selected) this.current?.focus(this.state.selected);
+    else if (pressed && this.state.selected) this.current?.pressed?.(this.state.selected, held); // in the picture: a view may go to it (Machines)
     if (this.state.selected && this.state.indexOpen && this.clientWidth < 760) this.toggleIndex(false);
     this.renderPanel();
     this.renderIndex();
@@ -2912,14 +2913,14 @@ class CellsViewer extends HTMLElement {
       this.pressedLabel = null;
       if (this.stage.rig.dragged || event.button > 0 || label === "") return;
       if (label) {
-        if (!this.current.openOnMap?.(label)) this.select(label);
+        if (!this.current.openOnMap?.(label)) this.select(label, { pressed: true });
         return;
       }
       const hit = this.stage.pick(event.clientX, event.clientY, this.current.pickRoots);
       if (this.current.openOnMap?.(hit?.id)) return;
       if (event.pointerType === "touch" && nameProtein(this, hit, { x: event.offsetX, y: event.offsetY }, true)) return;
       this.current.picked?.(hit); // where it was pressed: a foot that has a machine is looked at closer there
-      this.select(hit?.id || null);
+      this.select(hit?.id || null, { pressed: true });
     });
     // Labels lie over the canvas. A press on one is handed to the camera control, which
     // captures the pointer on the canvas: a drag turns the view, a plain click selects the label.

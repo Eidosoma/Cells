@@ -737,6 +737,22 @@ test("the view draws within a ceiling, with the flagellar motor at each of its l
   assert.ok(chosen.draws <= before.draws + 2 && chosen.draws <= 40, `chosen, at its chains: ${JSON.stringify(chosen)} (the bench alone: ${JSON.stringify(before)})`);
 });
 
+test("a machine pressed is gone to, from the side one stands at, and stands in the middle; a press on a part of it moves nothing", () => {
+  const { lens, stage, flights } = lensFor("human");
+  const own = { azimuth: 1.1, polar: 0.7, distance: 200, target: new THREE.Vector3() }, last = () => flights.at(-1);
+  stage.rig.view = () => own;
+  const press = (id) => { const held = lens.selectedPart || lens.selected, before = flights.length; lens.setSelection(id); lens.pressed(id, held); return flights.length - before; };
+  assert.equal(press("machine:rna-polymerase"), 1);
+  const at = lens.focusBox(lens.layout.items.find((item) => item.id === "machine:rna-polymerase")).getCenter(new THREE.Vector3());
+  assert.deepEqual([last().azimuth, last().polar], [1.1, 0.7]);
+  // The room is clear of the scale rail alone here (no panel is open): the target stands aside of the machine by that, across the picture and not up or down it.
+  assert.ok(Math.abs(last().target.y - at.y) < 1e-9 && last().distance < 100, JSON.stringify(last()));
+  assert.equal(press("machine:rna-polymerase"), 0, "the same again");
+  assert.equal(press("machine:proteasome"), 1);
+  const part = [...lens.built.get("machine:proteasome").ids.keys?.() ?? lens.built.get("machine:proteasome").ids].find((id) => id !== "machine:proteasome");
+  assert.ok(part && press(part) === 0, `a part of it: ${part}`);
+});
+
 test("the animals' benches: the machines they share, each measured from a structure, whose organism the panel names", () => {
   const sized = (species) => catalogue.of(species).filter((item) => item.size).map((item) => item.id).sort();
   for (const species of ["human", "mouse", "planarian", "fruitfly"]) {
