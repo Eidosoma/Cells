@@ -343,6 +343,11 @@ test("every view's table of levels keeps within the budget of its level, and no 
   assert.equal(contactFor("standard", 1, 9999, 9999), 1);
   assert.equal(contactFor("standard", 0.5, 9999, 9999), 0.5);
   assert.equal(contactFor("film", 0, 1400, 900), 0, "off stays off");
+  // The shade is worked out nowhere coarser than at Standard, and from no picture finer than the one it is laid over.
+  for (const level of ["high", "film"]) for (const [ratio, width, height] of [[1, 1512, 860], [2, 1512, 860], [1, 2560, 1440], [2, 2560, 1440], [3, 400, 800], [1, 5120, 2880]]) {
+    const pixels = pixelsFor(level, ratio, width, height), size = contactFor(level, 1, width, height);
+    assert.ok(size >= 1 && size <= pixels && GRADES[level].contact.points === 1, `${level} ${ratio} ${width}`);
+  }
 });
 
 // ------------------------------------------------------------ the feeling of being in a liquid

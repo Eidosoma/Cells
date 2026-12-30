@@ -12,6 +12,8 @@ import * as THREE from "three";
 import { Look, Decoration, EFFECTS, STEPS, SLOW_MS, WINDOW, SETTLE, WINDOW_MS, SETTLE_MS, WINDOW_LEAST, SETTLE_LEAST, stepFor } from "../src/core/look.js";
 import { soften, enrich, jostle, lookNumbers, roundedSlab, TEXTURES } from "../src/core/materials.js";
 import { solid, Finish, IN_SHADER } from "../src/core/passes.js";
+import { ShadowPatches } from "../src/core/shadow_patches.js";
+import { PATCH, PATCHES, PATCHES_ACROSS } from "../src/core/settled/light.js";
 import { makeEnvironment, makeStudio } from "../src/core/environment.js";
 import { Stage, disposeTree } from "../src/core/stage.js";
 import { CellLens, LOOK } from "../src/lenses/cell.js";
@@ -951,4 +953,68 @@ test("a frame with the passes: contact shade is worked out first, then laid over
   finish.setBloom(0);
   assert.equal(finish.active, false);
   finish.dispose();
+});
+
+test("above Standard the shade is worked out for as many points as Standard has, from a picture of the finer one's size, and laid on in the picture's own pass; a browser that cannot draw it has Standard's way", () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(34, 4 / 3, 0.1, 100), box = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), Object.assign(new THREE.MeshStandardMaterial(), { userData: { solidDepth: true } }));
+  scene.add(box);
+  const drawn = (able, asked) => {
+    const renderer = Object.assign(recorder(), { extensions: new Set(able ? ["EXT_color_buffer_float"] : []), getDrawingBufferSize: (into) => into.set(1283, 963) }), finish = new Finish(renderer);
+    finish.setSize(641, 481);
+    finish.setContact(2, { reach: 0.5, strength: 0.6, samples: 24, ...asked });
+    finish.before(scene, camera);
+    const targets = renderer.log.map((entry) => entry.target);
+    renderer.log.length = 0;
+    finish.after();
+    assert.deepEqual([renderer.log.length, renderer.log[0].target, renderer.autoClear], [1, null, true]);
+    return { finish, targets };
+  };
+  const { finish, targets } = drawn(true, { points: 1 }), { fine, picture } = finish.contact, u = fine.uniforms;
+  assert.deepEqual(targets, [picture, fine.sizes, fine.points, fine.smoothed]);
+  assert.deepEqual([picture.width, picture.height, fine.points.width, fine.points.height, fine.shading.defines.STEPS], [1282, 962, 641, 481, 8]);
+  assert.deepEqual([fine.laying.blendSrc, fine.laying.blendDst, fine.laying.blendSrcAlpha, u.uStrength.value], [THREE.DstColorFactor, THREE.ZeroFactor, THREE.DstAlphaFactor, 0.6]);
+  assert.equal(finish.contact.pass, null, "Standard's own pass is not made for it");
+  // Each smaller size of the depth has a place of its own in their one picture, with a texel for every place of the whole.
+  const boxes = [0, 1, 2, 3].map((k) => [...u.uSizes.value.slice(4 * k, 4 * k + 4)]);
+  for (const [k, [x, y, w, h]] of boxes.entries()) {
+    assert.ok(w * 2 ** (k + 1) >= 1282 && h * 2 ** (k + 1) >= 962 && x + w <= fine.sizes.width && y + h <= fine.sizes.height, `size ${k + 1}`);
+    for (const [a, b, c, d] of boxes.slice(k + 1)) assert.ok(x + w <= a || a + c <= x || y + h <= b || b + d <= y, `size ${k + 1} lies over another`);
+  }
+  // A pixel of the solids' picture and its depth give back the place it shows, also where the camera's middle lies to one side.
+  camera.setViewOffset(800, 600, 120, -40, 800, 600);
+  fine.set(camera, finish.contact);
+  const place = new THREE.Vector3(1.3, -0.7, -9), seen = place.clone().applyMatrix4(camera.projectionMatrix), slope = u.uSlope.value, at = [((seen.x + 1) / 2) * 1282, ((seen.y + 1) / 2) * 962];
+  assert.ok(Math.abs((at[0] * slope.x + slope.z) * 9 - 1.3) < 1e-9 && Math.abs((at[1] * slope.y + slope.w) * 9 + 0.7) < 1e-9);
+  camera.clearViewOffset();
+  finish.dispose();
+  for (const [able, asked] of [[false, { points: 1 }], [true, { points: null }], [true, {}]]) {
+    const { finish: plain, targets: three } = drawn(able, asked);
+    assert.deepEqual([three.length, three[1] === plain.contact.pass.gtaoRenderTarget, plain.contact.fine], [3, true, null]);
+    plain.dispose();
+  }
+});
+
+test("one look before seventeen: a lamp's patches are known only while its shadow stands, and blank in the picture that draws it anew", () => {
+  const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(), renderer = Object.assign(recorder(), { extensions: new Set(["EXT_color_buffer_float"]), getRenderTarget() { return this.target; }, shadowMap: { enabled: true, autoUpdate: false, needsUpdate: false, type: THREE.BasicShadowMap } });
+  const lamps = [0, 1].map(() => Object.assign(new THREE.DirectionalLight(), { castShadow: true })), patches = new ShadowPatches(renderer);
+  scene.add(...lamps, new THREE.DirectionalLight()); // the last casts none, and has no place among them
+  const update = () => (patches.update(scene, camera), patches.tiles.map(Boolean).join()), draws = () => renderer.log.splice(0).length;
+  assert.deepEqual([update(), draws()], ["false,false", 0], "no shadow yet");
+  for (const { shadow } of lamps) {
+    shadow.mapSize.set(2048, 2048);
+    shadow.radius = 10;
+    shadow.map = new THREE.WebGLRenderTarget(2048, 2048, { depthTexture: new THREE.DepthTexture(2048, 2048) });
+    shadow.updateMatrices(lamps[0]);
+  }
+  assert.deepEqual([update(), draws(), PATCHES.width, PATCHES.height], ["true,true", 4, 128 * PATCHES_ACROSS, 128], "two passes for each");
+  assert.deepEqual([update(), draws()], ["true,true", 0], "and nothing more while they stand");
+  lamps[1].shadow.updateMatrices(lamps[1]); // drawn anew since, as three.js does it
+  assert.deepEqual([update(), draws()], ["true,true", 2]);
+  renderer.shadowMap.needsUpdate = true;
+  lamps[0].shadow.autoUpdate = false; // the picture that comes will draw the second's alone
+  assert.deepEqual([update(), draws()], ["true,false", 1], "blank");
+  renderer.shadowMap.needsUpdate = false;
+  lamps[0].shadow.radius = PATCH + 1; // looks farther than the patches round its own reach
+  assert.deepEqual([update(), draws()], ["false,true", 3]);
+  patches.dispose();
 });

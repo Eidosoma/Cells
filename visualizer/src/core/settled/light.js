@@ -11,11 +11,21 @@
 //   shadows        three.js keeps their depth in a depth picture now and no longer packs it into colours; and there is one kind of shadow
 //                  (BasicShadowMap, core/stage.js) whose edge is drawn here, by the lamp's radius (core/shadow.js): 1 is r170's soft
 //                  edge (PCFSoftShadowMap), and above it r170's wider one of that many texels (PCFShadowMap).
+//                  Before it looks at all of an edge's width it looks once at the patch round the place (core/shadow_patches.js).
 //   surroundings   the flat picture r170 kept them in (settled/surroundings.js) is always made one size here, which was a define before.
 //
 // Copyright 2010-2024 three.js authors, MIT licence (settled/LICENSE).
 
-import { REVISION, ShaderChunk, ShaderLib } from "three";
+import { FloatType, NearestFilter, REVISION, RGFormat, ShaderChunk, ShaderLib, WebGLRenderTarget } from "three";
+
+/**
+ * The nearest and the farthest depth in and round each patch of the lamps' shadows, PATCH texels a side, the lamps' side by side (core/shadow_patches.js
+ * draws it). Blank, all zeros, it says nothing, and every surface looks as often as r170 did. It is one picture for all surfaces, and three.js gives each
+ * surface a copy of every picture it knows for one: so it is not told that this is one.
+ */
+export const PATCH = 16, PATCHES_ACROSS = 4;
+export const PATCHES = new WebGLRenderTarget( 1, 1, { type: FloatType, format: RGFormat, minFilter: NearestFilter, magFilter: NearestFilter, depthBuffer: false } );
+PATCHES.texture.isTexture = false;
 
 /** What surroundings are read from: r170's flat picture of six faces at falling sizes, 768 by 1024 texels, its largest face 256. */
 export const FLAT_SURROUNDINGS = /* glsl */ `
@@ -391,7 +401,7 @@ IncidentLight directLight;
 		getDirectionalLightInfo( directionalLight, directLight );
 		#if defined( USE_SHADOWMAP ) && ( UNROLLED_LOOP_INDEX < NUM_DIR_LIGHT_SHADOWS )
 		directionalLightShadow = directionalLightShadows[ i ];
-		directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
+		directLight.color *= ( directLight.visible && receiveShadow ) ? getShadow( UNROLLED_LOOP_INDEX, directionalShadowMap[ i ], directionalLightShadow.shadowMapSize, directionalLightShadow.shadowIntensity, directionalLightShadow.shadowBias, directionalLightShadow.shadowRadius, vDirectionalShadowCoord[ i ] ) : 1.0;
 		#endif
 		RE_Direct( directLight, geometryPosition, geometryNormal, geometryViewDir, geometryClearcoatNormal, material, reflectedLight );
 	}
@@ -524,8 +534,22 @@ IncidentLight directLight;
 		}
 		return mix( 1.0, shadow, shadowIntensity );
 	}
+	uniform highp sampler2D shadowPatches;
+	/* The same, with one look before all the others: where the patch round the place lies wholly behind it, or wholly before it, they all find that. */
+	float getShadow( int lamp, sampler2D shadowMap, vec2 shadowMapSize, float shadowIntensity, float shadowBias, float shadowRadius, vec4 shadowCoord ) {
+		vec3 place = shadowCoord.xyz / shadowCoord.w;
+		place.z += shadowBias;
+		if ( place.x < 0.0 || place.x > 1.0 || place.y < 0.0 || place.y > 1.0 || place.z > 1.0 ) return 1.0;
+		int side = int( shadowMapSize.x ) / PATCH;
+		if ( textureSize( shadowPatches, 0 ).x >= side ) {
+			vec2 seen = texelFetch( shadowPatches, ivec2( lamp % PATCHES_ACROSS, lamp / PATCHES_ACROSS ) * side + min( ivec2( place.xy * shadowMapSize ) / PATCH, side - 1 ), 0 ).rg;
+			if ( seen.y > 0.0 && place.z <= seen.x ) return 1.0;
+			if ( seen.y > 0.0 && place.z > seen.y ) return mix( 1.0, 0.0, shadowIntensity );
+		}
+		return getShadow( shadowMap, shadowMapSize, shadowIntensity, shadowBias, shadowRadius, shadowCoord );
+	}
 #endif
-`,
+`.replaceAll( "PATCHES_ACROSS", PATCHES_ACROSS ).replaceAll( "PATCH", PATCH ),
 
 	// A colour of three numbers stays one of three: three.js hands it on as four now, which a shader that carries it on itself (spatial_path.js,
 	// spatial_trails.js) does not know of.
@@ -584,3 +608,5 @@ for ( const name of [ "standard", "physical" ] ) {
 	if ( ! ShaderLib[ name ].fragmentShader.includes( SHEEN[ 0 ] ) ) throw new Error( "three.js adds sheen another way now: see src/core/settled/light.js" );
 	ShaderLib[ name ].fragmentShader = ShaderLib[ name ].fragmentShader.replace( ...SHEEN );
 }
+
+for ( const { uniforms } of Object.values( ShaderLib ) ) if ( uniforms?.directionalLights ) uniforms.shadowPatches = { value: PATCHES.texture };

@@ -41,14 +41,16 @@ const NAMES = Object.fromEntries(CHOICES);
  *            smooths edges further: how many samples the browser's own antialiasing takes is fixed when the
  *            page's drawing surface is made and cannot be asked for in three.js without another pass;
  *   shadow   the shadow map's side, in texels, for each lamp a view makes its sun of (Film's are several);
- *   contact  contact shade: its pictures' pixels for each of the page's (against the look's own), its samples,
- *            and how many pixels in all at most;
+ *   contact  contact shade: how many pixels the solid parts' picture has for each of the page's (against the look's own), its samples, and
+ *            how many pixels in all at most. Above Standard also `points`: for how many places the
+ *            shade is worked out, for each of the page's pixels, as many as at Standard; each pixel of the picture then has it from those round
+ *            it on its own surface (core/fine_shade.js). Until 30 December 2026 it was worked out for every one of the pixels;
  *   budget   the most a view's table may let a frame draw at this level.
  */
 export const GRADES = {
   standard: { pixels: { least: 0, most: 2, total: Infinity }, shadow: 2048, contact: { size: 1, samples: 12, total: Infinity }, budget: { draws: 64, triangles: 240_000 } },
-  high: { pixels: { least: 1.5, most: 2.5, total: 12e6 }, shadow: 4096, contact: { size: 1.5, samples: 16, total: 5e6 }, budget: { draws: 96, triangles: 500_000 } },
-  film: { pixels: { least: 2, most: 3, total: 20e6 }, shadow: 2048, contact: { size: 2, samples: 24, total: 8e6 }, budget: { draws: 200, triangles: 1_500_000 } },
+  high: { pixels: { least: 1.5, most: 2.5, total: 12e6 }, shadow: 4096, contact: { size: 1.5, points: 1, samples: 16, total: 5e6 }, budget: { draws: 96, triangles: 500_000 } },
+  film: { pixels: { least: 2, most: 3, total: 20e6 }, shadow: 2048, contact: { size: 2, points: 1, samples: 24, total: 8e6 }, budget: { draws: 200, triangles: 1_500_000 } },
 };
 
 /**
@@ -97,7 +99,7 @@ export function pixelsFor(level, ratio, width, height) {
   return Math.min(wanted, Math.max(1, Math.sqrt(total / Math.max(1, width * height))));
 }
 
-/** The size of contact shade's pictures at a level, where the look asks for `size` (1, 0.5, or 0 for off). */
+/** The size of the picture contact shade is worked out from at a level, where the look asks for `size` (1, 0.5, or 0 for off). */
 export function contactFor(level, size, width, height) {
   const { size: more, total } = (GRADES[level] || GRADES.standard).contact;
   return size * Math.min(more, Math.max(1, Math.sqrt(total / Math.max(1, width * height))));
