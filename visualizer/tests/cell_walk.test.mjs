@@ -112,6 +112,15 @@ test("a large crowd of any kind of walker that goes on a part at a time, as a cr
     // A quarter in each short picture: the last of 121 took the first quarter along, and the others stand where they were one to three pictures before.
     assert.deepEqual([121, 118, 119, 120].map((gone, part) => judged({ at: crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 4 === part), home: nowhere(1000), count: 1000 }, pace, gone * dt, axes)), [[], [], [], []], walkers.constructor.name);
   }
+  // On the way a quarter goes on in a long picture too, where all of them do at rest: the picture costs a quarter, and each still goes by its own time.
+  for (const [hurried, parts] of [[true, 1], [false, 4]]) {
+    const crowd = new Crowd(ready(new Walkers(nowhere(4000), { pace, seed: 37 })));
+    crowd.write = () => {};
+    crowd.step(dt, 0.25, 0.25, 0, hurried);
+    assert.equal(new Set(Array.from(crowd.walkers.at, (x, i) => (x ? Math.floor(i / 3) % 4 : -1)).filter((part) => part >= 0)).size, parts);
+    for (let n = 1; n < 121; n++) crowd.step(dt, 0.25, 0.25, 0, hurried);
+    assert.deepEqual([121, 118, 119, 120].map((gone, part) => judged({ at: crowd.walkers.at.filter((_, i) => Math.floor(i / 3) % 4 === part), home: nowhere(1000), count: 1000 }, pace, (hurried ? gone : 121) * dt)), [[], [], [], []]);
+  }
   // The dots it carries are drawn in the order of their spheres' centres: a sphere grows about its own centre, and never moves to the middle of the cell.
   const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array([4, 0, 0, 6, 0, 0]), 3)));
   within(dots, 10);

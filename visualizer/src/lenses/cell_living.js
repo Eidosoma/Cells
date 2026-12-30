@@ -280,9 +280,10 @@ export class Living {
     const { lens } = this, cell = lens.cells[lens.sizeMode], set = this.loose();
     this.go(this.free && set.ready ? set : null);
     if (this.roaming && this.wanted) {
-      const page = Math.min(real, MOST) / 1000, dt = page * this.clock, least = (0.25 * this.near) / STOP / cell.frame.u;
+      const page = Math.min(real, MOST) / 1000, dt = page * this.clock, least = (0.25 * this.near) / STOP / cell.frame.u, { distance } = lens.stage.rig, hurried = distance !== this.from;
+      this.from = distance;
       if (page > 0 && this.wanted) this.sight(set, cell.frame.u);
-      for (const crowd of set.crowds) if (crowd.zone.fade > 0.01 && crowd.object?.geometry.drawRange.count !== 0) crowd.step(dt, page, this.shutter, least); // what is not drawn stands meanwhile
+      for (const crowd of set.crowds) if (crowd.zone.fade > 0.01 && crowd.object?.geometry.drawRange.count !== 0) crowd.step(dt, page, this.shutter, least, hurried); // what is not drawn stands meanwhile
     }
     return this.stands;
   }

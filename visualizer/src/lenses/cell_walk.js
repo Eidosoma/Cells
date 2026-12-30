@@ -198,12 +198,12 @@ export class Crowd {
   }
 
   /** `dt` seconds go by in the cell, `real` on the page. What would go less than `least` (a part of the page's pixel) in that time waits until it has more to go: its time is kept. */
-  step(dt, real, shutter, least) {
+  step(dt, real, shutter, least, hurried = false) {
     const { walkers } = this, all = (this.waits += dt);
     if (2 * walkers.pace * all < least * least && 2 * walkers.turns * all < 1e-3) return;
     if (walkers.count > LARGE) {
-      // A large crowd goes on a part at a time, each by the time that has gone by since it went last, and each at least once in the time over which what is shown is smoothed: a quarter in a short picture, all in a long one.
-      const now = shutter > 0 ? Math.min(QUARTERS, Math.ceil((QUARTERS * real) / shutter)) : QUARTERS;
+      // A large crowd goes on a part at a time, each by the time that has gone by since it went last, and each at least once in the time over which what is shown is smoothed: a quarter in a short picture, all in a long one. While the eye is on its way (`hurried`) a quarter in any: a long picture would else make the next one longer.
+      const now = hurried ? 1 : shutter > 0 ? Math.min(QUARTERS, Math.ceil((QUARTERS * real) / shutter)) : QUARTERS;
       for (let part = 0; part < QUARTERS; part++) this.owed[part] += all;
       for (let n = 0; n < now; n++, this.turn = (this.turn + 1) % QUARTERS) {
         walkers.step(this.owed[this.turn], this.turn, QUARTERS);
