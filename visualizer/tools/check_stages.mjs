@@ -296,7 +296,9 @@ try {
   await evaluate(`${F}.player.seek(57)`);
   await evaluate(`${V}.shadowRoot.querySelector("cells-timeline .tl-play").click()`);
   check("play carries it to the adult's own picture, with every level of its file", await waitFor(`${F}.state === "adult" && !${F}.player.playing && ${L}.pictureWeight === 1 && ${L}.stageId === "adult" && ${L}.bodies.stands && !${drawnNow}`, 40000), JSON.stringify(await evaluate(`[${F}.state, ${F}.at, ${L}.pictureWeight, ${L}.stageId]`)));
-  // The wait for its shapes ends with what it was for: the level changed while they are on their way, and the card lost while they are made and once more at rest.
+  check("nothing threw while the life was drawn", !thrown.length, thrown[0] ?? "");
+  await shot("life-adult");
+  // The wait for its shapes ends with what it was for: the level changed or the frog left while they are on their way, and the card lost while they are made and once more at rest.
   const { identifier: slow } = await page("Page.addScriptToEvaluateOnNewDocument", { source: `(() => { const own = window.fetch; window.fetch = async (...asked) => { if (/xenopus-life/.test(asked[0])) await new Promise((r) => setTimeout(r, 2500)); return own(...asked); }; })()` });
   const made = (more) => `${F}.figure?.worn && ${V}.stage.renderer.getContext().isBuffer(${F}.figure.worn.shape.morphs[0].out[0].buffer) && !${V}.busy().some((one) => /waited for/.test(one)) && ${more}`, told = () => evaluate(`JSON.stringify([${V}.busy(), [...${F}.shapes].map(([name, { job }]) => [name, Boolean(job)]), ${F}.work?.gone ?? null])`);
   const lose = `(() => { const lost = ${V}.stage.renderer.getContext().getExtension("WEBGL_lose_context"); window.lost = true; lost.loseContext(); setTimeout(() => lost.restoreContext(), 300); })()`;
@@ -307,14 +309,24 @@ try {
   const both = await waitFor(`${F}.shapes.size === 2`, 8000);
   await evaluate(`${V}.stage.quality.choose("standard")`);
   check("the level changed while its shapes are on their way: no wait is left once they are drawn", both && (await waitFor(made("true"), 20000)), await told());
+  // Left before they came: for another species, and for a view without a picture of the stage's.
+  for (const [where, leave] of [["another species", `setEntry("mouse", { user: true })`], ["another tab", `setLens("experiments")`]]) {
+    await open("entry=xenopus&lens=cell&life=1&stage=four-cell");
+    const waited = await waitFor(`${V}.busy().some((one) => /shapes of a life/.test(one))`, 8000);
+    await evaluate(`void ${V}.${leave}`);
+    check(`the frog left for ${where} while its shapes are on their way: that view does not wait for them`, waited && (await waitFor(`!${V}.busy().some((one) => /shapes of a life/.test(one))`, 1500)), JSON.stringify([waited, await evaluate(`${V}.busy()`)]));
+  }
+  await open("entry=xenopus&lens=cell&life=1&stage=four-cell");
+  await waitFor(`${F}.shapes.size === 1`, 8000);
+  await evaluate(`(() => { const viewer = ${V}, from = viewer.parentNode; viewer.remove(); from.append(viewer); })()`);
+  check("the viewer taken from its page meanwhile and put in again: no wait is left of the first time", await waitFor(made("true"), 20000), await evaluate(`JSON.stringify(${V}.busy())`));
   await open("entry=xenopus&lens=cell&life=1&stage=tadpole");
   await evaluate(`(() => { const go = () => (${F}.work && !${F}.work.gone && [...${F}.shapes.values()].some((file) => file.bytes) ? ${lose} : requestAnimationFrame(go)); go(); })()`);
   check("the card lost while they are made: they are made anew", (await waitFor("window.lost", 20000)) && (await waitFor(made("true"), 20000)), await told());
   await evaluate(lose);
   check("the card lost with them on it: they are fetched and made again", await waitFor(made(`${F}.figure.group.visible`), 20000), await told());
+  check("and nothing threw", !thrown.length, thrown[0] ?? "");
   await page("Page.removeScriptToEvaluateOnNewDocument", { identifier: slow });
-  check("nothing threw while the life was drawn", !thrown.length, thrown[0] ?? "");
-  await shot("life-adult");
 } catch (error) {
   check("the check ran to its end", false, error.message);
 } finally {
