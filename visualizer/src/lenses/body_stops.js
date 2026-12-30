@@ -617,7 +617,7 @@ export class Bodies {
     }
     if (figure) {
       const [organ, body] = ["organ", "organism"].map((name) => this.stops.find((stop) => stop.name === name)?.zone.parts[0]), dim = (this.near > 0.5 ? organ : body)?.dim ? 0.4 : 1;
-      if (stands) figure.before(stage.camera, { much: much * dim, clear: 1 - (lens.living?.field.weight ?? 0), near: this.near, sky: stage.sky.intensity, hot: [body?.hot ? 1 : 0, organ?.hot && this.near > 0.5 ? 1 : 0] });
+      if (stands) figure.before(stage.camera, { much: much * dim, clear: 1 - (lens.living?.field.weight ?? 0), back: lens.living?.field.back ?? 0, near: this.near, sky: stage.sky.intensity, hot: [body?.hot ? 1 : 0, organ?.hot && this.near > 0.5 ? 1 : 0] });
       else figure.group.visible = false;
     }
     if (!ring) return;

@@ -6,6 +6,7 @@
 import * as THREE from "../three.js";
 import { shadersOf } from "../core/making.js";
 import { quiet } from "./cell_levels.js";
+import { heightRound } from "./body_file.js";
 
 /** How far the field goes on from the sheet's middle, in micrometres, and how much it hides at the most. */
 const FAR = 4200, SOLID = 0.9;
@@ -87,13 +88,16 @@ void main() {
   float step_ = log2(max(4.0 / pixels, 1.0)), low = floor(step_), grain = mix(grainAt(p / exp2(low)), grainAt(p / exp2(low + 1.0) + 17.0), step_ - low) - 0.5;
   vec3 colour = mix(far_ * (1.1 + 0.34 * grain), near_, seen);
   // It ends cell by cell, or grain by grain, and begins where the sheet's own paler cells end.
-  float rag = out_ / uFar + 0.34 * mix(grain, lot[own].z - 0.5, seen) * smoothstep(0.2, 0.7, out_ / uFar), edge = 1.0 - smoothstep(0.4, 0.86, rag);
+  float rag = out_ / uFar + mix(0.1 * grain, 0.34 * (lot[own].z - 0.5), seen) * smoothstep(0.2, 0.7, out_ / uFar), edge = 1.0 - smoothstep(0.4, 0.86, rag);
   float inner = mix(smoothstep(uNear, uOuter, out_), 1.0, uGone);
   gl_FragColor = vec4(colour, ${SOLID.toFixed(2)} * uMuch * edge * inner);
   if (gl_FragColor.a < 0.004) discard;
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
+
+/** When it is drawn: after an organ, which it lies on, and before the body's glass, whose nearest faces write their depth and would cut it (body_finish.js). */
+export const ORDER = 1.5;
 
 export class Field {
   constructor(lens) {
@@ -146,15 +150,8 @@ export class Field {
     if (there && !this.mesh) this.make();
     if (this.mesh) this.mesh.visible = there;
     if (!there) return;
-    const { uniforms } = this.mesh.material, { u } = lens, { pack } = sheet, zone = lens.zones.find(({ name }) => name === "tissue"), ring = lens.bodies.ring?.points;
-    // In the ring's own plane, which lies on the skin where there is one.
-    const [a, b, c] = ring ? [0, Math.floor(ring.length / 3), Math.floor((2 * ring.length) / 3)].map((k) => new THREE.Vector3(...ring[k])) : [];
-    if (ring) FACE.crossVectors(c.sub(a), b.sub(a)).normalize();
-    if (!ring || !(FACE.lengthSq() > 0.5)) FACE.set(0, 1, 0);
-    if (FACE.y < 0) FACE.negate();
-    // As long as the sheet itself is seen, in the sheet's.
-    const { out } = this.stretch;
-    FACE.lerp(SKY.set(0, 1, 0), 1 - smooth(Math.log(out[1]), Math.log(4 * out[1]), Math.log(rig.distance))).normalize();
+    const { uniforms } = this.mesh.material, { u } = lens, { pack } = sheet, zone = lens.zones.find(({ name }) => name === "tissue");
+    this.lie();
     RIGHT.set(1, 0, 0).addScaledVector(FACE, -FACE.x).normalize();
     UP.crossVectors(RIGHT, FACE); // the plane's own second way: the sheet's z
     this.mesh.matrix.makeBasis(RIGHT, UP, SKY.copy(FACE).negate()).setPosition(MID.copy(FACE).multiplyScalar((sheet.heights.lid + 1) * u));
@@ -175,6 +172,37 @@ export class Field {
     uniforms.uSeam.value.copy(hue).multiplyScalar(dark ? 0.42 : 0.5);
   }
 
+  /** Which way it faces now (`FACE`): in the ring's own plane, which lies on the skin where there is one; as long as the sheet itself is seen, in the sheet's. Returns how far an organ that leans, or is hollow, is to stand back so as not to cut either. */
+  lie() {
+    const { lens } = this, { sheet, u, stage: { rig } } = lens, ring = lens.bodies.ring?.points, zone = lens.zones.find(({ name }) => name === "tissue"), { out } = this.stretch;
+    const [a, b, c] = ring ? [0, Math.floor(ring.length / 3), Math.floor((2 * ring.length) / 3)].map((k) => new THREE.Vector3(...ring[k])) : [];
+    if (ring) FACE.crossVectors(c.sub(a), b.sub(a)).normalize();
+    if (!ring || !(FACE.lengthSq() > 0.5)) FACE.set(0, 1, 0);
+    if (FACE.y < 0) FACE.negate();
+    const steep = (one) => Math.sqrt(Math.max(0, 1 / Math.max(0.2, one.dot(FACE)) ** 2 - 1)), sheets = 1.15 * sheet.far * u * steep(SKY.set(0, 1, 0)) * (zone?.fade ?? 0);
+    MID.copy(FACE).lerp(SKY, 1 - smooth(Math.log(0.85 * out[1]), Math.log(1.6 * out[1]), Math.log(rig.distance))).normalize();
+    const back = Math.max(sheets, 1.5 * rig.distance * steep(MID)) + u * this.riseOf(lens.bodies.figure?.worn?.shape, FACE);
+    FACE.copy(MID);
+    return back;
+  }
+
+  /** How far the organ stands back for it now, in the scene (body_stops.js, before each picture). */
+  get back() {
+    const much = this.weight;
+    return much > 0.004 ? smooth(0, 0.3, much) * this.lie() : 0;
+  }
+
+  /** How far a hollow organ, an ear, comes up through the field toward its rim: what single vessels do on a round one does not count. */
+  riseOf(shape, face) {
+    const { file } = shape ?? {};
+    if (!file) return 0;
+    if (this.risen?.file === file) return this.risen.much;
+    let much = 0;
+    for (let k = 0; k < 48; k++) { const turn = (k / 24) * Math.PI, far = 0.9 * FAR; much += (far * Math.cos(turn) * face.x + heightRound(file, far / file.unit_um, turn) * file.unit_um * face.y + far * Math.sin(turn) * face.z) / 24; }
+    this.risen = { file, much: Math.max(0, much) };
+    return this.risen.much;
+  }
+
   /** The colour of the sheet's own paler cells. */
   get colour() {
     return this.lens.sheet.veil ? this.lens.sheet.veil.parent.children.find((one) => one !== this.lens.sheet.veil && one.geometry === this.lens.sheet.veil.geometry)?.material.color ?? GREEN : GREEN;
@@ -186,7 +214,7 @@ export class Field {
       uniforms: Object.fromEntries([...["uPitch", "uMuch", "uNear", "uOuter", "uGone", "uGlow"].map((name) => [name, { value: 0 }]), ["uFar", { value: FAR }], ...["uColour", "uCore", "uSeam"].map((name) => [name, { value: new THREE.Color() }]), ...["uSun", "uRight", "uUp", "uFace"].map((name) => [name, { value: new THREE.Vector3() }])]),
     });
     material.userData.noContact = true;
-    this.mesh = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), { visible: false, renderOrder: 5.5, frustumCulled: false, matrixAutoUpdate: false, raycast() {} });
+    this.mesh = Object.assign(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), material), { visible: false, renderOrder: ORDER, frustumCulled: false, matrixAutoUpdate: false, raycast() {} });
     this.mesh.userData.unpickable = true;
     lens.root.add(this.mesh);
   }

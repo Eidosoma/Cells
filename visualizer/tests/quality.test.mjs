@@ -25,7 +25,8 @@ import { waits } from "../src/core/waits.js";
 import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
 import { Living, livingAsked, timeWords } from "../src/lenses/cell_living.js";
-import { Field } from "../src/lenses/cell_field.js";
+import { Field, ORDER } from "../src/lenses/cell_field.js";
+import { lampsOf, surfacesOf } from "../src/lenses/body_finish.js";
 import { Road } from "../src/lenses/cell_road.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
@@ -678,6 +679,9 @@ test("a living cell (`living=1`): who has one, how it says its time, and its roa
   const stops = [["cell", 50.7], ["tissue", 390], ["organ", 402000], ["organism", 3.03e6]].map(([id, distance]) => ({ id, distance })), field = new Field({ sheet: {}, bodies: { stops: [{}] }, currentStops: stops, stopView: (stop) => stop, ranges: { tissue: { out: [1200, 3600] }, organ: { in: [72000, 144000] } } });
   for (const { distance } of stops) assert.equal(field.shareAt(distance), 0, `${distance}`);
   for (let distance = 1300; distance < 72000; distance *= 1.2) assert.ok(field.shareAt(distance) > 0.95, `${distance}`);
+  // It is drawn over the organ it lies on, and before the body's glass, which writes its depth: that cut it along a straight line.
+  const laid = (order) => ["standard", "high", "film"].every((level) => [["organ", "organ"], ["organ", "tube"], ["organ", "blade"], ["body", "skin"], ["body", "blade"]].every(([of, kind]) => surfacesOf(level, { of, kind, lamps: lampsOf(), shade: { defines: {}, uniforms: {} } }).every((one) => (of === "organ" ? one.order < order : one.order > order))));
+  assert.ok(laid(ORDER) && !laid(5.5));
   // The camera on it: after a drag has moved the aim aside at the organ, the wheel still leads into the cell and stops at the road's end; and the first frame after a rest, which has no time in it, does not end the way.
   const had = globalThis.matchMedia;
   globalThis.matchMedia = () => ({ matches: false });
