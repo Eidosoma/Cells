@@ -442,6 +442,73 @@ def test_two_forms_below_base_in_different_ligands_meet_the_joint_margin():
     quad_psd = float(v_psd @ h_psd @ v_psd)
     assert np.all(np.linalg.eigvalsh(h_psd) > 0.0) and abs(quad_psd / 3.796643e-16 - 1.0) < 0.25
 
+    # D593 Fix 1: 65-form binder needs the form-span guard on the small-step Newton shortcut.
+    beta65 = (0.0,) + (-8.0,) * 63 + (6.5,)
+    f65 = (("B", (), 0.0),) + tuple((f"HB{i}", (("H", i),), beta65[i]) for i in range(1, 65))
+    net65 = kernel.network(("H",), (("B", f65, 1.0, (("H", 1e7),)),))
+    h65, cl65, cb65 = masks(net65, 3)
+    u65, ok65 = kernel.free_ligands(
+        np.ones((1, 3)), np.array([[1 / 1024, 3 / 1024, 5 / 1024]]),
+        net65["log_beta"], net65["counts"], net65["present"], h65, cl65, cb65,
+        vertices=net65["margin_vertices"], xp=np,
+    )  # fmt: skip
+    assert ok65.all()
+    assert abs(math.exp(float(u65[0, 1])) / 0.9041023217286553 - 1.0) <= 1e-12
+
+    # D593 Fix 2: compensated form scores preserve 11*2^-47 contrast in H[1, 2] / H[2, 1].
+    f_con = (("base", (), 0.0), ("rx", (("X", -7),), 0.0), ("ry", (("Y", -9),), 0.0),
+             ("rz", (("Z", -11),), 0.0))
+    net_con = kernel.network(lig3, (("c", f_con, 1.0, tuple((s, 1.0) for s in lig3)),))
+    u_con = np.array([[-41.0, -41.0], [-62.0, -62.0], [-50.0 - 2.0**-47, -50.0 - 2.0 * 2.0**-47]])
+    h_con = kernel._hessian(u_con, np.ones((1, 2)), net_con["log_beta"], net_con["counts"],
+                            net_con["present"], np.ones((3, 2), dtype=bool), xp=np)
+    for col, step_i in enumerate((1, 2)):
+        p_z = math.exp(-8.0 + 11.0 * step_i * 2.0**-47)
+        ref_yz = -99.0 * p_z / (1.0 + p_z) ** 2
+        for i, j in ((1, 2), (2, 1)):
+            assert abs(float(h_con[i, j, col]) - ref_yz) <= 2.0**-45 * abs(ref_yz)
+    assert h_con[1, 2, 0] != h_con[1, 2, 1]
+
+    # D595 Finding #4: congruence sensitivity avoids 386x-115000x Gill-Murray underestimation
+    # and 0 * inf = NaN when base_free is subnormal or zero.
+    u_s2 = np.array([[-44.12], [-45.12]])
+    c_rel2 = np.array([[[0.0, 0.0], [-1.0, 0.0], [0.0, -1.0]]])
+    bf_rel2 = 1.0 / (1.0 + math.exp(44.12) + math.exp(45.12))
+    d_rel2, _ = kernel.free_log_sensitivity_block(
+        u_s2, np.array([[bf_rel2]]), np.zeros((1, 3)), c_rel2, np.ones((1, 3), dtype=bool),
+        np.ones((2, 1), dtype=bool), np.ones((1, 1), dtype=bool), np.array([1.0]),
+        np.arange(3), 3, xp=np,
+    )
+    h_rel2_null = math.exp(-44.12) + math.exp(-45.12) + bf_rel2 * (1.0 - bf_rel2)
+    assert abs(float(d_rel2[0, 0, 0]) * h_rel2_null - 1.0) <= 1e-12
+    c_pos2 = np.array([[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]])
+    lb_pos2 = np.array([[0.0, 100.0, 100.0]])
+    bf_pos2 = 1.0 / (1.0 + 2.0 * math.exp(50.0))
+    d_pos2, _ = kernel.free_log_sensitivity_block(
+        np.array([[-50.0], [-50.0]]), np.array([[bf_pos2]]), lb_pos2, c_pos2,
+        np.ones((1, 3), dtype=bool), np.ones((2, 1), dtype=bool), np.ones((1, 1), dtype=bool),
+        np.array([1.0]), np.arange(3), 3, xp=np,
+    )
+    h_pos2_null = 2.0 * math.exp(-50.0) + bf_pos2 * (1.0 - bf_pos2)
+    assert abs(float(d_pos2[0, 0, 0]) * h_pos2_null - 1.0) <= 1e-12
+    c_26 = np.vstack((np.zeros(3), -np.diag((1.0, 18.0, 26.0))))[None]
+    u_740 = np.array([[-740.0 / k_i] for k_i in (1, 18, 26)])
+    bf_740 = math.exp(-740.0) / 3.0
+    d_740, _ = kernel.free_log_sensitivity_block(
+        u_740, np.array([[bf_740]]), np.zeros((1, 4)), c_26, np.ones((1, 4), dtype=bool),
+        np.ones((3, 1), dtype=bool), np.ones((1, 1), dtype=bool), np.array([1.0]),
+        np.arange(4), 4, xp=np,
+    )
+    ref_740 = 1.0 / (math.exp(-740.0 / 18.0) / 324.0 + math.exp(-740.0 / 26.0) / 676.0)
+    assert np.all(np.isfinite(d_740)) and abs(float(d_740[0, 0, 0]) / ref_740 - 1.0) <= 1e-12
+    u_800 = np.array([[-800.0 / k_i] for k_i in (1, 18, 26)])
+    d_800, _ = kernel.free_log_sensitivity_block(
+        u_800, np.zeros((1, 1)), np.zeros((1, 4)), c_26, np.ones((1, 4), dtype=bool),
+        np.ones((3, 1), dtype=bool), np.ones((1, 1), dtype=bool), np.array([1.0]),
+        np.arange(4), 4, xp=np,
+    )
+    assert np.all(np.isfinite(d_800))
+
 
 def test_the_margins_enumeration_is_refused_past_its_caps():
     """A network whose arrangement has more vertices than the cap is refused (planted: a cap of
@@ -933,18 +1000,45 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     u_dev, valid_dev = run(jnp.asarray(tl), jnp.asarray(tb))
     assert np.asarray(valid_dev).all()
     assert np.allclose(np.asarray(u_dev), u, rtol=0, atol=1e-12)
-    # D584 compiled JAX parity on signed boundary permutations and positive trace H.
+    # D584 + D593: single shared compiled (L=1, B=3, F=65, N=3) JAX callable across signed
+    # boundary permutations, positive trace H (S1), and the 65-form span-guarded binder.
+    def pad_1lig(tl_a, tb_a, net_a, h_a, cl_a, cb_a, *, b_max=3, f_max=65, n_max=3):
+        nb_a, nf_a = net_a["present"].shape
+        n_a = tl_a.shape[1]
+        tl_p = np.ones((1, n_max))
+        tl_p[:, :n_a] = tl_a
+        tb_p = np.zeros((b_max, n_max))
+        tb_p[:nb_a, :n_a] = tb_a
+        lb_p = np.zeros((b_max, f_max))
+        lb_p[:nb_a, :nf_a] = net_a["log_beta"]
+        cnt_p = np.zeros((b_max, f_max, 1))
+        cnt_p[:nb_a, :nf_a, :] = net_a["counts"]
+        pre_p = np.zeros((b_max, f_max), dtype=bool)
+        pre_p[:, 0] = True
+        pre_p[:nb_a, :nf_a] = net_a["present"]
+        h_p = np.zeros((1, n_max), dtype=bool)
+        h_p[:, :n_a] = h_a
+        cl_p = np.zeros((1, 1, n_max))
+        cl_p[:, :, :n_a] = cl_a
+        cb_p = np.zeros((1, b_max, n_max))
+        cb_p[:, :nb_a, :n_a] = cb_a
+        return [
+            jnp.asarray(x)
+            for x in (tl_p, tb_p, lb_p, cnt_p, pre_p, h_p, cl_p, cb_p, net_a["margin_vertices"])
+        ]
+
+    @jax.jit
+    def run_1lig(tl_a, tb_a, lb_a, cnt_a, pres_a, h_a, cl_a, cb_a, v_a):
+        return kernel.free_ligands(
+            tl_a, tb_a, lb_a, cnt_a, pres_a, h_a, cl_a, cb_a, vertices=v_a, xp=jnp
+        )
+
     rel_specs = tuple((f"rel1_{k}",) + binder_spec("rel1", ("H",))[1:] for k in range(3))
     rnet = kernel.network(("H",), rel_specs)
     r_held, r_cl, r_cb = masks(rnet, 3)
     r_tl = np.array([[-1.7, math.nextafter(-1.7, math.inf), math.nextafter(-1.7, -math.inf)]])
     r_tb = np.array([[0.5, 0.6, 0.6], [0.6, 0.5, 0.6], [0.6, 0.6, 0.5]])
-    r_args = [jnp.asarray(a) for a in (rnet["log_beta"], rnet["counts"], rnet["present"],
-                                       r_held, r_cl, r_cb)]
-    r_v = jnp.asarray(rnet["margin_vertices"])
-    u_r_dev, ok_r_dev = jax.jit(
-        lambda a, b: kernel.free_ligands(a, b, *r_args, vertices=r_v, xp=jnp)
-    )(jnp.asarray(r_tl), jnp.asarray(r_tb))
+    u_r_dev, ok_r_dev = run_1lig(*pad_1lig(r_tl, r_tb, rnet, r_held, r_cl, r_cb))
     assert np.asarray(ok_r_dev).tolist() == [False, True, False]
     k_rel = math.exp(float(rnet["log_beta"][0, 1]))
     m_pos = 2.0**-52
@@ -958,15 +1052,21 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     _, s1_tb = totals("S1", ("H",), s1_b)
     s1_held, s1_cl, s1_cb = masks(s1_net, 1)
     s1_tl = np.array([[2.0**-52]])
-    s1_args = [jnp.asarray(a) for a in (s1_net["log_beta"], s1_net["counts"], s1_net["present"],
-                                        s1_held, s1_cl, s1_cb)]
-    s1_v = jnp.asarray(s1_net["margin_vertices"])
-    u_s1_dev, ok_s1_dev = jax.jit(
-        lambda a, b: kernel.free_ligands(a, b, *s1_args, vertices=s1_v, xp=jnp)
-    )(jnp.asarray(s1_tl), jnp.asarray(s1_tb[:, :1]))
+    u_s1_dev, ok_s1_dev = run_1lig(*pad_1lig(s1_tl, s1_tb[:, :1], s1_net, s1_held, s1_cl, s1_cb))
     h_s1_ref, _ = b4.free_proton(s1_tl[0], s1_tb[:, :1], one_step_k(s1_b, "H")[:, None], xp=np)
     assert bool(ok_s1_dev[0])
     assert abs(math.exp(float(u_s1_dev[0, 0])) / float(h_s1_ref[0]) - 1.0) <= 1e-12
+
+    beta65 = (0.0,) + (-8.0,) * 63 + (6.5,)
+    f65 = (("B", (), 0.0),) + tuple((f"HB{i}", (("H", i),), beta65[i]) for i in range(1, 65))
+    net65 = kernel.network(("H",), (("B", f65, 1.0, (("H", 1e7),)),))
+    h65, cl65, cb65 = masks(net65, 3)
+    u65_d, ok65_d = run_1lig(
+        *pad_1lig(np.ones((1, 3)), np.array([[1 / 1024, 3 / 1024, 5 / 1024]]),
+                  net65, h65, cl65, cb65)
+    )
+    assert np.asarray(ok65_d).all()
+    assert abs(math.exp(float(u65_d[0, 1])) / 0.9041023217286553 - 1.0) <= 1e-12
 
     # D586 + D591: single shared compiled (L=3, B=1, F=4, V=7, N=4) JAX callable across
     # denom=3 (1/3,1/3,1/3) and denom in {239, 256, 257, 271} + NB1 fori_loop hoisting.
@@ -1051,6 +1151,127 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     v_psd = np.array([1.0, 1.0])
     assert np.all(np.linalg.eigvalsh(h_psd_d) > 0.0)
     assert abs(float(v_psd @ h_psd_d @ v_psd) / 3.796643e-16 - 1.0) < 0.25
+
+    # D593 compiled JAX parity: (7, 9, 11) score contrast (_hessian + jax.jacfwd(residual)).
+    f_con = (("base", (), 0.0), ("rx", (("X", -7),), 0.0), ("ry", (("Y", -9),), 0.0),
+             ("rz", (("Z", -11),), 0.0))
+    net_con = kernel.network(lig3, (("c", f_con, 1.0, tuple((s, 1.0) for s in lig3)),))
+    u_con = jnp.array([[-41.0, -41.0], [-62.0, -62.0], [-50.0 - 2.0**-47, -50.0 - 2.0 * 2.0**-47]])
+    j_lb_c = jnp.asarray(net_con["log_beta"])
+    j_cnt_c = jnp.asarray(net_con["counts"])
+    j_pre_c = jnp.asarray(net_con["present"])
+    j_tb_c = jnp.ones((1, 2))
+    j_h_c = jnp.ones((3, 2), dtype=bool)
+
+    @jax.jit
+    def contrast_pair(uu):
+        hess_c = kernel._hessian(uu, j_tb_c, j_lb_c, j_cnt_c, j_pre_c, j_h_c, xp=jnp)
+        jac_c = jax.vmap(
+            jax.jacfwd(
+                lambda uc: kernel.residual(
+                    uc[:, None], jnp.zeros((3, 1)), jnp.ones((1, 1)),
+                    j_lb_c, j_cnt_c, j_pre_c, jnp.ones((3, 1), dtype=bool), xp=jnp,
+                )[0][:, 0]
+            ),
+            in_axes=1,
+        )(uu)
+        return hess_c, jnp.moveaxis(jac_c, 0, -1)
+
+    h_con_d, jac_con_d = (np.asarray(x) for x in contrast_pair(u_con))
+    for mat_c in (h_con_d, jac_con_d):
+        for col, step_i in enumerate((1, 2)):
+            p_z = math.exp(-8.0 + 11.0 * step_i * 2.0**-47)
+            ref_yz = -99.0 * p_z / (1.0 + p_z) ** 2
+            for i, j in ((1, 2), (2, 1)):
+                assert abs(float(mat_c[i, j, col]) - ref_yz) <= 2.0**-45 * abs(ref_yz)
+        assert mat_c[1, 2, 0] != mat_c[1, 2, 1]
+
+    # D595 Finding #2: reverse-mode jax.grad through free_ligands matches jacfwd (no 0/TINY NaN).
+    c_ad = jnp.array([[[0.0], [1.0], [2.0]]])
+    lb_ad = jnp.array([[0.0, 10.0, 0.0]])
+    pr_ad = jnp.ones((1, 3), dtype=bool)
+    h_ad = jnp.ones((1, 1), dtype=bool)
+    cl_ad = jnp.ones((1, 1, 1))
+    cb_ad = jnp.ones((1, 1, 1))
+    tb_ad = jnp.ones((1, 1))
+
+    @jax.jit
+    def grad_pair(t_val):
+        def solve_u(tv):
+            return kernel.free_ligands(
+                jnp.array([[tv]]), tb_ad, lb_ad, c_ad, pr_ad, h_ad, cl_ad, cb_ad, xp=jnp
+            )[0][0, 0]
+
+        return jax.jacfwd(solve_u)(t_val), jax.grad(solve_u)(t_val)
+
+    for t_ad in (0.5, 1.0, 2.0):
+        gf_ad, gr_ad = (float(x) for x in grad_pair(jnp.array(t_ad)))
+        assert math.isfinite(gr_ad) and abs(gr_ad - gf_ad) <= 1e-11 * abs(gf_ad)
+
+    # D595 Finding #4 compiled JAX congruence sensitivity (including XLA subnormal base_free).
+    @jax.jit
+    def sens2_j(u_a, bf_a, lb_a, c_a):
+        return kernel.free_log_sensitivity_block(
+            u_a, bf_a, lb_a, c_a, jnp.ones((1, 3), dtype=bool), jnp.ones((2, 1), dtype=bool),
+            jnp.ones((1, 1), dtype=bool), jnp.array([1.0]), jnp.arange(3), 3, xp=jnp,
+        )[0]
+
+    bf_r2 = 1.0 / (1.0 + math.exp(44.12) + math.exp(45.12))
+    d_r2_j = np.asarray(
+        sens2_j(
+            jnp.array([[-44.12], [-45.12]]), jnp.array([[bf_r2]]), jnp.zeros((1, 3)),
+            jnp.array([[[0.0, 0.0], [-1.0, 0.0], [0.0, -1.0]]]),
+        )
+    )
+    h_r2_null = math.exp(-44.12) + math.exp(-45.12) + bf_r2 * (1.0 - bf_r2)
+    assert abs(float(d_r2_j[0, 0, 0]) * h_r2_null - 1.0) <= 1e-12
+    bf_p2 = 1.0 / (1.0 + 2.0 * math.exp(50.0))
+    d_p2_j = np.asarray(
+        sens2_j(
+            jnp.array([[-50.0], [-50.0]]), jnp.array([[bf_p2]]), jnp.array([[0.0, 100.0, 100.0]]),
+            jnp.array([[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]]),
+        )
+    )
+    h_p2_null = 2.0 * math.exp(-50.0) + bf_p2 * (1.0 - bf_p2)
+    assert abs(float(d_p2_j[0, 0, 0]) * h_p2_null - 1.0) <= 1e-12
+    c_26_j = jnp.asarray(np.vstack((np.zeros(3), -np.diag((1.0, 18.0, 26.0))))[None])
+    u_740_j = jnp.array([[-740.0 / k_i] for k_i in (1, 18, 26)])
+    d_740_j = np.asarray(
+        jax.jit(
+            lambda uu, bf: kernel.free_log_sensitivity_block(
+                uu, bf, jnp.zeros((1, 4)), c_26_j, jnp.ones((1, 4), dtype=bool),
+                jnp.ones((3, 1), dtype=bool), jnp.ones((1, 1), dtype=bool), jnp.array([1.0]),
+                jnp.arange(4), 4, xp=jnp,
+            )[0]
+        )(u_740_j, jnp.array([[math.exp(-740.0) / 3.0]]))
+    )
+    ref_740 = 1.0 / (math.exp(-740.0 / 18.0) / 324.0 + math.exp(-740.0 / 26.0) / 676.0)
+    assert np.all(np.isfinite(d_740_j))
+    assert abs(float(d_740_j[0, 0, 0]) / ref_740 - 1.0) <= 1e-12
+
+    # Round-2 audit B1/NB1: _safe_total_b rejects negatives/zeros/inf/nan identically on NumPy
+    # and JAX, and jacrev through _spd_solve_checked stays finite on a zero-diagonal Hessian.
+    bad_bf = np.array([[-1.0, -5e-324, -0.0, 0.0, math.inf, -math.inf, math.nan]])
+    bad_mem = np.ones_like(bad_bf, dtype=bool)
+    safe_tb_j = jax.jit(lambda bf, lp: kernel._safe_total_b(bf, lp, jnp.asarray(bad_mem), xp=jnp))
+    for lp_val in (0.0, 740.0):
+        lp_arr = np.full_like(bad_bf, lp_val)
+        got_np = kernel._safe_total_b(bad_bf, lp_arr, bad_mem, xp=np)
+        got_jx = np.asarray(safe_tb_j(jnp.asarray(bad_bf), jnp.asarray(lp_arr)))
+        assert np.array_equal(got_np, np.zeros_like(bad_bf)) and np.array_equal(got_jx, got_np)
+    u_800_j = jnp.array([[-800.0 / k_i] for k_i in (1, 18, 26)])
+    jr_800 = np.asarray(
+        jax.jit(
+            jax.jacrev(
+                lambda uu: kernel.free_log_sensitivity_block(
+                    uu, jnp.zeros((1, 1)), jnp.zeros((1, 4)), c_26_j, jnp.ones((1, 4), dtype=bool),
+                    jnp.ones((3, 1), dtype=bool), jnp.ones((1, 1), dtype=bool), jnp.array([1.0]),
+                    jnp.arange(4), 4, xp=jnp,
+                )[0]
+            )
+        )(u_800_j)
+    )
+    assert np.all(np.isfinite(jr_800))
 
     # NB1: exact-sum optimization_barriers must be hoisted completely outside fori_loop bodies.
     def barrier_counts(jaxpr, in_loop=False):
