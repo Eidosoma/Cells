@@ -1102,6 +1102,8 @@ test("a picture drawn only where something moved: whole is the rule, and anythin
     ["a frame that was asked for", () => (stage.needsRender = true), () => (stage.needsRender = false)],
     ["an old picture giving way", () => (stage.cover = {}), () => (stage.cover = null)],
     ["something moves that has no name", () => (movers = null), () => (movers = [copies, still, squares])],
+    ["a surface that asks for no depth", () => (still.material.depthTest = false), () => (still.material.depthTest = true)],
+    ["one that passes at the very depth that is there", () => (still.material.depthFunc = THREE.EqualDepth), () => (still.material.depthFunc = THREE.LessEqualDepth)],
     ["the crowd's own drift", () => (numbers.drift.value = 1), () => (numbers.drift.value = 0)],
     ["one that cannot be told where it is", () => (squares.userData = {}), () => (squares.userData = { squares: known })],
     ["the shimmer's turn", () => ((numbers.shimmer.value = 1), (stage.decoration.time = 1)), () => (numbers.shimmer.value = 0)],

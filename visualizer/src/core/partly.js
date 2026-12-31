@@ -285,7 +285,9 @@ export class Partly {
     for (let k = 0; k < children.length; k++) this.walk(children[k], named);
   }
 
-  surface({ id, opacity, color }) {
+  /** What stays is kept by the depth test alone: with a surface that asks for none, or lets through what is not nearer than what is there, every picture is whole. */
+  surface({ id, opacity, color, depthTest, depthFunc }) {
+    if (!depthTest || (depthFunc !== THREE.LessEqualDepth && depthFunc !== THREE.LessDepth)) this.same = false;
     this.is(id);
     this.is(opacity);
     this.is(color?.r);
