@@ -1846,15 +1846,16 @@ It is an illustration, no run of Cells, and says so on the page as before.
 
 **It is one commit of code**: it was built in seventeen, two of which moved the page's old press line and put it back, which the scan's "any commit" row would have counted. The files are the same to the byte.
 
-**How it was checked.** The code is that of the lane's `8afc166e7`; what comes after it is this note. The step before it, `51fa7f04f`, had no speed in the molecule's card, and a canvas for the line as large as the window.
+**How it was checked.** The code head is `ed44ecd94`; what comes after it is this note. "The step before" is a state of the lane's own that is not pushed: it had no speed in the molecule's card, and a canvas for the line as large as the window.
 
-- **The whole browser release set at `51fa7f04f`**, on the script as visitors get it, drawn on the graphics card of a loaded machine: 134 of 135 scenarios at the first run. The other, the replay's fields, passed when run again, 87 of 87: its page had not started, as told of under the two heads before this one.
-- **After that step** four files of the lens, one file of rows and the document changed. The 35 scenarios they call for ran again at the code head: 34 passed, 1,094 of 1,095 checks. `input-cell` asked for the picture before the page had made it, in a browser that had not yet fetched the page's font; it passed three times of three when run again.
+- **The whole browser release set at the step before**, on the script as visitors get it, drawn on the graphics card of a loaded machine: 134 of 135 scenarios at the first run. The other, the replay's fields, passed when run again, 87 of 87: its page had not started, as told of under the two heads before this one.
+- **Since then** four files of the lens, one file of rows and the document changed. The 35 scenarios they call for ran again at the code head: 34 passed, 1,094 of 1,095 checks. `input-cell` found no picture yet when it began: it waits 20 seconds for the page to start and then goes on. No error of the page's was reported, and it passed three times of three when run again. It fits the same start; the cause is not established.
 - **The Node release set at the code head**: 1,326 rows in 94 files, 1,320 passed, none failed, 6 not run, the same six as at head 35. The new rows were each seen to fail with their fault planted.
+- **The files of rows that read the engine, against main's own engine at `4f3d947a5`**, merged on trial with this head: 456 rows, 449 passed, none failed, 7 not run.
 - **The site's check on the release staged from the code head**: 278 of 278, as many rows as at head 35.
-- **Without the word**: 960 places pressed in each of 54 views at Standard, against head 35, at `51fa7f04f`: none of 51,840 picks another thing. Of 26 pictures at Standard, High and Film at the code head 23 are the same to the byte. In the other three the 3D picture is the same, and their cards differ by the browser's rounding (1 of 255).
+- **Without the word**: 960 places pressed in each of 54 views at Standard, against head 35, at the step before: none of 51,840 picks another thing. Of 174 pictures at Standard and Film at the code head, 87 views at each, none differs in its 3D picture; 144 are the same altogether, and in 30 the page's cards differ by the browser's rounding.
 - **With it and `still=1`**: no pixel of the 3D picture differs from head 35 in 21 views.
 - **How true the speeds are**: loose proteins and fuel go as far as in finer steps to within 3 %, the schematic picture's ions to within 5 % at 15 pictures a second and more, and nothing goes through a wall. On the way between two stops, at under 15 pictures a second, ions to scale fall short by up to 15 %, as they did at head 35.
 - **What following costs**: at Film with two screen pixels to a page's, 3 to 6 in 100 frames; at High about 2.
 
-**Not checked**: Safari and Firefox, a real phone, a real dense screen; frame times with an ion or a grain of fuel marked.
+**Not checked**: Safari and Firefox, a real phone, a real dense screen; frame times with an ion or a grain of fuel marked, or while the eye goes with a molecule; and Auto's own step up to Film while it does, which this machine's card is too slow to take.
