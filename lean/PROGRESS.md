@@ -2,6 +2,104 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="fr67-host"></a>
+
+## FR-67 v1 on the CPU
+
+[Engine revision](https://github.com/Eidosoma/Cells/commit/d4864f5df8b96d951b44bfe92ceb71ae05906585) · [CPU replay guide](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage) · [Scope and units](../docs/TUBE_NETWORK.md)
+
+The [flow and storage](claims/tube-pressure-flow.md) solver and the [transport](claims/tube-layer-carriage.md) step passed **1,014/1,014** checks on the corrected host. A required refusal counts as a pass. Separately, [48 signed inputs](#fr67-signed) passed and [two concentration errors](#fr67-conditioning) remain near complete withdrawal. These direct Python and NumPy calls introduce no new registry IDs. The solver holds conductances fixed within a step. The transfer laws are synthetic.
+
+| Check | Driver sections | Passed |
+| --- | --- | ---: |
+| Conductance in SI units, separate pressure references, two loops and work | `pressure solvability bridge pins` | 106/106 |
+| [Wall motion](claims/tube-wall-work.md), depletion and relaxation | `walls endpoints loads` | 166/166 |
+| Changing layer volumes, concentration gradients and pulse reversal | `carriage gradients pulse` | 36/36 |
+| Work, liquid and solute over four steps | `cycle` | 160/160 |
+| [Gross withdrawals](claims/tube-donor-reserve.md), tiny remainders and opposite flows | `debits products remainders counterflow` | 384/384 |
+| Pressure, changing volume and a local reaction in the same step | [`coupled`](#fr67-coupled) | 48/48 |
+| Two moving chambers, five edges and local conversions | [`paired`](#fr67-paired) | 48/48 |
+| Bench-scale numerical controls | [`host`](docs/CPU_REPLAYS.md#tube-bench) | 54/54 |
+| Sealed vessel and controls | [`sealed`](#fr67-sealed) | 12/12 |
+
+The first five rows total **852**. The two combined checks add **96**. The two bench sections add **66**. The last two use physical scales from the [observation file](checks/data/tube_observations.json). Their targets come from the discrete equations. Measurements of resistance, static compliance or net transfer alone leave [dynamic wall work](claims/tube-wall-work.md#biological-evidence) and [gross withdrawals](claims/tube-donor-reserve.md#biological-evidence) unresolved.
+
+<a id="fr67-sealed"></a>
+
+### Why the sealed vessel now passes
+
+The submitted version matched **8/12** sealed checks. It refused the 58.7 mL vessel at 1 s and at 9094.94701772928 s, both alone and with two rigid neighbors. At 1 s, rounding the static load of 320000/27 Pa widens the [residual bound](#tube-certificate) to 9.095 × 10⁻⁷ pL/s. The acceptance limit is 10⁻¹⁰ pL/s.
+
+[Summing the node balances](CellsProofs/Tissue/TubeSealed.lean) fixes the only wall's volume rate at the sum of injections when the component has no pressure port. If each injection vanishes, the pressure power identity also forces every discharge to vanish. The solver then uses a zero-width rate interval only if all reported pressures equal the correctly rounded load and every reported volume rate is zero. A driven component elsewhere can still flow. The pressure-port, second-wall, nonzero-injection and dry-wall controls keep their original decisions. All **914** originally passing cases still pass. On the combined host, 913 retained the same numerical readings. Choosing the smaller pressure offset moved the two-wall rates from ±0.3333333333333335 to ±0.3333333333333332 pL/s, both within tolerance of ±⅓. The Lean result assumes exact arithmetic. The host comparison checks the rounding decision separately.
+
+<a id="fr67-coupled"></a>
+
+### A reaction beside a moving wall
+
+A mixed chamber exchanges liquid with a 12 pL vessel for 0.5 s. Edge resistance 1/2 and midpoint wall resistance 1/4 in Pa s/pL give inflow q = −1, 0 or 1 pL/s at port pressure 1 + 3q/4 Pa. Each mobile layer ends with (12 + q/2)/2 pL. A stationary pool keeps its 2 pL reference volume. The [driver](checks/tube_network.py#L1339) reads the old concentrations. It varies the edge orientation, the sign convention for all three transfers and their order independently.
+
+The stationary pool starts with 8 amol, sends two 1.5 amol packets and receives 0.5 amol. It ends with 5.5 amol. The [reserve proof](CellsProofs/Tissue/TubeTransport.lean#L403) gives **3/8** as the minimum cap. A check of the net change alone would give 5/16. All 24 cases at 3/8 passed, and all 24 at the immediately smaller binary64 cap refused the gross debit with the input unchanged.
+
+For the accepted steps, **52 values per case** cover pressure, flow, work, heat, volumes, face and radial transfers, conversions from the initial amounts, port receipts, amounts and final concentrations. The comparison uses relative tolerance 2 × 10⁻¹³ and absolute tolerance 2 × 10⁻¹⁴ in each field's units, with exact checks on the cap and agreement of the two final vessel volumes. [Summing a group of pools](CellsProofs/Tissue/TubeTransport.lean#L384) cancels internal transfers. A species total can still change by conversion or through a port.
+
+<a id="fr67-paired"></a>
+
+### Two compliant chambers can move in opposite directions
+
+Two paths connect 4 Pa and 1 Pa ports. A cross tube couples their interior pressures. In the [two-wall check](checks/tube_network.py#L1468), both rest volumes change over 0.5 s. The [wall equations](CellsProofs/Tissue/TubeNetwork.lean#L228) give the following results for the two chambers.
+
+| Chamber | Pressure (Pa) | Storage rate (pL/s) | Initial → final volume (pL) | Stationary Y (amol) |
+| --- | ---: | ---: | ---: | ---: |
+| A | 3 | −0.5 | 16 → 15.75 | 4 → 5 |
+| B | 2 | +1.75 | 12 → 12.875 | 12 → 11.5 |
+
+The port work is 29/8 fJ. Liquid heat is 21/8 fJ and wall heat is 53/256 fJ. The check also scores active, exterior and rest-volume work separately. All **48** layouts matched **84 readings each** across 24 node labelings and two orientations of the five edges. Total X plus Y rose from 130 to 132.625 amol. The port supplied 3 amol and the outlet removed 0.375 amol. The local transfers change the two species totals and cancel in the combined amount.
+
+<a id="fr67-signed"></a>
+
+### Signed flow and energy at the limits of arithmetic
+
+Transferring 1 pL in 1 s between two 4 pL nodes must leave 3 and 5 pL. Negating an unsigned 8-bit input before conversion once left **259 and 5**. Taking the magnitude of the most negative signed integer also reversed transfers. The [signed checks](checks/tube_network.py#L1579) cover both directions and a draining port. All **48** combinations of integer width, flow direction or port, and layer layout now match exact integer balances. Before the kernel converted integers to binary64, none passed with overflow treated as an error. This conversion now happens before negation or taking the magnitude.
+
+An overflowing 2C could also erase ¼ fJ of initial wall energy and −¼ fJ of rest work together. The corrected host rejects that wall. The [host regression](../tests/unit/test_tube_network.py) checks a separate tiny displacement with representable energy ⅛ fJ, and an edge with heat rate 2⁻¹⁰⁰ fJ/s. In both cases the intermediate square rounds to zero before division. The kernel now computes the exceptional quotient with rational arithmetic.
+
+<a id="fr67-conditioning"></a>
+
+### A small amount error can dominate the final concentration
+
+Start with 1 amol in 1 pL, withdraw liquid for one second, and leave 2⁻ᵏ pL. A passive, mixed chamber should stay at **1 µM**. The host forms the ¾ and ¼ withdrawals separately in binary64. On the last two rows their sum is slightly smaller than the liquid withdrawal at 1 µM.
+
+| k | Default cap of 0.90 | Cap of 1 | Excess retained amount at cap 1 |
+| --- | --- | ---: | ---: |
+| 1, 3 | 1 µM | 1 µM | 0 |
+| 4, 20, 40, 51 | Refused | 1 µM | 0 |
+| 52 | Refused | 1.25 µM | 2⁻⁵⁴ amol |
+| 53 | Refused | 1.25 µM | 2⁻⁵⁵ amol |
+
+The [stress test](checks/tube_network.py#L1640) passes **14/16** decisions. All six expected refusals and all ten accepted packet balances match. Eight of the ten accepted concentrations meet the existing tolerance (relative 2 × 10⁻¹³, absolute 2 × 10⁻¹⁴ µM). The two misses at cap 1 remain in the [layer claim](claims/tube-layer-carriage.md#numerical-comparison). The default cap rejects both inputs. [Lean bounds the amplification](docs/EXAMPLES.md#tube-reserve-error) given separate amount, volume and final rounding errors.
+
+<details>
+<summary>Replay the 1,014 host cases from lean/</summary>
+
+Use the [CPU environment](docs/CPU_REPLAYS.md#environment) with the two FR-67 modules available. Each command prints the expected and actual readings or rejection. A failed comparison exits 1. A missing host exits 2.
+
+```bash
+(
+  set -e
+  for section in pressure solvability bridge pins walls endpoints loads \
+      carriage gradients pulse cycle debits products remainders counterflow coupled paired
+  do
+    "$cells_python" -B checks/tube_network.py "$section"
+  done
+  "$cells_python" -B checks/tube_bench.py host
+  "$cells_python" -B checks/tube_bench.py sealed
+)
+```
+
+</details>
+
+The [signed and near-dry commands](docs/CPU_REPLAYS.md#tube-limits) are separate so the concentration failure stays visible.
+
 <a id="d597-binding-inverse"></a>
 
 ## D597 loses the response to opposite ligand changes
@@ -157,7 +255,7 @@ The [pressure bound](docs/EXAMPLES.md#tube-certificate) encloses each wall rate 
 | Same, next binary64 step size above | Zero rate | Both accepted |
 | 58.9 mL control at 1 s | Zero rate | Both accepted |
 
-The [pressure discrepancy](CellsProofs/Tissue/TubeCertificate.lean#L136) at 58.7 mL is only 5/27 of a binary64 spacing. Its implied rate interval at 1 s extends 9.095 × 10⁻⁷ pL/s from zero, beyond the 10⁻¹⁰ pL/s limit. This explains all four conservative refusals. The pressure port, second wall, injection and depletion controls passed. The [other 54 controls](docs/CPU_REPLAYS.md#tube-bench) also passed, including the [decay-rate bounds](CellsProofs/Tissue/TubeDecay.lean#L74). All four FR-67 numerical comparisons remain open. D591 lacks both host modules.
+The [pressure discrepancy](CellsProofs/Tissue/TubeCertificate.lean#L136) at 58.7 mL is only 5/27 of a binary64 spacing. Its implied rate interval at 1 s extends 9.095 × 10⁻⁷ pL/s from zero, beyond the 10⁻¹⁰ pL/s limit. This explains all four conservative refusals. The pressure port, second wall, injection and depletion controls passed. The [other 54 controls](docs/CPU_REPLAYS.md#tube-bench) also passed, including the [decay-rate bounds](CellsProofs/Tissue/TubeDecay.lean#L74). D591 lacked both host modules. The [v1 replay](#fr67-sealed) revisits all twelve decisions.
 
 <a id="tube-observed"></a>
 
@@ -513,7 +611,7 @@ For separate, prescribed liquid volumes u and v moving in opposite directions, o
 
 The [development check](checks/tube_network.py#L1047) starts with two mixed 8 pL chambers and a half-volume withdrawal limit. At a = 1 and b = 4 amol/pL, sending 4 pL forward and 2 pL back moves **+2 pL and −4 amol**. Sending 4 pL each way moves **0 pL and −12 amol**. Increasing both 4 pL packets by one binary64 step leaves the net volume at zero but requires refusal even with no tracer present.
 
-All 36 accepted and 12 refused cases agreed with the gross withdrawals. The earlier 804 cases were unchanged. This tests the transport arithmetic on prescribed flows. The four FR-67 engine comparisons remain open until a published host is available. [Inputs and commands](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage)
+All 36 accepted and 12 refused cases agreed with the gross withdrawals. The earlier 804 cases were unchanged. This tests the transport arithmetic on prescribed flows. This development run preceded the [FR-67 v1 replay](#fr67-host). [Inputs and commands](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage)
 
 <a id="d585-gap"></a>
 
@@ -772,7 +870,7 @@ The [development host](docs/CPU_REPLAYS.md#checking-tube-flow-and-storage) match
 
 The last three totals round to x. Use packets x/2 and x/2 − t plus zero, t or 2t. For the first row use x/2 − 2t as the second packet and zero as the third. Each packet is exact at a step of 1/8 s. The two stocks are 1 and 2⁻¹⁰²⁰ amol, so the smaller tick is the least positive binary64 number. Each row covers all six orders, two stocks, two credit choices and both paths.
 
-[Lean](CellsProofs/Tissue/TubeTransport.lean#L216) gives an exact comparison and settlement rule. With a common positive denominator d for all inputs, compare the step numerator times the sum of outgoing rate numerators with the cap numerator times the old stock numerator. Keep the unrounded numerator through settlement, then divide by d². The earlier single-product and permutation checks repeated at 46/48 and 71/96. The [registered comparison](claims/tube-donor-reserve.md) stays open until there is a published engine to replay.
+[Lean](CellsProofs/Tissue/TubeTransport.lean#L216) gives an exact comparison and settlement rule. With a common positive denominator d for all inputs, compare the step numerator times the sum of outgoing rate numerators with the cap numerator times the old stock numerator. Keep the unrounded numerator through settlement, then divide by d². The earlier single-product and permutation checks repeated at 46/48 and 71/96. See the later [gross withdrawal check](#fr67-host) for the v1 result.
 
 <a id="d575-replay"></a>
 
@@ -1179,7 +1277,7 @@ All 13 pressure declarations passed the axiom check. The pressure proof establis
 
 [TubeNetwork](CellsProofs/Tissue/TubeNetwork.lean) applies the existing [face power identity](CellsProofs/Tissue/ReservoirFaceBalance.lean) to pressure and liquid flow. Two solutions with the same boundary conditions and monotone walls have identical discharges. Work on a changing rest volume uses the mean elastic pressure. [TubeTransport](CellsProofs/Tissue/TubeTransport.lean) integrates an assumed parabolic velocity profile over area and uses the old stocks to bound gross withdrawals. The 34 new theorems use only the standard Lean axioms.
 
-The [driver](checks/tube_network.py) separates ordinary inputs from boundary cases. The following are development checks for FR-67. Published engine comparisons remain open.
+The [driver](checks/tube_network.py) separates ordinary inputs from boundary cases. These development checks preceded the [FR-67 v1 replay](#fr67-host).
 
 | Section | Independent expectation |
 | --- | --- |

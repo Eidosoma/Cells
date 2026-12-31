@@ -38,6 +38,12 @@ The fitted decay rate is high and the fitted time constant is low. These bounds 
 
 **How much faster does a fine pattern fade?** [Periodic diffusion](../PROGRESS.md#d572-periodic-diffusion) predicts that halving the spacing divides the time to the same relative amplitude by four. [Two solution experiments](../PROGRESS.md#pattern-pitch) let us check that ratio without fitting a common diffusivity. In a [channel image with a missing edge](../PROGRESS.md#partial-channel-profiles), decay is easier to resolve than conservation of the mean. [Replay both calculations](CPU_REPLAYS.md#replaying-the-d572-checks)
 
+<a id="tube-reserve-error"></a>
+
+**Why does a reserve help concentration accuracy?** Suppose a passive mixture should end at concentration c. At reported amount x and positive volume w, the error before rounding the division is |x − cw|/w. If a withdrawal leaves 4t pL and the host reports 5t amol instead of 4t, the error stays at ¼ µM however small t gets. The [two simulated examples](../PROGRESS.md#fr67-conditioning) use t = 2⁻⁵⁴ or 2⁻⁵⁵.
+
+For initial volume v, a gross withdrawal up to fraction f and a nonnegative credit leave at least (1 − f)v in exact arithmetic. Let ε bound the amount error in amol, δ the volume error in pL and ρ the final rounding in µM. If δ < (1 − f)v, [the error in the readout](../CellsProofs/Tissue/TubeTransport.lean#L420) is at most ρ + (ε + |c|δ)/((1 − f)v − δ). This bound needs supplied error limits. It gives no guarantee at f = 1.
+
 <a id="tube-area-bounds"></a>
 
 **Does a forward center imply a forward core?** The two [half-area bands](../claims/tube-layer-carriage.md) meet at s = ½ in enclosed area s = (r/R)². A band mean is twice the integral of axial velocity over that half of s. One velocity at the center cannot determine that integral.

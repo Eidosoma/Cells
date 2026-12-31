@@ -762,6 +762,19 @@ For both `--trajectory` and `--formation`, omit `--binary64` to recover the hist
 
 ### Checking tube flow and storage
 
+For the complete [FR-67 v1 comparison](../PROGRESS.md#fr67-host), the replay block lists the original 852 cases, 96 combined cases and 66 bench controls. The host runs directly on CPU. Use `coupled` for a reaction beside a moving wall and `paired` for two moving chambers in a five-edge network.
+
+<a id="tube-limits"></a>
+
+#### Signed inputs and concentration after withdrawal
+
+```bash
+"$cells_python" -B checks/tube_network.py signed
+"$cells_python" -B checks/tube_network.py conditioning
+```
+
+The [signed cases](../PROGRESS.md#fr67-signed) use integer widths 8, 16, 32 and 64, each with the four combinations of mixed and layered nodes. Check the signed face amounts, volumes, port totals and each pool separately. The [concentration stress test](../PROGRESS.md#fr67-conditioning) deliberately includes an override of the normal withdrawal cap. Its two misses give exit 1 on v1. For each admitted row, `packet_balance` compares with the exactly summed rounded packets, while `uniform` checks the concentration against the passive reference.
+
 <a id="tube-bench"></a>
 
 #### Bench measurements and host controls

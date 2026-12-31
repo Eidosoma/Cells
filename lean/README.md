@@ -36,7 +36,13 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 
 The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates the distinction. At the tested dose, Lean gives a channel availability of 0.60. Near the smallest normal binary64 value, [compiled CPU JAX read 0.50 on D571](PROGRESS.md#d571-supply-read). [On D575](PROGRESS.md#d575-sensor), both CPU readings round to 0.60 and differ by one binary64 step. Each path matched the potassium transfer in its preloaded control. This closes the numerical comparison. The biological question remains open.
 
-These examples show what an independent reference can catch.
+#### Pressure, volume and transport in one step
+
+The [FR-67 CPU replay](PROGRESS.md#fr67-host) covers **1,014 checks** from a single tube to a [two-loop network with two moving walls](PROGRESS.md#fr67-paired). A [sealed vessel](PROGRESS.md#fr67-sealed) with one wall and no injections must keep its volume even when the static pressure rounds. In [48 coupled cases](PROGRESS.md#fr67-coupled), a stationary pool sends 3 amol and receives 0.5 amol. Its withdrawal limit depends on the full 3 amol. The [flow](claims/tube-pressure-flow.md), [wall](claims/tube-wall-work.md), [layer](claims/tube-layer-carriage.md) and [reserve](claims/tube-donor-reserve.md) claims separate these numerical checks from experimental evidence.
+
+The [48 signed-input checks](PROGRESS.md#fr67-signed) passed. The separate [near-dry test](PROGRESS.md#fr67-conditioning) exposed two concentration errors. Withdrawing nearly all the liquid at a cap of 1 left **1.25 µM** from a uniform 1 µM solution. The default cap of 0.90 refused both steps.
+
+#### Other comparisons against independent references
 
 - [Mixed reaction derivatives](PROGRESS.md#d597-mixed) reveal a cancellation error. The two log inputs contribute separately to the rate J. Squaring J couples them. At a log difference of 350, D596 lost one of the two mixed derivatives of J². D597 recovered both across all 13 inputs and four differentiation modes.
 - [Eight exact debits](docs/EXAMPLES.md#one-word-return) can leave 24 ticks when 32 should remain. On [D596](PROGRESS.md#d596-field), all 80 eight-port cases in the debit check followed the specified rounding order. Only 32 recovered the exact amount. A [separate control](docs/EXAMPLES.md#split-returns) retained each subtraction error and posted withdrawals first, recovering 22/22 stocks per CPU mode.
