@@ -4667,7 +4667,7 @@ def _be_1d_facilitated_monoprotic(
 
         du_raw = xp.where(done[..., None] | (~xp.isfinite(du_raw)), 0.0, du_raw)
         du_max = xp.max(xp.abs(du_raw), axis=-1, keepdims=True)
-        cap = xp.minimum(1.0, FACILITATED_STEP_CAP / xp.maximum(du_max, 1e-300))
+        cap = FACILITATED_STEP_CAP / xp.maximum(du_max, FACILITATED_STEP_CAP)
         du = cap * du_raw
 
         chosen = xp.zeros((b1, b2), dtype=xp.float64)
@@ -4916,7 +4916,7 @@ def _be_1d_immobile_general(
         du_raw = xp.moveaxis(du_bnl, -1, 0)  # [L, B, n]
         du_raw = xp.where(done[None, :, None] | (~xp.isfinite(du_raw)), 0.0, du_raw)
         du_max = xp.max(xp.abs(du_raw), axis=(0, 2))  # [B]
-        cap = xp.minimum(1.0, FACILITATED_STEP_CAP / xp.maximum(du_max, 1e-300))
+        cap = FACILITATED_STEP_CAP / xp.maximum(du_max, FACILITATED_STEP_CAP)
         du = cap[None, :, None] * du_raw
 
         chosen = xp.zeros((b_lines,), dtype=xp.float64)
@@ -8420,7 +8420,7 @@ def _be_1d_facilitated_monoprotic_increment(
 
         du_raw = xp.where(done[..., None] | (~xp.isfinite(du_raw)), 0.0, du_raw)
         du_max = xp.max(xp.abs(du_raw), axis=-1, keepdims=True)
-        cap = xp.minimum(1.0, FACILITATED_STEP_CAP / xp.maximum(du_max, 1e-300))
+        cap = FACILITATED_STEP_CAP / xp.maximum(du_max, FACILITATED_STEP_CAP)
         du = cap * du_raw
 
         chosen = xp.zeros((b1, b2), dtype=xp.float64)
@@ -8701,7 +8701,7 @@ def _be_1d_immobile_general_increment(
         du_raw = xp.moveaxis(du_bnl, -1, 0)
         du_raw = xp.where(done[None, :, None] | (~xp.isfinite(du_raw)), 0.0, du_raw)
         du_max = xp.max(xp.abs(du_raw), axis=(0, 2))
-        cap = xp.minimum(1.0, FACILITATED_STEP_CAP / xp.maximum(du_max, 1e-300))
+        cap = FACILITATED_STEP_CAP / xp.maximum(du_max, FACILITATED_STEP_CAP)
         du = cap[None, :, None] * du_raw
 
         chosen = xp.zeros((b_lines,), dtype=xp.float64)

@@ -196,6 +196,187 @@ def test_a_composite_of_another_inner_model_is_outside_the_trigger():
                         assert np.array_equal(jx_res[0], stk_d)
                         assert not jx_res[4].any()
 
+        # D600 facilitated Newton step-cap AD regression: verify 0-ULP forward identity and
+        # finite reverse-mode gradients (no 0 * inf = NaN and 0 non-finite VJP tape entries)
+        # with jacrev == jacfwd across all four facilitated/immobile total & increment solvers.
+        import math
+
+        from cells.laws.reactions import rapid_binding as rb
+
+        cap_c = cg.FACILITATED_STEP_CAP
+        cap_pts = np.array(
+            [0.0, 1e-310, 1e-300, 1e-200, 1e-154, 1e-15, 1.0, cap_c, np.nextafter(cap_c, np.inf),
+             10.0, 1e100, np.inf],
+            dtype=np.float64,
+        )
+        old_cap_np = np.minimum(1.0, cap_c / np.maximum(cap_pts, 1e-300))
+        new_cap_np = cap_c / np.maximum(cap_pts, cap_c)
+        assert np.array_equal(old_cap_np, new_cap_np)
+        assert np.array_equal(
+            np.asarray(jnp.minimum(1.0, cap_c / jnp.maximum(jnp.asarray(cap_pts), 1e-300))),
+            np.asarray(cap_c / jnp.maximum(jnp.asarray(cap_pts), cap_c)),
+        )
+        cap_grad_fn = jax.jit(
+            jax.grad(lambda du: jnp.sum((cap_c / jnp.maximum(jnp.max(jnp.abs(du)), cap_c)) * du))
+        )
+        for dv in (0.0, 1e-310, 1e-300, 1e-160, 1e-154, 1e-15, 1.0):
+            gdv = np.asarray(cap_grad_fn(jnp.array([dv, 0.0], dtype=jnp.float64)))
+            assert np.array_equal(gdv, np.array([1.0, 1.0], dtype=np.float64))
+
+        ln10 = math.log(10.0)
+        net_d600 = rb.network(
+            ("H", "Mg"),
+            (
+                (
+                    "ATP",
+                    (
+                        ("ATP", (), 0.0),
+                        ("HATP", (("H", 1),), 6.5 * ln10),
+                        ("MgATP", (("Mg", 1),), 4.0 * ln10),
+                    ),
+                    1000.0,
+                    (("H", 1e9), ("Mg", 1e8)),
+                ),
+            ),
+        )
+        _, cl_d600, cb_d600 = rb.connected_sets(np.ones((1, 1), dtype=bool), net_d600["counts"])
+        bp_g600 = cg.BufferedClosureParams(
+            is_general=True,
+            is_b4=np.asarray(False),
+            lig_idx=np.array([0, 1], dtype=np.int64),
+            bind_idx=np.array([2], dtype=np.int64),
+            unheld_idx=np.zeros((0,), dtype=np.int64),
+            k_mM=np.ones((1,), dtype=np.float64),
+            k_on=np.ones((1,), dtype=np.float64),
+            mu_base_prime=np.zeros((1,), dtype=np.float64),
+            counts=net_d600["counts"],
+            present=net_d600["present"],
+            log_beta=net_d600["log_beta"],
+            comp_l=cl_d600[:, :, 0],
+            comp_b=cb_d600[:, :, 0],
+            margin_vertices=net_d600["margin_vertices"],
+            step_matrix=net_d600["step_matrix"],
+            step_from=net_d600["step_from"],
+            step_ligand=net_d600["step_ligand"],
+            step_kon=net_d600["step_kon"],
+            conservation=net_d600["conservation"],
+        )
+        jbp_g600 = bp_g600._replace(
+            **{k: jnp.asarray(getattr(bp_g600, k)) for k in bp_g600._fields if k != "is_general"}
+        )
+        bc_d = cg.BC_DIRICHLET
+        af_d = cg.precompute_adi_axis(1, bc_d, bc_d, np.array([0.2]), 1.0, 1.0)
+        _, xbl_m, fbl_m, _ = cg.solve_buffered_equilibrium(
+            np.array([[0.5]]), np.array([[1.2]]), bp_d588, xp=np
+        )
+        _, xbh_m, fbh_m, _ = cg.solve_buffered_equilibrium(
+            np.array([[0.6]]), np.array([[1.1]]), bp_d588, xp=np
+        )
+        xbl_m, xbh_m = xbl_m[:, 0], xbh_m[:, 0]
+        fbl_m, fbh_m = fbl_m[:, :, 0], fbh_m[:, :, 0]
+        ctbl_m, ctbh_m = np.array([1.2]), np.array([1.1])
+        nb_m6 = np.array([0.5, 1.0], dtype=np.float64)
+        _, xbl_g, _, _ = cg.solve_buffered_equilibrium(
+            np.array([[0.7], [0.9]]), np.array([[1.9]]), bp_g600, xp=np
+        )
+        _, xbh_g, _, _ = cg.solve_buffered_equilibrium(
+            np.array([[0.9], [1.1]]), np.array([[1.9]]), bp_g600, xp=np
+        )
+        xbl_g, xbh_g = xbl_g[:, 0], xbh_g[:, 0]
+        rl_g6 = np.array([0.3, 0.2], dtype=np.float64)
+        nb_g6 = np.array([0.8, 1.0, 1.9], dtype=np.float64)
+
+        def _sol_mt(a, xs, fs, *, xp):
+            bp_u = bp_d588 if xp is np else jbp_d588
+            return cg._be_1d_facilitated_monoprotic(
+                a, xs, fs, xp.asarray(0.4), xp.asarray(af_d.r_int), bc_d, bc_d,
+                xp.asarray(xbl_m), xp.asarray(xbh_m), xp.asarray(fbl_m), xp.asarray(fbh_m),
+                xp.asarray(af_d.cp), xp.asarray(af_d.inv_d), xp.asarray(af_d.sm_z),
+                xp.asarray(af_d.sm_v0), xp.asarray(af_d.sm_vn), xp.asarray(af_d.sm_inv_denom),
+                xp.asarray(af_d.sub_neg), xp.asarray(ctbl_m), xp.asarray(ctbh_m),
+                bp_u.k_mM, v_vox, xp=xp,
+            )
+
+        def _sol_mi(d, xs, fs, *, xp):
+            bp_u = bp_d588 if xp is np else jbp_d588
+            return cg._be_1d_facilitated_monoprotic_increment(
+                d, xp.asarray(nb_m6), xs, fs, xp.asarray(0.4), xp.asarray(af_d.r_int), bc_d, bc_d,
+                xp.asarray(xbl_m), xp.asarray(xbh_m), xp.asarray(fbl_m), xp.asarray(fbh_m),
+                xp.asarray(af_d.cp), xp.asarray(af_d.inv_d), xp.asarray(af_d.sm_z),
+                xp.asarray(af_d.sm_v0), xp.asarray(af_d.sm_vn), xp.asarray(af_d.sm_inv_denom),
+                xp.asarray(af_d.sub_neg), xp.asarray(ctbl_m - nb_m6[1:]),
+                xp.asarray(ctbh_m - nb_m6[1:]), bp_u.k_mM, v_vox, xp=xp,
+            )
+
+        def _sol_gt(a, us, xs, fs, *, xp):
+            bp_u = bp_g600 if xp is np else jbp_g600
+            return cg._be_1d_immobile_general(
+                a, us, xs, fs, xp.asarray(rl_g6), bc_d, bc_d,
+                xp.asarray(xbl_g), xp.asarray(xbh_g), bp_u, v_vox, xp=xp,
+            )
+
+        def _sol_gi(d, us, xs, fs, *, xp):
+            bp_u = bp_g600 if xp is np else jbp_g600
+            return cg._be_1d_immobile_general_increment(
+                d, xp.asarray(nb_g6), us, xs, fs, xp.asarray(rl_g6), bc_d, bc_d,
+                xp.asarray(xbl_g), xp.asarray(xbh_g), bp_u, v_vox, xp=xp,
+            )
+
+        am_in, dm_in, aux_m6, ag_in, dg_in, aux_g6 = [], [], [], [], [], []
+        for hv, bv, l1v, l2v, bgv in ((0.3, 1.0, 0.6, 0.8, 1.8), (1e-4, 1.0, 1e-4, 1e-4, 1.8)):
+            am6 = np.array([[[[hv]]], [[[bv]]]], dtype=np.float64)
+            _, xsf, fsf, _ = cg.solve_buffered_equilibrium(
+                am6[0:1].reshape(1, 1), am6[1:2].reshape(1, 1), bp_d588, xp=np
+            )
+            am_in.append(am6)
+            dm_in.append(am6 - nb_m6[:, None, None, None])
+            aux_m6.append((xsf.reshape((1, 1, 1, 1)), fsf.reshape((1, 2, 1, 1, 1))))
+            ag6 = np.array([[[[l1v]]], [[[l2v]]], [[[bgv]]]], dtype=np.float64)
+            ugf, xgf, fgf, _ = cg.solve_buffered_equilibrium(
+                ag6[:2].reshape(2, 1), ag6[2:].reshape(1, 1), bp_g600, xp=np
+            )
+            ag_in.append(ag6)
+            dg_in.append(ag6 - nb_g6[:, None, None, None])
+            aux_g6.append(
+                (ugf.reshape((2, 1, 1, 1)), xgf.reshape((2, 1, 1, 1)), fgf.reshape((1, 3, 1, 1, 1)))
+            )
+
+        for sol_fn, prim_list, aux_list in (
+            (_sol_mt, am_in, aux_m6),
+            (_sol_mi, dm_in, aux_m6),
+            (_sol_gt, ag_in, aux_g6),
+            (_sol_gi, dg_in, aux_g6),
+        ):
+            def _check_sol(x, *aux, _fn=sol_fn):
+                def _sc(a):
+                    o = _fn(a, *aux, xp=jnp)
+                    return jnp.sum(o[0]) + jnp.sum(o[1]), (o[0], o[1], o[7])
+
+                _, vjp_f, aux_o = jax.vjp(_sc, x, has_aux=True)
+                (g_rev,) = vjp_f(jnp.asarray(1.0))
+                g_fwd = jax.jacfwd(lambda a: _sc(a)[0])(x)
+                flt = [
+                    z for z in jax.tree.leaves(vjp_f)
+                    if hasattr(z, "dtype") and jnp.issubdtype(z.dtype, jnp.floating)
+                ]
+                tape_bad = jnp.any(jnp.stack([jnp.any(~jnp.isfinite(z)) for z in flt]))
+                return aux_o, g_rev, g_fwd, tape_bad
+
+            j_check = jax.jit(_check_sol)
+            for x_np, aux_np in zip(prim_list, aux_list, strict=True):
+                np_o = sol_fn(x_np, *aux_np, xp=np)
+                aux_j, gr_j, gf_j, bad_j = j_check(
+                    jnp.asarray(x_np), *(jnp.asarray(z) for z in aux_np)
+                )
+                assert bool(np_o[7]) and bool(aux_j[2])
+                assert not bool(bad_j)
+                gr_n, gf_n = np.asarray(gr_j), np.asarray(gf_j)
+                assert np.all(np.isfinite(gr_n)) and np.all(np.isfinite(gf_n))
+                rel_g = float(np.max(np.abs(gr_n - gf_n)) / max(1.0, float(np.max(np.abs(gf_n)))))
+                assert rel_g < 1e-13
+                assert np.allclose(np.asarray(aux_j[0]), np_o[0], rtol=1e-14, atol=1e-14)
+                assert np.allclose(np.asarray(aux_j[1]), np_o[1], rtol=1e-14, atol=1e-14)
+
 
 @pytest.mark.parametrize("name", sorted(FREE))
 def test_the_legacy_solver_is_reproduced_explicitly(name):
