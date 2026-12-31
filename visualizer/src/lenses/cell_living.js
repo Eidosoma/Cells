@@ -26,6 +26,8 @@ export function livingAsked(search = globalThis.location?.search) {
   const words = new URLSearchParams(search || ""), word = Number(words.get("living")), shutter = words.get("shutter");
   return word > 0 ? { slower: word > 1 ? Math.max(word, SPEEDS.at(-1).slower) : SLOWER, shutter: shutter === null ? null : Math.max(0, Number(shutter) || 0) } : null;
 }
+/** Whether the page's canvas is to keep its picture, so that a living cell that is looked at from one place is drawn only where something moved (core/partly.js): `partly=0` in the address has all of it drawn each time. */
+export const keepsPicture = (search = globalThis.location?.search) => livingAsked(search) !== null && new URLSearchParams(search || "").get("partly") !== "0";
 /** The road's own mark between the cell and its molecules. */
 export const ORGANELLE = "organelle";
 /** How many times slower than in the cell time goes, seen from the cell's stop: a second is 200 microseconds in the cell in a window of 1440 by 900. Five times slower than at first (30 December 2026, the owner's choice of the two). */
@@ -686,6 +688,14 @@ export class Living {
 
   get speeds() {
     return SPEEDS;
+  }
+
+  /** What moves in the picture as it stands, for one that is drawn only there (core/partly.js); null where something else does too. `alone`: the view's own step changed nothing but this (cell.js, `update`). */
+  get movers() {
+    const { roaming, lens } = this;
+    if (!this.alone || !this.on || !roaming || roaming !== this.sets.get(lens.cells[lens.sizeMode]) || lens.finery?.shade?.due) return null;
+    const crowds = roaming.crowds.filter(({ zone }) => zone.fade > 0.01);
+    return crowds.every(({ things }) => things) ? [...new Set(crowds.flatMap(({ things }) => things))] : null;
   }
 
   /** What the page's switch says and does (the Scale card); null where there is nothing to switch. */

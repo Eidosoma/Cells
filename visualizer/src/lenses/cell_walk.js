@@ -381,6 +381,11 @@ export class Crowd {
     return true;
   }
 
+  /** The things of the scene it is drawn with. */
+  get things() {
+    return this.objects ?? [this.object];
+  }
+
   /** One that went by itself is among them again (`Alone`): where it is, if their room has a place for it there, else at its own first place, or another's. `own`: the same place in the frame they walk in, or null where that has none. */
   rejoin(k, own) {
     const { walkers } = this, { room, at, home, count } = walkers;

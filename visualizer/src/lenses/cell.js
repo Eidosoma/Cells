@@ -1477,6 +1477,7 @@ export class CellLens {
     if (!this.built) this.draw();
     this.active = true;
     this.living?.enter();
+    if (this.living) stage.names = () => this.living.movers;
     stage.scene.add(this.root);
     stage.sun.castShadow = false;
     stage.sun.position.set(55, 100, 80);
@@ -1645,6 +1646,7 @@ export class CellLens {
     this.active = false;
     this.stage.rig.scales = this.stage.rig.road = this.stage.rig.goal = null;
     this.living?.leave();
+    this.stage.names = null;
     this.stagePlayer.pause(); // a run's span on the strip does not play on behind another view
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);
@@ -1978,6 +1980,7 @@ export class CellLens {
   }
 
   update(dt, time, real = dt) {
+    if (this.living) this.living.alone = false;
     if (this.held?.stands()) return false;
     this.showNow?.();
     if (this.sizeAsked) this.settleSize();
@@ -2007,6 +2010,7 @@ export class CellLens {
       this.animate(this.clock, this.resting ?? 0.35); // nothing moves by itself: all of it stands, and the page rests
       return changed || flowing;
     }
+    if (this.living) this.living.alone = !changed && !flowing;
     this.clock += dt / 1000;
     // The cell's own tokens keep a clock of their own: it runs at rest, and holds while any flux shows or the picture
     // is a still one, so that nothing jumps when a part is chosen and they move on from where they stood.

@@ -13,6 +13,7 @@ import { GpuTimer } from "./gpu_timer.js";
 import { coverOf } from "./cover.js";
 import { asIf, LATER, PIECES_MS, shadersOf } from "./making.js";
 import { drawGuarded } from "./frame_guard.js";
+import { Partly } from "./partly.js";
 import { waits } from "./waits.js";
 
 /**
@@ -60,10 +61,11 @@ export function frameTimes(gap) {
 const inOrder = (a, b) => a.groupOrder - b.groupOrder || a.renderOrder - b.renderOrder || a.material.id - b.material.id || a.z - b.z || a.id - b.id;
 
 export class Stage {
-  constructor({ canvas, host }) {
+  /** `keeps`: the canvas keeps its picture, so that the next may be drawn partly (core/partly.js). That costs a copy of the canvas for each picture shown, so it is asked for only where a view may use it. */
+  constructor({ canvas, host, keeps = false }) {
     this.canvas = canvas;
     this.host = host;
-    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance" });
+    this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, powerPreference: "high-performance", preserveDrawingBuffer: keeps });
     this.renderer.setClearColor(0x000000, 0);
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.NoToneMapping;
@@ -121,6 +123,8 @@ export class Stage {
     this.quality.onChange(() => this.applyLook());
     this.finish = null; // the finishing passes (core/passes.js), made when first asked for
     this.patches = new ShadowPatches(this.renderer); // what one look tells of a lamp's shadow (core/shadow_patches.js)
+    this.names = null; // a view's own: gives the things that move in the picture shown, where nothing else does, or null (core/partly.js)
+    this.partly = keeps ? new Partly(this) : null;
     this.moving = false;
     this.look.onChange(() => this.applyLook());
     // A visitor may ask for less motion while the page is open: what the page says of the look follows.
@@ -147,6 +151,7 @@ export class Stage {
     // And what holds the page to Standard from then on (core/quality.js): a card that was lost once was asked for too much.
     this.onLost = () => {
       this.uncover();
+      this.partly?.forget();
       this.timer = this.making = null;
       this.aside.clear(); // whoever had it made begins anew once the card is back (`gone`)
       this.quality.lost();
@@ -228,18 +233,20 @@ export class Stage {
         for (const tick of this.listeners) animating = tick(dt, time, real) || animating;
       }
       // What moves for decoration only keeps no frame coming by itself: it moves while a view does.
-      if (animating && this.decoration.tick(dt)) this.numbers.time.value = this.decoration.time;
+      const ticks = animating && this.decoration.tick(dt), some = Boolean(this.partly?.may(animating));
+      if (ticks && !some) this.numbers.time.value = this.decoration.time; // in a picture drawn partly it stands: elsewhere on the canvas it stands too
       if (this.needsRender || animating) {
         // A frame drawn into a context just lost fails inside three.js; the frames go on, and the restore draws again (core/frame_guard.js).
         // While a new picture's shaders are made ready the old one's copy stands (fadeOver), and nothing is drawn under it.
-        if (!this.warming) drawGuarded(() => (this.timed ? this.timed() : this.draw()), () => this.renderer.getContext().isContextLost());
+        if (!this.warming) drawGuarded(() => (this.timed ? this.timed(some) : this.draw()), () => this.renderer.getContext().isContextLost());
         for (const callback of this.afterRender) callback();
         this.needsRender = false;
         // A device that cannot keep a moving picture smooth gives up part of the rich look. The look is told the
         // whole time since the frame before, not dt, which stops at a tenth of a second: it judges how slow.
         // Above Standard the quality level is judged first; only at Standard does the look give up effects of its own.
         // A frame that follows on some making of what the next picture needs says nothing of how this one moves.
-        if (animating && this.moving && !this.busy) (this.quality && this.level !== "standard" ? !this.look.held && !this.cover && this.quality.frame(gap) : this.look.frame(gap));
+        // One drawn partly says nothing of what a whole one takes, and that is what is drawn as soon as the eye moves.
+        if (animating && this.moving && !this.busy && !this.partial) (this.quality && this.level !== "standard" ? !this.look.held && !this.cover && this.quality.frame(gap) : this.look.frame(gap));
       }
       this.moving = animating;
       animating = this.watchLevel?.(gap) || animating;
@@ -256,27 +263,17 @@ export class Stage {
     }
   }
 
-  /** One picture: the scene as it always was drawn, with the finishing passes over it where a view asked for them. */
-  draw() {
+  /** One picture: the scene as it always was drawn, with the finishing passes over it where a view asked for them. `some`: it may be drawn into the last one, where something moved (core/partly.js). */
+  draw(some = false) {
     if (this.beforeDraw) for (const callback of this.beforeDraw) callback();
     this.patches?.update(this.scene, this.camera);
-    const finish = this.finish?.active ? this.finish : null;
-    if (!finish) {
-      this.renderer.render(this.scene, this.camera);
-      return;
-    }
-    // The counts of what was drawn are then of the whole frame, not of its last pass.
-    const info = this.renderer.info;
-    info.autoReset = false;
-    info.reset();
-    try {
-      finish.setSize(this.width, this.height);
-      finish.before(this.scene, this.camera);
-      this.renderer.render(this.scene, this.camera);
-      finish.after();
-    } finally {
-      info.autoReset = true; // also where a pass failed (a context lost within the frame)
-    }
+    const { partly } = this;
+    if (!partly) return drawWhole(this);
+    const as = partly.look();
+    this.partial = some && as && partly.time === this.numbers.time.value;
+    if (this.partial) return counted(this.renderer, () => partly.draw());
+    drawWhole(this);
+    partly.drawnWhole(as);
   }
 
   // ------------------------------------------------------------ the look at rest
@@ -584,15 +581,15 @@ export class Stage {
     };
   }
 
-  /** One picture, with the card's own time for it asked where that could show room to spare for Film. */
-  timed() {
-    const timer = this.quality.timing && this.level !== "standard" ? (this.timer ??= new GpuTimer(this.renderer.getContext())) : null;
+  /** One picture, with the card's own time for it asked where that could show room to spare for Film: of a whole one, which is what the level has to have room for. */
+  timed(some = false) {
+    const timer = !some && this.quality.timing && this.level !== "standard" ? (this.timer ??= new GpuTimer(this.renderer.getContext())) : null;
     if (timer) this.quality.timer = timer.available;
     const took = timer?.read();
     if (took) this.quality.drew(took);
     timer?.begin();
     try {
-      this.draw();
+      this.draw(some);
     } finally {
       timer?.end();
     }
@@ -818,10 +815,33 @@ export class Stage {
     this.uncover();
     this.motion.removeEventListener("change", this.onMotion);
     this.finish?.dispose();
+    this.partly?.dispose();
     this.patches.dispose();
     this.rig.dispose();
     this.renderer.dispose();
     this.renderer.forceContextLoss();
+  }
+}
+
+/** All of the picture. */
+function drawWhole({ renderer, scene, camera, finish, width, height }) {
+  if (!finish?.active) return renderer.render(scene, camera);
+  counted(renderer, () => {
+    finish.setSize(width, height);
+    finish.before(scene, camera);
+    renderer.render(scene, camera);
+    finish.after();
+  });
+}
+
+/** The counts of what `draw` draws are of the whole frame, not of its last pass. */
+function counted({ info }, draw) {
+  info.autoReset = false;
+  info.reset();
+  try {
+    draw();
+  } finally {
+    info.autoReset = true; // also where a pass failed (a context lost within the frame)
   }
 }
 

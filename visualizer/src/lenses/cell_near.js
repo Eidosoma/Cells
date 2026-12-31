@@ -176,6 +176,10 @@ class BallCrowd extends Crowd {
     return middle.z / one.z > 1 || Math.hypot(a - x * along, b - y * along) - uRound.value * iLook.getX(k) * near > 0.85 * hole;
   }
 
+  get things() {
+    return [this.balls.mesh];
+  }
+
   /** A little less than the ball that holds all of it. */
   half(k) {
     return 0.8 * this.balls.uniforms.uRound.value * this.balls.mesh.geometry.attributes.iLook.getX(k);
