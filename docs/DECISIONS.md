@@ -4420,6 +4420,22 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Landing gate (`/mnt/workspaces/Cells/stack-d601-lag-gram-facil-ad-20261231/out`):**
   - Lane A 2-head stack (`done = 0`, `GATE_JAX_CACHE=shared`): `prelock` `9/9` (`358 s`, `12583 == 12583` `+0` IDs), `crossrev` `11/11` sets identical (`156 s`), `tiers 1+2` `537/537` (`528` ran + `9` reused, `0` changed, `1347 s`), `G1` `113/113` worlds equal (`0` problems, `169 s`), privacy scan `0/0/0/0`.
 
+## D602: FR-67 v1 compliant tube network host kernels (`d4864f5df`), Lean proofs & pinned evidence (`469004bbc`), and user guide/docs (`898e394fd`) landed
+
+2026-12-31.
+
+- **Engine host kernels (`lean-fr67-converge-20261231`, `a18bfb5e1` → `d4864f5df` on D601 `dc9010c52`, `+10` pytest IDs `12583 → 12593`):**
+  - Integrates direct CPU host models `src/cells/models/tube_network.py` (Hagen–Poiseuille / Kirchhoff steady flow, implicit-midpoint compliant vessel/chamber mechanics, exact rational unshifted-load wall-rate certification, mechanical energy ledger) and `src/cells/models/tube_transport.py` (conserved two-layer core/rim upwind solute transport, mixed-chamber & stationary pools, typed 1:1 local `Transfer` reaction hooks, exact dyadic debit guard & `fsum` settlement, optional `replace_local` control), together with `tests/unit/test_tube_network.py` (`10` tests, `1.37 s` cold Tier 1 folded into `tests/test_tiers.json`) and `docs/TUBE_NETWORK.md`.
+  - Carries all three submitted FR-67 host commits (`97eba0c05..a21306798`) plus independent audit hardening (`063f4db69`: dict-order-invariant `_fsum` wall energy ledger, `np.errstate` + strictly positive diagonal pivot checks in `sparse_cholesky`, strict `bool`/`Pool`/`inlet`/`species` validation, `ZeroDivisionError`/`OverflowError` → `ValueError` guards, label-invariant wall component shift, `np.float32`/`Fraction` boundary support), static one-wall component certification (`a8542cd94`), and signed NumPy/quadratic-energy scalar-limit fixes (`a18bfb5e1`: float promotion before negation/abs preventing unsigned wraparound, `2C` overflow guard, `_square_over` rational fallback for underflowing/overflowing quadratic terms).
+  - Direct CPU scope only; zero organism-specific chemistry or data, zero new registry IDs; structural remodelling, world adapters, and accelerators remain deferred.
+- **Lean proofs, pinned evidence & user guide (`469004bbc` and `898e394fd`):**
+  - `lean-fr67-v1-evidence-20261231` (`469004bbc`): adds `lean/CellsProofs/Tissue/TubeSealed.lean`, updates `TubeNetwork.lean`, `TubeTransport.lean`, `lean/checks/tube_network.py`, and pins all four FR-67 claims (`tube-pressure-flow.md`, `tube-wall-work.md`, `tube-layer-carriage.md`, `tube-donor-reserve.md`; `112` FR-67 theorems total), retaining the known optional `cap = 1.0` near-dry concentration boundary (`1.25 µM` vs exact `1 µM` on two nearly dry steps that the default `0.90` cap refuses) visibly in the register.
+  - `fr67-v1-guide-20261231` (`898e394fd`): updates `docs/TUBE_NETWORK.md`, `docs/FEATURE_REQUESTS.md`, `docs/CURRENT_PLAN.md`, `docs/README.md`, and `README.md` to document FR-67 v1 CPU scope, acceptance checks, and deferred structural remodelling.
+- **Independent acceptance & landing gates (`/mnt/workspaces/Cells/lean-fr67-v1-20261231`):**
+  - Independent acceptance (`REPORT.md`, `ENGINE_ACCEPTANCE.md`, `independent-signed/REVIEW.md`): **`APPROVE`** (`1,014/1,014` CPU host cases, `165` focused tests, `48/48` signed & `14/16` conditioning limit checks, `58/58` targeted numerical/type guards, `24/24` planted failures caught).
+  - All three gates passed **`done = 0`** with `538/538` tier files unchanged (`0` changed outcomes) and privacy **`0/0/0/0`**: engine Lane B stack (`11/11` `crossrev`, `538/538` tiers, `113/113` bitwise G1), Lean exact-tip `lean-ready.sh == GO` (`469004bbc`), and guide gate (`898e394fd`, `300 s` cap).
+
+
 
 
 
