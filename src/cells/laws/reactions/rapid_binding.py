@@ -724,6 +724,77 @@ def _spd_solve_checked(hess, rhs, *, xp):
     return xp.stack(out), ill
 
 
+def _spd_ill(mat, *, xp):
+    """[...] boolean marking nodes where symmetric matrix mat [n, n, ...] fails Cholesky
+    conditioning (non-finite or Schur pivot <= _CHOL_ILL_COND * |mat[i, i]|)."""
+    n = mat.shape[0]
+    low = [[None] * n for _ in range(n)]
+    ill = xp.zeros(mat.shape[2:], dtype=bool)
+    for i in range(n):
+        for j in range(i + 1):
+            s = mat[i, j]
+            for k in range(j):
+                s = s - low[i][k] * low[j][k]
+            if i == j:
+                diag_abs = xp.abs(mat[i, i])
+                ill = ill | ~xp.isfinite(s) | (s <= _CHOL_ILL_COND * diag_abs)
+                floor = _EPS64 * diag_abs
+                s = xp.where(xp.isfinite(s) & (floor > 0.0) & (s <= floor), floor, s)
+                pos_s = s > 0.0
+                low[i][j] = xp.where(pos_s, xp.sqrt(xp.where(pos_s, s, 1.0)), 0.0)
+            else:
+                pos_j = low[j][j] > 0.0
+                low[i][j] = xp.where(pos_j, s / xp.where(pos_j, low[j][j], 1.0), 0.0)
+    return ill
+
+
+def _reduce_conservation(conservation, conc, *, xp):
+    """Concentration-ordered exact row reduction of conservation M [R, S] -> M_tilde [R, S, ...],
+    applied before multiplying by conc so dominant species cancel out of later rows of the
+    conservation Gram matrix M_tilde diag(c) M_tilde^T (Lean BindingInverse)."""
+    rows, n_s = conservation.shape
+    tail = conc.shape[1:]
+    shape = (1,) * len(tail)
+    c_raw = _stop_grad(conc, xp)
+    c_val = xp.where(xp.isfinite(c_raw) & (c_raw > 0.0), c_raw, 0.0)
+    m_rows = [
+        xp.broadcast_to(conservation[r].reshape((n_s,) + shape), (n_s,) + tail) for r in range(rows)
+    ]
+    for step in range(rows - 1):
+        rem = rows - step
+        sq_sum = sum(m_rows[step + off] * m_rows[step + off] for off in range(rem))
+        col_energy = c_val * sq_sum
+        best_s = xp.argmax(col_energy, axis=0)
+        pick_s = (xp.arange(n_s).reshape((n_s,) + shape) == best_s[None]).astype(c_val.dtype)
+        best_e = xp.einsum("s...,s...->...", pick_s, col_energy)
+        vals = [xp.einsum("s...,s...->...", pick_s, m_rows[step + off]) for off in range(rem)]
+        scores = xp.stack(
+            [xp.where(xp.abs(v) > 0.0, xp.abs(v), xp.inf) for v in vals], axis=0
+        )
+        piv_off = xp.argmin(scores, axis=0)
+        piv_row = sum(
+            xp.where((piv_off == off)[None], m_rows[step + off], 0.0) for off in range(rem)
+        )
+        piv_val = sum(xp.where(piv_off == off, vals[off], 0.0) for off in range(rem))
+        active = (best_e > 0.0) & (xp.abs(piv_val) > 0.0)
+        new_rows = list(m_rows)
+        new_rows[step] = xp.where(active[None], piv_row, m_rows[step])
+        for off in range(1, rem):
+            row_o = xp.where((piv_off == off)[None], m_rows[step], m_rows[step + off])
+            val_o = xp.where(piv_off == off, vals[0], vals[off])
+            cand = piv_val[None] * row_o - val_o[None] * piv_row
+            rmax = xp.max(xp.abs(cand), axis=0)
+            need_s = (rmax > 0.0) & xp.isfinite(rmax)
+            pow2 = xp.exp2(-xp.floor(xp.log2(xp.where(need_s, rmax, 1.0))))
+            cand = xp.where(need_s[None], cand * pow2[None], cand)
+            do_el = active & (val_o != 0.0) & (rmax > 0.0) & xp.all(xp.isfinite(cand), axis=0)
+            new_rows[step + off] = xp.where(
+                active[None], xp.where(do_el[None], cand, row_o), m_rows[step + off]
+            )
+        m_rows = new_rows
+    return xp.stack(m_rows, axis=0)
+
+
 def _safe_total_b(base_free, log_p, member, *, xp):
     """Reconstruct T_B = base_free * exp(log_p) without 0 * inf = NaN or XLA subnormal flush."""
     if xp is np:
@@ -1432,15 +1503,16 @@ def lag_first_order(u, forms, total_binder, drive_ligand, drive_binder, log_beta
     )
     hess = _hessian(u, total_binder, log_beta, counts, present, held, compensated=False, xp=xp)
     du, ill = _spd_solve_checked(hess, drive_free, xp=xp)
+    shift = xp.einsum("bfl,l...->bf...", counts, du) - xp.einsum("bl...,l...->b...", mean, du)[:, None]
     if lig >= 2:
         eye_l = xp.eye(lig, dtype=u.dtype).reshape((lig, lig) + (1,) * len(tail))
 
         def congruent_du(args):
-            u_in, tb_in, p_in, du0 = args
+            u_in, tb_in, p_in, du0, sh0 = args
             x_h = xp.where(held, xp.exp(u_in), 0.0)
             basis = _congruence_basis(x_h, tb_in, p_in, counts, present, held, xp=xp)
             n_tilde = xp.einsum("bfl,lj...->bfj...", counts, basis)
-            mean_z, cov_z, _ = _moments_general(p_in, n_tilde, xp=xp)
+            mean_z, cov_z, anc = _moments_general(p_in, n_tilde, xp=xp)
             x_hess = xp.einsum("li...,l...,lj...->ij...", basis, x_h, basis)
             b_hess = xp.einsum("b...,blm...->lm...", tb_in, cov_z)
             col_held = xp.einsum("l...,lj...->j...", held.astype(u_in.dtype), xp.abs(basis)) > 0.0
@@ -1454,20 +1526,26 @@ def lag_first_order(u, forms, total_binder, drive_ligand, drive_binder, log_beta
             )
             dz = xp.where(col_held, _spd_solve_checked(hess_z, rhs_z, xp=xp)[0], 0.0)
             du_c = xp.where(held, xp.einsum("lj...,j...->l...", basis, dz), 0.0)
-            return xp.where(ill[None], du_c, du0)
+            center_z = xp.einsum("bf...,bfj...->bj...", anc.astype(p_in.dtype), n_tilde)
+            dc_z = n_tilde - center_z[:, None]
+            dmean_z = xp.einsum("bf...,bfj...->bj...", p_in, dc_z)
+            sh_c = xp.einsum("bfj...,j...->bf...", dc_z - dmean_z[:, None], dz)
+            return xp.where(ill[None], du_c, du0), xp.where(ill[None, None], sh_c, sh0)
 
         if xp is np:
             if bool(np.any(ill)):
-                du = congruent_du((u, total_binder, p, du))
+                du, shift = congruent_du((u, total_binder, p, du, shift))
         else:
             import jax
 
-            du = jax.lax.cond(
-                xp.any(ill), congruent_du, lambda args: args[3], (u, total_binder, p, du)
+            du, shift = jax.lax.cond(
+                xp.any(ill),
+                congruent_du,
+                lambda args: (args[3], args[4]),
+                (u, total_binder, p, du, shift),
             )
     positive = total_binder > 0
     rel = xp.where(positive, drive_binder / xp.where(positive, total_binder, 1.0), 0.0)
-    shift = xp.einsum("bfl,l...->bf...", counts, du) - xp.einsum("bl...,l...->b...", mean, du)[:, None]
     dform = forms * (shift + rel[:, None])
     drift = xp.concatenate((x * du, dform.reshape((nb * nf,) + tail)), axis=0)
     base = xp.concatenate((drive_binder[:, None], xp.zeros((nb, nf - 1) + tail)), axis=1)
@@ -1491,8 +1569,40 @@ def lag_first_order(u, forms, total_binder, drive_ligand, drive_binder, log_beta
     used = xp.any(weighted != 0, axis=1)
     eye_r = xp.eye(rows).reshape((rows, rows) + (1,) * len(tail))
     gram = xp.where(used[:, None] & used[None, :], gram, eye_r)
-    lam = _dense_solve(gram, -xp.einsum("rs...,s...->r...", weighted, y0), xp=xp)
-    y = y0 + xp.einsum("rs,r...->s...", conservation, lam)
+    rhs_g = -xp.einsum("rs...,s...->r...", weighted, y0)
+    ill_g = _spd_ill(gram, xp=xp)
+
+    def reduced_gram_y(args):
+        conc_in, y0_in, y_std = args
+        m_t = _reduce_conservation(conservation, conc_in, xp=xp)
+        w_t = m_t * conc_in[None]
+        g_t = xp.einsum("rs...,ts...->rt...", w_t, m_t)
+        used_t = xp.any(w_t != 0, axis=1)
+        g_t = xp.where(used_t[:, None] & used_t[None, :], g_t, eye_r)
+        rhs_t = xp.where(used_t, -xp.einsum("rs...,s...->r...", w_t, y0_in), 0.0)
+        lam_t, _ = _spd_solve_checked(g_t, rhs_t, xp=xp)
+        y_t = y0_in + xp.einsum("rs...,r...->s...", m_t, lam_t)
+        return xp.where(ill_g[None], y_t, y_std)
+
+    if xp is np:
+        if not bool(np.any(ill_g)):
+            lam = _dense_solve(gram, rhs_g, xp=np)
+            y = y0 + np.einsum("rs,r...->s...", conservation, lam)
+        else:
+            if bool(np.all(ill_g)):
+                y_std = y0
+            else:
+                gram_safe = np.where(ill_g[None, None], eye_r, gram)
+                lam = _dense_solve(gram_safe, np.where(ill_g[None], 0.0, rhs_g), xp=np)
+                y_std = y0 + np.einsum("rs,r...->s...", conservation, lam)
+            y = reduced_gram_y((conc, y0, y_std))
+    else:
+        import jax
+
+        gram_safe = xp.where(ill_g[None, None], eye_r, gram)
+        lam = _dense_solve(gram_safe, xp.where(ill_g[None], 0.0, rhs_g), xp=xp)
+        y_std = y0 + xp.einsum("rs,r...->s...", conservation, lam)
+        y = jax.lax.cond(xp.any(ill_g), reduced_gram_y, lambda args: args[2], (conc, y0, y_std))
     return xp.where(held, y[:lig], 0.0)
 
 

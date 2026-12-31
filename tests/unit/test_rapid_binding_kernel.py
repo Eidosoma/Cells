@@ -965,6 +965,197 @@ def test_the_envelope_reduces_to_b4_and_its_plants_are_caught():
     tolerance = 2 * ref["first_order_floor_rel"] * np.abs(expected)
     assert np.any(np.abs(swapped[:, 0] - expected) > tolerance)
 
+    # D600: concentration-ordered conservation row reduction keeps lag_first_order accurate when
+    # the raw Gram matrix M diag(c) M^T loses rank (symmetric s=80/100/120, asymmetric (80,90),
+    # 3-ligand, 2-binder, n=2 stoichiometry BX2, rest t=0, and buffered_voxel_lag_check).
+    from decimal import Decimal, localcontext
+
+    from cells.numerics import continuum_grid as cg
+
+    def _decimal_lag_ref(u_v, forms_a, tb_v, dl_v, net_d):
+        with localcontext() as ctx:
+            ctx.prec = 90
+            df = lambda v: Decimal.from_float(float(v))  # noqa: E731
+            nl_d, (nb_d, nf_d) = len(u_v), forms_a.shape
+            xv = [df(v).exp() for v in u_v]
+            cv = xv + [df(forms_a[b, f]) for b in range(nb_d) for f in range(nf_d)]
+            ns_d = len(cv)
+            sm = net_d["step_matrix"]
+            lp = [[Decimal(0)] * ns_d for _ in range(ns_d)]
+            for r_i in range(sm.shape[1]):
+                fl = df(net_d["step_kon"][r_i]) * cv[int(net_d["step_ligand"][r_i])] * cv[
+                    int(net_d["step_from"][r_i])
+                ]
+                for s_i in range(ns_d):
+                    if sm[s_i, r_i] != 0:
+                        for t_i in range(ns_d):
+                            if sm[t_i, r_i] != 0:
+                                lp[s_i][t_i] += df(sm[s_i, r_i]) * fl * df(sm[t_i, r_i])
+            hm = [[xv[i] if i == j else Decimal(0) for j in range(nl_d)] for i in range(nl_d)]
+            ms = []
+            for b in range(nb_d):
+                fi = [f for f in range(nf_d) if net_d["present"][b, f]]
+                sc = [
+                    df(net_d["log_beta"][b, f])
+                    + sum(df(net_d["counts"][b, f, j]) * df(u_v[j]) for j in range(nl_d))
+                    for f in fi
+                ]
+                ma = max(sc)
+                ws = [(a_i - ma).exp() for a_i in sc]
+                zs = sum(ws)
+                pb = [Decimal(0)] * nf_d
+                for f, w_i in zip(fi, ws, strict=True):
+                    pb[f] = w_i / zs
+                mb = [sum(pb[f] * df(net_d["counts"][b, f, j]) for f in fi) for j in range(nl_d)]
+                ms.append(mb)
+                for i in range(nl_d):
+                    for j in range(nl_d):
+                        hm[i][j] += df(tb_v[b]) * sum(
+                            pb[f]
+                            * (df(net_d["counts"][b, f, i]) - mb[i])
+                            * (df(net_d["counts"][b, f, j]) - mb[j])
+                            for f in fi
+                        )
+
+            def _solve_d(mat, rhs_v):
+                sz = len(rhs_v)
+                aug = [mat[i][:] + [rhs_v[i]] for i in range(sz)]
+                for col in range(sz):
+                    piv = max(range(col, sz), key=lambda r_i: abs(aug[r_i][col]))
+                    aug[col], aug[piv] = aug[piv], aug[col]
+                    pv = aug[col][col]
+                    for j in range(col, sz + 1):
+                        aug[col][j] /= pv
+                    for r_i in range(sz):
+                        if r_i != col:
+                            fac = aug[r_i][col]
+                            for j in range(col, sz + 1):
+                                aug[r_i][j] -= fac * aug[col][j]
+                return [aug[i][sz] for i in range(sz)]
+
+            du_d = _solve_d(hm, [df(v) for v in dl_v])
+            dr_d = [xv[j] * du_d[j] for j in range(nl_d)]
+            for b in range(nb_d):
+                for f in range(nf_d):
+                    sh = sum(
+                        (df(net_d["counts"][b, f, j]) - ms[b][j]) * du_d[j] for j in range(nl_d)
+                    )
+                    dr_d.append(df(forms_a[b, f]) * sh)
+            dv_d = [df(v) for v in dl_v] + [Decimal(0)] * (ns_d - nl_d)
+            rh_d = [dv_d[s_i] - dr_d[s_i] for s_i in range(ns_d)]
+            mc = net_d["conservation"]
+            nr_d = mc.shape[0]
+            al_d = sum(lp[s_i][s_i] for s_i in range(ns_d)) / Decimal(ns_d)
+            sy_d = [
+                [
+                    lp[s_i][t_i]
+                    + al_d * sum(df(mc[r_i, s_i]) * df(mc[r_i, t_i]) for r_i in range(nr_d))
+                    for t_i in range(ns_d)
+                ]
+                for s_i in range(ns_d)
+            ]
+            y0_d = _solve_d(sy_d, rh_d)
+            gm_d = [
+                [
+                    sum(df(mc[r_i, s_i]) * cv[s_i] * df(mc[t_i, s_i]) for s_i in range(ns_d))
+                    for t_i in range(nr_d)
+                ]
+                for r_i in range(nr_d)
+            ]
+            rg_d = [
+                -sum(df(mc[r_i, s_i]) * cv[s_i] * y0_d[s_i] for s_i in range(ns_d))
+                for r_i in range(nr_d)
+            ]
+            lm_d = _solve_d(gm_d, rg_d)
+            return np.array([
+                float(y0_d[j] + sum(df(mc[r_i, j]) * lm_d[r_i] for r_i in range(nr_d)))
+                for j in range(nl_d)
+            ])
+
+    lag_cases = [
+        ("sym80", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 80.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         np.array([[0.5], [0.5]]), np.array([[1.0]]), np.array([[2.0**-116], [-2.0**-116]]), 1e-13),
+        ("sym100", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 100.0), ("BY", (("Y", 1),), 100.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         np.array([[0.5], [0.5]]), np.array([[1.0]]), np.array([[2.0**-145], [-2.0**-145]]), 1e-13),
+        ("sym120", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 120.0), ("BY", (("Y", 1),), 120.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         np.array([[0.5], [0.5]]), np.array([[1.0]]), np.array([[2.0**-175], [-2.0**-175]]), 1e-13),
+        ("sym80_common", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 80.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         np.array([[0.5], [0.5]]), np.array([[1.0]]), np.array([[2.0**-116], [2.0**-116]]), 1e-12),
+        ("asym_80_90", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 90.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         np.array([[0.5], [0.5]]), np.array([[1.0]]), np.array([[2.0**-120], [-2.0**-120]]), 1e-10),
+        ("3lig80", ("X", "Y", "Z"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 80.0),
+                 ("BZ", (("Z", 1),), 80.0)), 1.0, (("X", 1.0), ("Y", 1.0), ("Z", 1.0))),),
+         np.array([[1 / 3], [1 / 3], [1 / 3]]), np.array([[1.0]]),
+         np.array([[2.0**-116], [-2.0**-116], [0.0]]), 1e-13),
+        ("2lig_2bind80", ("X", "Y"),
+         (("B1", (("B1", (), 0.0), ("B1X", (("X", 1),), 80.0), ("B1Y", (("Y", 1),), 80.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),
+          ("B2", (("B2", (), 0.0), ("B2X", (("X", 1),), 80.0), ("B2Y", (("Y", 1),), 80.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0)))),
+         np.array([[1.0], [1.0]]), np.array([[1.0], [1.0]]),
+         np.array([[2.0**-116], [-2.0**-116]]), 1e-13),
+        ("n2_bx2", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 40.0), ("BX2", (("X", 2),), 80.0),
+                 ("BY", (("Y", 1),), 40.0)), 1.0, (("X", 1.0), ("Y", 1.0))),),
+         np.array([[1.0], [0.5]]), np.array([[1.0]]), np.array([[2.0**-75], [-2.0**-75]]), 1e-9),
+    ]
+    for lbl, ligs, bspecs, tl_c, tb_c, dl_c, tol_c in lag_cases:
+        nc = kernel.network(ligs, bspecs)
+        hc, clc, cbc = masks(nc, 1)
+        uc, okc = kernel.free_ligands(
+            tl_c, tb_c, nc["log_beta"], nc["counts"], nc["present"], hc, clc, cbc,
+            vertices=nc["margin_vertices"], xp=np,
+        )
+        assert bool(okc[0]), lbl
+        _, fc = kernel.speciation(uc, tb_c, nc["log_beta"], nc["counts"], nc["present"], xp=np)
+        db_z = np.zeros_like(tb_c)
+        lg_got = kernel.lag_first_order(
+            uc, fc, tb_c, dl_c, db_z, nc["log_beta"], nc["counts"], nc["present"], hc,
+            nc["step_matrix"], nc["step_from"], nc["step_ligand"], nc["step_kon"],
+            nc["conservation"], xp=np,
+        )[:, 0]
+        lg_ref = _decimal_lag_ref(uc[:, 0], fc[:, :, 0], tb_c[:, 0], dl_c[:, 0], nc)
+        assert np.max(np.abs(lg_got - lg_ref)) <= tol_c * float(np.max(np.abs(lg_ref))), lbl
+        if lbl == "sym80":
+            lg_zero = kernel.lag_first_order(
+                uc, fc, tb_c, np.zeros_like(dl_c), db_z, nc["log_beta"], nc["counts"],
+                nc["present"], hc, nc["step_matrix"], nc["step_from"], nc["step_ligand"],
+                nc["step_kon"], nc["conservation"], xp=np,
+            )
+            assert np.array_equal(lg_zero, np.zeros_like(lg_zero))
+            bp80 = cg.BufferedClosureParams(
+                is_general=True, is_b4=np.asarray(False), lig_idx=np.array([0, 1], dtype=np.int64),
+                bind_idx=np.array([2], dtype=np.int64), unheld_idx=np.zeros((0,), dtype=np.int64),
+                k_mM=np.ones((1,)), k_on=np.ones((1,)), mu_base_prime=np.zeros((1,)),
+                counts=nc["counts"], present=nc["present"], log_beta=nc["log_beta"],
+                comp_l=clc[:, :, 0], comp_b=cbc[:, :, 0], margin_vertices=nc["margin_vertices"],
+                step_matrix=nc["step_matrix"], step_from=nc["step_from"],
+                step_ligand=nc["step_ligand"], step_kon=nc["step_kon"],
+                conservation=nc["conservation"],
+            )
+            g80 = np.array([0.5, 0.5, 1.0], dtype=np.float64).reshape((3, 1, 1, 1))
+            for t_v, exp_px, exp_ok in (
+                (0.0, 0.0, True), (2.0**-126, 0.0005657094, True), (2.0**-125, 0.0011314188, False)
+            ):
+                r80 = np.array([t_v, -t_v, 0.0], dtype=np.float64).reshape((3, 1, 1, 1))
+                px_v, ok_v = cg.buffered_voxel_lag_check(g80, r80, 1.0, bp80, xp=np)
+                assert bool(ok_v) is exp_ok
+                if exp_px == 0.0:
+                    assert float(px_v) == 0.0
+                else:
+                    assert abs(float(px_v) / exp_px - 1.0) < 1e-6
+
 
 def test_the_fixed_iteration_count_converges_and_too_few_do_not():
     rng = np.random.default_rng(1118)
@@ -1272,6 +1463,69 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
         )(u_800_j)
     )
     assert np.all(np.isfinite(jr_800))
+
+    # D600 compiled JAX parity: row-reduced conservation Gram in lag_first_order (rest t=0,
+    # opposite drive, mixed ill/well-conditioned batch) + buffered_voxel_lag_check.
+    from cells.numerics import continuum_grid as cg
+
+    f80 = (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 80.0))
+    net80 = kernel.network(("X", "Y"), (("B", f80, 1.0, (("X", 1.0), ("Y", 1.0))),))
+    h80, cl80, cb80 = masks(net80, 2)
+    u80_m, ok80_m = kernel.free_ligands(
+        np.array([[1.5, 0.5], [1.5, 0.5]]), np.ones((1, 2)), net80["log_beta"], net80["counts"],
+        net80["present"], h80, cl80, cb80, vertices=net80["margin_vertices"], xp=np,
+    )
+    assert ok80_m.all()
+    _, f80_m = kernel.speciation(
+        u80_m, np.ones((1, 2)), net80["log_beta"], net80["counts"], net80["present"], xp=np
+    )
+    j80_static = [
+        jnp.asarray(a)
+        for a in (
+            u80_m, f80_m, np.ones((1, 2)), np.zeros((1, 2)), net80["log_beta"], net80["counts"],
+            net80["present"], h80, net80["step_matrix"], net80["step_from"], net80["step_ligand"],
+            net80["step_kon"], net80["conservation"],
+        )
+    ]
+
+    @jax.jit
+    def lag80_j(dl_a):
+        return kernel.lag_first_order(
+            j80_static[0], j80_static[1], j80_static[2], dl_a, j80_static[3], *j80_static[4:],
+            xp=jnp,
+        )
+
+    for dl_case in (np.zeros((2, 2)), np.array([[1e-3, 2.0**-116], [-1e-3, -2.0**-116]])):
+        got_h = kernel.lag_first_order(
+            u80_m, f80_m, np.ones((1, 2)), dl_case, np.zeros((1, 2)), net80["log_beta"],
+            net80["counts"], net80["present"], h80, net80["step_matrix"], net80["step_from"],
+            net80["step_ligand"], net80["step_kon"], net80["conservation"], xp=np,
+        )
+        got_j = np.asarray(lag80_j(jnp.asarray(dl_case)))
+        assert np.all(np.isfinite(got_j)) and np.allclose(got_j, got_h, rtol=1e-13, atol=0.0)
+    bp80_j = cg.BufferedClosureParams(
+        is_general=True, is_b4=jnp.asarray(False), lig_idx=jnp.array([0, 1], dtype=jnp.int64),
+        bind_idx=jnp.array([2], dtype=jnp.int64), unheld_idx=jnp.zeros((0,), dtype=jnp.int64),
+        k_mM=jnp.ones((1,)), k_on=jnp.ones((1,)), mu_base_prime=jnp.zeros((1,)),
+        counts=jnp.asarray(net80["counts"]), present=jnp.asarray(net80["present"]),
+        log_beta=jnp.asarray(net80["log_beta"]), comp_l=jnp.asarray(cl80[:, :, 0]),
+        comp_b=jnp.asarray(cb80[:, :, 0]), margin_vertices=jnp.asarray(net80["margin_vertices"]),
+        step_matrix=jnp.asarray(net80["step_matrix"]), step_from=jnp.asarray(net80["step_from"]),
+        step_ligand=jnp.asarray(net80["step_ligand"]), step_kon=jnp.asarray(net80["step_kon"]),
+        conservation=jnp.asarray(net80["conservation"]),
+    )
+    vox_lag_j = jax.jit(lambda g, r: cg.buffered_voxel_lag_check(g, r, 1.0, bp80_j, xp=jnp))
+    g80_j = jnp.array([0.5, 0.5, 1.0], dtype=jnp.float64).reshape((3, 1, 1, 1))
+    for t_v, exp_px, exp_ok in (
+        (0.0, 0.0, True), (2.0**-126, 0.0005657094, True), (2.0**-125, 0.0011314188, False)
+    ):
+        r80_j = jnp.array([t_v, -t_v, 0.0], dtype=jnp.float64).reshape((3, 1, 1, 1))
+        px_j, ok_j = vox_lag_j(g80_j, r80_j)
+        assert bool(ok_j) is exp_ok
+        if exp_px == 0.0:
+            assert float(px_j) == 0.0
+        else:
+            assert abs(float(px_j) / exp_px - 1.0) < 1e-6
 
     # NB1: exact-sum optimization_barriers must be hoisted completely outside fori_loop bodies.
     def barrier_counts(jaxpr, in_loop=False):
