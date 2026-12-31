@@ -35,17 +35,19 @@ const SEEN = { ribosome: [1.8, 3.4, 27], protein: [8, 14, 5], atp: [2.2, 4.5, 1.
 /**
  * How much longer than by the measured pace a protein's own steps are, so that among its neighbours, which turn many of them back, it gets on at that pace. In a crowd one goes farther at first, before it
  * has met its neighbours, than it keeps up; so the pace is made right for the time somebody looks on (WATCHED, cell_walk.js), in which one alone would go `way` nanometres. Of steps of `far` nanometres so large
- * a part of the pace is left: measured on this crowd for steps of 0.05 to 0.55 and ways of 1.3 to 20 (tests/cell_walk.test.mjs), and the length asked for is the one with which the measured pace comes out.
+ * a part of the pace is left: measured on this crowd for steps of 0.06 to 5 and ways of 1.5 to 40, one step of each at a time (31 December 2026; tests/cell_walk.test.mjs), and the length asked for is the one with
+ * which the measured pace comes out. A step past some neighbours is found room for one time in four, however long it is; the longest go as far as the slice is thick. Of
+ * `many` steps that one takes while the others stand, some more are lost.
  */
-const left = (far, way) => Math.min(1, 0.71 + 0.23 / (way + 0.2) - 0.4 * far); // over a shorter way than those, at the slowest speed to choose, all of it: few have met a neighbour yet
-export function among(bare, way = Infinity) {
-  const own = Math.min(bare, 0.45);
+const left = (far, way) => Math.min(1, 0.255 + 0.47 * Math.exp(-far / 1.3) + 0.23 / (way + 0.2)); // over a shorter way than those, at the slowest speed to choose, all of it: few have met a neighbour yet
+export function among(bare, way = Infinity, many = 1) {
+  const own = Math.min(bare, 2.6);
   let far = own;
-  for (let k = 0; k < 8; k++) far = own / Math.sqrt(left(far, way));
+  for (let k = 0; k < 8; k++) far = own / Math.sqrt(left(far, way) * (0.88 + 0.12 / many));
   return far;
 }
-/** How long a step of an ion between the cells is at most, to scale, when it goes by itself: a third of a cleft. */
-export const BETWEEN = 0.012;
+/** How long a step of an ion between the cells is at most, to scale, when it goes by itself: as long as a cleft is wide, whose sides are mirrors to it. Steps of a third of that go as far, to within 3 %, and are in the corners' gaps as often. */
+export const BETWEEN = 0.04;
 /** So far, in micrometres, round the line from the channel to the pump no ribosome is drawn that would stand between them and the eye: at the clock of that stop one would hang there for minutes. */
 const HOLE = 0.01;
 /** How far a lipid is held to its place, in nanometres (the picture's choice: small beside the way to the next), and how far one place is from the next (as the close-up draws them). */
@@ -150,7 +152,7 @@ class BallCrowd extends Crowd {
     if (!place) iAt.array.set(shown);
     else for (let i = 0; i < shown.length; i += 3) place(shown[i], shown[i + 1], shown[i + 2], iAt.array, i);
     iAt.needsUpdate = true;
-    if (walkers.turn) iTurn.array.set(walkers.turn), (iTurn.needsUpdate = true);
+    if (walkers.turn) iTurn.array.set(this.turned), (iTurn.needsUpdate = true);
   }
 
   home() {
@@ -199,8 +201,8 @@ export class Slice {
       this.at_ = new Float64Array(3 * radii.length);
     }
     this.at = (x, y, z, k) => (this.open(x, y, z) && (!radii || this.free(x, y, z, k)) ? 1 : 0);
-    this.flat = radii ? null : heights; // a floor and a lid turn back what comes to them as a mirror does, so that nothing is lost of its way along them
-    if (radii) this.among = (far, way) => among(far / nm, way / nm) * nm;
+    this.flat = heights; // a floor and a lid turn back what comes to them as a mirror does, so that nothing is lost of its way along them
+    if (radii) this.among = (far, way, many) => among(far / nm, way / nm, many) * nm;
     if (radii) this.taken = (k, x, y, z) => this.put(k, x, y, z);
   }
 
@@ -399,19 +401,19 @@ export class Near {
     {
       const along = 180 * nm, out = [-245 * nm, -skin - 2.6 * nm], heights = [CUT + 2.7 * nm, CUT + 10.5 * nm], count = Math.round(COUNTS.protein * (2 * along * (out[1] - out[0]) * 10 * nm) * u ** 3);
       const sizes = Float32Array.from({ length: count }, () => 0.72 + 0.62 * random() ** 1.7), room = new Slice({ along, heights, out, solid: stands, clear: 2.5 * nm, radii: sizes.map((size) => 2.5 * nm * size), touch: 0.92, nm }), places = yield* room.places(count, random);
-      const crowd = kind("protein", places, { pace: paces.protein, turns: 1 / (6 * 36e-9), reach: 0.4 * nm, room, place: strip, middle, thin: 200 * nm, heights: lying(10.5), sizes });
+      const crowd = kind("protein", places, { pace: paces.protein, turns: 1 / (6 * 36e-9), reach: 0.7 * nm, most: 12, room, place: strip, middle, thin: 200 * nm, heights: lying(10.5), sizes });
       yield* add(Object.assign(crowd, { alone: alone(room, inward(10.5, skin + 2.6 * nm), { solid: stands, clear: 2.5 * nm, fine: 0.4 * nm, coarse: 0.12 }) }));
     }
     for (const [name, along, deep, thick, pace] of [["atp", 90, 110, 9, paces.atp], ["ion", 66, 62, 6, paces.inside]]) {
       const size = SEEN[name][2] / 2, heights = [CUT + (0.4 + size) * nm, CUT + thick * nm], out = [-deep * nm, -skin - size * nm], room = new Slice({ along: along * nm, heights, out, solid: stands, clear: size * nm });
       const places = yield* room.places(Math.round(COUNTS[name] * 2 * along * deep * thick * nm ** 3 * u ** 3), random);
-      const crowd = kind(name, places, { pace, reach: 0.8 * nm, room, place: strip, middle, thin: 1.25 * Math.max(along, deep) * nm, heights: lying(thick) });
+      const crowd = kind(name, places, { pace, reach: 1.6 * nm, most: 16, room, place: strip, middle, thin: 1.25 * Math.max(along, deep) * nm, heights: lying(thick) });
       yield* add(Object.assign(crowd, { alone: alone(room, inward(thick, skin + size * nm), { solid: stands, clear: size * nm, fine: 0.8 * nm, coarse: 0.12 }) }));
     }
     {
       // Sodium outside, as far as the next cell.
       const heights = [CUT + 0.6 * nm, CUT + 6 * nm], room = new Slice({ along: 66 * nm, heights, out: [skin + 0.3 * nm, 38 * nm], solid: stands, clear: 0.3 * nm }), places = yield* room.places(Math.round(COUNTS.ion * 132 * 36 * 6 * nm ** 3 * u ** 3), random);
-      const crowd = kind("ion", places, { pace: paces.ion, reach: 0.8 * nm, room, place: strip, middle, thin: 82 * nm, heights: lying(6) });
+      const crowd = kind("ion", places, { pace: paces.ion, reach: 1.6 * nm, most: 24, room, place: strip, middle, thin: 82 * nm, heights: lying(6) });
       yield* add(Object.assign(crowd, { part: lens.capabilityByPart.get("extracellular")?.id ?? crowd.part, alone: alone(room, betweenCells({ layout, clear: skin + 0.3 * nm }), { solid: stands, clear: 0.3 * nm, fine: 0.8 * nm, coarse: BETWEEN }) }));
     }
 

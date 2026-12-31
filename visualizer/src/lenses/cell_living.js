@@ -17,27 +17,30 @@ import { Field } from "./cell_field.js";
 import { Pace, Road } from "./cell_road.js";
 import { Cytoplasm, betweenCells, cleft, gapsRoom } from "./cell_rooms.js";
 import { BETWEEN, Near } from "./cell_near.js";
-import { Alone, Crowd, GateWalkers, LaneWalkers, Trail, WATCHED, Walkers, chanceOf, seen } from "./cell_walk.js";
+import { Alone, Crowd, GateWalkers, LONG, LaneWalkers, Trail, UprightWalkers, WATCHED, Walkers, chanceOf, clearOf, seen } from "./cell_walk.js";
 import { CUT, enlargementOf } from "./cell_layout.js";
 import { seeded } from "./parts/geometry.js";
 
 /** Whether the address asks for it, and by how much its time is slowed at the cell's own stop: `living=1` leaves that to this file, a larger number is the factor (to try others). `shutter`: for how many seconds what is shown is smoothed. */
 export function livingAsked(search = globalThis.location?.search) {
   const words = new URLSearchParams(search || ""), word = Number(words.get("living")), shutter = words.get("shutter");
-  return word > 0 ? { slower: word > 1 ? Math.max(word, SPEEDS.at(-1).slower) : SLOWER, shutter: shutter === null ? SHUTTER : Math.max(0, Number(shutter) || 0) } : null;
+  return word > 0 ? { slower: word > 1 ? Math.max(word, SPEEDS.at(-1).slower) : SLOWER, shutter: shutter === null ? null : Math.max(0, Number(shutter) || 0) } : null;
 }
 /** The road's own mark between the cell and its molecules. */
 export const ORGANELLE = "organelle";
 /** How many times slower than in the cell time goes, seen from the cell's stop: a second is 200 microseconds in the cell in a window of 1440 by 900. Five times slower than at first (30 December 2026, the owner's choice of the two). */
 const SLOWER = 5000;
 /**
- * The speeds to choose from on the page, each by how many times slower than in the cell time goes: four times slower is half as far, for a way grows with the square root of the time. At the fastest the
- * walk still holds (30 December 2026, the human cell, 15 to 60 pictures a second): against finer steps all kinds go as far to within 3 %, the schematic picture's ions, in their narrow places, to within 5 %, and none
- * goes through a wall. Faster ones are not offered: what is loose would leap from picture to picture.
+ * The speeds to choose from on the page, each by how many times slower than in the cell time goes: four times slower is half as far, for a way grows with the square root of the time. They
+ * are evenly apart, each a little over twice as far as the one before. At every one of them the walk holds (31 December 2026, the human cell, 15 to 60 pictures a second): against finer steps all kinds go as far to
+ * within some 3 % at the stops, also while the eye is on its way, and none goes through a sheet (between the stops the proteins close by the membrane go less far: `docs/FLUX_AND_LOOK.md`). Faster ones were not tried and are not offered: at the
+ * fastest fuel leaps some 3 px from picture to picture, one in a hundred 11.
  */
-export const SPEEDS = [{ slower: 20000, word: "slow" }, { slower: SLOWER, word: "normal" }, { slower: 1250, word: "fast" }, { slower: 500, word: "fastest" }];
+export const SPEEDS = [{ slower: 20000, word: "slow" }, { slower: SLOWER, word: "normal" }, { slower: 1000, word: "fast" }, { slower: 200, word: "faster" }, { slower: 40, word: "fastest" }];
 /** What is shown is where a thing was over about so long, in seconds, as a camera's open shutter sees it: what trembles too fast to be followed is smoothed, and no way is made shorter. */
 const SHUTTER = 0.25;
+/** So it is down to 1,000 times slowed. At the faster speeds it is shorter, a tenth of a second at the fastest: what is loose is to be seen to be quicker, and what is shown not to lag so far behind that it leads through what a thing went round. */
+export const shutterOf = (slower) => SHUTTER * Math.min(1, (slower / 1000) ** 0.285);
 /** The page's pixels to a micrometre at the cell's own stop. */
 const STOP = 29;
 /** The longest time that goes by in one picture, in milliseconds: a page that was hidden goes on where it was. */
@@ -68,8 +71,8 @@ export function pacesOf({ celsius = 37 } = {}) {
 }
 /** How fast a round thing turns that goes at `pace`, in radians squared a second: heat turns it as it moves it, by a law in its radius alone (3 D / 4 r², for a ball in a thin liquid). Worked out, not measured. */
 export const turnsOf = (pace, radius) => (3 * pace) / (4 * radius * radius);
-/** How long a step of the fuel may be, in the cell's own units: to scale there are so many that half as long ones would cost four times as much. */
-export const FUEL_STEP = { schematic: 0.125, real: 0.25 };
+/** How long a step of the fuel may be, in the cell's own units, for it to go as far as in finer ones: in the schematic picture the ways between the organelles are narrower for it. */
+export const FUEL_STEP = { schematic: 0.08, real: 0.2 };
 /** A ribosome's own radius, whatever it is enlarged to, in micrometres. */
 const RIBOSOME = 0.0125;
 
@@ -164,7 +167,7 @@ class Copies extends Crowd {
   }
 
   write() {
-    const { shown, walkers: { turn, count }, had } = this;
+    const { shown, turned: turn, walkers: { count }, had } = this;
     for (const [n, { instanceMatrix }] of this.objects.entries()) {
       const { array } = instanceMatrix, base = had[n];
       for (let k = 0; k < count; k++) {
@@ -286,17 +289,20 @@ class Signals extends Crowd {
   }
 }
 
+/** After so many pictures at rest it is looked at anew which of the next crowd are in the window. */
+const AGAIN = 8;
 /** A crowd so large that of it only what is seen goes on. */
 const isLarge = ({ walkers }) => walkers.constructor === Walkers && walkers.count >= 1000;
-/** Which of a crowd are in a window or not far out of it. */
+/** Which of a crowd are in a window or not far out of it. The rest of them stand after these in the same list (`Crowd.away`). */
 function inWindow({ walkers, place, balls }, { u, eye, way, wide, more }) {
   const { at, count } = walkers, sees = (walkers.sight ??= new Int32Array(count)), own = balls && place, spot = [0, 0, 0];
-  let n = 0;
+  let n = 0, out = count;
   for (let k = 0, i = 0; k < count; k++, i += 3) {
     if (own) place(at[i], at[i + 1], at[i + 2], spot, 0);
     else spot[0] = at[i], spot[1] = at[i + 1], spot[2] = at[i + 2];
     const x = spot[0] * u - eye.x, y = spot[1] * u - eye.y, z = spot[2] * u - eye.z, far = x * way.x + y * way.y + z * way.z;
     if (far > 0 && x * x + y * y + z * z - far * far < (wide * far + more) ** 2) sees[n++] = k;
+    else sees[--out] = k;
   }
   return sees.subarray(0, n);
 }
@@ -320,8 +326,8 @@ const E = new THREE.Matrix4();
 const DOT = 1.2, SEEN = 2, LARGER = 3;
 /** What is less than so opaque is seen through. */
 const CLEAR = 0.5;
-/** The line of its way: a place every so many seconds of the page; drawn in so many stretches, each paler and thinner the older it is; from so wide to so wide, in a pale edge, and over the thing itself as a trace. */
-const EVERY = 0.05, STRETCHES = 24, WIDE = [1.5, 3.4], RIM = 1, TRACE = 1.2;
+/** The line of its way: a place every so many seconds of the page, at the fast speeds as much oftener as makes it no more angular, and in a long picture as in so many short ones; drawn in so many stretches, each paler and thinner the older it is; from so wide to so wide, in a pale edge, and over the thing itself as a trace. */
+const EVERY = 0.05, PICTURE = 1 / 60, STRETCHES = 24, WIDE = [1.5, 3.4], RIM = 1, TRACE = 1.2;
 /** Where something of the cell stands before it, the line is one of dots, so wide and so far apart. That is asked anew of so many places a picture, once the eye has gone so far, of its distance. */
 const DOTS = [0.01, 5], DOTTED = 1.8, ASKED = 96, MOVED = 0.02;
 /** Its canvas: so much beyond the middle of its line and of its ring, for their own breadth; and as large as that asks, in steps of so many pixels. */
@@ -371,18 +377,21 @@ class Marked {
   step(dt, page, least = 0) {
     const { walker, crowd, k, living } = this;
     if (page > 0) walker.watched = (WATCHED * dt) / page;
-    this.before?.(walker, dt);
-    if (this.gate) walker.step(dt, 0, 1, Infinity);
-    else walker.step(dt);
-    seen(this.shown, walker.at, page, living.shutter);
-    // Drawn where it is once its crowd was written anew, or it has gone so far that one sees it: each time the whole crowd goes to the card, and a slow one is written seldom.
-    if (this.gate || crowd.wrote || !(Math.hypot(...this.shown.map((x, d) => x - this.stood[d])) < least)) this.stood.set(this.shown), crowd.put(k, this.shown);
-    crowd.wrote = false;
-    if ((this.since += page) >= EVERY && !(walker.gone && this.ended)) {
+    const parts = Math.max(1, Math.ceil(page / PICTURE - 0.5)), every = EVERY * Math.min(1, living.shutter / SHUTTER) ** 2;
+    for (let n = 0; n < parts; n++) {
+      this.before?.(walker, dt / parts);
+      if (this.gate) walker.step(dt / parts, 0, 1, Infinity);
+      else walker.step(dt / parts);
+      seen(this.shown, walker.at, page / parts, living.shutter);
+      if (living.shutter < LONG && walker.room && !walker.gone) clearOf(this.shown, walker.at, 0, walker.own[0], walker.room);
+      if ((this.since += page / parts) < every || (walker.gone && this.ended)) continue;
       this.since = 0;
       this.ended = walker.gone && Math.hypot(...this.shown.map((x, d) => x - walker.at[d])) < 1e-3 * walker.reach; // what is seen comes to where it left, and no more is told of it
       this.trail.add(this.spot(), walker.time);
     }
+    // Drawn where it is once its crowd was written anew, or it has gone so far that one sees it: each time the whole crowd goes to the card, and a slow one is written seldom.
+    if (this.gate || crowd.wrote || !(Math.hypot(...this.shown.map((x, d) => x - this.stood[d])) < least)) this.stood.set(this.shown), crowd.put(k, this.shown);
+    crowd.wrote = false;
     if ((this.unsaid += page) >= TOLD) this.tell();
   }
 
@@ -628,8 +637,8 @@ const SPOT_ = [0, 0, 0], HSL = {}, TONE = new THREE.Color();
 // ------------------------------------------------------------ the living cell
 
 export class Living {
-  constructor(lens, { slower, shutter = SHUTTER }) {
-    Object.assign(this, { lens, slower, shutter });
+  constructor(lens, { slower, shutter = null }) {
+    Object.assign(this, { lens, slower, opens: shutter });
     this.wanted = true; // the switch on the page (the Scale card)
     this.roaming = null; // what is loose and has left the places it has in a still picture, or null
     this.sets = new WeakMap(); // for a size of the cell drawn, what is loose in it (`making`)
@@ -760,11 +769,19 @@ export class Living {
     return set;
   }
 
-  /** Seen from near, only what is in the window or not far out of it goes on: what is out of sight stands meanwhile, and nobody can tell. Looked at anew as the eye moves. */
+  /**
+   * Seen from near, only what is in the window or not far out of it goes on picture by picture; what is out of sight goes seldom and far (`Crowd.away`), so that as many come into the window as leave it. Looked at anew as
+   * the eye moves, and while it rests one crowd after another.
+   */
   sight(set, u) {
     const { camera, rig } = this.lens.stage, { near } = this, eye = camera.position, all = near > 0.5, turned = this.eyed ? Math.max(eye.distanceTo(this.eyed.eye), rig.target.distanceTo(this.eyed.target)) : Infinity;
-    if (this.eyed?.set === set && this.eyed.all === all && (all || turned < 0.1 * rig.distance)) return;
-    this.eyed = { set, all, eye: eye.clone(), target: rig.target.clone() };
+    if (this.eyed?.set === set && this.eyed.all === all && (all || turned < 0.1 * rig.distance)) {
+      if (all || ++this.eyed.pictures % AGAIN) return;
+      const large = set.crowds.filter(isLarge), crowd = large[(this.eyed.pictures / AGAIN) % (large.length || 1)];
+      if (crowd) crowd.walkers.only = inWindow(crowd, this.window(u));
+      return;
+    }
+    this.eyed = { set, all, eye: eye.clone(), target: rig.target.clone(), pictures: 0 };
     const large = set.crowds.filter(isLarge), window = this.window(u);
     for (const crowd of large) crowd.walkers.only = all ? null : inWindow(crowd, window);
   }
@@ -798,6 +815,11 @@ export class Living {
   get near() {
     const { stage } = this.lens;
     return Math.min(1.25, ((2 * stage.rig.distance * Math.tan((stage.camera.fov * Math.PI) / 360)) / Math.max(1, stage.height)) * STOP);
+  }
+
+  /** For how long what is shown is smoothed: by the speed, but where the address says it. */
+  get shutter() {
+    return this.opens ?? shutterOf(this.slower);
   }
 
   /** How many seconds go by in the cell in one of the page's. */
@@ -1004,14 +1026,14 @@ export class Living {
     for (const { object, kind } of found) {
       seed += 1;
       if (kind === "protein") {
-        const walkers = new Walkers(placesOf(object), { pace: paces.protein, reach: 0.12, seed, room: rooms.room({ clear: real ? 0.02 : 0.1 }) });
+        const walkers = new Walkers(placesOf(object), { pace: paces.protein, reach: real ? 0.3 : 0.12, tight: 0.1, seed, room: rooms.room({ clear: real ? 0.02 : 0.1 }) });
         yield* add(walkers, known(object.isPoints ? new Dots(walkers, object, reach) : new Copies(walkers, [object], reach), kind));
       } else if (kind === "atp") {
         // It goes all through the cytoplasm. In the schematic picture, where it is a few large grains, two edges are the picture's choice: how deep under the cut it is drawn, for deeper it is not seen
         // (without that, 5 of 15 were left there after a minute or three), and that one of them stays near their name.
         const places = placesOf(object), name = new THREE.Vector3(-0.9, CUT + 0.2, 7.3), named = real ? -1 : Array.from({ length: places.length / 3 }, (_, k) => k).find((k) => P.fromArray(places, 3 * k).distanceTo(name) < 2.6);
-        const room = rooms.room(real ? { clear: 0.01, high: CUT + 0.2 } : { clear: 0.15, low: CUT - 1.6, high: CUT + 0.45, stay: { at: name, within: 2.6, one: (k) => k === named } });
-        const walkers = new Walkers(places, { pace: paces.atp, reach: FUEL_STEP[layout.mode], seed, room });
+        const room = rooms.room(real ? { clear: 0.01, high: CUT + 0.2 } : { clear: 0.15, low: CUT - 1.6, high: CUT + 0.45, stay: { at: name, within: (k) => (k === named ? 2.6 : Infinity) } });
+        const walkers = new Walkers(places, { pace: paces.atp, reach: FUEL_STEP[layout.mode], tight: 0.15, most: real ? 6 : 100, seed, room });
         yield* add(walkers, known(object.isPoints ? new Dots(walkers, object, reach) : new Copies(walkers, [object], reach), kind, real ? room : rooms.room({ clear: 0.15, high: CUT + 0.45 })));
       } else if (kind === "ribosome" && object.isPoints) {
         const walkers = new Walkers(placesOf(object), { pace: paces.ribosome, reach: 0.12, seed, room: rooms.room({ clear: 0.012 }) });
@@ -1040,17 +1062,21 @@ export class Living {
     const [ion] = cell.molecule.ions, heads = cell.molecule.lipids.heads, sources = { protein: of("protein"), ribosome: of("ribosome"), atp: of("atp"), ...Object.fromEntries([["ion", ion], ["lipid", heads]].map(([name, object]) => [name, { material: plain(object), part: partOf(plain(object)) }])) };
     const toward = (this.organelle()?.target ?? cell.molecule.centre.clone().multiplyScalar(u)).clone().multiplyScalar(1 / u), near = new Near(lens, cell, zone), random = seeded(seed), thick = 0.25 / u, wide = 4.6 / u, middle = cell.molecule.centre.clone().lerp(toward, 0.55);
     for (const [kind, count] of [["protein", 3600], ["atp", 1400]]) {
-      const room = rooms.room({ clear: 0.01 / u, low: CUT, high: CUT + thick }), places = [];
+      const room = rooms.room({ clear: 0.01 / u, low: CUT, high: CUT + thick }), places = [], rims = [], chance = seeded(seed + 1000);
       for (let k = 0; k < 40 * count && places.length < 3 * count; k++) {
         const far = wide * Math.sqrt(random()), turn = 2 * Math.PI * random(), x = middle.x + far * Math.cos(turn), y = CUT + random() * thick, z = middle.z + far * Math.sin(turn);
-        if (random() < smooth(wide, 0.6 * wide, far) && room.at(x, y, z) === 1) places.push(x, y, z);
+        if (random() < smooth(wide, 0.6 * wide, far) && room.at(x, y, z) === 1) {
+          places.push(x, y, z);
+          // They are fewer toward the edge of the stretch they are drawn in, and stay so: each has a round of its own that it keeps to, as wide as makes their share at every place what it is at first.
+          rims.push(wide * (1 - 0.4 * (0.5 - Math.sin(Math.asin(1 - 2 * chance() * smooth(wide, 0.6 * wide, far)) / 3))));
+        }
         if (k % 1500 === 1499) yield;
       }
       const dots = new THREE.Points(new THREE.BufferGeometry().setAttribute("position", new THREE.Float32BufferAttribute(places, 3)), sources[kind].material);
       Object.assign(dots.userData, { unpickable: true });
       near.dots.push(dots);
       zone.root.add(dots);
-      const walkers = new Walkers(places, { pace: paces[kind], reach: 0.1, seed: (seed += 1), room });
+      const walkers = new Walkers(places, { pace: paces[kind], reach: 0.1, seed: (seed += 1), room: rooms.room({ clear: 0.01 / u, low: CUT, high: CUT + thick, stay: { at: middle.clone().setY(CUT), within: (k) => rims[k] } }) });
       yield* add(walkers, Object.assign(new Dots(walkers, dots, reach), { kind, part: sources[kind].part.entity.id, alone: () => ({ room: rooms.room({ clear: 0.01 / u, high: CUT + 0.2 }), reach: walkers.reach }) }));
     }
     Object.assign(near.crowds, Object.fromEntries(["protein", "ribosome", "atp"].map((kind) => [kind, found.filter((one) => one.kind === kind && one.object.isPoints).map(({ object }) => object)])));
@@ -1064,12 +1090,12 @@ export class Living {
   *ions({ object, layout, pace, seed, reach, add, placesOf, known }) {
     const { real } = layout, corners = object.geometry.userData.corners ?? 0, clear = real ? 0.0035 : 0.175, gaps = gapsRoom({ layout, clear }), all = [betweenCells({ layout, clear }), real ? BETWEEN : 0.07];
     if (!real) {
-      const walkers = new Walkers(placesOf(object), { pace, reach: 0.07, most: 64, seed, room: gaps }); // a third of the narrowest gap, beside a channel: its walls then cost them a twentieth of their way. They are few, and may take more steps than a crowd
+      const walkers = new UprightWalkers(placesOf(object), { pace, reach: 0.2, most: 200, seed, room: gaps }); // the cells' sides turn them back as mirrors do, and cost them nothing of their way. They are few, and may take more steps than a crowd
       return yield* add(walkers, known(new Copies(walkers, [object], reach), "ion", ...all));
     }
-    const wide = new Walkers(placesOf(object, 0, corners), { pace, reach: 0.25, seed, room: gaps }), lane = cleft({ layout, clear });
+    const wide = new UprightWalkers(placesOf(object, 0, corners), { pace, reach: 0.25, most: 4, seed, room: gaps }), lane = cleft({ layout, clear });
     yield* add(wide, known(new Dots(wide, object, reach), "ion", ...all));
-    const flat = placesOf(object, corners), narrow = new LaneWalkers(Array.from({ length: flat.length / 3 }, (_, k) => lane.of(P.fromArray(flat, 3 * k))).flat(), { pace, reach: 0.6, seed: seed + 100, spans: lane.spans, stretch: () => 1 });
+    const flat = placesOf(object, corners), narrow = new LaneWalkers(Array.from({ length: flat.length / 3 }, (_, k) => lane.of(P.fromArray(flat, 3 * k))).flat(), { pace, seed: seed + 100, spans: lane.spans, stretch: () => 1 });
     yield* add(narrow, Object.assign(known(new Dots(narrow, object, reach, lane.place).starting(corners), "ion", ...all), { own: ([x, y, z]) => { const own = lane.of({ x, y, z }); return lane.holds(own) ? own : null; } }));
   }
 

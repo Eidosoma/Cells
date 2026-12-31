@@ -13,11 +13,14 @@ import { radial } from "./parts/geometry.js";
 
 /** How wide the boxes are in which it is kept what stands anywhere near, and half the way across one. What a box says (`boxes`): that it was looked at, and what is to be asked there; none of these: it is open. */
 const BOX = 0.3, NEAR = (BOX * Math.sqrt(3)) / 2;
-/** From so far off it is asked whether a step leads through a sheet: four times the longest steps there are, fuel's to scale. */
-const BESIDE = 4 * NEAR;
 /** Through so much of the cytoplasm's gel a thing is hardly seen. Lipid heads and what stands between them edge the cut in the schematic picture: so far in from the cell's side, so far out, and so far below the cut and above it. */
 const GEL = 3, EDGE = { inner: 0.53, outer: -0.35, below: 0.14, above: 0.26 };
-const LOOKED = 1, WALL = 2, NUCLEUS = 4, BODY = 8, SHEET = 16;
+const LOOKED = 1, WALL = 2, NUCLEUS = 4, BODY = 8, MARKS = 15;
+/** And, in the same number, two lengths that hold all over the box, in so fine parts, 63 at the most: from DEEP on how deep in the cell it is at the least, and from APART on how far at the least the nearest sheet, organelle or nucleus is, from KNOWN up (`OPEN`: less is not worth asking for again on the way).
+ * That is worked out when it is asked for a second time: a cell that opens asks of most boxes once. */
+const PART = 0.04, OPEN = 0.08, DEEP = 4, APART = 10, KNOWN = 2, open = (says) => Math.max(0, (says >>> APART) - KNOWN) * PART, parts = (long) => Math.min(63, Math.max(0, Math.floor(long / PART)));
+/** No farther than so far is it asked how far the nearest is: few steps are longer; and how wide the larger boxes are in which that is looked up. */
+const FAR = 1.5, LARGE = 2;
 /** How far apart the points are at which the distance from a side is worked out beforehand, for the flat-sided cells. */
 const GRID = 0.08;
 
@@ -50,7 +53,7 @@ const CYTOPLASM = 1, OVER = 2, WITHIN = 3;
 class Capsule {
   constructor({ position, turn, scale = 1, half, radius, bend = 0 }) {
     const m = new THREE.Matrix4().makeRotationFromQuaternion(turn.clone().invert()).elements;
-    Object.assign(this, { at: position, rows: [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]], scale, half, radius, bend, reach: (half + radius + Math.abs(bend)) * scale });
+    Object.assign(this, { at: position, rows: [m[0], m[4], m[8], m[1], m[5], m[9], m[2], m[6], m[10]], scale, half, radius, bend, reach: (half + radius + Math.abs(bend)) * scale, steep: 1 + (2 * Math.abs(bend)) / (half + radius) });
   }
 
   /** How far outside its skin a place is, or, below nothing, how far within. */
@@ -74,21 +77,29 @@ export class Cytoplasm {
       ...(mitochondria?.deep ?? []).map(({ position, direction }) => new Capsule({ position, turn: new THREE.Quaternion().setFromUnitVectors(Y, direction.clone().normalize()), half: 0.9, radius: 0.8 })),
       ...(mitochondria?.placed ?? []).map(({ position, turn, scale, shape }) => new Capsule({ position, turn, scale, half: shape.length / 2, radius: shape.radius, bend: shape.bend })),
     ];
+    // Sheets lie in stacks round one middle: one look at a stack tells whether any of it can be met.
+    this.stacks = [];
+    for (const arc of arcs) {
+      const { x, z, low, high, radius } = arc, stack = this.stacks.find((one) => one.x === x && one.z === z);
+      if (stack) Object.assign(stack, { low: Math.min(stack.low, low), high: Math.max(stack.high, high), least: Math.min(stack.least, radius), most: Math.max(stack.most, radius) }).arcs.push(arc);
+      else this.stacks.push({ x, z, low, high, least: radius, most: radius, arcs: [arc] });
+    }
     this.low = [-wide - BOX, frame.base - BOX, -wide - BOX];
     this.size = [2 * wide + 2 * BOX, CUT + 1.5 - frame.base + 2 * BOX, 2 * wide + 2 * BOX].map((long) => Math.ceil(long / BOX));
-    this.boxes = new Uint8Array(this.size[0] * this.size[1] * this.size[2]);
-    this.asked = 0; // what the box of the place asked for last says
+    this.boxes = new Uint16Array(this.size[0] * this.size[1] * this.size[2]);
+    this.asked = this.found = this.last = 0; // what the box of the place asked for last says, the room that place is in, and the box
     /** How far inside the cell a place is: the frame's own answer (shapes.js, `cellFrame`), with the way to a flat-sided cell's sides read from the chart. */
     this.deep = round ? (x, y, z) => inside(this.probe.set(x, y, z)) : (x, y, z) => {
       const from = side(x, z), floor = y - base, roof = top - y, low = from < bevel && floor < bevel ? bevel - Math.hypot(bevel - from, bevel - floor) : Math.min(from, floor), high = from < bevel && roof < bevel ? bevel - Math.hypot(bevel - from, bevel - roof) : Math.min(from, roof);
       return Math.min(low, high);
     };
     this.held = new Map(); // of a box: which bodies are near it
+    this.large = new Map(); // of a larger one: which may be (`about`)
     this.probe = new THREE.Vector3();
   }
 
   box(x, y, z) {
-    const { low, size } = this, i = Math.floor((x - low[0]) / BOX), j = Math.floor((y - low[1]) / BOX), k = Math.floor((z - low[2]) / BOX);
+    const { low, size } = this, i = ((x - low[0]) * (1 / BOX)) | 0, j = ((y - low[1]) * (1 / BOX)) | 0, k = ((z - low[2]) * (1 / BOX)) | 0; // the outermost boxes are all outside the cell
     return i < 0 || j < 0 || k < 0 || i >= size[0] || j >= size[1] || k >= size[2] ? -1 : (k * size[1] + j) * size[0] + i;
   }
 
@@ -108,36 +119,67 @@ export class Cytoplasm {
     }
   }
 
+  /** Which organelles may be nearer than FAR to a place, kept by large boxes: of two hundred, a few. */
+  about(x, y, z) {
+    const [i, j, k] = [x, y, z].map((at) => Math.floor(at / LARGE)), name = (k * 1024 + j) * 1024 + i, known = this.large.get(name);
+    if (known) return known;
+    const near = this.bodies.filter(({ at, reach }) => (at.x - (i + 0.5) * LARGE) ** 2 + (at.y - (j + 0.5) * LARGE) ** 2 + (at.z - (k + 0.5) * LARGE) ** 2 < (reach + FAR + 0.87 * LARGE) ** 2);
+    this.large.set(name, near);
+    return near;
+  }
+
   /** What stands in a box or near it, beside the bodies, which have said so. */
   look(box) {
     const { low, size, nucleus, arcs } = this, [w, h] = size, x = low[0] + ((box % w) + 0.5) * BOX, y = low[1] + ((Math.floor(box / w) % h) + 0.5) * BOX, z = low[2] + (Math.floor(box / (w * h)) + 0.5) * BOX;
-    const wall = this.vacuole || this.deep(x, y, z) < 0.55 + NEAR, core = nucleus && Math.hypot(x - nucleus.x, y - nucleus.y, z - nucleus.z) < this.radius + 0.25 + NEAR;
-    const sheet = arcs.some(({ x: cx, z: cz, radius, low: from, high }) => y > from - BESIDE && y < high + BESIDE && Math.abs(Math.hypot(x - cx, z - cz) - radius) < BESIDE);
-    return (this.boxes[box] |= LOOKED | (wall ? WALL : 0) | (core ? NUCLEUS : 0) | (sheet ? SHEET : 0));
+    const deep = this.deep(x, y, z), wall = this.vacuole || deep < 0.55 + NEAR, core = nucleus && Math.hypot(x - nucleus.x, y - nucleus.y, z - nucleus.z) < this.radius + 0.25 + NEAR;
+    return (this.boxes[box] |= LOOKED | (wall ? WALL : 0) | (core ? NUCLEUS : 0) | (parts(deep - NEAR - 0.01) << DEEP));
+  }
+
+  /** How far from all over a box the nearest thing in the cell is at the least, once it is asked for the second time; so that it is known by the box from then on. */
+  far(box) {
+    const { low, size, nucleus, arcs } = this, [w, h] = size;
+    if (box < 0) return 0;
+    if (this.boxes[box] >>> APART === 0) return (this.boxes[box] |= 1 << APART), 0;
+    const x = low[0] + ((box % w) + 0.5) * BOX, y = low[1] + ((Math.floor(box / w) % h) + 0.5) * BOX, z = low[2] + (Math.floor(box / (w * h)) + 0.5) * BOX;
+    let apart = Math.min(FAR, nucleus ? Math.max(0, Math.hypot(x - nucleus.x, y - nucleus.y, z - nucleus.z) - this.radius) : FAR) ** 2;
+    for (const body of this.about(x, y, z)) {
+      const { at, reach, steep } = body, far = (x - at.x) ** 2 + (y - at.y) ** 2 + (z - at.z) ** 2;
+      if (far < (reach + Math.sqrt(apart)) ** 2) apart = Math.min(apart, (Math.max(0, body.off(x, y, z)) / steep) ** 2);
+    }
+    for (const { x: cx, z: cz, radius, low: from, high } of arcs) {
+      const side = Math.sqrt((x - cx) ** 2 + (z - cz) ** 2) - radius, up = Math.max(0, from - y, y - high);
+      apart = Math.min(apart, side * side + up * up);
+    }
+    return open((this.boxes[box] = (this.boxes[box] & ((1 << APART) - 1)) | (Math.min(63, KNOWN + parts(Math.sqrt(apart) - NEAR)) << APART)));
   }
 
   /**
-   * The cytoplasm as a room for things `clear` in radius, between two heights. `layers`: heights at which the room is parted (open edges). `stay`: { at, within, one(k) }, for things that
-   * keep to a part of it, near their name.
+   * The cytoplasm as a room for things `clear` in radius, between two heights. `layers`: heights at which the room is parted (open edges). `stay`: { at, within(k) }, for things that
+   * keep to a part of it, no farther from a place than each may.
    */
   room({ clear = 0.02, low = -Infinity, high = CUT + 0.2, stay = null } = {}) {
     const { probe, nucleus, vacuole, bodies, held } = this, off = Math.min(clear, 0.3 * this.thin, 0.5), kept = (nucleus ? this.radius + Math.min(off, 0.2) : 0) ** 2;
     const at = (x, y, z, k) => {
       if (y > high || y < low) return 0;
-      if (stay && stay.one(k) && (x - stay.at.x) ** 2 + (y - stay.at.y) ** 2 + (z - stay.at.z) ** 2 > stay.within ** 2) return 0;
+      if (stay !== null && (x - stay.at.x) ** 2 + (y - stay.at.y) ** 2 + (z - stay.at.z) ** 2 > stay.within(k) ** 2) return 0;
       const box = this.box(x, y, z);
       if (box < 0) return 0;
       let says = this.boxes[box];
       if (!(says & LOOKED)) says = this.look(box);
       this.asked = says;
-      if (says === LOOKED) return CYTOPLASM;
-      if (says & WALL && this.deep(x, y, z) < off) return 0;
+      this.last = box;
+      this.found = CYTOPLASM;
+      if ((says & MARKS) === LOOKED) return CYTOPLASM;
+      if (says & WALL && ((says >>> DEEP) & 63) * PART <= off && this.deep(x, y, z) < off) return 0;
       if (vacuole && vacuole.holds(probe.set(x, y, z))) return y > CUT ? OVER : 0;
       if (says & NUCLEUS && (x - nucleus.x) ** 2 + (y - nucleus.y) ** 2 + (z - nucleus.z) ** 2 < kept) return 0;
-      if (says & BODY) for (const n of held.get(box)) if (bodies[n].off(x, y, z) < 0) return WITHIN + n;
+      if (says & BODY) {
+        const near = held.get(box);
+        for (let q = 0; q < near.length; q++) if (bodies[near[q]].off(x, y, z) < 0) return (this.found = WITHIN + near[q]);
+      }
       return CYTOPLASM;
     };
-    return { at, crosses: this.arcs.length ? (x, y, z, x2, y2, z2) => this.crosses(x, y, z, x2, y2, z2) : null };
+    return { at, crosses: this.arcs.length ? (x, y, z, x2, y2, z2) => this.crosses(x, y, z, x2, y2, z2) : null, flat: [low, high], small: WITHIN };
   }
 
   /**
@@ -165,17 +207,49 @@ export class Cytoplasm {
     return false;
   }
 
-  /** Whether the way to the place that was asked for last leads through a sheet of the ER or a cisterna: only where one is near that place, for no step is as long as that. */
+  /** Whether a place is in the nucleus, a plant's vacuole or an organelle. */
+  stands(x, y, z) {
+    if (this.vacuole !== null && this.vacuole.holds(this.probe.set(x, y, z))) return true;
+    const box = this.box(x, y, z), says = box < 0 ? 0 : this.boxes[box] & LOOKED ? this.boxes[box] : this.look(box), { nucleus: n } = this;
+    if (says & NUCLEUS && (x - n.x) ** 2 + (y - n.y) ** 2 + (z - n.z) ** 2 < this.radius ** 2) return true;
+    if (says & BODY) for (const k of this.held.get(box)) if (this.bodies[k].off(x, y, z) < 0) return true;
+    return false;
+  }
+
+  /** Whether the way to the place that was asked for last leads through something, however long it is: a sheet of the ER, a cisterna, or an organelle that stands between two places of the cytoplasm. */
   crosses(x, y, z, x2, y2, z2) {
-    if (!(this.asked & SHEET)) return false;
-    for (const { x: cx, z: cz, radius, from, span, low, high } of this.arcs) {
-      if ((y < low && y2 < low) || (y > high && y2 > high)) continue;
-      const r = Math.hypot(x - cx, z - cz) - radius, r2 = Math.hypot(x2 - cx, z2 - cz) - radius;
-      if (r * r2 >= 0) continue;
-      const t = r / (r - r2), high2 = y + t * (y2 - y);
-      if (high2 < low || high2 > high) continue;
-      const turn = Math.atan2(z + t * (z2 - z) - cz, x + t * (x2 - x) - cx) - from;
-      if (turn - Math.floor(turn / (2 * Math.PI)) * 2 * Math.PI < span) return true;
+    const a = x2 - x, b = y2 - y, c = z2 - z, square = a * a + b * b + c * c, clear = this.asked >>> APART < KNOWN ? this.far(this.last) : open(this.asked);
+    if (square < clear * clear) return false;
+    const long = Math.sqrt(square);
+    // Back along the way, each time as far as the box says that nothing stands: most ways are found open so.
+    let rest = long - clear;
+    while (rest > 0) {
+      const t = rest / long, box = this.box(x + t * a, y + t * b, z + t * c), way = box < 0 ? 0 : open(this.boxes[box]);
+      if (way < OPEN) break;
+      rest -= way;
+    }
+    if (rest <= 0 && this.vacuole === null) return false;
+    const many = this.found === CYTOPLASM ? Math.ceil(long / BOX) : 1;
+    for (let n = 1; n < many; n++) if (this.stands(x + (a * n) / many, y + (b * n) / many, z + (c * n) / many)) return true;
+    const flat = a * a + c * c;
+    for (const { x: cx, z: cz, low: under, high: over, least, most, arcs } of this.stacks) {
+      if ((y < under && y2 < under) || (y > over && y2 > over)) continue;
+      const X = x - cx, Z = z - cz, one = X * X + Z * Z, other = (x2 - cx) * (x2 - cx) + (z2 - cz) * (z2 - cz);
+      if (one < least * least && other < least * least) continue;
+      // How far along the way it is nearest to the stack's middle: a long one leads into a round sheet and out again, both its ends outside.
+      const near = -(X * a + Z * c), least2 = near > 0 && near < flat ? one - (near * near) / flat : Math.min(one, other);
+      if (least2 > most * most) continue;
+      for (const { radius, from, span, low, high } of arcs) {
+        const round = radius * radius;
+        if (least2 > round || (one < round && other < round)) continue;
+        const half = Math.sqrt(Math.max(0, near * near - flat * (one - round)));
+        for (let side = -1; side < 2; side += 2) {
+          const t = (near + side * half) / flat, up = y + t * b;
+          if (!(t >= 0 && t < 1) || up < low || up > high) continue;
+          const turn = Math.atan2(Z + t * c, X + t * a) - from;
+          if (turn - Math.floor(turn / (2 * Math.PI)) * 2 * Math.PI < span) return true;
+        }
+      }
     }
     return false;
   }
@@ -237,10 +311,24 @@ export function gapsRoom({ layout, clear }) {
     if (says === NONE) return 0;
     if (!real) return y < rim ? 1 : 2;
     let layer = 1;
-    for (const depth of LAYERS) if (top - y > depth) layer++;
+    while (layer <= LAYERS.length && top - y > LAYERS[layer - 1]) layer++;
     return layer;
   };
-  return { at: room, asked, corners: at, wide };
+  const floor = BASE + 0.4, between = real ? [null, ...[0, ...LAYERS].map((depth, n) => [n < LAYERS.length ? top - LAYERS[n] : floor, top - depth])] : [null, [floor, rim], [rim, top]];
+  /** What would go into a cell comes back from its side as from a mirror (`by` 2), or stays at its side (just over 1). Not to scale: the clefts there are narrower than the chart is fine. */
+  const back = (x, z, into, by = 2) => {
+    into[0] = x;
+    into[1] = z;
+    for (let n = 0; n < 4; n++) {
+      const [a, b] = into, off = clear - free(a, b);
+      if (off <= 0) return n > 0;
+      const to = free(a + SQUARE, b) - free(a - SQUARE, b), up = free(a, b + SQUARE) - free(a, b - SQUARE), way = Math.sqrt(to * to + up * up) || 1;
+      into[0] = a + (by * off * to) / way;
+      into[1] = b + (by * off * up) / way;
+    }
+    return false;
+  };
+  return { at: room, asked, corners: at, wide, between, across: real ? 2 * wide : Infinity, back: real ? null : back };
 }
 
 /**
@@ -252,7 +340,7 @@ export function betweenCells({ layout, clear }) {
   const { outline, pack, cells, style, real, BASE, taken } = layout, top = CUT + 0.1, floor = BASE + 0.4, end = 2 * pack.radius, H = 1e-4;
   const round = Array.from({ length: 360 }, (_, k) => outline.at((k * outline.length) / 360)), far = (Math.max(...round.map(({ x, z }) => Math.hypot(x, z))) + clear) ** 2;
   const along = (angle, stretch) => [outline.reach(angle), stretch], on = (places, s) => places.some(([place, stretch]) => outline.apart(s, place) < stretch);
-  const filled = real ? [] : taken.filter(([angle]) => angle === SPOT.junction).map(([angle, stretch]) => along(angle, stretch - 0.4)), beside = real ? [] : [...taken.map(([angle]) => angle).filter((angle) => angle !== SPOT.wound && angle !== SPOT.junction), ...SPOT.charges].map((angle) => along(angle, STAND));
+  const BACK = [0, 0], filled = real ? [] : taken.filter(([angle]) => angle === SPOT.junction).map(([angle, stretch]) => along(angle, stretch - 0.4)), beside = real ? [] : [...taken.map(([angle]) => angle).filter((angle) => angle !== SPOT.wound && angle !== SPOT.junction), ...SPOT.charges].map((angle) => along(angle, STAND));
   /** Which cell a place is in, or too near to, if in any. */
   const inside = (x, z) => cells.find((one) => (x - one.x) ** 2 + (z - one.z) ** 2 < far && outline.depth(x - one.x, z - one.z) > -clear);
   const stood = (x, y, z) => {
@@ -260,19 +348,28 @@ export function betweenCells({ layout, clear }) {
     const out = -outline.depth(x, z), s = outline.reach(Math.atan2(z, x));
     return (out < style.neighbourGap && on(filled, s)) || (y > CUT - RIM && out < ASIDE && on(beside, s));
   };
+  /** As `gapsRoom`'s. */
+  const back = (x, z, into, by = 2) => {
+    into[0] = x;
+    into[1] = z;
+    for (let n = 0; n < 12; n++) {
+      const cell = inside(into[0], into[1]);
+      if (!cell) return true;
+      const x = into[0] - cell.x, z = into[1] - cell.z, off = by * (outline.depth(x, z) + clear), a = outline.depth(x + H, z) - outline.depth(x - H, z), b = outline.depth(x, z + H) - outline.depth(x, z - H), way = Math.hypot(a, b) || 1;
+      into[0] -= (off * a) / way;
+      into[1] -= (off * b) / way;
+    }
+    return false;
+  };
   return {
+    back,
     at: (x, y, z) => (y > top || y < floor || inside(x, z) || stood(x, y, z) ? 0 : 1),
     left: ([x, , z]) => x * x + z * z > end * end,
     mirror: (at, to) => {
+      if (!back(to[0], to[2], BACK)) return false;
       to[1] = mirrored(to[1], floor, top);
-      for (let n = 0; n < 4; n++) {
-        const cell = inside(to[0], to[2]);
-        if (!cell) return !stood(...to);
-        const x = to[0] - cell.x, z = to[2] - cell.z, off = 2 * (outline.depth(x, z) + clear), a = outline.depth(x + H, z) - outline.depth(x - H, z), b = outline.depth(x, z + H) - outline.depth(x, z - H), way = Math.hypot(a, b) || 1;
-        to[0] -= (off * a) / way;
-        to[2] -= (off * b) / way;
-      }
-      return false;
+      [to[0], to[2]] = BACK;
+      return !stood(...to);
     },
   };
 }
@@ -289,10 +386,10 @@ export function cleft({ layout, clear }) {
     of: ({ x, y, z }) => { const s = outline.reach(Math.atan2(z, x)); return [s, y, -outline.depth(x, z)]; },
     holds: ([, y, out]) => y > CUT - 0.3 && y < CUT + 0.05 && out >= clear && out <= style.neighbourGap - clear,
     place: (s, y, out, into, i) => {
-      const along = (((s / step) % count) + count) % count, k = Math.floor(along), t = along - k, a = 4 * k, b = a + 4, mix = (n) => table[a + n] + t * (table[b + n] - table[a + n]);
-      into[i] = mix(0) + out * mix(2);
+      const along = (((s / step) % count) + count) % count, k = Math.floor(along), t = along - k, a = 4 * k, b = a + 4;
+      into[i] = table[a] + t * (table[b] - table[a]) + out * (table[a + 2] + t * (table[b + 2] - table[a + 2]));
       into[i + 1] = y;
-      into[i + 2] = mix(1) + out * mix(3);
+      into[i + 2] = table[a + 1] + t * (table[b + 1] - table[a + 1]) + out * (table[a + 3] + t * (table[b + 3] - table[a + 3]));
     },
   };
 }

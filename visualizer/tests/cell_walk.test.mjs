@@ -65,6 +65,11 @@ test("they turn by the same law: after a time t a direction still points its way
   crowd.write = () => {};
   for (let n = 0; n < 40; n++) crowd.step(t / 40, 1 / 60, 0.25, 0);
   for (const [part, gone] of [37, 38, 39, 40].entries()) assert.ok(Math.abs(upright(part) - Math.exp((-2 * D * t * gone) / 40)) < 0.06, `part ${part}: ${upright(part)}`);
+  // At the fastest speed it turns by some 30 degrees from one picture to the next, and is shown to turn by less.
+  crowd.home();
+  const per = [0, 0], was = [null, null], from = (a, b) => { let sum = 0; for (let i = 0; i < a.length; i += 4) sum += 2 * Math.acos(Math.min(1, Math.abs(a[i] * b[i] + a[i + 1] * b[i + 1] + a[i + 2] * b[i + 2] + a[i + 3] * b[i + 3]))); return (sum / (a.length / 4)) * (180 / Math.PI); };
+  for (let n = 0; n < 40; n++) { crowd.step(1 / 40 / 60, 1 / 60, 0.1, 0); for (const [m, turn] of [crowd.walkers.turn, crowd.turned].entries()) { if (n > 20) per[m] += from(turn, was[m]) / 19; was[m] = turn.slice(); } }
+  assert.ok(per[0] > 20 && per[1] < 0.6 * per[0], `${per} degrees a picture`);
 });
 
 test("what is walled stays in, leaps no wall on a long picture, and a crowd spread evenly stays so", () => {
@@ -186,7 +191,7 @@ test("drawn to scale near the membrane, proteins turn one another back and still
     const room = new Slice({ along, heights, out, radii, touch: 0.92 }), making = room.places(count, random);
     let made;
     do made = making.next(); while (!made.done);
-    const walkers = ready(new Walkers(made.value, { pace: PACES.protein, reach: 0.4 * nm, seed: 5, room })), seconds = 20 * rate * dt, far = 2.5 * Math.sqrt(2 * PACES.protein * seconds);
+    const walkers = ready(new Walkers(made.value, { pace: PACES.protein, reach: 0.7 * nm, most: 12, seed: 5, room })), seconds = 20 * rate * dt, far = 2.5 * Math.sqrt(2 * PACES.protein * seconds);
     assert.deepEqual([walkers.count, walkers.lost], [count, 0]);
     walkers.watched = watched;
     let sum = 0, many = 0, near = 0;
@@ -203,8 +208,8 @@ test("drawn to scale near the membrane, proteins turn one another back and still
     assert.equal(near, 0); // none in another
     return sum / many / 2 / seconds / PACES.protein;
   };
-  // At the page's own steps: at the molecules' stop, a little farther off in long pictures, and where the crowd comes in. Then, planted, steps made right for ever and not for the time somebody looks on.
-  const paces = [[5.5e-11, 60, 4], [3.3e-10, 10, 24], [1.8e-8, 10, 4]].map((one) => paceOf(...one));
+  // At the page's own steps: at the molecules' stop, a little farther off in long pictures, where the crowd comes in, and at the fastest speed. Then, planted, steps made right for ever and not for the time somebody looks on.
+  const paces = [[5.5e-11, 60, 4], [3.3e-10, 10, 24], [1.8e-8, 10, 4], [6e-8, 10, 4]].map((one) => paceOf(...one));
   for (const pace of paces) assert.ok(Math.abs(pace - 1) < 0.08, `${paces.map((one) => one.toFixed(3))} of the measured pace`);
   assert.ok(paceOf(5.5e-11, 60, 4, Infinity) > 1.1);
   // Lipids: 60 places in a row, 0.85 nm apart, each with its tail.

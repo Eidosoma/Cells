@@ -25,7 +25,7 @@ import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
 import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
-import { Living, lengthWords, livingAsked, timeWords } from "../src/lenses/cell_living.js";
+import { SPEEDS, Living, lengthWords, livingAsked, timeWords } from "../src/lenses/cell_living.js";
 import { Crowd, Walkers } from "../src/lenses/cell_walk.js";
 import { Field, ORDER } from "../src/lenses/cell_field.js";
 import { lampsOf, surfacesOf } from "../src/lenses/body_finish.js";
@@ -699,15 +699,15 @@ function sheetDressed(id, lens, finery, drawn) {
 }
 
 test("a living cell (`living=1`): who has one, how it says its time, and its road, which leads through every mark", () => {
-  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?living=0"), livingAsked("?living=1").slower, livingAsked("?living=3000&species=human"), livingAsked("?living=90").slower], [null, null, null, 5000, { slower: 3000, shutter: 0.25 }, 500]);
+  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?living=0"), livingAsked("?living=1").slower, livingAsked("?living=3000&species=human"), livingAsked("?living=500").slower, livingAsked("?living=20").slower], [null, null, null, 5000, { slower: 3000, shutter: null }, 500, 40]);
   // A speed chosen on the page is in its address at once, in the same entry of the browser's history with all that entry keeps, and is read from there again.
   const kept = [globalThis.location, globalThis.history], written = [];
   try {
     globalThis.location = { href: "http://localhost/?living=1&species=human&stage=egg" };
     globalThis.history = { state: { cells: { place: 1 } }, replaceState: (state, _, url) => { written.push(state); globalThis.location = { href: String(url), search: url.search }; } };
     const living = new Living({ stage: { invalidate() {} } }, livingAsked("?living=1"));
-    assert.deepEqual(living.speeds.map(({ slower }) => (living.hasten(slower), [new URL(location.href).search, livingAsked().slower === slower])), [20000, 1, 1250, 500].map((word) => [`?living=${word}&species=human&stage=egg`, true]));
-    assert.ok(written.length === 4 && written.every((state) => state === history.state));
+    assert.deepEqual(living.speeds.map(({ slower }) => (living.hasten(slower), [new URL(location.href).search, livingAsked().slower === slower])), [20000, 1, 1000, 200, 40].map((word) => [`?living=${word}&species=human&stage=egg`, true]));
+    assert.ok(written.length === 5 && written.every((state) => state === history.state));
     globalThis.location = { search: "?living=1" };
     living.heed();
     assert.equal(living.slower, 5000);
@@ -809,6 +809,17 @@ test("a living cell: one of its molecules, pressed, has its own way and time tol
     for (const dt of [2e-6, 2e-6, 1e-9]) one.step(dt, 0.25);
     const way = Math.hypot(...one.shown);
     assert.ok(Math.abs(one.walker.time - 4.001e-6) < 1e-15 && told() === `${lengthWords(way)} from where you pressed it,\n4.0 microseconds later in the cell.`, told());
+    // Seen from near, those of a large crowd in the window go on in every picture, and those out of it too, each once in sixty; a view with no large crowd has none to look for.
+    const eye = Object.create(living, { near: { value: 0.1 } }), broad = new Crowd(new Walkers(Array.from({ length: 6000 }, (_, i) => (i % 3 ? 0 : i / 10 - 300)), { pace: 1, reach: 0.1, seed: 3 })), stood = () => broad.walkers.home.filter((x, i) => i % 3 === 0 && x === broad.walkers.at[i]).length, few = { crowds: [crowd] }, both_ = { crowds: [broad, crowd] }, left = [];
+    for (const _ of broad.walkers.settle());
+    broad.write = () => {};
+    for (let n = 0; n < 20; n++) eye.sight(few, 1);
+    for (let n = 0; n < 60; n++) eye.sight(both_, 1), broad.step(1e-6, 1 / 60, 0.25, 0), left.push(stood());
+    assert.ok(left[12] > 1000 && left[59] === 0, `${left}`);
+    // At the fastest speed its line has as many more places as makes it no more angular, and as many in long pictures as in short ones.
+    const { slower } = living, many = [[SPEEDS[1].slower, 60], [SPEEDS[4].slower, 60], [SPEEDS[4].slower, 15]].map(([times, rate]) => { const { count } = one.trail; living.slower = times; for (let n = 0; n < rate; n++) one.step(1e-9 / rate, 1 / rate); return one.trail.count - count; });
+    living.slower = slower;
+    assert.ok(Math.abs(many[0] - 20) < 2 && many[1] > 55 && many[2] > 55, `${many} places in a second`);
     assert.deepEqual([0.42, 1.04, 12.3, 0.038, 4e-4, 2e-5].map(lengthWords), ["0.42 µm", "1.0 µm", "12 µm", "38 nm", "0.40 nm", "less than 0.1 nm"]);
 
     // With its card open the Scale card is away: it has the motion's switch and its speed too, one setting, and whichever is moved, or the browser's back, both say the same.
@@ -817,9 +828,7 @@ test("a living cell: one of its molecules, pressed, has its own way and time tol
     living.knob.pace.tell();
     both("Speed: normal, on"); // as the card opens
     for (const [k, value, words] of [[0, 2, "Speed: fast, on"], [1, 0, "Speed: slow, on"], [1, 1, "Speed: normal, on"]]) (paces[k].input.value = value), paces[k].input.input(), both(words);
-    globalThis.location = { search: "?living=500" };
-    living.heed();
-    both("Speed: fastest, on");
+    for (const [search, words] of [["?living=500", "Speed: 500 times slowed, on"], ["?living=40", "Speed: fastest, on"]]) (globalThis.location = { search }), living.heed(), both(words);
     one.motion.onclick();
     both("Speed: fastest, off");
     one.motion.onclick();
