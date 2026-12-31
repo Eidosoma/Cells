@@ -227,7 +227,7 @@ export class Stage {
       const gap = time - this.last;
       const { dt, real } = frameTimes(gap);
       this.last = time;
-      const { level } = this;
+      const { level, partial } = this;
       let animating = this.rig.update(dt);
       if (document.visibilityState === "visible") {
         for (const tick of this.listeners) animating = tick(dt, time, real) || animating;
@@ -245,8 +245,8 @@ export class Stage {
         // whole time since the frame before, not dt, which stops at a tenth of a second: it judges how slow.
         // Above Standard the quality level is judged first; only at Standard does the look give up effects of its own.
         // A frame that follows on some making of what the next picture needs says nothing of how this one moves.
-        // One drawn partly says nothing of what a whole one takes, and that is what is drawn as soon as the eye moves.
-        if (animating && this.moving && !this.busy && !this.partial) (this.quality && this.level !== "standard" ? !this.look.held && !this.cover && this.quality.frame(gap) : this.look.frame(gap));
+        // Nor does one that follows on a picture drawn partly, whose time this is: whole ones are what is drawn as soon as the eye moves.
+        if (animating && this.moving && !this.busy && !partial) (this.quality && this.level !== "standard" ? !this.look.held && !this.cover && this.quality.frame(gap) : this.look.frame(gap));
       }
       this.moving = animating;
       animating = this.watchLevel?.(gap) || animating;
@@ -269,11 +269,15 @@ export class Stage {
     this.patches?.update(this.scene, this.camera);
     const { partly } = this;
     if (!partly) return drawWhole(this);
-    const as = partly.look();
-    this.partial = some && as && partly.time === this.numbers.time.value;
-    if (this.partial) return counted(this.renderer, () => partly.draw());
-    drawWhole(this);
-    partly.drawnWhole(as);
+    try {
+      const as = partly.look();
+      this.partial = some && as && partly.time === this.numbers.time.value;
+      if (this.partial) return counted(this.renderer, () => partly.draw());
+      drawWhole(this);
+      partly.drawnWhole(as);
+    } finally {
+      this.scene.matrixWorldAutoUpdate = true;
+    }
   }
 
   // ------------------------------------------------------------ the look at rest

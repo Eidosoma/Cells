@@ -184,6 +184,7 @@ export class Partly {
     const { kept, stage, places } = this, { scene, camera, renderer, names } = stage, moving = kept ? (names?.() ?? null) : null;
     if (!moving || !this.eye()) return false;
     scene.updateMatrixWorld();
+    scene.matrixWorldAutoUpdate = false; // done for this picture, whichever way it is drawn; `Stage.draw` puts it back
     const stood = this.stands(new Set(moving)), known = places.of(moving, renderer.getPixelRatio());
     if (known === false) this.laid();
     return stood && known === true;
@@ -289,7 +290,6 @@ export class Partly {
     const { stage, uniforms } = this, { renderer, scene, camera } = stage, finish = stage.finish?.active ? stage.finish : null, { contact } = finish ?? {}, { depth } = renderer.state.buffers, auto = renderer.autoClear;
     if (!this.tell()) return; // it is the one that is there
     this.noted = false; // should a card that is lost end it in the middle
-    scene.matrixWorldAutoUpdate = false; // that was done (`look`)
     try {
       finish?.setSize(stage.width, stage.height);
       finish?.before(scene, camera);
@@ -306,7 +306,6 @@ export class Partly {
       finish?.after(true);
     } finally {
       renderer.autoClear = auto;
-      scene.matrixWorldAutoUpdate = true;
     }
     this.noted = true;
   }
