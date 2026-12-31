@@ -59,6 +59,18 @@ def test_relaxation_and_boundary_work():
         errors.append(abs(v - (12 + 4 * exp(-1))))
     assert errors[0] > 3.9 * errors[1] > 3.9**2 * errors[2]
 
+    # The isolated component 0--1--2 has one compliant owner and no
+    # source. The exact static pressure is 320000/27 Pa. Evaluating its
+    # rounded value in the wall law alone misses zero by 9.09e-7 pL/s.
+    isolated = Network(5, (Edge(0, 1, 1), Edge(1, 2, 1), Edge(3, 4, 1)))
+    soft = Wall(58_700_000_000, 42_700_000_000, 1_350_000)
+    step = isolated.step(1.0, {1: soft}, pressure={3: 2, 4: 0})
+    assert step.flow.pressure[:3] == (320000 / 27,) * 3
+    assert step.flow.rate[:3] == (0.0,) * 3
+    assert step.flow.discharge == (0.0, 0.0, 2.0)
+    assert step.volume[1] == soft.volume
+    assert step.liquid_heat == 4.0 and step.residual == 0.0
+
 
 def test_reversal_work_and_restart():
     net = Network(3, (Edge(0, 1, 1), Edge(1, 2, 2)))

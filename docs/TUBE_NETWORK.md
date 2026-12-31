@@ -1,10 +1,10 @@
 # Pressure, storage and two-layer transport on a liquid network
 
-FR-67 v1 host kernels. Two direct CPU model kernels use the existing
-Cells sparse Cholesky solver. World adapter, registry integration,
-accelerator support, and slow remodelling remain deferred; no qualified
-solver changes are included. The conductances, compliance, loads and
-exchange parameters are inputs.
+FR-67 v1 supplies two direct CPU kernels. The pressure solve uses the
+existing Cells sparse Cholesky solver. The caller supplies conductances,
+compliance, loads and exchange parameters. This scope excludes structural
+remodeling, organism-specific chemistry, accelerator execution and world
+adapters. The kernels have no separate registry IDs.
 
 ## Flow and storage
 
@@ -46,10 +46,18 @@ edges cancel and all cut terms are nonnegative, bounding each positive
 rate correction by $P$. Negating the equations gives the other bound.
 The entire volume interval must be positive. Both rate bounds must
 agree with the reported rate within $10^{-10}\max(1,|u_i|)$ in pL/s.
-With $\eta_i=0$, pressure quantization contributes at least $2C_i\,\mathrm{ulp}(p_i)/h$
-to the certified rate residual, so zero-drag steps require this envelope to stay below
-the $10^{-10}\max(1,|u_i|)$ tolerance.
-An unresolved step is refused. This is a check of the discrete law.
+If $\eta_i=0$, a pressure perturbation $\delta p$ changes the wall
+rate by $2C_i\,\delta p/h$. There is no positive lower bound on the
+rounding error. A representable pressure can be exact. Unresolved
+steps are refused.
+
+One closed case permits a sharper bound. With one wall, no pressure
+port and zero injection at every node of its component, summing the
+node balances fixes the wall rate at zero. The exact pressure is the
+wall load throughout that component and all internal flows vanish.
+The check uses the singleton rate interval [0, 0] only when every
+reported pressure there matches the correctly rounded load and every
+reported volume rate is zero. Other components keep their own checks.
 
 Each section has one liquid owner. The edges on either side report its
 two fluxes independently. Restart from returned volumes, final rests and
@@ -106,19 +114,28 @@ individual withdrawals before credits. A close comparison uses the
 exact sum and exact product of the cap and stock. The displayed ratio
 can round to the cap. Settle each pool with one accurate sum over its
 initial amount and every signed packet so a small remainder survives
-even when the rounded gross total equals the old stock.
+even when the rounded gross total equals the old stock. Near complete
+withdrawal, packet rounding can dominate a concentration computed from
+two very small remainders. Keep a positive reserve when concentration
+accuracy matters.
 Reaction laws must guard their own auxiliary variables and stiffness.
 First-order upwind introduces spreading even with zero physical diffusion.
 
-## Review checks
+## Reproduce the checks
 
 Run `python -m pytest -q tests/unit/test_tube_network.py` from the checkout.
-The FR-67 v1 host tests build no worlds. They include an exact bridge flow,
+The small host tests build no worlds. They include an exact bridge flow,
 parallel edges, gauges, a relaxation clock check, ledger and restart,
 branch receipts and malformed inputs. The reversal check uses a unit ring
 and a rectangular pulse. Over each half stroke of 1/8 s the two donor
 fractions are 3/4 and 1/4 per step. Return preserves centroid and adds
 $p(1-p)/(2N)$ variance on N cells for each fraction p. The test requires
-the profile error to decrease as the grid is refined. Independent host-kernel
-verification runs via `lean/checks/tube_network.py`; world adapter, registry
-integration, and slow remodelling remain deferred to later stages.
+the profile error to decrease as the grid is refined.
+
+The [independent Lean comparisons](../lean/docs/CPU_REPLAYS.md#checking-tube-flow-and-storage)
+exercise the host directly. In particular, `tube_bench.py sealed` checks
+the unchanged volume, wall pressure, rate and liquid heat in the static
+case. The pressure-port, two-wall, injection and depletion controls
+distinguish that case from a general storage step. These checks test
+the discrete equations. A measurement of pressure or concentration
+alone cannot establish a complete energy or solute balance.

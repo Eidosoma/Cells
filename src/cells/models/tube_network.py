@@ -317,10 +317,12 @@ class Network:
             residual[edge.tail] -= q
             residual[edge.head] += q
         rate = {}
+        load = {}
         for i, wall in walls.items():
             c = _exact(wall.compliance)
             elastic = (_exact(wall.volume) - (_exact(wall.rest) + _exact(wall.target)) / 2) / c
-            drive = p[i] - _exact(wall.active) - _exact(wall.exterior) - elastic
+            load[i] = _exact(wall.active) + _exact(wall.exterior) + elastic
+            drive = p[i] - load[i]
             rate[i] = drive / (_exact(wall.drag) + dt / (2 * c))
             residual[i] -= rate[i]
         groups = _pattern(self.size, tuple((e.tail, e.head) for e in self.edges))[3]
@@ -328,10 +330,20 @@ class Network:
             # A pressure pin fixes the error at zero and has no free equation.
             lower = sum(min(0, residual[i]) for i in group if i not in ports)
             upper = sum(max(0, residual[i]) for i in group if i not in ports)
-            for i in group:
-                if i not in walls:
-                    continue
-                lo, hi = rate[i] + lower, rate[i] + upper
+            sites = [i for i in group if i in walls]
+            for i in sites:
+                # With one wall, no port and no injection the unique solution
+                # is a constant pressure and zero flow. A rounded pressure
+                # alone can give a loose rate interval on a very soft wall.
+                if (
+                    len(sites) == 1
+                    and all(j not in ports and flow.source[j] == 0 for j in group)
+                    and flow.pressure[i] == float(load[i])
+                    and all(p[j] == p[i] and flow.rate[j] == 0 for j in group)
+                ):
+                    lo = hi = Fraction(0)
+                else:
+                    lo, hi = rate[i] + lower, rate[i] + upper
                 start = _exact(walls[i].volume)
                 if start + dt * hi <= 0:
                     raise ValueError("depleted volume")
