@@ -22,13 +22,13 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 18 of 18 | 18 checked | 16 |
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 27 of 27 | 27 checked | 24 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 43 of 43 | 37 checked · 6 failed | 24 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 46 of 46 | 42 checked · 4 failed | 25 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 67 of 67 | 64 checked · 3 failed | 39 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
 | **All topics** | 75 of 75 | 223 of 223 | 213 checked · 10 failed | 149 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 80 of 223 claims. Across 118 comparisons, two independent studies support the stated assumption in 65 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 81 of 226 claims. Across 119 comparisons, two independent studies support the stated assumption in 66 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
@@ -55,6 +55,8 @@ The [48 signed-input checks](PROGRESS.md#fr67-signed) passed. The separate [near
 - A [small positive response](docs/EXAMPLES.md#binding-anchor) can disappear in a stored matrix. On seven inputs the [scalar control](PROGRESS.md#d591-binding-anchor) recovered all 21 positive readings. D591's matrices gave 13.
 - [Binding response](PROGRESS.md#d589-binding-curvature) can pass every entry check and still have the wrong sign along a joint concentration change. With two competing releases, both CPU implementations returned a negative response where [the proof requires a positive one](docs/EXAMPLES.md#binding-curvature). At lower concentrations even [rounding the exact entries to nearest](docs/EXAMPLES.md#binding-resolution) loses the entire response. For five signed equilibria, [the totals tell us which column to replace](docs/EXAMPLES.md#binding-demand) before rounding. That choice kept the [reference response positive in every direction](PROGRESS.md#d589-binding-demand), even where one free concentration is too small to store in binary64.
 - [Three ligands sharing one binder](PROGRESS.md#d583-joint) illustrate why the feasibility test and the computed concentrations need separate checks. On D585 one accepted result [required 29.15 times the available inventory](PROGRESS.md#d585-binding-budget). [Two interval refinements](docs/EXAMPLES.md#binding-release-bounds) identify the rounded reference. [A separate test](docs/EXAMPLES.md#binding-trial-check) can certify the returned values without solving again. For unequal releases, [weight the inventory by copy count](docs/EXAMPLES.md#weighted-release) and [normalize every direction](docs/EXAMPLES.md#binding-margin) before comparing margins. A sign check alone can miss 8 mM in place of 3.90 mM.
+
+</details>
 
 For a worked example, [four readings](docs/EXAMPLES.md#four-relaxation-readings) show when a single relaxation rate can be ruled out. For a comparison with experiments, see [which features of a tube cycle have independent measurements](PROGRESS.md#fr67-cycle-evidence). The [withdrawal check](PROGRESS.md#tube-remainders) tests the arithmetic of the remaining stock separately.
 
@@ -169,6 +171,7 @@ python3 -B checks/tube_bench.py reference
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D600 free concentrations, inverse sums, lag and earlier binding controls](docs/CPU_REPLAYS.md#binding-free-pool)
 - [D597 reaction derivatives and the D596 comparison](docs/CPU_REPLAYS.md#replaying-the-d597-checks)
 - [D596 field returns and moving histories](docs/CPU_REPLAYS.md#replaying-the-d596-checks)
 - [D591 binding steps, projected responses and two-word port returns](docs/CPU_REPLAYS.md#replaying-the-d591-checks)

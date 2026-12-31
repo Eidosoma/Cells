@@ -24971,6 +24971,9 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d600-binding-curvature",
+          "d600-binding-contrast",
+          "d600-binding-common-mode",
           "d591-binding-anchor",
           "d591-binding-contrast",
           "d591-binding-trial",
@@ -24982,7 +24985,7 @@
           "binding-ligand-response",
           "binding-finite-increment"
         ],
-        "result": "[On D591](../PROGRESS.md#d591-binding-contrast) the two adjacent inputs gave an identical mixed entry within each method. All three methods missed the first input and met the second. In a separate control the form and moment helpers passed 12/12 when given the score differences rounded once, versus 0/12 after first rounding the absolute scores.\n\nA separate [projection before matrix storage](../PROGRESS.md#d591-binding-anchor) recovered all 21 positive responses on D591 within 5 × 10⁻¹⁶ relative error. The stored matrices gave 13/21. This leaves both matrix and entry failures in place.\n\nAt [38 of 80 D591 iteration samples](../PROGRESS.md#d591-binding-trial), the conditions certified the separately assembled reference step. Twenty samples had nonfinite logs and 22 finite samples lacked the sufficient bounds. No reference calculation repairs the stored engine matrices.\n\n[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
+        "result": "[D600 CPU](../PROGRESS.md#binding-common-mode) recovered 18/18 mixed entries across three fixed cases and all 21 positive scalar projections made before storage. All 21 dense matrices passed the entry tolerance, but summing their stored entries in the tested direction left 15 positive and six zero responses. The [inverse sum](binding-common-mode.md) resolves all four weak readings on two CPU backends in the unit-release case. It does not change what the stored response matrix contains.\n\n[On D591](../PROGRESS.md#d591-binding-contrast) the two adjacent inputs gave an identical mixed entry within each method. All three methods missed the first input and met the second. In a separate control the form and moment helpers passed 12/12 when given the score differences rounded once, versus 0/12 after first rounding the absolute scores.\n\nA separate [projection before matrix storage](../PROGRESS.md#d591-binding-anchor) recovered all 21 positive responses on D591 within 5 × 10⁻¹⁶ relative error. The stored matrices gave 13/21. This leaves both matrix and entry failures in place.\n\nAt [38 of 80 D591 iteration samples](../PROGRESS.md#d591-binding-trial), the conditions certified the separately assembled reference step. Twenty samples had nonfinite logs and 22 finite samples lacked the sufficient bounds. No reference calculation repairs the stored engine matrices.\n\n[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
       },
       "biology": {
         "status": "open",
@@ -25070,6 +25073,222 @@
       }
     },
     {
+      "id": "binding-free-pool",
+      "category": "reactions-and-binding",
+      "title": "Bounds on empty binder certify each free ligand concentration",
+      "statement": "For one binding site shared by any finite set of competitors, the empty binder solves a decreasing scalar balance. Two endpoint inequalities enclose every free concentration and can certify or exclude a relative error target.",
+      "uses": [
+        "binding-equilibrium-feasibility"
+      ],
+      "assumptions": [
+        "The binder is empty or holds a single copy of exactly one ligand. Its total B and every ligand total Tᵢ are positive. All concentrations are in mM. The association coefficient Kᵢ in mM⁻¹ is the exponential of the occupied form’s log weight relative to the empty form at 1 mM.",
+        "The log-weight equilibrium uses ideal concentrations. The [scalar balance](../docs/EXAMPLES.md#binding-free-pool) keeps B − Σ Tᵢ as a signed real quantity. Bounds on the Kᵢ and the two endpoint signs must enclose the true values. The proof does not assume that a Newton solve converges.",
+        "The error test compares a positive true concentration with an interval containing the reported result. Its tolerance lies between zero and one. In one mixture the ratio of two bound-to-free ratios is Kᵢ/Kⱼ. Comparing ligand preference across assays also assumes that the ranking survives the change in assay conditions."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.binding.rapid_binding@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.BindingFreePool.solution": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.reduction": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.selectivity": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.quadratic": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.direct": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.balanced": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.free_order": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.available_order": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.bracket": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.secant": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.tighten": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.enclose": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.component": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.at_equilibrium": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.certify": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+          "CellsProofs.Chemistry.BindingFreePool.exclude": "lean/CellsProofs/Chemistry/BindingFreePool.lean"
+        },
+        "sources": {
+          "Mathlib div_le_div_of_nonneg_left and div_le_div₀, imported to propagate positive quotient bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1202-L1213",
+          "Mathlib Finset.sum_le_sum, imported via the additive version for the balance and secant bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L104-L108",
+          "Mathlib Real.sqrt_le_iff and Real.le_sqrt, imported for the local quadratic bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Real/Sqrt.lean#L200-L214"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d600-binding-free-pool"
+        ],
+        "result": "In the [D600 CPU replay](../PROGRESS.md#binding-free-pool), all 18 accepted results met a relative tolerance of 10⁻¹³ on the input totals. Ten met that tolerance for the free species. All eight strong-binding results missed, including both neighbors of a 0.5 mM input. At equal totals and log weights 80 the true free concentration is about 2.12418 × 10⁻¹⁸ mM per ligand. NumPy returned 0.6463 times that value and compiled CPU JAX returned 19.6186 times it. Accuracy of each free species is an additional diagnostic."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "At equilibrium, compare the bound-to-free concentration ratio of one competitor with that of the other, using separate affinity estimates for the prediction. Testing the absolute free pools would require calibrated concentrations of the free species in the same mixture.",
+        "unit": "relative affinity (dimensionless)",
+        "finding": "Both titrations give the predicted ordering. The shared empty binder cancels in the ratio. Neither ratio tests the free concentrations near stoichiometric saturation.",
+        "evidence": [
+          {
+            "dataset_id": "alnajjar2021_cb7@1",
+            "manifest": "lean/checks/data/competitive_binding.json",
+            "citation": "Alnajjar, Nau and Hennig (2021)",
+            "doi": "10.1039/D1OB01304A",
+            "locator": "Figure 4 reports the PXD to HMD relative affinity from resolved free and bound proton NMR signals. Table 1 gives the separate fluorescence estimates.",
+            "context": "The mixture contains 1.0 mM CB7, 1.6 mM PXD and 5.7 mM HMD in D₂O at pD 7.4.",
+            "role": "descriptive",
+            "fit": [
+              "Separate fluorescence displacement in water with a shared berberine reference, 2.00 × 10¹⁰ and 1.22 × 10⁹ M⁻¹"
+            ],
+            "evaluation": [
+              "Figure 4 NMR selectivity in one mixture"
+            ],
+            "excluded": [
+              "Reconstruction from rounded peak integrals"
+            ],
+            "observed": 17.7,
+            "predicted": 16.39,
+            "uncertainty": "The reported SD of 1.4 covers six combinations of peaks from one spectrum. The authors correct a host overlap. Both fluorescence fits use six titrations and share reference uncertainty.",
+            "assessment": "The fluorescence-based prediction and NMR ratio favor PXD. The different solvents and shared fluorescence standard limit interpretation of the magnitude.",
+            "report": "lean/PROGRESS.md#competitive-ligand-preference"
+          },
+          {
+            "dataset_id": "tobajas2023_host4@1",
+            "manifest": "lean/checks/data/competitive_binding.json",
+            "citation": "Tobajas-Curiel et al. (2023)",
+            "doi": "10.1039/D3SC01027A",
+            "locator": "[Supporting Figure S108 b–e](https://www.rsc.org/suppdata/d3/sc/d3sc01027a/d3sc01027a1.pdf#page=77) gives one competition series. Table S2 gives the separate calorimetry estimates for host 4.",
+            "context": "Pyridine N-oxides 7 and 9 compete for host 4 in CDCl₃ at 298 K.",
+            "role": "descriptive",
+            "fit": [
+              "Separate calorimetry in chloroform, 3.2 × 10⁶ and 5.4 × 10⁵ M⁻¹"
+            ],
+            "evaluation": [
+              "Reported 7 to 9 NMR selectivity over four mixtures"
+            ],
+            "excluded": [
+              "Figure S108a lacks guest 9"
+            ],
+            "observed": 6.3,
+            "predicted": 5.93,
+            "uncertainty": "Figure S108 reports ±0.7 without defining the statistic in the caption. The four mixtures belong to one titration. The calorimetry table gives twice the SD from at least two repeats, with one spread rounded to zero.",
+            "assessment": "Both methods favor guest 7. The competition series gives one ratio and cannot establish the sensitivity to small changes in either ligand total.",
+            "report": "lean/PROGRESS.md#competitive-ligand-preference"
+          }
+        ],
+        "pairs": [
+          {
+            "id": "competitive-ligand-preference",
+            "assumption": "In a mixture with two competing guests, the guest with greater separately estimated affinity has the larger bound-to-free ratio.",
+            "datasets": [
+              "alnajjar2021_cb7@1",
+              "tobajas2023_host4@1"
+            ],
+            "outcome": "both_support",
+            "independence": "The two teams studied different hosts and guests with separate preparations and spectra. Each comparison is within its own system. Peak choices and titration points do not count as additional studies.",
+            "comparison": "The NMR ratios favor PXD over HMD by 17.7 and guest 7 over 9 by 6.3. Both orderings agree with the separate affinity estimates. These are model host–guest systems.",
+            "replay": {
+              "status": "reproduced",
+              "assessment": "Cells gives 16.39 and 5.93 from the simulated bound and free concentrations. Both backends reproduce the two orderings. The ratio cancels empty binder, leaving absolute free concentrations open."
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "binding-common-mode",
+      "category": "reactions-and-binding",
+      "title": "An inverse sum bounds the response to a common ligand change",
+      "statement": "For two competing release forms let Q be the sum of the exact response entries and S the sum of the inverse entries. The estimate 4/S underestimates Q by (a − b)²/(4c + Q) for row sums a and b and cross entry −c. In a weak common direction the relative bias can be smaller than a binary64 rounding unit.",
+      "uses": [
+        "binding-ligand-response"
+      ],
+      "assumptions": [
+        "Use a 1 mM binder with weights 1, 1/x and 1/y and free concentrations x and y expressed in mM. The two ligands each have release count one. The 1 pL volume makes the numerical inverse entries per fmol equal to those per mM.",
+        "Q is the change in the sum of the ligand totals when both free logs increase at unit rate. S uses the inverse in real arithmetic. The [bias formula](../docs/EXAMPLES.md#binding-common-mode) uses positive row sums a and b and cross entry −c, where c > 0.",
+        "For the relative bias bound 2⁻⁵⁵ both free logs must be at most −40 and c greater than 1/8. An observed inverse sum within relative error ε < 1 gives a relative error bound (ε + 2⁻⁵⁵)/(1 − ε) for the reciprocal estimate."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.binding.rapid_binding@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.BindingCommonMode.releases": "lean/CellsProofs/Chemistry/BindingCommonMode.lean",
+          "CellsProofs.Chemistry.BindingCommonMode.sum_block": "lean/CellsProofs/Chemistry/BindingCommonMode.lean",
+          "CellsProofs.Chemistry.BindingCommonMode.sum_inverse": "lean/CellsProofs/Chemistry/BindingCommonMode.lean",
+          "CellsProofs.Chemistry.BindingCommonMode.gap": "lean/CellsProofs/Chemistry/BindingCommonMode.lean",
+          "CellsProofs.Chemistry.BindingCommonMode.below": "lean/CellsProofs/Chemistry/BindingCommonMode.lean",
+          "CellsProofs.Chemistry.BindingCommonMode.weak": "lean/CellsProofs/Chemistry/BindingCommonMode.lean",
+          "CellsProofs.Chemistry.BindingCommonMode.transfer": "lean/CellsProofs/Chemistry/BindingCommonMode.lean"
+        },
+        "sources": {
+          "Mathlib Matrix.inv_eq_right_inv, imported to identify the locally derived inverse": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/NonsingularInverse.lean#L457-L459",
+          "Mathlib Real.exp_neg_one_lt_d9, imported through BindingResolution for the weak-response bound": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L44-L46",
+          "Mathlib Real.exp_one_near_20, used by the rational reader to enclose the inverse sum": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L25-L30"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d600-binding-common-mode"
+        ],
+        "result": "The [D600 inverse sum](../PROGRESS.md#binding-common-mode) met the 2⁻⁴⁵ relative limit on 10/10 CPU readings. At the four weak readings the stored response summed to zero, while the reciprocal recovered Q to within 4.5 × 10⁻¹⁶ relative error. The estimate at logs (−2, −3) was 2.34% low, outside the weak regime. The [stored matrix test](binding-ligand-response.md) stays separate."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "At matched free ligand levels and fixed binder amount, measure the response of both ligand totals to a common change in free logs, then the reciprocal response of the logs to calibrated changes in totals. The representation of a stored matrix is an implementation issue.",
+        "unit": "mM per unit change in free logs",
+        "evidence": []
+      }
+    },
+    {
+      "id": "binding-equal-drive",
+      "category": "reactions-and-binding",
+      "title": "Accurate ligand totals can give the wrong lag decision",
+      "statement": "For two equally driven ligands competing for a single site, either free log lag is t f²/J with f = pb/(xB + pb). At log weight 80 the exact voxel lag falls below 0.001 pX at 2⁻¹²⁴ fmol/s per ligand and above it at twice that drive. Nearby states meeting a 10⁻¹³ relative tolerance on both ligand totals can reverse either decision.",
+      "uses": [
+        "binding-lag-conservation",
+        "binding-free-pool"
+      ],
+      "assumptions": [
+        "Use free ligand concentrations x, empty binder b, either bound concentration p and total binder B = b + 2p in mM. Each association step has the same positive one-way flux J in mM/s. A drive t in mM/s enters each free ligand. Hold the binder total constant.",
+        "Differentiate the equilibrium relations with fixed association coefficients. The [linear lag calculation](../docs/EXAMPLES.md#binding-equal-drive) imposes ligand and binder conservation and subtracts the equilibrium drift from each drive.",
+        "For the two decisions use 1 pL, 1 fmol of binder, 0.5 fmol of each ligand and an on-rate of 1 mM⁻¹ s⁻¹. The pX lag is the absolute natural-log lag divided by ln 10. The concentration bands describe exact mass action at trial logs. They make no assumption about a floating-point solver."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.binding.rapid_binding@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.BindingEqualDrive.binding_step": "lean/CellsProofs/Chemistry/BindingEqualDrive.lean",
+          "CellsProofs.Chemistry.BindingEqualDrive.drift": "lean/CellsProofs/Chemistry/BindingEqualDrive.lean",
+          "CellsProofs.Chemistry.BindingEqualDrive.lag": "lean/CellsProofs/Chemistry/BindingEqualDrive.lean",
+          "CellsProofs.Chemistry.BindingEqualDrive.at_balance": "lean/CellsProofs/Chemistry/BindingEqualDrive.lean",
+          "CellsProofs.Chemistry.BindingEqualDrive.decisions": "lean/CellsProofs/Chemistry/BindingEqualDrive.lean",
+          "CellsProofs.Chemistry.BindingEqualDrive.total_tolerance": "lean/CellsProofs/Chemistry/BindingEqualDrive.lean"
+        },
+        "sources": {
+          "Mathlib HasDerivAt.mul, specialized to the product of free ligand and empty binder": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Mul.lean#L200-L203",
+          "Mathlib HasDerivAt.const_mul, specialized to a fixed association coefficient": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Mul.lean#L282-L285",
+          "Mathlib HasDerivAt.unique, imported to identify the bound-form drift": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/Basic.lean#L372-L373",
+          "Mathlib Real.exp_one_gt_d9 and Real.exp_one_lt_d9, imported for the local coefficient and log bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L32-L36"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d600-binding-equal-drive"
+        ],
+        "result": "The [D600 voxel replay](../PROGRESS.md#binding-equal-drive) met the relative lag tolerance 2⁻⁴⁵ and the decision rule on 14/28 checks. All ordinary readings passed. Under strong binding NumPy raised a singular-matrix error and compiled CPU JAX returned an infinite maximum. Supplying reference free logs directly to the lag routine gave 6/12. The two decision reversals in the proof refer to finite trial states."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "For a known concentration of one competitive binder, increase both ligand totals at the same calibrated rate and measure free ligand lag relative to a separate equilibrium series. The calculation also needs one-way flux estimates. Equilibrium competition alone cannot establish this transient response.",
+        "unit": "pX",
+        "evidence": []
+      }
+    },
+    {
       "id": "binding-inverse-resolution",
       "category": "reactions-and-binding",
       "title": "Rounding the inverse can erase the response to opposite ligand changes",
@@ -25104,11 +25323,12 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d600-binding-inverse",
           "d597-binding-inverse"
         ],
-        "result": "[D597](../PROGRESS.md#d597-binding-inverse) passed 2/4 entry checks at a prescribed log. Both CPU backends passed at log weight 0. At 80 entries near 1.80 × 10¹⁶ should have been about 1.18 × 10¹⁷ per fmol. The stored action and the raw solve each gave (4, 0). Even a correctly rounded matrix loses the response. The [reader](../docs/CPU_REPLAYS.md#d597-binding) records both diagnostics separately."
+        "result": "The [D600 replay](../PROGRESS.md#binding-recheck) matched the entry tolerance in 4/4 cases. At log weight 80 the four entries round to the same number. The stored action is now (0, 0), while the exact response remains (2, −2) per fmol. The raw solve on the singular rounded matrix gave (4, 0) as a separate diagnostic. The numerical verdict concerns the entries.\n\n[D597](../PROGRESS.md#d597-binding-inverse) passed 2/4 entry checks at a prescribed log. Both CPU backends passed at log weight 0. At 80 entries near 1.80 × 10¹⁶ should have been about 1.18 × 10¹⁷ per fmol. The stored action and the raw solve each gave (4, 0). Even a correctly rounded matrix loses the response. The [reader](../docs/CPU_REPLAYS.md#d597-binding) records both diagnostics separately."
       },
       "biology": {
         "status": "open",
@@ -25150,9 +25370,11 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d600-binding-lag",
+          "d600-binding-voxel-lag",
           "d597-binding-lag"
         ],
-        "result": "[D597](../PROGRESS.md#d597-binding-lag) passed 6/12 native lag checks. With log weight 80 NumPy raised a singular-matrix error and compiled CPU JAX returned NaNs, including at zero drive. Prescribing the reference logs left the failures unchanged. [Rewriting the conservation rows](../docs/CPU_REPLAYS.md#d597-binding) before multiplication passed all 12 controls. Only the native result sets the verdict."
+        "result": "At the [D600 replay](../PROGRESS.md#binding-recheck) both backends again met all six ordinary targets and none of the six strong-binding targets. The [stored inverse entries](binding-inverse-resolution.md) now pass their own check. The native conservation solve remains singular at log weight 80. The same strong-binding discrepancy affected the 1 pL voxel, both at single rates and with two rates.\n\n[D597](../PROGRESS.md#d597-binding-lag) passed 6/12 native lag checks. With log weight 80 NumPy raised a singular-matrix error and compiled CPU JAX returned NaNs, including at zero drive. Prescribing the reference logs left the failures unchanged. [Rewriting the conservation rows](../docs/CPU_REPLAYS.md#d597-binding) before multiplication passed all 12 controls. Only the native result sets the verdict."
       },
       "biology": {
         "status": "open",
@@ -25299,8 +25521,15 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d600-binding-feasibility",
+          "d600-binding-reference",
+          "d600-binding-joint",
+          "d600-binding-rays",
+          "d600-binding-margin",
+          "d600-binding-ladder",
+          "d600-binding-guard",
           "d591-binding-guard",
           "d591-binding-ladder",
           "d589-weighted-release",
@@ -25312,7 +25541,7 @@
           "d582-binding-feasibility",
           "binding-equilibrium-feasibility"
         ],
-        "result": "[External selection on D591](../PROGRESS.md#d591-binding-guard) reached the three roots in 4, 5 and 5 steps on both backends. A separate near-root input passed all ten exact partition tests and failed all ten rounded objective comparisons. The selection runs outside the solver.\n\nFor the [D591 binder with all 65 counts present](../PROGRESS.md#d591-binding-ladder), both CPU paths returned invalid after 48 iterations and the tissue parser refused a positive root of 0.9041023217 mM. All three paths passed the two flanking controls.\n\nOn [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
+        "result": "[D600 CPU](../PROGRESS.md#binding-recheck) recovered all 216 boundary decisions over binder permutations. It passed 22/22 joint and 30/30 unequal-count classifications, 80/80 margin tolerances, 11/11 signed-reference cases and all 16 positive tissue controls. The 65-form case and both neighbors now reach their reference roots. Two positive mathematical solutions still need a free concentration below binary64 range. The reader expects a positive margin and refusal there. Signed tissue inputs remain outside the parser domain.\n\n[External selection on D591](../PROGRESS.md#d591-binding-guard) reached the three roots in 4, 5 and 5 steps on both backends. A separate near-root input passed all ten exact partition tests and failed all ten rounded objective comparisons. The selection runs outside the solver.\n\nFor the [D591 binder with all 65 counts present](../PROGRESS.md#d591-binding-ladder), both CPU paths returned invalid after 48 iterations and the tissue parser refused a positive root of 0.9041023217 mM. All three paths passed the two flanking controls.\n\nOn [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
       },
       "biology": {
         "status": "open",
@@ -25431,12 +25660,13 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d600-binding-reference",
           "d589-binding-reference",
           "d583-binding-reference"
         ],
-        "result": "The [D589 replay](../PROGRESS.md#d589-weighted-release) reproduced the 5/11 signed and 8/16 tissue results. The unequal-count cases in the same report test feasibility in a single reference.\n\n[D583 CPU](../PROGRESS.md#d583-binding) passed 5/11 signed cases in both coordinates on both backends. The translated totals were exactly representable. Eight ordinary positive tissue controls passed and eight trace cases failed at initialization. At twice the trace root, the NumPy line search accepted 2/80 downhill trials and rejected 2/8 uphill controls."
+        "result": "The [D600 replay](../PROGRESS.md#binding-recheck) passed all 11 signed cases in both coordinates on both CPU backends. All 16 positive tissue cases passed, including the eight trace amounts. The line search accepted all 80 downhill trials and rejected all eight uphill controls.\n\nThe [D589 replay](../PROGRESS.md#d589-weighted-release) reproduced the 5/11 signed and 8/16 tissue results. The unequal-count cases in the same report test feasibility in a single reference.\n\n[D583 CPU](../PROGRESS.md#d583-binding) passed 5/11 signed cases in both coordinates on both backends. The translated totals were exactly representable. Eight ordinary positive tissue controls passed and eight trace cases failed at initialization. At twice the trace root, the NumPy line search accepted 2/80 downhill trials and rejected 2/8 uphill controls."
       },
       "biology": {
         "status": "open",
@@ -25546,8 +25776,10 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d600-binding-joint",
+          "d600-binding-rays",
           "d591-binding-trial",
           "d589-binding-projection",
           "d589-weighted-release",
@@ -25555,7 +25787,7 @@
           "d583-shared-release",
           "d585-binding-budget"
         ],
-        "result": "The [five reference starts on D591 inputs](../PROGRESS.md#d591-binding-trial) met the sufficient full-step conditions. One independent step reduced the maximum absolute log error for each mixture. A positive real free concentration in one mixture still rounds to zero.\n\n[D589](../PROGRESS.md#d589-weighted-release) got 25/30 strict signs right with unequal release counts. It refused all 30 cases, including eight positive roots within range. The two below-range cases require a positive margin and refusal. The combined check passed 20/30. The [projection diagnostic](../docs/CPU_REPLAYS.md#binding-products) used exact rational arithmetic on normalized binary64 weights. At the 257 and 271 boundaries both directions missed zero. D589 refused all four corresponding higher-neighbor cases, so the conditional bounds have no returned concentrations to score there. With unit counts the separate inventory check certified two trials and contradicted one. Five positive cases were refused and 14 nonpositive cases were correctly refused.\n\n[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
+        "result": "[D600 CPU](../PROGRESS.md#binding-recheck) passed 22/22 joint cases. A separate check certified each of the eight returned roots against its own inventory and confirmed the 14 refusals. With unequal counts all 30 signs were correct, including two positive margins that require concentrations below range. Both were refused. The independent projection check found no inventory contradiction.\n\nThe [five reference starts on D591 inputs](../PROGRESS.md#d591-binding-trial) met the sufficient full-step conditions. One independent step reduced the maximum absolute log error for each mixture. A positive real free concentration in one mixture still rounds to zero.\n\n[D589](../PROGRESS.md#d589-weighted-release) got 25/30 strict signs right with unequal release counts. It refused all 30 cases, including eight positive roots within range. The two below-range cases require a positive margin and refusal. The combined check passed 20/30. The [projection diagnostic](../docs/CPU_REPLAYS.md#binding-products) used exact rational arithmetic on normalized binary64 weights. At the 257 and 271 boundaries both directions missed zero. D589 refused all four corresponding higher-neighbor cases, so the conditional bounds have no returned concentrations to score there. With unit counts the separate inventory check certified two trials and contradicted one. Five positive cases were refused and 14 nonpositive cases were correctly refused.\n\n[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
       },
       "biology": {
         "status": "open",

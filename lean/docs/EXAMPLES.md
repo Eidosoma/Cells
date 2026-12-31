@@ -352,6 +352,51 @@ Because 4xy ≤ (x + y)², Q lies between x + y and 1.25(x + y). When both log c
 
 For [equal logs of −40](../CellsProofs/Chemistry/BindingResolution.lean#L224) the four nearest entries are ±1/4. For [−40 and −41](../CellsProofs/Chemistry/BindingResolution.lean#L232) their magnitudes are 7083691434263444/2⁵⁵. Both matrices have two positive diagonal entries and two negative cross entries, so both give zero. Evaluating the grouped expression for Q avoids this particular subtraction. [D589 results](../PROGRESS.md#d589-binding-resolution)
 
+<a id="binding-common-mode"></a>
+
+#### What can an inverse tell us when the stored response vanishes?
+
+In the [two-release example](#binding-resolution), increase both **free logs** together. Let a and b be the row sums of the exact response H, and −c its cross entry. All three of a, b and c are positive. For x and y in mM, c = xy/(x + y + xy)², a = x + yc and b = y + xc. The total response Q is a + b. The sum S of the four entries of the exact inverse satisfies
+
+```text
+H = [[c + a, −c], [−c, c + b]]
+S = (4c + Q)/(cQ + ab)
+Q − 4/S = (a − b)²/(4c + Q).
+```
+
+[The last identity](../CellsProofs/Chemistry/BindingCommonMode.lean) explains both the usefulness and the bias of the reciprocal. It is exact for equal row sums. At logs (−2, −3) the estimate is about 2.34% low. If both logs are at most −40 and c > 1/8, the relative bias is at most 2⁻⁵⁵. With relative error ε < 1 in S, the relative error in the estimate is at most (ε + 2⁻⁵⁵)/(1 − ε).
+
+The [CPU comparison](../PROGRESS.md#binding-common-mode) uses the engine’s separately computed inverse block at **1 pL**, where the numerical values per fmol match those per mM. It sums the stored binary64 entries exactly. The rounded H can be singular. Inverting it after storage would lose the information this test needs.
+
+[Common response claim](../claims/binding-common-mode.md) · [Matrix entry limits](../claims/binding-ligand-response.md)
+
+<a id="binding-free-pool"></a>
+
+#### Do accurate totals imply accurate free concentrations?
+
+A binder can be empty or carry one of several ligands. For ligand i let Tᵢ be its total and Kᵢ the association coefficient in mM⁻¹. Let B and b be total and empty binder in mM. Eliminating the occupied forms leaves a scalar balance.
+
+```text
+xᵢ(b) = Tᵢ/(1 + Kᵢ b)
+r = B − Σ Tᵢ
+F(b) = r + Σ xᵢ(b)
+b = F(b).
+```
+
+The [proof](../CellsProofs/Chemistry/BindingFreePool.lean) starts from the log-weight ensemble. Because F decreases, a trial t and F(t) bracket b. To narrow that interval one can use the exact identity
+
+```text
+F(t) − t = (b − t) [1 + Σ Kᵢ xᵢ(t)/(1 + Kᵢ b)].
+```
+
+Bound the positive factor with the old endpoints, then divide the residual by those bounds. If the affinity lies between Kₗ and Kₕ component by component, the two checks l ≤ F(Kₕ, l) and F(Kₗ, h) ≤ h certify l ≤ b ≤ h. The free concentration is then between Tᵢ/(1 + Kₕᵢ h) and Tᵢ/(1 + Kₗᵢ l).
+
+For very strong binding, set z = Σ Tᵢ/Kᵢ and bound every 1/Kᵢ between d and D. Then (b + d)(b − r) ≤ z ≤ (b + D)(b − r). The quadratic roots bound b directly. At r = 0 this gives √z − D/2 ≤ b ≤ √z. Keep the sign of r even when the rounded sum of the totals equals B. In the [two neighboring tests](../PROGRESS.md#binding-free-pool), the true free concentrations differ by a factor of about 344.
+
+In the same mixture the bound-to-free ratio is Kᵢ b, so two such ratios divide to Kᵢ/Kⱼ. The [NMR measurements](../PROGRESS.md#competitive-ligand-preference) test which ligand binds more strongly. That ratio cancels the very quantity b whose accuracy matters near saturation.
+
+[Free concentration claim](../claims/binding-free-pool.md) · [CPU commands](CPU_REPLAYS.md#binding-free-pool)
+
 <a id="binding-inverse"></a>
 
 #### Can accurate inverse entries erase a response?
@@ -388,6 +433,25 @@ For a control, add the first two rows of **M** and subtract the third, then use 
 For opposite drives (t, −t), symmetry gives opposite free lags (y, −y), zero base lag and opposite bound lags (w, −w). Conservation gives xy + pw = 0. A one-way flux J > 0 gives J(y − w) = t − xt/(x + p). [Solving together](../CellsProofs/Chemistry/BindingInverse.lean#L283) yields y = t[p/(x + p)]²/J. This supplies a finite reference even when the stored constraints are singular.
 
 [Lag claim](../claims/binding-lag-conservation.md) · [D597 controls](../PROGRESS.md#d597-binding-lag) · [CPU commands](CPU_REPLAYS.md#d597-binding)
+
+<a id="binding-equal-drive"></a>
+
+#### Can an accurate ligand total give the wrong lag decision?
+
+Yes. In the [same three-form system](#binding-lag), raise both ligand totals at t mM/s while holding the binder total B fixed. Each ligand now competes for the same shrinking pool of empty binder b. Let x be either free concentration, p either bound concentration and J the one-way flux of either binding reaction. At the symmetric state B = b + 2p.
+
+[Differentiate the binding equations](../CellsProofs/Chemistry/BindingEqualDrive.lean#L22) and the three balances. Each bound form gains f t, where f = pb/(xB + pb). Conservation makes the two bound log lags −xy/p and the base log lag 2xy/b when the two free log lags equal y. The [five equations](../CellsProofs/Chemistry/BindingEqualDrive.lean#L59) imply that equality and give
+
+```text
+J (y + 2xy/b + xy/p) = f t
+y = f² t / J.
+```
+
+With 1 mM binder, 0.5 mM of each ligand and unit on-rates, b = 2x, J = 2x² and f = (½ − x)/(1 − x). The [opposite-drive formula](#binding-lag) instead uses p/(x + p). At strong binding this last fraction stays near one even when x and b are inaccurate. Equal drives remain sensitive to their ratio.
+
+At log weight 80, take any trial free concentration a from 10⁻¹⁸ to 5 × 10⁻¹⁷ mM and compute its forms by mass action. With K = exp(80) in mM⁻¹ and d = 1 + 2Ka, the trial values are b = 1/d, p = Ka/d, f = K/(K + d²). The [total-error bound](../CellsProofs/Chemistry/BindingEqualDrive.lean#L180) holds across this entire interval. The [decision table](../PROGRESS.md#binding-equal-drive) compares the exact solution with two subintervals of these nearby states.
+
+[Equal-drive claim](../claims/binding-equal-drive.md) · [CPU commands](CPU_REPLAYS.md#binding-equal-drive)
 
 <a id="binding-pivot"></a>
 
