@@ -76,7 +76,7 @@ Start with 1 amol in 1 pL, withdraw liquid for one second, and leave 2⁻ᵏ pL.
 | 52 | Refused | 1.25 µM | 2⁻⁵⁴ amol |
 | 53 | Refused | 1.25 µM | 2⁻⁵⁵ amol |
 
-The [stress test](checks/tube_network.py#L1640) passes **14/16** decisions. All six expected refusals and all ten accepted packet balances match. Eight of the ten accepted concentrations meet the existing tolerance (relative 2 × 10⁻¹³, absolute 2 × 10⁻¹⁴ µM). The two misses at cap 1 remain in the [layer claim](claims/tube-layer-carriage.md#numerical-comparison). The default cap rejects both inputs. [Lean bounds the amplification](docs/EXAMPLES.md#tube-reserve-error) given separate amount, volume and final rounding errors.
+The [stress test](checks/tube_network.py#L1641) passes **14/16** decisions. All six expected refusals and all ten accepted packet balances match. Eight of the ten accepted concentrations meet the existing tolerance (relative 2 × 10⁻¹³, absolute 2 × 10⁻¹⁴ µM). The two misses at cap 1 remain in the [layer claim](claims/tube-layer-carriage.md#numerical-comparison). The default cap rejects both inputs. [Lean bounds the amplification](docs/EXAMPLES.md#tube-reserve-error) given separate amount, volume and final rounding errors.
 
 <details>
 <summary>Replay the 1,014 host cases from lean/</summary>

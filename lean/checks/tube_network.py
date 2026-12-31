@@ -1579,6 +1579,7 @@ def paired():
 def signed_inputs():
     """Integer faces and ports must have the same direction as their real values."""
     import numpy as np
+
     from cells.models.tube_network import Edge, Network
     from cells.models.tube_transport import Pool, carry
 
