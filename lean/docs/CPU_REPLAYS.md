@@ -52,6 +52,20 @@ The reader compares each entry of the log Hessians of J and J² with an 80-digit
 
 On D597 also run all [nine earlier commands](#d589-derivatives) with the unchanged readers from [D596](https://github.com/Eidosoma/Cells/tree/cf1e3122a4c7ef73dcde57cfcec44ff408839f2a/lean/checks). All nine exit 0. The new rate reader gives byte-identical output for the default and `--resolution` commands on D597. The reverse common-shift sums remain diagnostic.
 
+<a id="d597-binding"></a>
+
+**Two ligands competing for one binder.** Use [this reader](https://github.com/Eidosoma/Cells/blob/3a8e33f55da8421ee8953a7153540505342fe185/lean/checks/binding_inverse.py) with [D597](https://github.com/Eidosoma/Cells/tree/0e0912284c8d66ecde5ae1b2961ffb2688779d7d) and the [CPU environment](#environment).
+
+```bash
+"$cells_python" -B checks/binding_inverse.py
+"$cells_python" -B checks/binding_inverse.py --lag
+```
+
+Both commands print JSON and exit 1 on D597. Each tests NumPy and compiled CPU JAX x64 at log weights 0 and 80. The node volume is 1 pL. Binder total is 1 mM and each ligand total is 0.5 mM. Require relative error at most 128 × 2⁻⁵² per entry or lag component and exact zero at rest.
+
+- The [inverse comparison](../PROGRESS.md#d597-binding-inverse) prescribes the log of the nearest free concentration. It uses rational exponential bounds at that binary log and the supplied free base to check the four ligand entries of `free_log_sensitivity_block`. Read `stored_action` and `raw_solve` separately. The latter passes the original Hessian and opposite drive directly to `_spd_solve`. Neither sets the entry verdict.
+- The [lag comparison](../PROGRESS.md#d597-binding-lag) passes the native Newton read with margin vertices to `lag_first_order`. Both on-rates are 1/(mM s). Drives are zero and ±(t, −t) mM/s with t = 1 at log weight 0 and 2⁻¹¹⁶ at 80. The [scalar reference](EXAMPLES.md#binding-lag) uses J = xb in mM/s. The `prescribed_log` and `changed_rows` controls each change one input. Only `native` counts. The host reconstruction in `resolution` uses the returned concentrations to illustrate loss of the free pools. It does not inspect a compiled intermediate.
+
 ### Replaying the D596 checks
 
 Use the [published D596 checkout](https://github.com/Eidosoma/Cells/tree/cf1e3122a4c7ef73dcde57cfcec44ff408839f2a) for both the engine and the [field reader](https://github.com/Eidosoma/Cells/blob/cf1e3122a4c7ef73dcde57cfcec44ff408839f2a/lean/checks/field_depletion.py). Set the [CPU environment](#environment) and run each command separately. The two eight-port commands exit 1 because their acceptance tests include exact stock recovery.
@@ -1192,6 +1206,8 @@ For the held bath, follow the controller’s dose and the tissue’s supply thro
 ```
 
 ## Regulation and binding
+
+For two competing ligands, [check the inverse entries and the lag at rest](#d597-binding).
 
 For regulated availability, pulse and wash out a ligand in both operator versions and compare the channel response with rat SK2 dose and timing measurements. The full driver also checks the order of reporter production when turnover changes its own regulator. The midpoint repair restored second-order convergence on the four tested grids. The controls-only run checks the pulse, both rate samples and the SK2 calculation. [Channel proof and biological measurements](../claims/regulated-state-response.md) · [Turnover finding and reproducer](../claims/regulated-turnover-routing.md)
 
