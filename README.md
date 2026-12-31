@@ -499,6 +499,7 @@ in `visualizer/`.
 | [Visualizer](visualizer/README.md) and [run view](docs/RUN_VIEW_DESIGN.md) | The 3D viewer, its replays and quantity layers, and the engine's record that makes a run viewable |
 | [Scientific basis](docs/SCIENTIFIC_BASIS.md) | Research sources, hypotheses and evidence limits |
 | [Running the model families](docs/RUN_EXAMPLES.md) | Command examples for each model family |
+| [Tube networks](docs/TUBE_NETWORK.md#fill-a-chamber-and-account-for-its-solute) | CPU example with pressure, wall storage, two-layer solute transport and a local reaction |
 | [Project principles](docs/PROJECT_PRINCIPLES.md) | Working principles and how the documents are kept current |
 | [Development history](docs/DEVELOPMENT_HISTORY.md) | Earlier milestones, qualifications and retained failures |
 | [Documentation index](docs/README.md) | All model guides and specifications, plus the full capability overview |

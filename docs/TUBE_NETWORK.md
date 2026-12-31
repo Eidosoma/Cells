@@ -80,11 +80,15 @@ the quotient to binary64.
 
 ## Carriage and reactions
 
-The [FR-57 specification](../validation/liquid_routing/spec/SPEC.md) and
-liquid_routing use prescribed balanced rates and fixed holder volumes.
-Their exact segment propagator cannot advance a varying capacity.
-This kernel shares the donor accounting convention. It does not call
-the fixed-volume propagator, assign its accuracy, or change existing routes.
+In [FR-57](../validation/liquid_routing/spec/SPEC.md), the flow between
+fixed-volume holders is prescribed. The separate collector can grow.
+FR-67 computes pressure-driven flow and changes the volume of compliant
+nodes during a step. Its explicit transfer step uses the donor concentration
+and runs separately from FR-57's fixed-volume propagator.
+
+**Check units before reusing an input.** Both use pL and seconds.
+Multiply an FR-57 amount in fmol by 1,000 for amol here. Multiply an
+FR-57 concentration in mM by 1,000 for µM here.
 
 Call cells.models.tube_transport.carry on the **old** volumes and amounts
 with the same h and returned flow.discharge and flow.source. Supply a
@@ -125,6 +129,78 @@ two very small remainders. Keep a positive reserve when concentration
 accuracy matters.
 Reaction laws must guard their own auxiliary variables and stiffness.
 First-order upwind introduces spreading even with zero physical diffusion.
+
+## Fill a chamber and account for its solute
+
+Run this Python example in the [Cells environment](../README.md#get-started).
+A 2.5 Pa reservoir feeds a 4 pL mixed node. A tube of conductance
+0.5 pL/(Pa s) connects it to an 8 pL compliant chamber. The inlet
+replenishes the mixed node at 1 µM. A local reaction transfers one
+eighth of the chamber's initial core X per second to a stationary Y pool.
+
+```python
+from math import isclose
+
+from cells.models.tube_network import Edge, Network, Wall
+from cells.models.tube_transport import Pool, Transfer, carry
+
+h = 1.0
+net = Network(2, (Edge(0, 1, conductance=0.5),))
+wall = Wall(volume=8.0, rest=8.0, compliance=1.0)
+step = net.step(h, {1: wall}, pressure={0: 2.5})
+
+feed = Pool(0, "mixed", "X")
+core = Pool(1, "core", "X")
+rim = Pool(1, "rim", "X")
+held = Pool(1, "fixed", "Y")
+initial = {feed: 4.0, core: 4.0, rim: 4.0, held: 2.0}
+
+
+def convert(amount, concentration) -> list[Transfer]:
+    return [Transfer(core, held, 0.125 * amount[core])]
+
+
+result = carry(
+    net,
+    h,
+    volume=(4.0, wall.volume),
+    layered=(False, True),
+    species=("X",),
+    amount=initial,
+    stationary={held: 2.0},
+    discharge=step.flow.discharge,
+    source=step.flow.source,
+    inlet={(0, "X"): 1.0},
+    reaction=convert,
+)
+assert isclose(step.flow.discharge[0], 1.0, rel_tol=1e-12)
+assert isclose(step.volume[1], 9.0, rel_tol=1e-12)
+assert result.volume[1] == step.volume[1]
+assert isclose(result.amount[core], 4.0, rel_tol=1e-12)
+assert isclose(result.amount[rim], 4.5, rel_tol=1e-12)
+assert isclose(result.amount[held], 2.5, rel_tol=1e-12)
+assert isclose(sum(result.amount.values()), 15.0, rel_tol=1e-12)
+assert isclose(step.liquid_heat, 2.0, rel_tol=1e-12)
+assert isclose(step.stored_end, 0.5, rel_tol=1e-12)
+assert abs(step.residual) < 1e-12
+```
+
+The chamber gains 1 pL. Its midpoint pressure of 0.5 Pa leaves a 2 Pa
+drop across the tube. Of the 2.5 fJ supplied at the port, 2 fJ become
+liquid heat and 0.5 fJ are stored in the wall.
+
+The four pools start with 14 amol. The port adds 1 amol and the
+reaction moves 0.5 amol within the chamber. The core and rim both
+end at 4.5 pL but contain 4 and 4.5 amol of X respectively. The Y
+pool holds 2.5 amol in its own fixed 2 pL reference volume.
+
+For the next step, carry forward `result.amount` and `result.volume`,
+update the wall's volume and use its previous target as the new rest
+volume. Check that the liquid and solute steps agree on the volume
+before accepting either. Keep the default withdrawal limit for this
+example. The [near-empty check](../lean/PROGRESS.md#fr67-conditioning)
+shows why an accurate amount balance can still give poor concentration
+accuracy when the last liquid is nearly exhausted.
 
 ## Reproduce the checks
 

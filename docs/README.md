@@ -64,6 +64,9 @@ the [project README](../README.md) gives the short feature overview.
 
 ## Models and execution
 
+- The [tube network guide](TUBE_NETWORK.md) covers FR-67 v1 pressure, flow, wall
+  work and two-layer transport. [Run a chamber example](TUBE_NETWORK.md#fill-a-chamber-and-account-for-its-solute)
+  or [check the numerical results](../lean/PROGRESS.md#fr67-host).
 - [GPU execution and ensembles](GPU_ENSEMBLES.md): local CPU/L4 support,
   independent workers, telemetry, checkpoints and the planned Jupiter path.
 - [Protein assembly](CAPSID_ASSEMBLY.md): stochastic cages, finite pools,
