@@ -22,13 +22,13 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Membrane transport and osmosis](COVERAGE.md#category-membrane-transport) | 7 of 7 | 12 of 12 | 12 checked | 11 |
 | [Ion channels and junctions](COVERAGE.md#category-channels-and-junctions) | 17 of 17 | 18 of 18 | 18 checked | 16 |
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 27 of 27 | 27 checked | 24 |
-| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 45 of 45 | 42 checked · 3 failed | 25 |
+| [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 46 of 46 | 42 checked · 4 failed | 25 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
 | [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 67 of 67 | 61 checked · 2 failed · 4 open | 39 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
-| **All topics** | 75 of 75 | 225 of 225 | 215 checked · 6 failed · 4 open | 150 |
+| **All topics** | 75 of 75 | 226 of 226 | 215 checked · 7 failed · 4 open | 150 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 81 of 225 claims. Across 119 comparisons, two independent studies support the stated assumption in 66 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 81 of 226 claims. Across 119 comparisons, two independent studies support the stated assumption in 66 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
@@ -46,6 +46,8 @@ The [CPU replays](docs/CPU_REPLAYS.md#binding-free-pool) check the totals, the f
 | Which ligand binds more strongly? | Cells reproduced the [ordering in two competition assays](PROGRESS.md#competitive-ligand-preference). Their ratios cancel the empty binder, so the absolute free pools remain untested. |
 | Does storing the response preserve its sign? | **15/21** directions stayed positive after storage. All 21 were positive when projected first. The [inverse sum](docs/EXAMPLES.md#binding-common-mode) recovered the four weak readings in the two-release case. |
 | Did the inverse and lag checks both pass? | [Inverse entries](docs/EXAMPLES.md#binding-inverse) passed **4/4**. The [lag calculation](PROGRESS.md#binding-recheck) passed **6/12** and still failed at rest under strong binding. |
+
+When both ligands rise together, an inaccurate free concentration can [reverse the lag decision](docs/EXAMPLES.md#binding-equal-drive) even with total errors below 10⁻¹³. The [D600 equal-drive check](PROGRESS.md#binding-equal-drive) matched 14/28 voxel readings.
 
 [Earlier failures and their replays](PROGRESS.md#binding-recheck) include a 65-form binder, reference changes, binder permutations and strict margins.
 
