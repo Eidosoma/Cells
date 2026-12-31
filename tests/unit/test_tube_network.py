@@ -2,8 +2,9 @@
 
 from dataclasses import replace
 from itertools import permutations
-from math import exp, fsum, pi
+from math import exp, fsum, inf, nextafter, pi
 
+import numpy as np
 import pytest
 
 from cells.models.tube_network import Edge, Network, Wall
@@ -89,6 +90,29 @@ def test_reversal_work_and_restart():
     assert {x.flow.discharge[0] > 0 for x in a + b} == {True, False}
     assert any(abs(x.rest_work) > 0 for x in a + b)
     assert any(abs(x.active_work) > 0 for x in a + b)
+    # Dict-order-invariant wall ledger sums under large cancelling loads.
+    cancel = {
+        0: Wall(10, 10, 0.5, exterior=2.0**52),
+        1: Wall(10, 10, 0.5, exterior=0.25),
+        2: Wall(10, 10, 0.5, exterior=-(2.0**52)),
+    }
+    cancel_steps = [
+        Network(3, ()).step(1.0, {i: cancel[i] for i in order}, injection=(1.0, 1.0, 1.0))
+        for order in permutations(range(3))
+    ]
+    assert all(
+        x == cancel_steps[0] and x.exterior_work == -0.25 and x.residual == 0.0
+        for x in cancel_steps
+    )
+    # Wall-only component shift uses smallest-magnitude base, invariant to node relabeling.
+    w_hi = Wall(8, 8, 1.0, exterior=1024.0)
+    w_lo = Wall(8, 8, 2.0**44, active=2.0**-44)
+    relabel = [
+        Network(2, (Edge(i, j, 2.0**-10),)).step(1.0, {i: w_hi, j: w_lo})
+        for i, j in ((0, 1), (1, 0))
+    ]
+    assert relabel[0].flow.pressure[1] == approx(relabel[1].flow.pressure[0], rel=1e-13)
+    assert relabel[0].volume[1] == approx(relabel[1].volume[0], rel=1e-13)
 
 
 def test_signed_heterogeneous_transport_and_receiver_credits():
@@ -172,14 +196,37 @@ def test_diffusion_and_local_reaction():
 
 
 def test_malformed_and_depleted_trials():
-    for g in (0.0, -1.0, float("nan")):
+    for g in (0.0, -1.0, float("nan"), True, np.bool_(True)):
         with pytest.raises(ValueError):
             Network(2, (Edge(0, 1, g),))
+    for radius, length, viscosity in (
+        (1e100, 1.0, 1.0),
+        (1e-100, 1.0, 1.0),
+        (1e-5, 1e-308, 1e-308),
+    ):
+        with pytest.raises(ValueError):
+            Edge.tube(0, 1, radius_m=radius, length_m=length, viscosity_pa_s=viscosity)
     one = Network(1, ())
     with pytest.raises(ValueError, match="depleted"):
         one.step(1.0, {0: Wall(1, 2, 1)}, injection=(-2.0,))
     with pytest.raises(ValueError, match="wall"):
         one.step(1.0, {0: Wall(1, 1, 1, drag=-1)})
+    for wall, h in (
+        (Wall(1.0, 1.0, 1.0), 0.0),
+        (Wall(1.0, 1.0, 1e308), 1.0),
+        (Wall(1e308, 1e308, 1.0), 1.0),
+        (Wall(1.0, 1.0, 1e-310), 1.0),
+    ):
+        with pytest.raises(ValueError, match="wall"):
+            wall.reduction(h)
+    with pytest.raises(ValueError):
+        one.step(1.0, {0: Wall(1e200, 1.0, 1.0)})
+    with pytest.raises(ValueError):
+        one.step(True, {0: Wall(1, 1, 1)})
+    with pytest.raises(ValueError):
+        one.step(1.0, {0: Wall(1, 1, 1, active=False)})
+    with pytest.raises(ValueError):
+        one.steady(pressure={False: 1.0})
     # Empty in exact arithmetic even if the sparse solve returns a tiny positive volume.
     for active, drag, target in ((1.5, 0, 1), (2.5, 0.5, 2)):
         w = Wall(1, 1, 1, drag=drag, active=active, rest_end=target)
@@ -187,6 +234,7 @@ def test_malformed_and_depleted_trials():
             with pytest.raises(ValueError, match="volume"):
                 Network(2, (Edge(0, 1, 1),)).step(1.0, {1 - port: w}, pressure={port: 0.0})
     a = Pool(0, "mixed", "a")
+    b, c = Pool(0, "mixed", "b"), Pool(0, "mixed", "c")
     kw = dict(
         volume=(1.0,),
         layered=(False,),
@@ -199,15 +247,32 @@ def test_malformed_and_depleted_trials():
         carry(one, 1.0, **kw)
     for change in (
         dict(amount={a: -1.0}),
+        dict(amount={a: True}),
+        dict(amount={Pool(False, "mixed", "a"): 0.0}),
         dict(source=(1.0,)),
+        dict(source=(1.0,), inlet={(False, "a"): 1.0}),
         dict(amount={}),
         dict(radial=(1.0,)),
         dict(volume=(0.0,)),
         dict(cap=1.01),
         dict(source=(float("nan"),)),
+        dict(species="a"),
+        dict(species=b"a"),
+        dict(stationary={Pool(0, 1, "a"): 1.0}),
+        dict(stationary={Pool(0, "wall", 1): 1.0}),
+        dict(stationary={"bad": 1.0}),
     ):
         with pytest.raises(ValueError):
             carry(one, 0.1, **(kw | change))
+    for bad_amount, bad_transfers in (
+        ({"bad": 1.0}, ()),
+        ({Pool(False, "mixed", "a"): 1.0}, ()),
+        ({a: 1.0, b: 0.0}, (Transfer(a, b, True),)),
+        ({a: 1e308, b: 1e308, c: 0.0}, (Transfer(a, c, 1e308), Transfer(b, c, 1e308))),
+        ({a: 1e308, b: 0.0, c: 0.0}, (Transfer(a, b, 1e308), Transfer(a, c, 1e308))),
+    ):
+        with pytest.raises(ValueError):
+            redistribute(bad_amount, bad_transfers, 1.0)
 
 
 def test_returning_layer_pulse():
@@ -366,3 +431,23 @@ def test_bad_head_resolution_and_atomic_rejection():
     assert m == {a: 1.0, b: 3.0}
     with pytest.raises(ValueError):
         redistribute(m, [Transfer(a, b, float("nan"))], 0.5)
+    # Numerically singular pivot fails cleanly without RuntimeWarning.
+    with pytest.raises(ValueError, match="invalid pressure factor"):
+        Network(2, (Edge(0, 1, 1e20),)).step(1.0, {0: Wall(10.0, 10.0, 5e-11)})
+    # NumPy float32 inputs pass cleanly through exact boundary checks.
+    f32 = np.float32
+    step32 = Network(2, (Edge(0, 1, f32(2.0)),)).step(
+        f32(0.5),
+        {1: Wall(f32(10.0), f32(10.0), f32(2.0), drag=f32(0.0), active=f32(0.5))},
+        pressure={0: f32(1.0)},
+    )
+    assert abs(step32.residual) < 1e-12
+    assert redistribute({a: f32(1.0), b: f32(0.0)}, [Transfer(a, b, f32(1.0))], f32(1.0))[
+        b
+    ] == approx(1.0)
+    with pytest.raises(ValueError, match="gross debit"):
+        redistribute(
+            {a: f32(1.0), b: f32(0.0)},
+            [Transfer(a, b, nextafter(float(f32(1.0)), inf))],
+            f32(1.0),
+        )

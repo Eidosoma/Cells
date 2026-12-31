@@ -1,4 +1,4 @@
-"""Pressure and midpoint storage on an oriented network (FR-67, host candidate).
+"""Pressure and midpoint storage on an oriented network (FR-67).
 
 Units: s, Pa, pL, fJ. Positive flow leaves the tail. A prescribed pressure
 exchanges liquid with a reservoir, while a zero gauge exchanges nothing.
@@ -18,8 +18,29 @@ from cells.numerics import sparse_cholesky as sc
 
 
 def _finite(*values):
-    if not all(map(isfinite, values)):
+    for v in values:
+        if isinstance(v, (bool, np.bool_)):
+            raise ValueError("nonfinite tube quantity")
+        try:
+            ok = isfinite(v)
+        except OverflowError as exc:
+            raise ValueError("nonfinite tube quantity") from exc
+        if not ok:
+            raise ValueError("nonfinite tube quantity")
+
+
+def _fsum(values):
+    try:
+        total = fsum(values)
+    except OverflowError as exc:
+        raise ValueError("nonfinite tube quantity") from exc
+    if not isfinite(total):
         raise ValueError("nonfinite tube quantity")
+    return total
+
+
+def _exact(x):
+    return Fraction(x) if isinstance(x, (int, float, Fraction)) else Fraction(float(x))
 
 
 def _index(i, n):
@@ -37,9 +58,16 @@ class Edge:
     def tube(cls, tail, head, *, radius_m, length_m, viscosity_pa_s):
         """Fully developed, Newtonian laminar flow, circular cross section."""
         _finite(radius_m, length_m, viscosity_pa_s)
-        if min(radius_m, length_m, viscosity_pa_s) <= 0:
+        r, length, mu = float(radius_m), float(length_m), float(viscosity_pa_s)
+        if min(r, length, mu) <= 0:
             raise ValueError("positive tube dimensions and viscosity required")
-        return cls(tail, head, 1e15 * pi * radius_m**4 / (8 * viscosity_pa_s * length_m))
+        try:
+            g = 1e15 * pi * r**4 / (8 * mu * length)
+        except (OverflowError, ZeroDivisionError) as exc:
+            raise ValueError("unresolved tube conductance") from exc
+        if not isfinite(g) or g <= 0:
+            raise ValueError("unresolved tube conductance")
+        return cls(tail, head, g)
 
 
 @dataclass(frozen=True)
@@ -60,6 +88,7 @@ class Wall:
 
     def reduction(self, h):
         _finite(
+            h,
             self.volume,
             self.rest,
             self.target,
@@ -68,14 +97,23 @@ class Wall:
             self.exterior,
             self.active,
         )
-        if min(self.volume, self.rest, self.target, self.compliance) <= 0 or self.drag < 0:
+        h = float(h)
+        v, r, target = float(self.volume), float(self.rest), float(self.target)
+        c, drag = float(self.compliance), float(self.drag)
+        exterior, active = float(self.exterior), float(self.active)
+        if h <= 0 or min(v, r, target, c) <= 0 or drag < 0:
             raise ValueError("invalid wall")
-        base = (
-            self.active
-            + self.exterior
-            + (self.volume - (self.rest + self.target) / 2) / self.compliance
-        )
-        return base, 1 / (self.drag + h / (2 * self.compliance))
+        try:
+            base = active + exterior + (v - (r + target) / 2) / c
+            denom = drag + h / (2 * c)
+            if not isfinite(base) or not isfinite(denom) or denom <= 0:
+                raise ValueError("invalid wall")
+            g = 1 / denom
+        except (OverflowError, ZeroDivisionError) as exc:
+            raise ValueError("invalid wall") from exc
+        if not isfinite(g) or g <= 0:
+            raise ValueError("invalid wall")
+        return base, g
 
 
 @dataclass(frozen=True)
@@ -103,7 +141,7 @@ class Step:
 
     @property
     def residual(self):
-        return fsum(
+        return _fsum(
             (
                 self.boundary_work,
                 self.exterior_work,
@@ -164,7 +202,7 @@ class Network:
         for e, q in zip(self.edges, discharge, strict=True):
             terms[e.tail].append(-q)
             terms[e.head].append(q)
-        return tuple(map(fsum, terms))
+        return tuple(map(_fsum, terms))
 
     def _solve(self, pressure, injection, walls):
         pins = dict(pressure or {})
@@ -174,6 +212,8 @@ class Network:
         _finite(*s, *pins.values())
         for i in (*pins, *walls):
             _index(i, self.size)
+        s = [float(x) for x in s]
+        pins = {i: float(v) for i, v in pins.items()}
         if any(i in walls or s[i] != 0 for i in pins):
             raise ValueError("a pressure port cannot prescribe storage or injection")
         sym, fp, sp, groups = _pattern(self.size, tuple((e.tail, e.head) for e in self.edges))
@@ -182,63 +222,78 @@ class Network:
         for group in groups:
             anchors = [i for i in group if i in pins or i in walls]
             if not anchors:
-                if fsum(s[i] for i in group) != 0:
+                if _fsum(s[i] for i in group) != 0:
                     raise ValueError("unbalanced floating component")
                 gauges.append(group[0])
                 pins[group[0]] = 0.0
             # Prefer a zero (or small) port over a large offset that could
             # erase a low-pressure boundary. Certify against original loads.
             ports = [i for i in group if i in pins]
-            offset = min((pins[i] for i in ports), key=abs) if ports else walls[anchors[0]][0]
+            offset = (
+                min((pins[i] for i in ports), key=lambda x: (abs(x), x))
+                if ports
+                else min((walls[i][0] for i in anchors), key=lambda x: (abs(x), x))
+            )
             shift[list(group)] = offset
-        rhs = np.array(s, dtype=float)
-        diag = np.zeros(self.size)
-        values = np.zeros(len(sym.row))
-        for i, (base, g) in walls.items():
-            diag[i] += g
-            rhs[i] += g * (base - shift[i])
-        for i, p in pins.items():
-            diag[i] = 1.0
-            rhs[i] = p - shift[i]
-        for e in self.edges:
-            i, j, g = e.tail, e.head, e.conductance
-            for a, b in ((i, j), (j, i)):
-                if a not in pins:
-                    diag[a] += g
-                    if b in pins:
-                        rhs[a] += g * rhs[b]
-            if i not in pins and j not in pins:
-                r, t = int(sym.rank[i]), int(sym.rank[j])
-                values[sym.position[max(r, t), min(r, t)]] -= g
-        values[sym.row == sym.column] = diag[sym.row[sym.row == sym.column]]
-        _finite(*values, *rhs)
-        factor = sc.factor(values, fp, xp=np)
-        if not sc.finite(factor, xp=np):
-            raise ValueError("invalid pressure factor")
-        relative = sc.solve(factor, rhs, sp, xp=np)
-        p = tuple(map(float, relative + shift))
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            rhs = np.array(s, dtype=float)
+            diag = np.zeros(self.size)
+            values = np.zeros(len(sym.row))
+            for i, (base, g) in walls.items():
+                diag[i] += g
+                rhs[i] += g * (base - shift[i])
+            for i, p in pins.items():
+                diag[i] = 1.0
+                rhs[i] = p - shift[i]
+            for e in self.edges:
+                i, j, g = e.tail, e.head, float(e.conductance)
+                for a, b in ((i, j), (j, i)):
+                    if a not in pins:
+                        diag[a] += g
+                        if b in pins:
+                            rhs[a] += g * rhs[b]
+                if i not in pins and j not in pins:
+                    r, t = int(sym.rank[i]), int(sym.rank[j])
+                    values[sym.position[max(r, t), min(r, t)]] -= g
+            diag_mask = sym.row == sym.column
+            values[diag_mask] = diag[sym.row[diag_mask]]
+            _finite(*values, *rhs)
+            factor = sc.factor(values, fp, xp=np)
+            if not sc.finite(factor, xp=np) or np.any(factor[diag_mask] <= 0.0):
+                raise ValueError("invalid pressure factor")
+            relative = sc.solve(factor, rhs, sp, xp=np)
+            _finite(*relative)
+            p = tuple(map(float, relative + shift))
+            rel = tuple(map(float, relative))
+            sh = tuple(map(float, shift))
         if any(p[i] != value for i, value in pins.items()):
             raise ValueError("unresolved pressure boundary")
-        q = tuple(float(e.conductance * (relative[e.tail] - relative[e.head])) for e in self.edges)
+        q = tuple(float(e.conductance) * (rel[e.tail] - rel[e.head]) for e in self.edges)
         zero = (0.0,) * self.size
         internal = self.balance(q, zero)
         for i in pressure or ():
             s[i] = -internal[i]
         u = self.balance(q, s)
-        heat = fsum(x * x / e.conductance for e, x in zip(self.edges, q, strict=True))
+        heat = _fsum(x * x / float(e.conductance) for e, x in zip(self.edges, q, strict=True))
         _finite(*p, *q, *u, heat)
         for e, x in zip(self.edges, q, strict=True):
-            head = x / e.conductance
+            g = float(e.conductance)
+            head = x / g
             drop = p[e.tail] - p[e.head]
-            if abs(drop - head) > 1e-10 * max(1.0, abs(head)) or abs(
-                drop * e.conductance - x
-            ) > 1e-10 * max(1.0, abs(x)):
+            flow_x = drop * g
+            if (
+                not isfinite(head)
+                or not isfinite(drop)
+                or not isfinite(flow_x)
+                or abs(drop - head) > 1e-10 * max(1.0, abs(head))
+                or abs(flow_x - x) > 1e-10 * max(1.0, abs(x))
+            ):
                 raise ValueError("unresolved pressure difference")
         for i, v in enumerate(u):
-            target = (relative[i] - (walls[i][0] - shift[i])) * walls[i][1] if i in walls else 0.0
+            target = (rel[i] - (walls[i][0] - sh[i])) * walls[i][1] if i in walls else 0.0
             if not isfinite(target) or abs(v - target) > 1e-10 * max(1.0, abs(v), abs(s[i])):
                 raise ValueError("unresolved node balance")
-        power = fsum(x * (a - b) for x, a, b in zip(p, s, u, strict=True))
+        power = _fsum(x * (a - b) for x, a, b in zip(p, s, u, strict=True))
         if abs(power - heat) > 1e-10 * max(1.0, heat):
             raise ValueError("unresolved pressure power")
         return Flow(p, q, tuple(s), u, heat, tuple(gauges))
@@ -254,21 +309,19 @@ class Network:
         """
         if not walls:
             return
-        dt = Fraction(h)
-        p = tuple(map(Fraction, flow.pressure))
-        residual = list(map(Fraction, flow.source))
+        dt = _exact(h)
+        p = tuple(map(_exact, flow.pressure))
+        residual = list(map(_exact, flow.source))
         for edge in self.edges:
-            q = Fraction(edge.conductance) * (p[edge.tail] - p[edge.head])
+            q = _exact(edge.conductance) * (p[edge.tail] - p[edge.head])
             residual[edge.tail] -= q
             residual[edge.head] += q
         rate = {}
         for i, wall in walls.items():
-            c = Fraction(wall.compliance)
-            elastic = (
-                Fraction(wall.volume) - (Fraction(wall.rest) + Fraction(wall.target)) / 2
-            ) / c
-            drive = p[i] - Fraction(wall.active) - Fraction(wall.exterior) - elastic
-            rate[i] = drive / (Fraction(wall.drag) + dt / (2 * c))
+            c = _exact(wall.compliance)
+            elastic = (_exact(wall.volume) - (_exact(wall.rest) + _exact(wall.target)) / 2) / c
+            drive = p[i] - _exact(wall.active) - _exact(wall.exterior) - elastic
+            rate[i] = drive / (_exact(wall.drag) + dt / (2 * c))
             residual[i] -= rate[i]
         groups = _pattern(self.size, tuple((e.tail, e.head) for e in self.edges))[3]
         for group in groups:
@@ -279,12 +332,12 @@ class Network:
                 if i not in walls:
                     continue
                 lo, hi = rate[i] + lower, rate[i] + upper
-                start = Fraction(walls[i].volume)
+                start = _exact(walls[i].volume)
                 if start + dt * hi <= 0:
                     raise ValueError("depleted volume")
                 if start + dt * lo <= 0:
                     raise ValueError("unresolved wall volume")
-                u = Fraction(flow.rate[i])
+                u = _exact(flow.rate[i])
                 if max(abs(lo - u), abs(hi - u)) > 1e-10 * max(1.0, abs(flow.rate[i])):
                     raise ValueError("unresolved wall pressure balance")
 
@@ -295,30 +348,43 @@ class Network:
     def step(self, h: float, walls: Mapping[int, Wall], *, pressure=None, injection=None):
         """Implicit midpoint. Wall coefficients and pressure loads held fixed on this step."""
         _finite(h)
+        h = float(h)
         if h <= 0:
             raise ValueError("nonpositive step")
         flow = self._solve(pressure, injection, {i: w.reduction(h) for i, w in walls.items()})
         self._certify_storage(h, flow, walls, pressure or {})
         v = {}
-        exterior = active = rest = before = after = drag = 0.0
+        exterior, active, rest, before, after, drag = [], [], [], [], [], []
         for i, w in walls.items():
             u = flow.rate[i]
-            v[i] = w.volume + h * u
+            v[i] = float(w.volume) + h * u
+            if not isfinite(v[i]):
+                raise ValueError("nonfinite tube quantity")
             if v[i] <= 0:
                 raise ValueError("depleted volume")
-            start = w.volume - w.rest
-            end = v[i] - w.target
-            elastic = (start + end) / (2 * w.compliance)
-            before += start**2 / (2 * w.compliance)
-            after += end**2 / (2 * w.compliance)
-            exterior -= h * w.exterior * u
-            active -= h * w.active * u
-            rest -= elastic * (w.target - w.rest)
-            drag += h * w.drag * u * u
-        port = h * fsum(p * s for p, s in zip(flow.pressure, flow.source, strict=True))
-        terms = (port, exterior, active, rest, before, after, h * flow.heat_rate, drag)
+            start = float(w.volume) - float(w.rest)
+            end = v[i] - float(w.target)
+            c2 = 2 * float(w.compliance)
+            elastic = (start + end) / c2
+            before.append(start * start / c2)
+            after.append(end * end / c2)
+            exterior.append(-h * float(w.exterior) * u)
+            active.append(-h * float(w.active) * u)
+            rest.append(-elastic * (float(w.target) - float(w.rest)))
+            drag.append(h * float(w.drag) * u * u)
+        port = h * _fsum(p * s for p, s in zip(flow.pressure, flow.source, strict=True))
+        terms = (
+            port,
+            _fsum(exterior),
+            _fsum(active),
+            _fsum(rest),
+            _fsum(before),
+            _fsum(after),
+            h * flow.heat_rate,
+            _fsum(drag),
+        )
         _finite(*v.values(), *terms)
         result = Step(flow, v, *terms)
-        if abs(result.residual) > 1e-10 * max(1.0, fsum(map(abs, terms))):
+        if abs(result.residual) > 1e-10 * max(1.0, _fsum(map(abs, terms))):
             raise ValueError("mechanical ledger mismatch")
         return result

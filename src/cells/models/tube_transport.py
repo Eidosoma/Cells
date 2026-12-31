@@ -7,12 +7,11 @@ All inputs stay untouched on rejection. No reconstruction or clipping.
 
 from collections import defaultdict
 from dataclasses import dataclass
-from fractions import Fraction
 from math import fsum, isfinite, ulp
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping
 
-from cells.models.tube_network import Network, _finite, _index
+from cells.models.tube_network import Network, _exact, _finite
 
 LAYERS = (("core", 0.75), ("rim", 0.25))
 
@@ -49,19 +48,45 @@ class Transport:
     max_debit: float
 
 
+def _fsum(values):
+    try:
+        total = fsum(values)
+    except OverflowError as exc:
+        raise ValueError("unresolved transport total") from exc
+    if not isfinite(total):
+        raise ValueError("unresolved transport total")
+    return total
+
+
+def _pool(p, n=None):
+    if (
+        not isinstance(p, Pool)
+        or type(p.node) is not int
+        or p.node < 0
+        or (n is not None and p.node >= n)
+        or not isinstance(p.location, str)
+        or not p.location
+        or not isinstance(p.species, str)
+        or not p.species
+    ):
+        raise ValueError("invalid pool")
+
+
 def _packet(x, y):
     """One binary64 transfer. Refuse a vanished nonzero product."""
-    value = x * y
-    if (not value and x and y) or not isfinite(value):
+    fx, fy = float(x), float(y)
+    value = fx * fy
+    if (not value and fx and fy) or not isfinite(value):
         raise ValueError("unresolved transfer packet")
     return value
 
 
 def _concentration(amount, volume):
-    if volume <= 0:
+    fa, fv = float(amount), float(volume)
+    if fv <= 0:
         raise ValueError("unresolved layer volume")
-    value = amount / volume
-    if (amount and not value) or not isfinite(value):
+    value = fa / fv
+    if (fa and not value) or not isfinite(value):
         raise ValueError("unresolved concentration")
     return value
 
@@ -73,23 +98,26 @@ def _debit(packets, stock, cap, reason):
     Near the boundary, resolve even a subnormal excess with dyadic ratios.
     The rounded fraction returned here is only a diagnostic.
     """
-    total = fsum(packets)
+    total = _fsum(packets)
     if total == 0:
         return 0.0
-    limit = cap * stock
-    if abs(total - limit) <= 2 * max(ulp(total), ulp(limit)):
-        exact = sum(map(Fraction, packets))
-        if exact > Fraction(cap) * Fraction(stock):
+    stock_f = float(stock)
+    limit = float(cap) * stock_f
+    if not isfinite(limit) or abs(total - limit) <= 2 * max(ulp(total), ulp(limit)):
+        exact = sum(map(_exact, packets))
+        if exact > _exact(cap) * _exact(stock):
             raise ValueError(reason)
-        return float(exact / Fraction(stock))
+        return float(exact / _exact(stock))
     if total > limit:
         raise ValueError(reason)
-    return total / stock
+    return total / stock_f
 
 
 class _Book:
     def __init__(self, amount):
         self.amount = dict(amount)
+        for p in self.amount:
+            _pool(p)
         _finite(*self.amount.values())
         if not self.amount or min(self.amount.values()) < 0:
             raise ValueError("invalid amounts")
@@ -107,6 +135,9 @@ class _Book:
     def reactions(self, h, transfers):
         for t in transfers:
             a, b = t.donor, t.receiver
+            _pool(a)
+            _pool(b)
+            _finite(t.amol_s)
             if a == b or a.node != b.node or a not in self.amount or b not in self.amount:
                 raise ValueError("expected two distinct declared local pools")
             x = _packet(h, t.amol_s)
@@ -121,7 +152,7 @@ class _Book:
             out = self.sent[k]
             peak = max(peak, _debit(out, x, cap, "gross debit exceeds reserve"))
             # Retain small remainders. Even fsum(out) can round to x.
-            new[k] = fsum((x, *(-d for d in out), *self.received[k]))
+            new[k] = _fsum((x, *(-d for d in out), *self.received[k]))
             _finite(new[k])
             if new[k] < 0:
                 raise ValueError("negative endpoint")
@@ -165,6 +196,8 @@ def carry(
     reservoirs at their respective local concentrations, disabling axial carriage.
     """
     n = net.size
+    if isinstance(species, (str, bytes)):
+        raise ValueError("invalid species list")
     species = tuple(species)
     inlet = {} if inlet is None else inlet
     stationary = {} if stationary is None else stationary
@@ -193,23 +226,29 @@ def carry(
     ):
         raise ValueError("invalid species list")
     rate = net.balance(discharge, source)
-    if set(inlet) != {(i, s) for i, q in enumerate(source) if q > 0 for s in species}:
+    if any(
+        not isinstance(k, tuple)
+        or len(k) != 2
+        or type(k[0]) is not int
+        or not isinstance(k[1], str)
+        for k in inlet
+    ) or set(inlet) != {(i, s) for i, q in enumerate(source) if q > 0 for s in species}:
         raise ValueError("supply inlet concentrations on precisely the incoming ports")
-    end = tuple(v + h * u for v, u in zip(volume, rate, strict=True))
+    end = tuple(float(v) + float(h) * u for v, u in zip(volume, rate, strict=True))
     _finite(*end)
     if min(end) <= 0:
         raise ValueError("depleted volume")
     pools = dict(stationary)
     for p in stationary:
-        _index(p.node, n)
-        if p.location in ("core", "rim", "mixed") or not p.location or not p.species:
+        _pool(p, n)
+        if p.location in ("core", "rim", "mixed"):
             raise ValueError("invalid stationary pool")
     for i in range(n):
         for s in species:
             if layered[i]:
-                pools[Pool(i, "core", s)] = pools[Pool(i, "rim", s)] = volume[i] / 2
+                pools[Pool(i, "core", s)] = pools[Pool(i, "rim", s)] = float(volume[i]) / 2
             else:
-                pools[Pool(i, "mixed", s)] = volume[i]
+                pools[Pool(i, "mixed", s)] = float(volume[i])
     book = _Book(amount)
     if book.amount.keys() != pools.keys():
         raise ValueError("pool ownership mismatch")
@@ -246,8 +285,7 @@ def carry(
                     if q >= 0
                     else -packet(b, a, vol, replace_local)
                 )
-                x += packet(a, b, d) - packet(b, a, d)
-                faces[j, layer, s] = x
+                faces[j, layer, s] = _fsum((x, packet(a, b, d), -packet(b, a, d)))
     for i in range(n):
         for s in species:
             for layer, f in LAYERS:
@@ -264,7 +302,7 @@ def carry(
                 adv = _packet(h, _packet(rate[i], 0.25))
                 mix = _packet(h, radial[i])
                 drift = packet(a, b, adv) if adv >= 0 else -packet(b, a, -adv)
-                cross[a] = fsum((drift, packet(a, b, mix), -packet(b, a, mix)))
+                cross[a] = _fsum((drift, packet(a, b, mix), -packet(b, a, mix)))
     for k, terms in incoming.items():
         book.received[k].extend(terms)
     for k, terms in outgoing.items():
@@ -279,9 +317,9 @@ def carry(
         default=0.0,
     )
     new, peak = book.settle(cap)
-    credit = {p: fsum(incoming[p]) for p in new}
-    loss = {p: fsum(outgoing[p]) for p in new}
-    converted = {p: fsum(book.converted[p]) for p in new}
+    credit = {p: _fsum(incoming[p]) for p in new}
+    loss = {p: _fsum(outgoing[p]) for p in new}
+    converted = {p: _fsum(book.converted[p]) for p in new}
     conc = {
         p: _concentration(
             new[p],
@@ -292,10 +330,12 @@ def carry(
     _finite(*conc.values(), *faces.values(), *cross.values())
     for s in {p.species for p in new}:
         keys = [p for p in new if p.species == s]
-        residual = fsum(
+        residual = _fsum(
             v for p in keys for v in (new[p], -book.amount[p], -credit[p], loss[p], -converted[p])
         )
-        if abs(residual) > 1e-12 * max(1.0, fsum(book.amount[p] + new[p] for p in keys)):
+        if abs(residual) > 1e-12 * max(
+            1.0, _fsum(v for p in keys for v in (book.amount[p], new[p]))
+        ):
             raise ValueError("unresolved species balance")
     return Transport(
         end,

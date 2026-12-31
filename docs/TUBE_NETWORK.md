@@ -1,9 +1,9 @@
 # Pressure, storage and two-layer transport on a liquid network
 
-FR-67 candidate for review. Two direct CPU model kernels use the existing
-Cells sparse Cholesky solver. No registry, accelerator, world adapter or
-qualified solver changes. Integration and independent acceptance remain open.
-No slow adaptation is included. The conductances, compliance, loads and
+FR-67 v1 host kernels. Two direct CPU model kernels use the existing
+Cells sparse Cholesky solver. World adapter, registry integration,
+accelerator support, and slow remodelling remain deferred; no qualified
+solver changes are included. The conductances, compliance, loads and
 exchange parameters are inputs.
 
 ## Flow and storage
@@ -46,6 +46,9 @@ edges cancel and all cut terms are nonnegative, bounding each positive
 rate correction by $P$. Negating the equations gives the other bound.
 The entire volume interval must be positive. Both rate bounds must
 agree with the reported rate within $10^{-10}\max(1,|u_i|)$ in pL/s.
+With $\eta_i=0$, pressure quantization contributes at least $2C_i\,\mathrm{ulp}(p_i)/h$
+to the certified rate residual, so zero-drag steps require this envelope to stay below
+the $10^{-10}\max(1,|u_i|)$ tolerance.
 An unresolved step is refused. This is a check of the discrete law.
 
 Each section has one liquid owner. The edges on either side report its
@@ -109,13 +112,13 @@ First-order upwind introduces spreading even with zero physical diffusion.
 
 ## Review checks
 
-Run python -m pytest -q tests/unit/test_tube_network.py from the checkout.
-The small host tests build no worlds. They include an exact bridge flow,
+Run `python -m pytest -q tests/unit/test_tube_network.py` from the checkout.
+The FR-67 v1 host tests build no worlds. They include an exact bridge flow,
 parallel edges, gauges, a relaxation clock check, ledger and restart,
 branch receipts and malformed inputs. The reversal check uses a unit ring
 and a rectangular pulse. Over each half stroke of 1/8 s the two donor
 fractions are 3/4 and 1/4 per step. Return preserves centroid and adds
 $p(1-p)/(2N)$ variance on N cells for each fraction p. The test requires
-the profile error to decrease as the grid is refined. These are development
-checks. Measure and fold the new test row at landing and run the source
-gate before promoting this candidate.
+the profile error to decrease as the grid is refined. Independent host-kernel
+verification runs via `lean/checks/tube_network.py`; world adapter, registry
+integration, and slow remodelling remain deferred to later stages.
