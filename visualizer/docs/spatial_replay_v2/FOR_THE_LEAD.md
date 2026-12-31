@@ -1829,3 +1829,32 @@ One push over the thirty-fourth head. It needs a gate and a merge, and no decisi
 **Not checked**: Safari and Firefox, a real phone, a slow line; and in a browser, the centring of a machine that is under the magnifier (a Node row holds it).
 
 **For a later head**: `written()` in `src/lenses/shelves_view.js` moves three.js's count of frames on, which 0.188 no longer needs.
+
+### The thirty-sixth head: the living cell travels, 31 December 2026
+
+One push over the thirty-fifth head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`. No engine file, no law, no status and no saved run changes; what the page says of the engine is as it was. `package.json` and its lock are as at head 35.
+
+**What it holds**, all of it only by `living=1` in the address (`docs/FLUX_AND_LOOK.md`, "A living cell, by its address"); without the word the page is as it was.
+
+- **Fuel and ions go through all of their rooms** in the schematic picture. Edges that were the picture's own choice had held the ions: a faster clock took them no farther.
+- **A speed to choose**, in four steps, beside the motion's switch in the Scale card. The address keeps the one chosen. Each is the same walk at the same measured paces, on another clock; none faster is offered than the steps and walls were tried for.
+- **One molecule can be followed.** A press on a loose one marks that very one: a ring, its way as a line that fades with age, and in its part's card how far it has gone and how much time went by in the cell. "Go with it" lets the eye follow it. The switch and the speed stand in that card too.
+
+It is an illustration, no run of Cells, and says so on the page as before.
+
+**Shared files it changes**: `src/ui/viewer.js` (a view is asked what a press meets, may keep Escape, and hears of the browser's back; the Scale card keeps the keyboard's place) and `src/ui/panel.js` (three lines: what a part's card says first). The rest is `src/lenses/cell*.js`, four files of rows and the document. One row's list of 2D canvases names a new one (`tests/painted_textures.test.mjs`).
+
+**It is one commit of code**: it was built in thirteen, two of which moved the page's old press line and put it back, which the scan's "any commit" row would have counted. The files are the same to the byte.
+
+**How it was checked.** The code is that of the lane's `8afc166e7`; what comes after it is this note. The step before it, `51fa7f04f`, had no speed in the molecule's card, and a canvas for the line as large as the window.
+
+- **The whole browser release set at `51fa7f04f`**, on the script as visitors get it, drawn on the graphics card of a loaded machine: 134 of 135 scenarios at the first run. The other, the replay's fields, passed when run again, 87 of 87: its page had not started, as told of under the two heads before this one.
+- **After that step** four files of the lens, one file of rows and the document changed. The 35 scenarios they call for ran again at the code head: 34 passed, 1,094 of 1,095 checks. `input-cell` asked for the picture before the page had made it, in a browser that had not yet fetched the page's font; it passed three times of three when run again.
+- **The Node release set at the code head**: 1,326 rows in 94 files, 1,320 passed, none failed, 6 not run, the same six as at head 35. The new rows were each seen to fail with their fault planted.
+- **The site's check on the release staged from the code head**: 278 of 278, as many rows as at head 35.
+- **Without the word**: 960 places pressed in each of 54 views at Standard, against head 35, at `51fa7f04f`: none of 51,840 picks another thing. Of 26 pictures at Standard, High and Film at the code head 23 are the same to the byte. In the other three the 3D picture is the same, and their cards differ by the browser's rounding (1 of 255).
+- **With it and `still=1`**: no pixel of the 3D picture differs from head 35 in 21 views.
+- **How true the speeds are**: loose proteins and fuel go as far as in finer steps to within 3 %, the schematic picture's ions to within 5 % at 15 pictures a second and more, and nothing goes through a wall. On the way between two stops, at under 15 pictures a second, ions to scale fall short by up to 15 %, as they did at head 35.
+- **What following costs**: at Film with two screen pixels to a page's, 3 to 6 in 100 frames; at High about 2.
+
+**Not checked**: Safari and Firefox, a real phone, a real dense screen; frame times with an ion or a grain of fuel marked.
