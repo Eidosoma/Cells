@@ -19,6 +19,9 @@ def test_tube_and_two_loops_with_pressure_shift_and_orientation():
     f = Network(2, (link,)).steady(pressure={0: 1.0, 1: 3.0})
     assert f.discharge == approx((-2.5 * pi,))
     assert f.heat_rate == approx(5 * pi)
+    # The discharge squared underflows before division by conductance.
+    small = Network(2, (Edge(0, 1, 2.0**-1000),)).steady(pressure={0: 2.0**450, 1: 0})
+    assert small.heat_rate == 2.0**-100
     assert f.source == approx((-2.5 * pi, 2.5 * pi))
     # Bridge. Middle pressures 4 and 3 solve 5a-2b=14 and 5b-2a=7.
     links = (Edge(0, 1, 1), Edge(0, 2, 0.5), Edge(1, 3, 0.5), Edge(2, 3, 1), Edge(1, 2, 1))
@@ -58,6 +61,11 @@ def test_relaxation_and_boundary_work():
             v = step.volume[1]
         errors.append(abs(v - (12 + 4 * exp(-1))))
     assert errors[0] > 3.9 * errors[1] > 3.9**2 * errors[2]
+
+    # The squared displacement rounds to zero, but E = (V-R)^2/(2*C) is finite.
+    tiny = Wall(2.0**-537, 2.0**-538, 2.0**-1074)
+    static = Network(1, ()).step(2.0**-1073, {0: tiny})
+    assert static.stored_start == static.stored_end == 0.125
 
     # The isolated component 0--1--2 has one compliant owner and no
     # source. The exact static pressure is 320000/27 Pa. Evaluating its
@@ -226,6 +234,8 @@ def test_malformed_and_depleted_trials():
     for wall, h in (
         (Wall(1.0, 1.0, 1.0), 0.0),
         (Wall(1.0, 1.0, 1e308), 1.0),
+        # Drag can mask overflow of 2*C in both energy and rest work.
+        (Wall(2.0**511, 1.0, 2.0**1023, drag=1.0, rest_end=2.0**511), 1.0),
         (Wall(1e308, 1e308, 1.0), 1.0),
         (Wall(1.0, 1.0, 1e-310), 1.0),
     ):
@@ -446,6 +456,27 @@ def test_bad_head_resolution_and_atomic_rejection():
     # Numerically singular pivot fails cleanly without RuntimeWarning.
     with pytest.raises(ValueError, match="invalid pressure factor"):
         Network(2, (Edge(0, 1, 1e20),)).step(1.0, {0: Wall(10.0, 10.0, 5e-11)})
+    # An integer sign change must agree with the same floating-point flow.
+    link = Network(2, (Edge(0, 1, 1),))
+    left, right = Pool(0, "mixed", "x"), Pool(1, "mixed", "x")
+    for face, drain, expected in (
+        (np.uint8(1), 0, (1023, 1025)),
+        (np.int8(-128), 0, (1152, 896)),
+        (0, np.int8(-128), (896, 1024)),
+    ):
+        result = carry(
+            link,
+            1.0,
+            volume=(1024, 1024),
+            layered=(False, False),
+            species=("x",),
+            amount={left: np.uint16(1024), right: np.uint16(1024)},
+            discharge=(face,),
+            source=(drain, 0),
+        )
+        assert result.volume == expected
+        assert (result.amount[left], result.amount[right]) == expected
+        assert result.removed[left] == -float(drain)
     # NumPy float32 inputs pass cleanly through exact boundary checks.
     f32 = np.float32
     step32 = Network(2, (Edge(0, 1, f32(2.0)),)).step(

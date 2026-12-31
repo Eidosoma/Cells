@@ -73,6 +73,10 @@ $$h P\cdot s-h(a+P_{ext})\cdot u-p_e\cdot\Delta R
 Each work term is signed. No energetic price is assigned to chemical
 transfers. Implicit midpoint has no monotone-decay guarantee at arbitrary
 step sizes. Require positive volumes and inspect refinement independently.
+The kernel refuses a wall if doubling its compliance overflows. When a
+squared displacement or discharge underflows or overflows before division,
+the kernel evaluates the quadratic term as a rational number and rounds
+the quotient to binary64.
 
 ## Carriage and reactions
 
@@ -109,7 +113,8 @@ The explicit donor stage rejects gross withdrawals above the declared
 fraction (default 0.90) of old amounts, even if credits would cover them.
 Outgoing mobile volumes including diffusive conductances have the same
 guard, including at zero concentration. No time subdivision or repairs.
-Packets are formed in binary64. The cap applies to the sum of those
+Signed flows, withdrawals and stock debits use binary64 arithmetic even
+for NumPy integer inputs. The cap applies to the sum of the
 individual withdrawals before credits. A close comparison uses the
 exact sum and exact product of the cap and stock. The displayed ratio
 can round to the cap. Settle each pool with one accurate sum over its

@@ -274,7 +274,7 @@ def carry(
         return x
 
     for j, e in enumerate(net.edges):
-        q = discharge[j]
+        q = float(discharge[j])
         d = _packet(_packet(h, axial[j]), 0.5)
         for layer, f in LAYERS:
             vol = _packet(_packet(h, f), abs(q))
@@ -286,15 +286,15 @@ def carry(
                     else -packet(b, a, vol, replace_local)
                 )
                 faces[j, layer, s] = _fsum((x, packet(a, b, d), -packet(b, a, d)))
-    for i in range(n):
+    for i, supply in enumerate(map(float, source)):
         for s in species:
             for layer, f in LAYERS:
                 p = mobile(i, layer, s)
-                if source[i] > 0:
-                    v = _packet(_packet(h, f), source[i])
+                if supply > 0:
+                    v = _packet(_packet(h, f), supply)
                     incoming[p].append(_packet(v, inlet[i, s]))
-                elif source[i] < 0:
-                    v = _packet(_packet(h, f), -source[i])
+                elif supply < 0:
+                    v = _packet(_packet(h, f), -supply)
                     outgoing[p].append(_packet(v, c[p]))
                     capacity[p].append(v)
             if layered[i]:
@@ -331,7 +331,9 @@ def carry(
     for s in {p.species for p in new}:
         keys = [p for p in new if p.species == s]
         residual = _fsum(
-            v for p in keys for v in (new[p], -book.amount[p], -credit[p], loss[p], -converted[p])
+            v
+            for p in keys
+            for v in (new[p], -float(book.amount[p]), -credit[p], loss[p], -converted[p])
         )
         if abs(residual) > 1e-12 * max(
             1.0, _fsum(v for p in keys for v in (book.amount[p], new[p]))

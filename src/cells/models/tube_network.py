@@ -10,6 +10,7 @@ from dataclasses import dataclass
 from fractions import Fraction
 from functools import lru_cache
 from math import fsum, isfinite, pi
+from sys import float_info
 from typing import Mapping
 
 import numpy as np
@@ -41,6 +42,17 @@ def _fsum(values):
 
 def _exact(x):
     return Fraction(x) if isinstance(x, (int, float, Fraction)) else Fraction(float(x))
+
+
+def _square_over(x, divisor):
+    """Keep the usual rounding unless squaring loses the scale of the result."""
+    square = x * x
+    if x and (square < float_info.min or not isfinite(square)):
+        try:
+            return float(_exact(x) ** 2 / _exact(divisor))
+        except OverflowError as exc:
+            raise ValueError("unresolved quadratic term") from exc
+    return square / divisor
 
 
 def _index(i, n):
@@ -101,7 +113,7 @@ class Wall:
         v, r, target = float(self.volume), float(self.rest), float(self.target)
         c, drag = float(self.compliance), float(self.drag)
         exterior, active = float(self.exterior), float(self.active)
-        if h <= 0 or min(v, r, target, c) <= 0 or drag < 0:
+        if h <= 0 or min(v, r, target, c) <= 0 or drag < 0 or not isfinite(2 * c):
             raise ValueError("invalid wall")
         try:
             base = active + exterior + (v - (r + target) / 2) / c
@@ -198,8 +210,10 @@ class Network:
         if len(source) != self.size or len(discharge) != len(self.edges):
             raise ValueError("flow shape")
         _finite(*source, *discharge)
-        terms = [[s] for s in source]
-        for e, q in zip(self.edges, discharge, strict=True):
+        # Promote before applying a sign. NumPy unsigned values and the
+        # smallest signed integer wrap on negation in their native dtype.
+        terms = [[float(s)] for s in source]
+        for e, q in zip(self.edges, map(float, discharge), strict=True):
             terms[e.tail].append(-q)
             terms[e.head].append(q)
         return tuple(map(_fsum, terms))
@@ -274,7 +288,9 @@ class Network:
         for i in pressure or ():
             s[i] = -internal[i]
         u = self.balance(q, s)
-        heat = _fsum(x * x / float(e.conductance) for e, x in zip(self.edges, q, strict=True))
+        heat = _fsum(
+            _square_over(x, float(e.conductance)) for e, x in zip(self.edges, q, strict=True)
+        )
         _finite(*p, *q, *u, heat)
         for e, x in zip(self.edges, q, strict=True):
             g = float(e.conductance)
@@ -378,8 +394,8 @@ class Network:
             end = v[i] - float(w.target)
             c2 = 2 * float(w.compliance)
             elastic = (start + end) / c2
-            before.append(start * start / c2)
-            after.append(end * end / c2)
+            before.append(_square_over(start, c2))
+            after.append(_square_over(end, c2))
             exterior.append(-h * float(w.exterior) * u)
             active.append(-h * float(w.active) * u)
             rest.append(-elastic * (float(w.target) - float(w.rest)))
