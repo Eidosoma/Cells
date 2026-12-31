@@ -1,4 +1,4 @@
-"""Tier-2 regressions for local_species_reactions@1 half-step:
+"""Tier-2 regressions for cells.operator.local_species_reactions@1 half-step:
 D579 reversible_flux / reversible_flux_entries equilibrium & extreme AD, raised
 EXTENDED_MAX_MOLECULARITY = 16 with 5-step elementary witness, host-side oracle / errstate /
 fail-closed checks for all six constitutive modifiers, and heavy monoprotic/decimal/buffered
