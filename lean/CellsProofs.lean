@@ -16,6 +16,7 @@ import CellsProofs.Chemistry.BindingCurvature
 import CellsProofs.Chemistry.BindingAnchor
 import CellsProofs.Chemistry.BindingResolution
 import CellsProofs.Chemistry.BindingInverse
+import CellsProofs.Chemistry.BindingEqualDrive
 import CellsProofs.Chemistry.BindingFreePool
 import CellsProofs.Chemistry.BindingCommonMode
 import CellsProofs.Chemistry.BindingContrast
