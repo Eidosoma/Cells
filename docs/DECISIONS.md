@@ -4396,6 +4396,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Full 2-Head `src/` Gate (`/mnt/workspaces/Cells/stack-d599-periodic-binding-20261230/out`):**
   - Passed **`done = 0`** on Lane A (`0–3, 16–19`, `PRELOCK_CPU=12`, D321 Step 2 shared CPU cache): `prelock` `750 s` (`12583 == 12583` IDs, `9/9` prelock files), `crossrev` **`11/11` identical** (`368 s`), Tiers 1+2 **`537/537` (`528` ran, `9` reused, `0` changed, `1634 s`)**, `G1` **`113/113` worlds equal (`problems 0`, `275 s`)**, `jax_cache_entries: 0` across all cold checks, privacy scan `0/0/0/0`. Closes all `7/7` D595 review findings.
 
+## D600: Lean binding inverse-resolution and lag-conservation proofs and D597 records (`89e787aac` → `dbf261b7b`) landed
+
+2026-12-31.
+
+- **Lean proofs, checks & D597 record (`lean-binding-inverse-20261230`, `89e787aac80a` → `dbf261b7b`, `3` commits, `13` strictly `lean/`-only files, `0` `src/`, `+0` pytest IDs):**
+  - Adds `lean/CellsProofs/Chemistry/BindingInverse.lean` (plus `BindingResolution.lean` update), `lean/checks/binding_inverse.py` (default inverse-storage check & `--lag` conservation-solve check), new claims `binding-inverse-resolution.md` and `binding-lag-conservation.md`, and updated `claims.json`, `COVERAGE.md`, `PROGRESS.md`, `README.md`, `CPU_REPLAYS.md`, and `EXAMPLES.md` (`223` proved claims, `75/75` laws, `40/40` operators; `0` new historical source differences by comparison ID).
+  - Separates the stored rounded-inverse action limit from the conservation-matrix Gram solve (`lag_first_order` / `continuum_grid.buffered_voxel_lag_check` at `log_weight = 80`: singular Gram matrix in NumPy, `NaN`/`∞` in CPU JAX even at rest `t = 0`), proving a positive-pivot row-reduction control (`b + 2xp/(x+p) > 0`) for the symmetric two-ligand fixture and logging the general network conditioning follow-up for the engine.
+- **Qualification & readiness (`/mnt/workspaces/Cells/lean-binding-inverse-20261230/qualification`):**
+  - Re-verified exact-tip `lean-ready.sh` against D599 `origin/main` (`fa580cb47`): **`GO`** (`gate done = 0` on `89e787aac80a`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `2239 s` (`prelock` `214 s` + `tiers` `2025 s`), `ruff` `0` issues, `jax_cache_entries: 0`, empty patch, clean trial merge, `13` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `3` commits and messages).
+
 
 
 
