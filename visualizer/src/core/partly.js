@@ -6,7 +6,7 @@
 // rectangles before it works its colour out. No surface and no shader of the scene knows of it, and what comes out is to the last count the picture drawn whole.
 //
 // Whole is the rule. A picture is drawn partly only while the view shown names all that moves (`Stage.names`), nobody asked for a frame, and all that the page itself knows of a picture is as it was in the last
-// one: the eye, the window, its pixels, the light, and every thing in the scene that the view did not name (`standsAs`). Else it is drawn whole, and the next still one after it is noted.
+// one: the eye, the window, its pixels, the light, and every thing in the scene that the view did not name (`stands`). Else it is drawn whole, and the next still one after it is noted.
 //
 //   Places   where each thing that moves was drawn last and is drawn now, read from the very numbers the card is given
 //   Partly   whether a picture may be, and the rectangles

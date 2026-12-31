@@ -12,6 +12,7 @@ import * as THREE from "three";
 import { Look, Decoration, EFFECTS, STEPS, SLOW_MS, WINDOW, SETTLE, WINDOW_MS, SETTLE_MS, WINDOW_LEAST, SETTLE_LEAST, stepFor } from "../src/core/look.js";
 import { soften, enrich, jostle, lookNumbers, roundedSlab, TEXTURES } from "../src/core/materials.js";
 import { solid, Finish, IN_SHADER } from "../src/core/passes.js";
+import { Partly } from "../src/core/partly.js";
 import { ShadowPatches } from "../src/core/shadow_patches.js";
 import { PATCH, PATCHES, PATCHES_ACROSS } from "../src/core/settled/light.js";
 import { makeEnvironment, makeStudio } from "../src/core/environment.js";
@@ -1046,4 +1047,57 @@ test("one look before seventeen: a lamp's patches are known only while its shado
   lamps[0].shadow.radius = PATCH + 1; // looks farther than the patches round its own reach
   assert.deepEqual([update(), draws()], ["false,true", 1]);
   patches.dispose();
+});
+
+test("a picture drawn only where something moved: whole is the rule, and anything that the view did not name makes it whole again", () => {
+  const thing = (at) => Object.assign(new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial()), { name: at }), still = thing("still"), ball = thing("ball"), copies = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial(), 3);
+  const scene = new THREE.Scene().add(still, ball, copies), camera = new THREE.PerspectiveCamera(), numbers = lookNumbers();
+  let kept = true, movers = [ball, copies];
+  const renderer = { toneMapping: 0, toneMappingExposure: 1, getContext: () => ({ getContextAttributes: () => ({ preserveDrawingBuffer: kept }) }), getPixelRatio: () => 1, getDrawingBufferSize: (size) => size.set(640, 400) };
+  const stage = { scene, camera, renderer, numbers, needsRender: false, cover: null, warming: false, finish: null, decoration: { time: 0 }, sky: {}, sun: {}, level: "high", names: () => movers }, partly = new Partly(stage);
+  /** One picture as the stage goes about it (`draw`), told whether it was drawn partly and in how many places. */
+  const picture = () => {
+    const may = partly.may(true), as = partly.look();
+    if (may && as) return partly.tell();
+    partly.drawnWhole(as);
+    return "whole";
+  };
+  assert.deepEqual([picture(), picture(), picture(), picture()], ["whole", "whole", "whole", 0], "the eye is to rest and all to stand as it stood: that picture is noted, and the next is drawn into it");
+  ball.position.x = 1;
+  copies.setMatrixAt(1, new THREE.Matrix4().makeRotationX(1));
+  copies.instanceMatrix.needsUpdate = true;
+  assert.equal(picture(), 2, "one that went, and a copy that turned on its spot");
+  assert.equal(picture(), 0);
+  ball.visible = false;
+  assert.deepEqual([picture(), picture(), picture()], ["whole", "whole", 0], "another thing in the picture, or one less");
+  for (const [what, change] of Object.entries({
+    "a thing that is not named went": () => (still.position.y += 1),
+    "one is fainter": () => (still.material.opacity = 0.5),
+    "one has another colour": () => still.material.color.set(0x123456),
+    "a named one has another colour": () => copies.material.color.set(0x123456),
+    "the eye": () => (camera.position.z += 1),
+    "the level": () => (stage.level = "film"),
+    "the light": () => (renderer.toneMappingExposure = 1.1),
+    "more is named": () => (movers = [copies, still]),
+  })) {
+    change();
+    assert.equal(picture(), "whole", what);
+    for (let k = 0; k < 2; k++) picture();
+    assert.equal(picture(), 0, `${what}: and then partly again`);
+  }
+  for (const [what, change, back] of [
+    ["a frame that was asked for", () => (stage.needsRender = true), () => (stage.needsRender = false)],
+    ["an old picture giving way", () => (stage.cover = {}), () => (stage.cover = null)],
+    ["something moves that has no name", () => (movers = null), () => (movers = [copies, still])],
+    ["a card that was lost", () => partly.forget(), () => {}],
+    ["the shimmer's turn", () => ((numbers.shimmer.value = 1), (stage.decoration.time = 1)), () => (numbers.shimmer.value = 0)],
+  ]) {
+    change();
+    assert.equal(picture(), "whole", what);
+    back();
+    for (let k = 0; k < 3; k++) picture();
+    assert.equal(picture(), 0, `${what}: and then partly again`);
+  }
+  kept = false;
+  assert.equal(new Partly(stage).may(true), false, "a canvas that lets go of its picture has none to draw into");
 });
