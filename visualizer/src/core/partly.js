@@ -163,7 +163,7 @@ export class Partly {
     this.every = EVERY;
     this.places = new Places();
     this.picture = []; // what the page knows of the picture on the canvas: the eye, its window and its light
-    this.things = []; // and what stood in it
+    this.things = new Float64Array(8192); // and what stood in it
     this.noted = false; // whether it is known where all that moves stood in it
     this.time = 0; // and at which moment of the shimmer it was drawn
     this.why = null; // why the last picture was drawn whole, or null where it was not
@@ -204,39 +204,52 @@ export class Partly {
 
   /** All that is in the scene: which things, how clear and of what colour, and where all stand but those that are named. What only a surface's own shader is told is for the view to say. */
   stands(named) {
-    const { things } = this;
-    let at = 0, same = true;
-    const is = (value) => {
-      if (things[at] !== value) (things[at] = value), (same = false);
-      at += 1;
-    };
-    const surface = (material) => {
-      is(material.id);
-      is(material.opacity);
-      is(material.color?.r);
-      is(material.color?.g);
-      is(material.color?.b);
-    };
-    this.stage.scene.traverseVisible((object) => {
-      const { geometry, material, isLight } = object;
-      if (!geometry && !isLight) return;
-      is(object.id);
-      if (isLight) is(object.intensity);
+    this.at = 0;
+    this.same = true;
+    this.walk(this.stage.scene, named);
+    if (this.stood !== this.at) (this.stood = this.at), (this.same = false);
+    return this.same;
+  }
+
+  /** One number more of what stood in the picture (`stands`); one that there is not is -1. Written out plainly, for it is gone through before every picture. */
+  is(value = -1) {
+    const { things, at } = this;
+    if (at === things.length) (this.things = new Float64Array(2 * at)).set(things);
+    if (this.things[at] !== value) (this.things[at] = value), (this.same = false);
+    this.at = at + 1;
+  }
+
+  walk(object, named) {
+    if (!object.visible) return;
+    const { geometry, material, children } = object;
+    if (geometry || object.isLight) {
+      this.is(object.id);
+      if (!geometry) this.is(object.intensity);
       else {
-        is(geometry.id);
-        if (Array.isArray(material)) material.forEach(surface);
-        else surface(material);
+        this.is(geometry.id);
+        if (Array.isArray(material)) for (const one of material) this.surface(one);
+        else this.surface(material);
       }
-      if (named.has(object)) return;
-      for (const number of object.matrixWorld.elements) is(number);
-      if (isLight) return;
-      is(geometry.attributes.position?.version);
-      is(geometry.drawRange.count);
-      is(object.count);
-      is(object.instanceMatrix?.version);
-    });
-    is(null);
-    return same;
+      if (!named.has(object)) {
+        const { elements } = object.matrixWorld;
+        for (let k = 0; k < 16; k++) if (k % 4 < 3) this.is(elements[k]);
+        if (geometry) {
+          this.is(geometry.attributes.position?.version);
+          this.is(geometry.drawRange.count);
+          this.is(object.count);
+          this.is(object.instanceMatrix?.version);
+        }
+      }
+    }
+    for (let k = 0; k < children.length; k++) this.walk(children[k], named);
+  }
+
+  surface({ id, opacity, color }) {
+    this.is(id);
+    this.is(opacity);
+    this.is(color?.r);
+    this.is(color?.g);
+    this.is(color?.b);
   }
 
   /** Two meshes over the lists that were just laid. */
