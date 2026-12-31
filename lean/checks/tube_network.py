@@ -1336,6 +1336,359 @@ def bench():
     }
 
 
+def coupled():
+    """Step a compliant node, then carry two labels with a local conversion.
+
+    h = 1/2, g = 2, wall load 1 and midpoint impedance 1/4, so the
+    imposed port pressure 1 + 3q/4 produces inflow q. Read only old
+    stocks in the hook. No fitted parameters enter these comparisons.
+    """
+    from cells.models.tube_network import Edge, Network, Wall
+    from cells.models.tube_transport import Pool, Transfer, carry
+
+    mixed, core, rim = (
+        {s: Pool(i, layer, s) for s in "XY"} for i, layer in ((0, "mixed"), (1, "core"), (1, "rim"))
+    )
+    fixed = Pool(1, "fixed", "Y")
+    old = {
+        mixed["X"]: 16,
+        core["X"]: 30,
+        rim["X"]: 6,
+        mixed["Y"]: 32,
+        core["Y"]: 6,
+        rim["Y"]: 18,
+        fixed: 8,
+    }
+    # For each q, signed half-step amounts in amol in the physical
+    # direction mixed -> layer, core -> rim, and outside -> mixed.
+    packets = {
+        -1: {"X": (-9 / 4, 0, 3 / 8, -1), "Y": (0, -1 / 4, -5 / 8, -2)},
+        0: {"X": (-3 / 8, 1 / 8, 1 / 2, 0), "Y": (3 / 8, 1 / 8, -1 / 4, 0)},
+        1: {"X": (3 / 8, 3 / 8, 9 / 8, 7 / 2), "Y": (15 / 8, 5 / 8, -1 / 8, 1)},
+    }
+    # At the old concentrations, the signed rates are 1, -3 and 3.
+    changes = {core["X"]: -1 / 2, rim["X"]: 3 / 2, core["Y"]: 3 / 2, fixed: -5 / 2}
+    reserve = 3 / 8
+    for q, orient, flip, reverse, cap in product(
+        packets, (1, -1), (False, True), (False, True), (reserve, math.nextafter(reserve, 0))
+    ):
+        case = f"q={q}, edge={orient}, flip={flip}, reverse={reverse}, cap={cap.hex()}"
+        net = Network(2, (Edge(0, 1, 2) if orient == 1 else Edge(1, 0, 2),))
+        pin = 1 + 3 * q / 4
+        step = net.step(0.5, {1: Wall(12, 10, 2, drag=1 / 8)}, pressure={0: pin})
+        state = old.copy()
+
+        def hook(m, c, flip=flip, reverse=reverse):
+            if m != old or len(c) != len(old):
+                raise AssertionError("reaction did not see the old inventory")
+            pairs = [(core["X"], fixed), (rim["X"], fixed), (fixed, core["Y"])]
+            for a, b in reversed(pairs) if reverse else pairs:
+                rate = c[a] - c[b]  # conductance of 1 pL/s
+                yield Transfer(b, a, -rate) if flip else Transfer(a, b, rate)
+
+        try:
+            out = carry(
+                net,
+                0.5,
+                volume=(8, 12),
+                layered=(False, True),
+                species=("X", "Y"),
+                amount=state,
+                discharge=step.flow.discharge,
+                source=step.flow.source,
+                stationary={fixed: 2},
+                axial=(0.5,),
+                radial=(0, 0.25),
+                inlet={(0, "X"): 7, (0, "Y"): 2} if q > 0 else {},
+                reaction=hook,
+                cap=cap,
+            )
+        except ValueError as exc:
+            if str(exc) != "gross debit exceeds reserve":
+                raise
+            yield dict(case=case, refusal=str(exc), passed=cap < reserve and state == old)
+            continue
+        v = 12 + q / 2
+        actual = dict(
+            q=orient * step.flow.discharge[0],
+            rate=step.flow.rate[1],
+            pressure=step.flow.pressure[1],
+            volume=step.volume[1],
+            mixed=out.volume[0],
+            boundary=step.boundary_work,
+            heat=step.liquid_heat,
+            drag=step.wall_heat,
+            store=step.stored_end,
+            residual=step.residual,
+            max_debit=out.max_debit,
+        )
+        ref = dict(
+            q=q,
+            rate=q,
+            pressure=1 + q / 4,
+            volume=v,
+            mixed=8,
+            boundary=pin * q / 2,
+            heat=q * q / 4,
+            drag=q * q / 16,
+            store=(2 + q / 2) ** 2 / 4,
+            residual=0,
+            max_debit=reserve,
+        )
+        amount = {p: x + changes.get(p, 0) for p, x in old.items()}
+        for s, (fc, fr, drift, port) in packets[q].items():
+            for layer, x in (("core", fc), ("rim", fr)):
+                actual[f"face {layer} {s}"] = orient * out.faces[0, layer, s]
+                ref[f"face {layer} {s}"] = x
+            actual[f"radial {s}"] = out.radial[core[s]]
+            ref[f"radial {s}"] = drift
+            amount[mixed[s]] += port - fc - fr
+            amount[core[s]] += fc - drift
+            amount[rim[s]] += fr + drift
+        for p, x in amount.items():
+            tag = f"{p.location} {p.species}"
+            vol = 2 if p == fixed else (8 if p.node == 0 else v / 2)
+            port = packets[q][p.species][-1] if p.node == 0 else 0
+            for key, expected in (
+                ("amount", x),
+                ("concentration", x / vol),
+                ("converted", changes.get(p, 0)),
+                ("supplied", max(0, port)),
+                ("removed", max(0, -port)),
+            ):
+                actual[f"{key} {tag}"] = getattr(out, key)[p]
+                ref[f"{key} {tag}"] = expected
+        row = compare(case, actual, ref)
+        row["passed"] &= (
+            state == old and cap == out.max_debit == reserve and out.volume[1] == step.volume[1]
+        )
+        yield row
+
+
+def paired_case(labels, direction):
+    """Two-loop bridge, two moving rests, one filling and one draining.
+
+    The physical node order is inlet, A, B, outlet. Fixed port pressures
+    are 4 and 1 Pa. The two wall equations reduce to p=25/8+u/4 and
+    r=25/16+v/4. Kirchhoff then gives p=3, r=2, u=-1/2, v=7/4.
+    Packet signs below follow these physical connections in either layout.
+    """
+    from cells.models.tube_network import Edge, Network, Wall
+    from cells.models.tube_transport import Pool, Transfer, carry
+
+    # tail, head, conductance, flow, core and rim packets over 1/2 s.
+    links = (
+        (0, 1, 1, 1, 3 / 4, 1 / 4),
+        (0, 2, 1 / 2, 1, 3 / 4, 1 / 4),
+        (1, 3, 1 / 4, 1 / 2, 3 / 4, 1 / 16),
+        (2, 3, 1 / 4, 1 / 4, 9 / 32, 5 / 32),
+        (1, 2, 1, 1, 3 / 2, 1 / 8),
+    )
+    top, a, b, bottom = labels
+    signs = tuple(direction * (-1) ** i for i in range(len(links)))
+    edges = []
+    for sign, (i, j, g, *_) in zip(signs, links, strict=True):
+        x, y = labels[i], labels[j]
+        edges.append(Edge(x, y, g) if sign > 0 else Edge(y, x, g))
+    net = Network(4, tuple(edges))
+    walls = {
+        a: Wall(16, 12, 2, drag=1 / 8, exterior=1 / 2, active=9 / 8, rest_end=14),
+        b: Wall(12, 10, 2, drag=1 / 8, exterior=-1 / 4, active=9 / 16, rest_end=9),
+    }
+    step = net.step(0.5, walls, pressure={top: 4, bottom: 1})
+    f = step.flow
+    ac, ar, bc, br = (Pool(i, layer, "X") for i in (a, b) for layer in ("core", "rim"))
+    ay, by = (Pool(i, "fixed", "Y") for i in (a, b))
+    pools = (Pool(top, "mixed", "X"), ac, ar, ay, bc, br, by, Pool(bottom, "mixed", "X"))
+    old = dict(zip(pools, (16, 32, 8, 4, 18, 30, 12, 10), strict=True))
+    state = old.copy()
+
+    def hook(m, c):
+        if m != old:
+            raise AssertionError("reaction received changed amounts")
+        # Signed 1:1 exchange with fixed-volume stores. Conductance 1 pL/s.
+        return (
+            Transfer(ac, ay, c[ac] - c[ay]),
+            Transfer(br, by, c[br] - c[by]),
+        )
+
+    volume = {top: 8, a: 16, b: 12, bottom: 10}
+    out = carry(
+        net,
+        0.5,
+        volume=tuple(volume[i] for i in range(4)),
+        layered=tuple(i in walls for i in range(4)),
+        species=("X",),
+        amount=state,
+        discharge=f.discharge,
+        source=f.source,
+        stationary={ay: 2, by: 2},
+        inlet={(top, "X"): 3},
+        reaction=hook,
+    )
+    # The final total 132+5/8 includes +3 amol at the inlet and -3/8
+    # at the outlet. No external receipt is a local conversion.
+    actual, target = {}, {}
+
+    def read(tag, value, expected):
+        actual[tag], target[tag] = value, expected
+
+    for key, x in dict(
+        boundary_work=29 / 8,
+        exterior_work=11 / 32,
+        active_work=-27 / 128,
+        rest_work=-45 / 32,
+        stored_start=5,
+        stored_end=1157 / 256,
+        liquid_heat=21 / 8,
+        wall_heat=53 / 256,
+        residual=0,
+    ).items():
+        read(key, getattr(step, key), x)
+    for j, node in enumerate(labels):
+        read(f"p {j}", f.pressure[node], 4 - j)
+        read(f"rate {j}", f.rate[node], (0, -1 / 2, 7 / 4, 0)[j])
+        read(f"port {j}", f.source[node], (2, 0, 0, -3 / 4)[j])
+        read(f"v {j}", out.volume[node], (8, 63 / 4, 103 / 8, 10)[j])
+    for j, (_, _, _, q, core, rim) in enumerate(links):
+        read(f"q {j}", signs[j] * f.discharge[j], q)
+        read(f"core {j}", signs[j] * out.faces[j, "core", "X"], core)
+        read(f"rim {j}", signs[j] * out.faces[j, "rim", "X"], rim)
+    read("A radial", out.radial[ac], -1 / 16)
+    read("B radial", out.radial[bc], 21 / 32)
+    amounts = (17, 473 / 16, 8, 5, 309 / 16, 251 / 8, 23 / 2, 87 / 8)
+    volumes = (8, 63 / 8, 63 / 8, 2, 103 / 16, 103 / 16, 2, 10)
+    for j, (pool, n, v) in enumerate(zip(pools, amounts, volumes, strict=True)):
+        read(f"amount {j}", out.amount[pool], n)
+        read(f"c {j}", out.concentration[pool], n / v)
+        read(f"converted {j}", out.converted[pool], (0, -1, 0, 1, 0, 1 / 2, -1 / 2, 0)[j])
+        read(f"in {j}", out.supplied[pool], 3 if j == 0 else 0)
+        read(f"out {j}", out.removed[pool], 3 / 8 if j == 7 else 0)
+    read("total", math.fsum(out.amount.values()), 132 + 5 / 8)
+    read("debit", out.max_debit, 1 / 8)
+    row = compare(f"labels={labels}, direction={direction}", actual, target)
+    row["passed"] &= state == old and all(out.volume[i] == step.volume[i] for i in walls)
+    return row
+
+
+def paired():
+    for labels, direction in product(permutations(range(4)), (1, -1)):
+        yield paired_case(labels, direction)
+
+
+def signed_inputs():
+    """Integer faces and ports must have the same direction as their real values."""
+    import numpy as np
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, carry
+
+    link = Network(2, (Edge(0, 1, 1),))
+    for bits, kind, split in product(
+        (8, 16, 32, 64), ("positive", "reverse", "port"), product((False, True), repeat=2)
+    ):
+        unit = 1 if kind == "positive" else 1 << (bits - 1)
+        q = {"positive": unit, "reverse": -unit, "port": 0}[kind]
+        s = -unit if kind == "port" else 0
+        v = 4 * unit
+        # Manufacture expectations with Python ints, before packing the inputs.
+        expected = (v - q + s, v + q - s)
+        face = np.dtype(f"uint{bits}" if q > 0 else f"int{bits}").type(q)
+        source = (np.dtype(f"int{bits}").type(s), -s)
+        stocks = {}
+        for node, layers in enumerate(split):
+            for layer in ("core", "rim") if layers else ("mixed",):
+                mass = v // (2 if layers else 1)
+                stocks[Pool(node, layer, "X")] = np.uint8(mass) if unit == 1 else float(mass)
+        case = f"{bits}-bit {kind} layers={split}"
+        initial = stocks.copy()
+        try:
+            with np.errstate(over="raise", invalid="raise"):
+                out = carry(
+                    link,
+                    1,
+                    volume=(v, v),
+                    layered=split,
+                    species=("X",),
+                    amount=stocks,
+                    discharge=(face,),
+                    source=source,
+                    inlet={(1, "X"): 1} if s else {},
+                )
+        except (ValueError, ArithmeticError) as error:
+            yield dict(case=case, error=str(error), passed=False)
+            continue
+        faces = [out.faces[0, layer, "X"] for layer in ("core", "rim")]
+        reference = [3 * q / 4, q / 4]
+        yield dict(
+            case=case,
+            volumes=out.volume,
+            expected=expected,
+            faces=faces,
+            expected_faces=reference,
+            passed=out.volume == expected
+            and stocks == initial
+            and faces == reference
+            and all(
+                out.amount[p] == expected[p.node] / (2 if split[p.node] else 1)
+                and out.concentration[p] == 1
+                for p in stocks
+            )
+            and sum(out.supplied.values()) == sum(out.removed.values()) == -s,
+        )
+
+
+def conditioning():
+    """Separate a rounded-packet check from a uniform-concentration stress test."""
+    from cells.models.tube_network import Network
+    from cells.models.tube_transport import Pool, carry
+
+    pool = Pool(0, "mixed", "X")
+    for k, cap in product((1, 3, 4, 20, 40, 51, 52, 53), (0.9, 1.0)):
+        remaining = Fraction(1, 2**k)
+        withdraw = 1 - remaining
+        # Each layer fraction is rounded separately, even for a mixed chamber.
+        sent = sum(Fraction(float(share * withdraw / 4)) for share in (3, 1))
+        target = float(1 - sent)
+        allow = sent <= Fraction(cap)
+        row = dict(
+            case=f"remaining=2^-{k} cap={cap}",
+            volume_pL=float(remaining),
+            nominal_uM=1,
+            packet_residual_amol=str(withdraw - sent),
+            admissible=allow,
+        )
+        try:
+            out = carry(
+                Network(1, ()),
+                1,
+                volume=(1,),
+                layered=(False,),
+                species=("X",),
+                amount={pool: 1},
+                discharge=(),
+                source=(-float(withdraw),),
+                **({} if cap == 0.9 else {"cap": cap}),
+            )
+        except ValueError as error:
+            yield dict(row, refusal=str(error), passed=not allow and "reserve" in str(error))
+            continue
+        balance = (
+            out.amount[pool] == target
+            and out.volume[0] == remaining
+            and out.removed[pool] == float(sent)
+        )
+        concentration = out.concentration[pool]
+        uniform = math.isclose(concentration, 1, rel_tol=2e-13, abs_tol=2e-14)
+        yield dict(
+            row,
+            amount_amol=out.amount[pool],
+            concentration_uM=concentration,
+            packet_balance=balance,
+            uniform=uniform,
+            passed=allow and balance and uniform,
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cases = {
@@ -1354,6 +1707,10 @@ def main():
         "products": product_checks,
         "remainders": remainder_checks,
         "counterflow": counterflow,
+        "coupled": coupled,
+        "paired": paired,
+        "signed": signed_inputs,
+        "conditioning": conditioning,
     }
     parser.add_argument("section", choices=(*cases, "bench"))
     section = parser.parse_args().section

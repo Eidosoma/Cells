@@ -145,6 +145,7 @@ import CellsProofs.Tissue.TubeNetwork
 import CellsProofs.Tissue.TubeObserved
 import CellsProofs.Tissue.TubePressure
 import CellsProofs.Tissue.TubeReadout
+import CellsProofs.Tissue.TubeSealed
 import CellsProofs.Tissue.TubeTransport
 import CellsProofs.Tissue.CoupledMembrane
 import CellsProofs.Tissue.MembranePressure

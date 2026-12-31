@@ -376,4 +376,76 @@ theorem reserve_not_from_net {stock cap : ℝ} (hs : 0 < stock) (hc : 0 ≤ cap)
   rw [sub_self] at yes no
   exact (not_le.mpr (lt_add_of_pos_right _ hs)) (no.mp yes)
 
+/-- Sum a signed transfer ledger over selected pools. For one species,
+carrier edges stay in the group or entirely outside it, leaving only
+conversion across the group boundary. For one node, exchange the roles
+of the two edge sets: local reactions cancel and only transport remains.
+External port receipts and removals stay on the left in either case. -/
+theorem group_balance {P A R : Type*} [DecidableEq P] [Fintype A] [Fintype R]
+    (group : Finset P) (a b : A → P) (f : A → ℝ) (d e : R → P) (x : R → ℝ)
+    (old new supply loss : P → ℝ) (internal : ∀ i, a i ∈ group ↔ b i ∈ group)
+    (settle : ∀ p, new p = old p + supply p - loss p +
+      Accounting.nodeChange a b f p + Accounting.nodeChange d e x p) :
+    ∑ p ∈ group, (new p - old p - supply p + loss p) =
+      ∑ r, ((if e r ∈ group then x r else 0) - (if d r ∈ group then x r else 0)) := by
+  have inside : ∑ p ∈ group, Accounting.nodeChange a b f p = 0 := by
+    rw [Accounting.region_balance]
+    exact Finset.sum_eq_zero fun i _ => by simp [internal i]
+  rw [← Accounting.region_balance, ← zero_add (∑ p ∈ group, Accounting.nodeChange d e x p),
+    ← inside, ← Finset.sum_add_distrib]
+  refine Finset.sum_congr rfl fun p _ => ?_
+  rw [settle]
+  ring
+
+/-- The stationary Y pool in the coupled check sends 3 amol and receives
+1/2 amol. A cap just below 3/8 refuses that stage even though its final
+balance exceeds 5 amol. Both outgoing packets count before credits. -/
+theorem hook_debit (cap : ℝ) :
+    ((3:ℝ)/2 + 3/2 ≤ cap * 8 ↔ 3/8 ≤ cap) ∧
+    (8:ℝ) - 3/2 - 3/2 + 1/2 = 11/2 ∧ ((3:ℝ) - 1/2) / 8 < 3/8 := by
+  refine ⟨by constructor <;> intro h <;> linarith, ?_⟩
+  norm_num
+
+/-- Dividing the amount defect by the actual remaining volume gives the
+concentration error before a final rounding of the quotient. -/
+theorem concentration_defect {w : ℝ} (hw : 0 < w) (x c : ℝ) :
+    |x / w - c| = |x - c * w| / w := by
+  have e : x / w - c = (x - c*w) / w := by field_simp; ring
+  rw [e, abs_div, abs_of_pos hw]
+
+/-- A positive withdrawal reserve bounds amplification of supplied absolute
+errors. The reference endpoint has volume v - debit + credit and concentration
+c. Volume and debit are in pL, x in amol and readout in micromolar. The
+readout allowance includes any final rounding of the quotient. -/
+theorem reserve_readout {cap v debit credit x c w readout ε δ ρ : ℝ}
+    (hc : cap ≤ 1) (hv : 0 ≤ v) (hd : debit ≤ cap * v) (hi : 0 ≤ credit)
+    (margin : δ < (1-cap)*v)
+    (volume : |w - (v - debit + credit)| ≤ δ)
+    (mass : |x - c * (v - debit + credit)| ≤ ε)
+    (reported : |readout - x / w| ≤ ρ) :
+    0 < w ∧ |readout - c| ≤ ρ + (ε + |c| * δ) / ((1-cap)*v - δ) := by
+  have floor := (reserve_floor hc hv hd hi).2
+  have lower : (1-cap)*v - δ ≤ w := by linarith only [floor, (abs_le.mp volume).1]
+  have pos := sub_pos.mpr margin
+  have hw := pos.trans_le lower
+  have defect : |x - c*w| ≤ ε + |c| * δ := by
+    rw [show x - c*w = (x - c*(v - debit + credit)) - c*(w - (v - debit + credit)) by ring]
+    apply (abs_sub _ _).trans
+    rw [abs_mul]
+    exact add_le_add mass (mul_le_mul_of_nonneg_left volume (abs_nonneg _))
+  refine ⟨hw, (abs_sub_le readout (x/w) c).trans (add_le_add reported ?_)⟩
+  rw [concentration_defect hw]
+  exact div_le_div₀ ((abs_nonneg _).trans defect) defect pos lower
+
+/-- With a full withdrawal cap, an arbitrarily small absolute amount
+defect t can leave a fixed concentration error. Start with one pL and
+one amol. The exact remaining volume is 4t and the reported amount 5t. -/
+theorem near_dry {t : ℝ} (ht : 0 < t) (small : 5*t ≤ 1) :
+    1 - 4*t ∈ Set.Icc (0 : ℝ) 1 ∧ 1 - 5*t ∈ Set.Icc (0 : ℝ) 1 ∧
+    |5*t - 4*t| = t ∧ 5*t / (4*t) - 1 = 1/4 := by
+  refine ⟨⟨by linarith, by linarith⟩, ⟨by linarith, by linarith⟩, ?_, ?_⟩
+  · rw [show 5*t - 4*t = t by ring, abs_of_pos ht]
+  · field_simp
+    ring
+
 end CellsProofs.Tissue.TubeTransport

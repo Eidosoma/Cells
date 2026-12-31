@@ -220,5 +220,34 @@ theorem wall_positive_iff {g c η h pin exterior active r r' v u p : ℝ}
     linear_combination h * flow
   rw [eq]
 
+/-- Two compliant chambers linked by conductance k. The other incident
+conductances to fixed ports sum to g and d. U and V are the net inflows
+at zero wall rates, including the link at the two unloaded pressures.
+The midpoint pressure increments z*u and w*v change both rows.
+The determinant stays positive even with no ports. -/
+theorem paired_rates {g d k z w U V u v : ℝ}
+    (hg : 0 ≤ g) (hd : 0 ≤ d) (hk : 0 ≤ k) (hz : 0 < z) (hw : 0 < w)
+    (a : u = U - (g+k)*z*u + k*w*v) (b : v = V - (d+k)*w*v + k*z*u) :
+    let D := (1 + g*z)*(1 + d*w) + k*z*(1 + d*w) + k*w*(1 + g*z)
+    0 < D ∧ u = ((1 + (d+k)*w)*U + k*w*V)/D ∧
+      v = ((1 + (g+k)*z)*V + k*z*U)/D := by
+  intro D
+  have h : 0 < D := by unfold D; positivity
+  refine ⟨h, (eq_div_iff h.ne').mpr ?_, (eq_div_iff h.ne').mpr ?_⟩
+  · unfold D
+    linear_combination (1+(d+k)*w)*a + k*w*b
+  · unfold D
+    linear_combination (1+(g+k)*z)*b + k*z*a
+
+/-- In the two-loop example the total rises while the first wall drains.
+Both pressure loads include a change of rest volume during the step. -/
+theorem paired_bridge {p q u v : ℝ}
+    (first : p = 25/8 + u/4) (second : q = 25/16 + v/4)
+    (a : u = (4-p) - (p-1)/4 - (p-q))
+    (b : v = (4-q)/2 - (q-1)/4 + (p-q)) :
+    p = 3 ∧ q = 2 ∧ u = -1/2 ∧ v = 7/4 ∧
+      16 + u/2 = 63/4 ∧ 12 + v/2 = 103/8 := by
+  refine ⟨?_, ?_, ?_, ?_, ?_, ?_⟩ <;> linarith
+
 end
 end CellsProofs.Tissue.TubeNetwork
