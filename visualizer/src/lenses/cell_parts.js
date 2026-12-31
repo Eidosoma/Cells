@@ -202,8 +202,9 @@ export function buildMolecules(ctx, mode, frame, has = () => true) {
   handles.ions.forEach((ion) => channel.add(ion));
   const strands = new THREE.BufferGeometry();
   strands.setAttribute("position", new THREE.Float32BufferAttribute(tails, 3));
-  if (handles.lipids) handles.lipids.tails = strands.attributes.position;
-  ctx.illustrate(new THREE.LineSegments(strands, ctx.neutralLine({ opacity: 0.8, colour: "ghost" })));
+  const lines = new THREE.LineSegments(strands, ctx.neutralLine({ opacity: 0.8, colour: "ghost" }));
+  if (handles.lipids) Object.assign(handles.lipids, { tails: strands.attributes.position, lines });
+  ctx.illustrate(lines);
   return handles;
 }
 

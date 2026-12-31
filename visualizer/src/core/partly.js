@@ -22,14 +22,19 @@ const E = new THREE.Vector3();
 const seenIn = (object) => { for (let node = object; node; node = node.parent) if (!node.visible) return false; return true; };
 /** Whether a thing takes part in the contact shade (core/passes.js, `before`). */
 const shadesIn = (object) => object.isMesh === true && solid(object.material);
+/** The numbers that say where a thing's own things are; none for a mesh by itself. */
+const sourceOf = ({ isPoints, isLineSegments, isInstancedMesh, geometry, instanceMatrix, userData: { squares } }) => squares?.at ?? (isPoints || isLineSegments ? geometry.attributes.position : isInstancedMesh ? instanceMatrix : null);
 const alike = (one, other) => { for (let k = 0; k < one.length; k++) if (one[k] !== other[k]) return false; return true; };
 
 /**
  * Where each of the things that move was drawn (`was`) and is now (`now`): four numbers each, its middle in the scene and its radius, below nought for one that is not there. What is known of a kind of thing:
  *   copies   a mesh's copies: the ball round its shape, as large as each copy is
  *   dots     so many of the page's pixels wide wherever they are
+ *   squares  a mesh whose own shader puts a square that faces the eye at each place, and says so (`userData.squares`): `at` and `turn`, the attributes it reads where each is and how it is turned from; `wide`, for
+ *            each, half its square's side in the scene's lengths; `least`, the half in the page's pixels that none is smaller than
+ *   lines    each from one point to the next, by the ball round its two ends
  *   a mesh   by itself
- * `more`, for each: how many of the picture's pixels a dot reaches to each side, and whether the thing takes part in the contact shade, which then reaches beyond it.
+ * `more`, for each: how many of the picture's pixels it reaches to each side of its middle at the least, and whether the thing takes part in the contact shade, which then reaches beyond it (1; -1: it is a square, which never does).
  */
 export class Places {
   constructor() {
@@ -38,30 +43,33 @@ export class Places {
     this.now = this.was = this.more = null;
   }
 
-  /** The things of a picture with `ratio` of its pixels to one of the page's. Returns whether they are those it has already; null: one of them is of a kind it cannot tell. Lists of others are laid anew, and nothing is known of them yet. */
+  /** Whether it can tell where a thing is. */
+  static tells({ isPoints, isMesh, isLineSegments, geometry, material, userData }) {
+    return isPoints ? !material.sizeAttenuation : isMesh ? Boolean(userData.squares) || !(geometry.isInstancedBufferGeometry || Array.isArray(material)) : isLineSegments === true && !geometry.index;
+  }
+
+  /** The things of a picture (each of a kind it can tell) with `ratio` of its pixels to one of the page's. Returns whether they are those it has already. Lists of others are laid anew, and nothing is known of them yet. */
   of(objects, ratio) {
-    const known = objects.length === this.parts.length && ratio === this.ratio && this.parts.every(({ object, geometry, material, shades, size, count }, k) => object === objects[k] && object.geometry === geometry && object.material === material && shadesIn(object) === shades && material.size === size && this.many(object) === count);
+    const known = objects.length === this.parts.length && ratio === this.ratio && this.parts.every(({ object, geometry, source, material, shades, size, count }, k) => object === objects[k] && object.geometry === geometry && sourceOf(object) === source && object.material === material && shadesIn(object) === shades && material.size === size && this.many(object) === count);
     if (known) return true;
     let from = 0;
     const parts = objects.map((object) => {
-      const { geometry, material } = object, count = this.many(object), one = { object, geometry, material, count, from, shades: shadesIn(object), size: material.size, version: -1, world: new Float64Array(16), there: null };
+      const { geometry, material, userData: { squares } } = object, count = this.many(object), lines = object.isLineSegments === true, dots = object.isPoints || Boolean(squares), one = { object, geometry, source: sourceOf(object), material, count, from, squares, lines, dots, shades: shadesIn(object), size: material.size, version: -1, turned: -1, world: new Float64Array(16), there: null };
       from += count;
-      if (object.isPoints) return material.sizeAttenuation ? null : one;
-      if (!object.isMesh || geometry.isInstancedBufferGeometry || Array.isArray(material)) return null;
+      if (dots || lines) return one;
       if (!geometry.boundingSphere) geometry.computeBoundingSphere();
       return Object.assign(one, { ball: geometry.boundingSphere, had: object.isInstancedMesh ? new Float32Array(16 * count) : null });
     });
-    if (parts.includes(null)) return null;
     Object.assign(this, { parts, count: from, ratio, now: new Float32Array(4 * from), was: new Float32Array(4 * from), more: new Float32Array(2 * from) });
-    for (const { object, material, count, from, shades } of parts) for (let k = from; k < from + count; k++) {
-      this.more[2 * k] = object.isPoints ? 0.5 * material.size * ratio : 0;
-      this.more[2 * k + 1] = shades ? 1 : 0;
+    for (const { object, material, squares, count, from, shades } of parts) for (let k = from; k < from + count; k++) {
+      this.more[2 * k] = squares ? squares.least * ratio : object.isPoints ? 0.5 * material.size * ratio : 0;
+      this.more[2 * k + 1] = squares ? -1 : shades ? 1 : 0;
     }
     return false;
   }
 
   many(object) {
-    return object.isPoints ? object.geometry.attributes.position.count : object.isInstancedMesh ? object.count : 1;
+    return object.isInstancedMesh ? object.count : (sourceOf(object)?.count ?? 1) >> (object.isLineSegments ? 1 : 0);
   }
 
   /** What was now is what was; and where all of it is now. Returns how many of the things are not as they were. The scene's own frames of reference are to be as they will be drawn (`updateMatrixWorld`). */
@@ -73,23 +81,35 @@ export class Places {
   }
 
   look(part) {
-    const { was, now } = this, { object, from, count } = part, world = object.matrixWorld.elements, source = object.isPoints ? object.geometry.attributes.position : object.isInstancedMesh ? object.instanceMatrix : null;
-    const there = seenIn(object), until = object.isPoints ? Math.min(count, object.geometry.drawRange.start + object.geometry.drawRange.count) : count, still = alike(world, part.world);
-    if (still && part.there === there && part.until === until && part.version === (source?.version ?? 0)) return now.set(was.subarray(4 * from, 4 * (from + count)), 4 * from), 0;
-    Object.assign(part, { there, until, version: source?.version ?? 0 });
+    const { was, now } = this, { object, from, count, source, squares, dots, lines } = part, world = object.matrixWorld.elements, turned = squares ? squares.turn.version : 0;
+    const there = seenIn(object), until = object.isPoints ? Math.min(count, object.geometry.drawRange.start + object.geometry.drawRange.count) : count, still = alike(world, part.world), stood = still && part.turned === turned;
+    if (stood && part.there === there && part.until === until && part.version === (source?.version ?? 0)) return now.set(was.subarray(4 * from, 4 * (from + count)), 4 * from), 0;
+    Object.assign(part, { there, until, turned, version: source?.version ?? 0 });
     part.world.set(world);
     if (!there) return now.fill(-1, 4 * from, 4 * (from + count)), count;
     const [a, b, c, , d, e, f, , g, h, i, , x, y, z] = world;
-    if (object.isPoints) {
+    if (dots) {
       const { array } = source;
-      for (let k = object.geometry.drawRange.start, p = 3 * k, q = 4 * (from + k); k < until; k++, p += 3, q += 4) {
+      for (let k = squares ? 0 : object.geometry.drawRange.start, p = 3 * k, q = 4 * (from + k); k < until; k++, p += 3, q += 4) {
         const X = array[p], Y = array[p + 1], Z = array[p + 2];
         now[q] = a * X + d * Y + g * Z + x;
         now[q + 1] = b * X + e * Y + h * Z + y;
         now[q + 2] = c * X + f * Y + i * Z + z;
-        now[q + 3] = 0;
+        now[q + 3] = squares ? squares.wide[k] : 0;
+        if (!stood) this.sized(q + 3, now[q + 3]); // of some that turned each may be another on its spot
       }
       if (until < count) now.fill(-1, 4 * (from + until), 4 * (from + count));
+      return count;
+    }
+    if (lines) {
+      const { array } = source;
+      for (let k = 0, p = 0, q = 4 * from; k < count; k++, p += 6, q += 4) {
+        const X = 0.5 * (array[p] + array[p + 3]), Y = 0.5 * (array[p + 1] + array[p + 4]), Z = 0.5 * (array[p + 2] + array[p + 5]), u = array[p] - X, v = array[p + 1] - Y, w = array[p + 2] - Z;
+        now[q] = a * X + d * Y + g * Z + x;
+        now[q + 1] = b * X + e * Y + h * Z + y;
+        now[q + 2] = c * X + f * Y + i * Z + z;
+        this.sized(q + 3, Math.hypot(a * u + d * v + g * w, b * u + e * v + h * w, c * u + f * v + i * w));
+      }
       return count;
     }
     const { ball: { center, radius }, had } = part, wide = radius * object.matrixWorld.getMaxScaleOnAxis();
@@ -127,29 +147,49 @@ export class Places {
   }
 }
 
-/** Over the old place and the new of each thing that is not as it was, a rectangle of whole pixels: the outline of its ball as the eye sees it (each side by itself, exactly), and what its shade reaches beyond it. */
+/**
+ * Over the old place and the new of each thing that is not as it was, a rectangle of whole pixels: the outline of its ball as the eye sees it (each side by itself, exactly), and what its shade reaches beyond it. One that
+ * stands beside the eye, however near, opens only what of it comes into the window. A square that faces the eye is all at one depth, and what is drawn in it is round: so is what is opened for it.
+ */
 const vertexShader = /* glsl */ `
 attribute vec4 iNow, iWas; attribute vec2 iMore;
 uniform vec2 uPicture;               // the size of the picture drawn into, in its pixels
 uniform float uSlack, uReach, uAround; // so many pixels to spare; how far contact shade reaches in the scene, and beyond that by how many pixels it is smoothed
+flat varying vec3 vRound;            // of a square: its middle and how far it reaches, in pixels
 void main() {
   vec4 one = position.z > 0.5 ? iWas : iNow;
   gl_Position = vec4(0.0, 0.0, 2.0, 1.0); // nowhere
+  vRound = vec3(0.0);
   if (iNow == iWas || one.w < 0.0) return;
   vec3 at = (viewMatrix * vec4(one.xyz, 1.0)).xyz;
-  float away = -at.z, r = one.w, reach = uReach * iMore.y, nearest = away - r - reach;
-  if (away + r <= 0.0) return; // behind the eye
-  vec2 low = vec2(0.0), high = uPicture;
-  if (nearest > 0.0) {
-    vec2 aside = sqrt(at.xy * at.xy + away * away - r * r), scale = vec2(projectionMatrix[0][0], projectionMatrix[1][1]), off = vec2(projectionMatrix[2][0], projectionMatrix[2][1]);
-    vec2 from = (at.xy * aside - away * r) / (away * aside + at.xy * r), to = (at.xy * aside + away * r) / (away * aside - at.xy * r);
-    vec2 wide = uSlack + iMore.x + iMore.y * (0.5 * reach * scale * uPicture / nearest + uAround);
-    low = clamp(floor((0.5 + 0.5 * (scale * from - off)) * uPicture - wide), vec2(0.0), uPicture);
-    high = clamp(ceil((0.5 + 0.5 * (scale * to - off)) * uPicture + wide), vec2(0.0), uPicture);
+  bool square = iMore.y < 0.0;
+  float away = -at.z, shade = max(iMore.y, 0.0), reach = uReach * shade, nearest = away - one.w - reach, r = nearest > 0.0 ? one.w : one.w + 2.0 * reach;
+  if ((square ? away : away + r) <= 0.0) return; // behind the eye
+  vec2 scale = vec2(projectionMatrix[0][0], projectionMatrix[1][1]), off = vec2(projectionMatrix[2][0], projectionMatrix[2][1]), wide = vec2(uSlack + shade * uAround), from, to;
+  if (square) from = (at.xy - r) / away, to = (at.xy + r) / away;
+  else {
+    // The two lines from the eye that touch the ball, along and across: each a way to the side (over) and ahead (under). One that does not go ahead leaves the window on the ball's side; in the ball there is none.
+    vec2 far = 1e3 * sign(at.xy), rest = at.xy * at.xy + away * away - r * r, aside = sqrt(max(rest, 0.0)), under = away * aside + at.xy * r, over = away * aside - at.xy * r;
+    from = mix(mix(far, (at.xy * aside - away * r) / under, greaterThan(under, vec2(0.0))), vec2(-1e3), lessThanEqual(rest, vec2(0.0)));
+    to = mix(mix(far, (at.xy * aside + away * r) / over, greaterThan(over, vec2(0.0))), vec2(1e3), lessThanEqual(rest, vec2(0.0)));
+    if (nearest > 0.0) wide += 0.5 * reach * scale * uPicture / nearest;
   }
+  vec2 low = (0.5 + 0.5 * (scale * from - off)) * uPicture, high = (0.5 + 0.5 * (scale * to - off)) * uPicture;
+  if (iMore.x > 0.0) {
+    vec2 middle = (0.5 + 0.5 * (scale * at.xy / away - off)) * uPicture;
+    low = min(low, middle - iMore.x), high = max(high, middle + iMore.x);
+    if (square) vRound = vec3(middle, 0.5 * max(high.x - low.x, high.y - low.y) + uSlack);
+  }
+  low = clamp(floor(low - wide), vec2(0.0), uPicture), high = clamp(ceil(high + wide), vec2(0.0), uPicture);
   gl_Position = vec4(2.0 * mix(low, high, position.xy) / uPicture - 1.0, 1.0, 1.0); // as far away as can be
 }`;
-const fragmentShader = "void main() { gl_FragColor = vec4(0.0); }"; // clear, as the canvas is where nothing stands
+/** Clear, as the canvas is where nothing stands. */
+const fragmentShader = /* glsl */ `
+flat varying vec3 vRound;
+void main() {
+  if (vRound.z > 0.0 && distance(gl_FragCoord.xy, vRound.xy) > vRound.z) discard;
+  gl_FragColor = vec4(0.0);
+}`;
 
 /** So many of the shade's own pixels round a changed one are changed too: it is smoothed over six, read between two and put to whole ones. */
 const SMOOTHED = 6 + 1 + 1;
@@ -175,19 +215,19 @@ export class Partly {
   /** Whether the next picture may be drawn partly, as far as that can be said before anything of it is made. `animating`: it comes because something moves. */
   may(animating) {
     const { needsRender, cover, warming, finish, numbers, decoration } = this.stage;
-    this.why = !this.kept ? "the canvas lets go of its picture" : needsRender || !animating ? "it was asked for" : cover || warming ? "one picture gives way to another" : finish?.bloom.strength > 0 || finish?.contact.shared ? "its passes" : !this.noted ? "the last one is not known" : numbers.shimmer.value > 0 && 1000 * (decoration.time - this.time) >= this.every ? "the shimmer" : null;
+    this.why = !this.kept ? "the canvas lets go of its picture" : needsRender || !animating ? "it was asked for" : cover || warming ? "one picture gives way to another" : finish?.bloom.strength > 0 || finish?.contact.shared ? "its passes" : !this.noted ? "the last one is not known" : numbers.drift.value > 0 ? "the drift" : numbers.shimmer.value > 0 && 1000 * (decoration.time - this.time) >= this.every ? "the shimmer" : null;
     return this.why === null;
   }
 
-  /** What is known of the picture about to be drawn. Returns whether all but what the view names is as it was in the last one. */
+  /** What is known of the picture about to be drawn. Returns whether all but what the view names is as it was in the last one. Where one of those is of a kind that cannot be told, the scene is not gone through for it. */
   look() {
     const { kept, stage, places } = this, { scene, camera, renderer, names } = stage, moving = kept ? (names?.() ?? null) : null;
-    if (!moving || !this.eye()) return false;
+    if (!moving?.every(Places.tells) || !this.eye()) return false;
     scene.updateMatrixWorld();
     scene.matrixWorldAutoUpdate = false; // done for this picture, whichever way it is drawn; `Stage.draw` puts it back
     const stood = this.stands(new Set(moving)), known = places.of(moving, renderer.getPixelRatio());
-    if (known === false) this.laid();
-    return stood && known === true;
+    if (!known) this.laid();
+    return stood && known;
   }
 
   /** The eye, its window and its light. */

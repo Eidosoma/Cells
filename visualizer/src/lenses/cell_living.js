@@ -693,7 +693,7 @@ export class Living {
   /** What moves in the picture as it stands, for one that is drawn only there (core/partly.js); null where something else does too. `alone`: the view's own step changed nothing but this (cell.js, `update`). */
   get movers() {
     const { roaming, lens } = this;
-    if (!this.alone || !this.on || !roaming || roaming !== this.sets.get(lens.cells[lens.sizeMode]) || lens.finery?.shade?.due) return null;
+    if (!this.alone || !this.on || !roaming || roaming !== this.sets.get(lens.cells[lens.sizeMode]) || lens.finery?.shade?.due || this.nearest?.changed) return null;
     const crowds = roaming.crowds.filter(({ zone }) => zone.fade > 0.01);
     return crowds.every(({ things }) => things) ? [...new Set(crowds.flatMap(({ things }) => things))] : null;
   }

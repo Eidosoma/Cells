@@ -1051,14 +1051,22 @@ test("one look before seventeen: a lamp's patches are known only while its shado
 
 test("a picture drawn only where something moved: whole is the rule, and anything that the view did not name makes it whole again", () => {
   const thing = (at) => Object.assign(new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial()), { name: at }), still = thing("still"), ball = thing("ball"), copies = new THREE.InstancedMesh(new THREE.SphereGeometry(1, 8, 6), new THREE.MeshStandardMaterial(), 3);
-  const scene = new THREE.Scene().add(still, ball, copies), camera = new THREE.PerspectiveCamera(), numbers = lookNumbers();
-  let kept = true, movers = [ball, copies];
+  // Squares that a shader of their own puts in their places, and lines from point to point.
+  const held = (array, size) => new THREE.InstancedBufferAttribute(new Float32Array(array), size), at = held([0, 0, 0, 1, 0, 0], 3), turn = held([0, 0, 0, 1, 0, 0, 0, 1], 4), squares = Object.assign(new THREE.Mesh(new THREE.InstancedBufferGeometry().setAttribute("iAt", at).setAttribute("iTurn", turn), new THREE.ShaderMaterial()), { userData: { squares: { at, turn, wide: new Float32Array([1, 2]), least: 0.75 } } });
+  const lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3)), new THREE.LineBasicMaterial());
+  const scene = new THREE.Scene().add(still, ball, copies, squares, lines), camera = new THREE.PerspectiveCamera(), numbers = lookNumbers();
+  const known = squares.userData.squares;
+  let kept = true, movers = [ball, copies, squares, lines];
   const renderer = { toneMapping: 0, toneMappingExposure: 1, getContext: () => ({ getContextAttributes: () => ({ preserveDrawingBuffer: kept }) }), getPixelRatio: () => 1, getDrawingBufferSize: (size) => size.set(640, 400) };
   const stage = { scene, camera, renderer, numbers, needsRender: false, cover: null, warming: false, finish: null, decoration: { time: 0 }, sky: {}, sun: {}, level: "high", names: () => movers }, partly = new Partly(stage);
   /** One picture as the stage goes about it (`draw`), told whether it was drawn partly and in how many places. */
   const picture = () => {
     const may = partly.may(true), as = partly.look();
-    if (may && as) return partly.tell();
+    if (may && as) {
+      partly.tell();
+      const { was, now, count } = partly.places;
+      return Array.from({ length: count }, (_, k) => k).filter((k) => [0, 1, 2, 3].some((n) => was[4 * k + n] !== now[4 * k + n])).length;
+    }
     partly.drawnWhole(as);
     return "whole";
   };
@@ -1068,6 +1076,11 @@ test("a picture drawn only where something moved: whole is the rule, and anythin
   copies.instanceMatrix.needsUpdate = true;
   assert.equal(picture(), 2, "one that went, and a copy that turned on its spot");
   assert.equal(picture(), 0);
+  for (const [attribute, many, what] of [[at, 1, "one square that went"], [turn, 2, "squares that turned on their spots"], [lines.geometry.attributes.position, 1, "a line that went"]]) {
+    attribute.setX(1, 0.5).needsUpdate = true;
+    assert.equal(picture(), many, what);
+    assert.equal(picture(), 0);
+  }
   ball.visible = false;
   assert.deepEqual([picture(), picture(), picture()], ["whole", "whole", 0], "another thing in the picture, or one less");
   for (const [what, change] of Object.entries({
@@ -1078,7 +1091,7 @@ test("a picture drawn only where something moved: whole is the rule, and anythin
     "the eye": () => (camera.position.z += 1),
     "the level": () => (stage.level = "film"),
     "the light": () => (renderer.toneMappingExposure = 1.1),
-    "more is named": () => (movers = [copies, still]),
+    "more is named": () => (movers = [copies, still, squares]),
   })) {
     change();
     assert.equal(picture(), "whole", what);
@@ -1088,16 +1101,19 @@ test("a picture drawn only where something moved: whole is the rule, and anythin
   for (const [what, change, back] of [
     ["a frame that was asked for", () => (stage.needsRender = true), () => (stage.needsRender = false)],
     ["an old picture giving way", () => (stage.cover = {}), () => (stage.cover = null)],
-    ["something moves that has no name", () => (movers = null), () => (movers = [copies, still])],
-    ["a card that was lost", () => partly.forget(), () => {}],
+    ["something moves that has no name", () => (movers = null), () => (movers = [copies, still, squares])],
+    ["the crowd's own drift", () => (numbers.drift.value = 1), () => (numbers.drift.value = 0)],
+    ["one that cannot be told where it is", () => (squares.userData = {}), () => (squares.userData = { squares: known })],
     ["the shimmer's turn", () => ((numbers.shimmer.value = 1), (stage.decoration.time = 1)), () => (numbers.shimmer.value = 0)],
   ]) {
     change();
-    assert.equal(picture(), "whole", what);
+    assert.deepEqual([picture(), picture(), picture(), picture()], Array(4).fill("whole"), `${what}: for as long as it lasts`);
     back();
     for (let k = 0; k < 3; k++) picture();
     assert.equal(picture(), 0, `${what}: and then partly again`);
   }
+  partly.forget();
+  assert.deepEqual([picture(), picture()], ["whole", 0], "a card that was lost");
   kept = false;
   assert.equal(new Partly(stage).may(true), false, "a canvas that lets go of its picture has none to draw into");
 });
