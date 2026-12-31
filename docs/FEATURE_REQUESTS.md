@@ -3073,12 +3073,14 @@ no organism-specific reactions or data.
 4. **Remodelling.** Each tube's radius adapts slowly to its wall shear stress by a declared, sourced law with its own
    time scale, separate from the fast flow.
 
-**Acceptance (a proposal for the design note):**
-- one tube against Poiseuille's closed form;
-- a two-loop network against its Kirchhoff solution;
-- solute amounts conserved under advection to rounding;
-- one compliant chamber's pressure relaxation against its closed form;
-- remodelling's steady state at a junction against its analytic fixed point, where the declared law has one.
+**The [v1 tests](../tests/unit/test_tube_network.py) cover the first four acceptance questions.**
+- Single-tube conductance follows Poiseuille's closed form.
+- The [two-loop network](../lean/PROGRESS.md#fr67-bridge) has an independent Kirchhoff solution.
+- The [layer and reaction checks](../lean/PROGRESS.md#fr67-paired) account for the initial stock, inlet, outlet and local transfers.
+- With a fixed pressure port, the single chamber relaxes towards 12 pL with a 1 s time constant.
+  The test halves the timestep twice and compares volume at 1 s with $12 + 4/e$ pL.
+
+A future remodelling law would need its own steady-state check at a junction.
 
 **Relationship to FR-57.** [Liquid routing](../validation/liquid_routing/spec/SPEC.md) prescribes flows
 between fixed-volume holders. FR-67 solves for the flows and updates the compliant volumes. See the
