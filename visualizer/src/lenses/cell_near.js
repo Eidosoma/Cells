@@ -108,7 +108,7 @@ void main() {
   gl_FragColor = vec4(colour, edge * vMuch * uMuch);
   if (gl_FragColor.a < 0.02) discard;
   vec4 spot = projectionMatrix * vec4(vView.xy, vView.z + high, 1.0);
-  gl_FragDepth = 0.5 * spot.z / spot.w + 0.5;
+  gl_FragDepth = max(1.0e-6, 0.5 * spot.z / spot.w + 0.5); // never at nought, however near the eye: that is what the places that stay hold, in a picture drawn only where something moved (core/partly.js)
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
