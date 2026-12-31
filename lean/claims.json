@@ -42,6 +42,83 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "fr67-v1-network": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d4864f5df8b96d951b44bfe92ceb71ae05906585",
+      "record_revision": "d250fcb5f67f549c4263751cc83d094ee702fe58",
+      "sources": {
+        "Quadratic terms": "src/cells/models/tube_network.py#L47-L55",
+        "Circular conductance and midpoint loads": "src/cells/models/tube_network.py#L63-L128",
+        "Pressure references, discharges and power": "src/cells/models/tube_network.py#L194-L315",
+        "Wall bounds and work": "src/cells/models/tube_network.py#L317-L418",
+        "Sparse factor and solve": "src/cells/numerics/sparse_cholesky.py#L782-L849",
+        "Typed pools, transfers and gross debits": "src/cells/models/tube_transport.py#L17-L169",
+        "Layer fluxes, local reaction and settlement": "src/cells/models/tube_transport.py#L172-L352"
+      },
+      "record_inputs": {
+        "Pressure solvability": "lean/CellsProofs/Tissue/TubePressure.lean",
+        "Flow and wall laws": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+        "Volume certificate": "lean/CellsProofs/Tissue/TubeCertificate.lean",
+        "Sealed component": "lean/CellsProofs/Tissue/TubeSealed.lean",
+        "Cycle work and storage": "lean/CellsProofs/Tissue/TubeCycle.lean",
+        "Layers and donor reserves": "lean/CellsProofs/Tissue/TubeTransport.lean"
+      },
+      "driver": "lean/checks/tube_network.py",
+      "record": "lean/PROGRESS.md#fr67-host"
+    },
+    "fr67-v1-bench": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d4864f5df8b96d951b44bfe92ceb71ae05906585",
+      "record_revision": "d250fcb5f67f549c4263751cc83d094ee702fe58",
+      "sources": {
+        "Quadratic terms": "src/cells/models/tube_network.py#L47-L55",
+        "Circular conductance and midpoint loads": "src/cells/models/tube_network.py#L63-L128",
+        "Pressure references, discharges and power": "src/cells/models/tube_network.py#L194-L315",
+        "Wall bounds and work": "src/cells/models/tube_network.py#L317-L418",
+        "Sparse factor and solve": "src/cells/numerics/sparse_cholesky.py#L782-L849",
+        "Typed pools, transfers and gross debits": "src/cells/models/tube_transport.py#L17-L169",
+        "Layer fluxes, local reaction and settlement": "src/cells/models/tube_transport.py#L172-L352"
+      },
+      "record_inputs": {
+        "Published scales": "lean/checks/data/tube_observations.json",
+        "Reference arithmetic": "lean/checks/tube_network.py#L1218-L1336",
+        "Rate interval": "lean/CellsProofs/Tissue/TubeCertificate.lean",
+        "Static solution": "lean/CellsProofs/Tissue/TubeSealed.lean",
+        "Decay rate": "lean/CellsProofs/Tissue/TubeDecay.lean",
+        "Opposing transfers": "lean/CellsProofs/Tissue/TubeObserved.lean"
+      },
+      "driver": "lean/checks/tube_bench.py",
+      "record": "lean/PROGRESS.md#fr67-host"
+    },
+    "fr67-v1-conditioning": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d4864f5df8b96d951b44bfe92ceb71ae05906585",
+      "record_revision": "d250fcb5f67f549c4263751cc83d094ee702fe58",
+      "sources": {
+        "Quadratic terms": "src/cells/models/tube_network.py#L47-L55",
+        "Circular conductance and midpoint loads": "src/cells/models/tube_network.py#L63-L128",
+        "Pressure references, discharges and power": "src/cells/models/tube_network.py#L194-L315",
+        "Wall bounds and work": "src/cells/models/tube_network.py#L317-L418",
+        "Sparse factor and solve": "src/cells/numerics/sparse_cholesky.py#L782-L849",
+        "Typed pools, transfers and gross debits": "src/cells/models/tube_transport.py#L17-L169",
+        "Layer fluxes, local reaction and settlement": "src/cells/models/tube_transport.py#L172-L352"
+      },
+      "record_inputs": {
+        "Passive bounds and packet balance": "lean/CellsProofs/Tissue/TubeTransport.lean#L83-L148",
+        "Residual and reserve": "lean/CellsProofs/Tissue/TubeTransport.lean#L409-L449"
+      },
+      "driver": "lean/checks/tube_network.py",
+      "record": "lean/PROGRESS.md#fr67-conditioning"
+    },
     "d597-binding-inverse": {
       "kind": "engine",
       "models": [],
@@ -13595,7 +13672,7 @@
       "id": "tube-pressure-flow",
       "category": "tissue-and-conservation",
       "title": "Pressure solvability, unique edge flows and liquid power",
-      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique.\n\nTotal storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.\n\nWith fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.\n\nFor a standpipe of area S feeding a linear conductor of area A, length L and hydraulic conductivity K, the product RC equals (S/A)(L/K). The sum of positive wall rate corrections is bounded by the positive residual sum on the component. Negation gives the lower bound. With one wall and no pressure port the exact rate is the total prescribed injection.",
+      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique.\n\nTotal storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.\n\nWith fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.\n\nFor a standpipe of area S feeding a linear conductor of area A, length L and hydraulic conductivity K, the product RC equals (S/A)(L/K). The sum of positive wall rate corrections is bounded by the positive residual sum on the component. Negation gives the lower bound. With one wall and no pressure port the exact rate is the total prescribed injection. With zero injection at every node of that component, the wall stays at its original volume, its pressure equals its load and every internal discharge vanishes.",
       "assumptions": [
         "The finite graph may contain parallel edges and isolated nodes. Each edge has conductance g > 0 and carries Q = g times the tail-to-head pressure drop. The positive quadratic form concerns pressure changes with all pressure ports held fixed.",
         "Each free node has a fixed injection. A rigid node has zero storage. A wall stores at rate k times pressure above a fixed load, with k = 1/(η + h/(2C)) for positive step h and compliance C and nonnegative drag η. Solvability of the linear equations leaves positive final volumes and floating-point resolution to separate checks.",
@@ -13604,7 +13681,8 @@
         "The bridge has conductances 2, 3, 1, 1 and 4 pL/(Pa s) on AB, AC, CB, BD and CD. A and D are pressure ports. B stores liquid and C is rigid. Neither interior node has a separate injection.",
         "All edges share one time-dependent factor multiplying fixed positive conductances. At each node the integrated injection vanishes or the factor-weighted pressure integral equals a common reference. Each node returns to its initial storage.",
         "For the standpipe only, use a fixed outlet reference, positive water head H and weight per volume w. Excess pressure is wH, storage per unit pressure is S/w, and steady discharge is KAH/L. All dimensions and K are positive.",
-        "For the [rate enclosure](../docs/EXAMPLES.md#tube-certificate), the approximate pressure honors every pin. Recompute residuals at the original loads over a closed set of nodes, taking the pin residual as zero. For the exact sum, only the distinguished wall may have a nonzero storage coefficient. The isolated wall witness has zero injection and zero drag."
+        "For the [rate enclosure](../docs/EXAMPLES.md#tube-certificate), the approximate pressure honors every pin. Recompute residuals at the original loads over a closed set of nodes, taking the pin residual as zero. For the exact sum, only the distinguished wall may have a nonzero storage coefficient. The isolated wall witness has zero injection and zero drag.",
+        "The one-wall static result requires a closed component with no pressure port, one strictly positive storage coefficient and zero injection at every node. Other components can be driven. A zero sum of nonzero injections alone permits internal flow."
       ],
       "uses": [
         "reservoir-face-balance"
@@ -13647,7 +13725,10 @@
           "CellsProofs.Tissue.TubeCertificate.enclosure": "lean/CellsProofs/Tissue/TubeCertificate.lean",
           "CellsProofs.Tissue.TubeCertificate.sole_wall": "lean/CellsProofs/Tissue/TubeCertificate.lean",
           "CellsProofs.Tissue.TubeCertificate.sealed_test": "lean/CellsProofs/Tissue/TubeCertificate.lean",
-          "CellsProofs.Tissue.TubeCertificate.sealed_witness": "lean/CellsProofs/Tissue/TubeCertificate.lean"
+          "CellsProofs.Tissue.TubeCertificate.sealed_witness": "lean/CellsProofs/Tissue/TubeCertificate.lean",
+          "CellsProofs.Tissue.TubeSealed.anchor": "lean/CellsProofs/Tissue/TubeSealed.lean",
+          "CellsProofs.Tissue.TubeSealed.no_circulation": "lean/CellsProofs/Tissue/TubeSealed.lean",
+          "CellsProofs.Tissue.TubeSealed.quiescent": "lean/CellsProofs/Tissue/TubeSealed.lean"
         },
         "about": [],
         "sources": {
@@ -13668,13 +13749,18 @@
           "Local cancellation of initial head and water weight in the standpipe time constant": "https://github.com/Eidosoma/Cells/blob/e20a60a42fe5e454fc6e455527e9cd1bad4af86c/lean/CellsProofs/Tissue/TubeReadout.lean#L85",
           "Local specialization of face_power to the positive pressure error set and the sole-wall identity": "https://github.com/Eidosoma/Cells/blob/fb470247080822db03ad8a0eac927acaad89e33e/lean/CellsProofs/Tissue/TubeCertificate.lean#L22-L115",
           "Mathlib Finset.single_le_sum, imported to bound one correction by the sum of positive parts": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L163",
-          "Mathlib Finset.sum_eq_single_of_mem, imported with only one storage term": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L302-L305"
+          "Mathlib Finset.sum_eq_single_of_mem, imported with only one storage term": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L302-L305",
+          "Local proof of the anchor pressure, zero circulation and static volume": "https://github.com/Eidosoma/Cells/blob/ba41b57aff7fed6fe81bb7e399345b2888d49c74/lean/CellsProofs/Tissue/TubeSealed.lean#L20-L73",
+          "Mathlib Finset.sum_eq_zero_iff_of_nonneg, imported for each nonnegative edge power": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145-L151"
         }
       },
       "numerical": {
-        "status": "open",
-        "comparisons": [],
-        "result": "The [disconnected network check](../PROGRESS.md#fr67-pressure-existence) tests separate balances, pressure references and real port flows. The [host driver](../checks/tube_network.py) checks SI conductance, pressure work and both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks both interior pressures, the cross-edge flow and the steady and transient heat. The pins section compares six labelings directly with the imposed pressures and signed discharge. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) compares constant and switched conductance shares, integrated flow and a lower bound on dissipation. In a [development comparison](../PROGRESS.md#tube-certificate) the general interval refused four sealed cases where the sharper balance gives zero rate. Pressure ports, two walls, supplied and dry controls passed. D591 lacks the host solver."
+        "status": "checked",
+        "comparisons": [
+          "fr67-v1-network",
+          "fr67-v1-bench"
+        ],
+        "result": "The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 106/106 checks of conductance, reference pressures, work and flow. These include the [disconnected network](../PROGRESS.md#fr67-pressure-existence), [five-edge bridge](../PROGRESS.md#fr67-bridge) and both edge orientations. The [sealed check](../PROGRESS.md#fr67-sealed) went from 8/12 on the submitted solver to 12/12. At 58.7 mL, rounding the pressure gave a loose bound on the rate. The host now uses the exact zero rate only after checking the static conditions. A pressure port, second wall, applied injection and exact depletion remain separate controls."
       },
       "biology": {
         "status": "mixed",
@@ -13781,7 +13867,7 @@
       "id": "tube-wall-work",
       "category": "tissue-and-conservation",
       "title": "Pressure work with a moving rest volume",
-      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion.\n\nWith fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate.\n\nOver a closed storage cycle the elastic increments cancel. For a single wall with fixed compliance C and drag η, τ = C(R + η) implies τ/C ≥ R. A second distinct resistance determines C from the change in τ. The signed ratio of final to initial departures from equilibrium determines the time constant of a midpoint step, even after crossing equilibrium. Two loads predict a third. With identical chambers discharging equally into one outlet, the time constant is affine in the chamber count.\n\nFor a single exponential, the time to reach a fixed fraction of the peak is independent of peak height. If some injected volume has already drained, dividing the full injection by the elastic pressure rise overestimates compliance.\n\nDuring continuous discharge, time to a fixed fraction f equals −log(f) times an intermediate relaxation time. Nonnegative added drag cannot shorten the time below −log(f) RC. Under constant coefficients the time is affine in outlet length, or in standpipe area when only storage varies. Observation intervals bound how closely one line can describe a series. For n equal midpoint steps the apparent exponential decay rate is high. Its relative excess lies strictly between x²/3 and x²/(3(1−x²)) for x = h/(2τ) in (0, 1).",
+      "statement": "At a compliant node, midpoint pressure work plus exterior, active and rest-volume work equals the elastic energy change plus wall heat. Summing over nodes adds the liquid heat. A fixed linear compliance makes the static pressure–volume relation affine. For a wall between two prescribed pressures, the original loads determine the trial storage rate and can rule out a step by depletion.\n\nWith fixed loading, the midpoint step contracts displacement from equilibrium by a factor (2τ − h)/(2τ + h). A step longer than 2τ crosses the equilibrium from either side. For one pressure port and one wall, the original pressures and rest volumes give a direct test of strict positivity before rounding the rate.\n\nOver a closed storage cycle the elastic increments cancel. For a single wall with fixed compliance C and drag η, τ = C(R + η) implies τ/C ≥ R. A second distinct resistance determines C from the change in τ. The signed ratio of final to initial departures from equilibrium determines the time constant of a midpoint step, even after crossing equilibrium. Two loads predict a third. With identical chambers discharging equally into one outlet, the time constant is affine in the chamber count.\n\nFor a single exponential, the time to reach a fixed fraction of the peak is independent of peak height. If some injected volume has already drained, dividing the full injection by the elastic pressure rise overestimates compliance.\n\nDuring continuous discharge, time to a fixed fraction f equals −log(f) times an intermediate relaxation time. Nonnegative added drag cannot shorten the time below −log(f) RC. Under constant coefficients the time is affine in outlet length, or in standpipe area when only storage varies. Observation intervals bound how closely one line can describe a series. For n equal midpoint steps the apparent exponential decay rate is high. Its relative excess lies strictly between x²/3 and x²/(3(1−x²)) for x = h/(2τ) in (0, 1).\n\nFor two compliant chambers connected by conductance k, let U and V be their signed inflows at zero wall rates. If the other conductances to fixed ports sum to g and d and wall impedances are z and w, the rate determinant is D = (1 + gz)(1 + dw) + kz(1 + dw) + kw(1 + gz) > 0. The first rate is ((1 + (d + k)w)U + kwV)/D. Exchanging the two chambers gives the second.",
       "assumptions": [
         "One step lasts h > 0 and takes volume V to V + hu at storage rate u. Compliance C > 0, drag η ≥ 0 and pressure loads are fixed during the step. An accepted step must keep the volume positive. The two-port test checks this condition before acceptance.",
         "Elastic energy is (V − R)²/(2C). Rest-volume work is minus the mean elastic pressure times the change in R. The wall pressure increases with u with slope η + h/(2C).",
@@ -13793,7 +13879,8 @@
         "For the capillary comparison assume a common resistance per unit length, a common wall and a single exponential decay of excess pressure after pumping stops. The fraction f of the initial peak is positive (0.37 for a 63% drop). A common added resistance can be included with the drag. For the storage estimate assume a constant compliance, an initially relaxed chamber, a positive elastic pressure rise and positive outflow during filling.",
         "Allow continuous positive excess pressure, differentiable inside the observed interval with p′ = −p/τ and τ > 0. The endpoint ratio f lies strictly between 0 and 1. The lower bound assumes τ = C(R + η) with C and R fixed positive and η nonnegative at every time.",
         "For an affine series, one factor in RC is fixed and the other is a positive slope times the geometry variable plus a nonnegative offset. Use length or squared standpipe diameter and the same pressure fraction throughout a series. Treat each printed interval separately, widening both time limits by the same allowance. No probability model is imposed.",
-        "The [decay estimate](../docs/EXAMPLES.md#tube-certificate) uses constant positive τ, a fixed equilibrium and a ratio of two nonzero endpoint displacements over n ≥ 1 equal steps. The endpoints follow the exact discrete rule."
+        "The [decay estimate](../docs/EXAMPLES.md#tube-certificate) uses constant positive τ, a fixed equilibrium and a ratio of two nonzero endpoint displacements over n ≥ 1 equal steps. The endpoints follow the exact discrete rule.",
+        "Both storage coefficients are positive. The two wall pressure increments are z times the first rate and w times the second, with z and w strictly positive. External conductances and the link conductance are nonnegative. Port pressures and loads are fixed for one step."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -13830,7 +13917,9 @@
           "CellsProofs.Tissue.TubeReadout.ratio_allowance": "lean/CellsProofs/Tissue/TubeReadout.lean",
           "CellsProofs.Tissue.TubeDecay.remainder": "lean/CellsProofs/Tissue/TubeDecay.lean",
           "CellsProofs.Tissue.TubeDecay.rate_bias": "lean/CellsProofs/Tissue/TubeDecay.lean",
-          "CellsProofs.Tissue.TubeDecay.endpoint_rate": "lean/CellsProofs/Tissue/TubeDecay.lean"
+          "CellsProofs.Tissue.TubeDecay.endpoint_rate": "lean/CellsProofs/Tissue/TubeDecay.lean",
+          "CellsProofs.Tissue.TubeNetwork.paired_rates": "lean/CellsProofs/Tissue/TubeNetwork.lean",
+          "CellsProofs.Tissue.TubeNetwork.paired_bridge": "lean/CellsProofs/Tissue/TubeNetwork.lean"
         },
         "about": [],
         "sources": {
@@ -13860,13 +13949,18 @@
           "Imported Mathlib mul_le_mul_of_nonneg_left for the timing bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L196",
           "Mathlib Cauchy mean value theorem, specialized to the log decrement remainder and the cubic": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Calculus/Deriv/MeanValue.lean#L79-L90",
           "Mathlib Real.log_pow, imported to compare pressure endpoints across repeated equal steps": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L270",
-          "Local finite-step decay bounds": "https://github.com/Eidosoma/Cells/blob/fb470247080822db03ad8a0eac927acaad89e33e/lean/CellsProofs/Tissue/TubeDecay.lean#L21-L86"
+          "Local finite-step decay bounds": "https://github.com/Eidosoma/Cells/blob/fb470247080822db03ad8a0eac927acaad89e33e/lean/CellsProofs/Tissue/TubeDecay.lean#L21-L86",
+          "Local elimination of the two midpoint wall equations and the five-edge example": "https://github.com/Eidosoma/Cells/blob/ba41b57aff7fed6fe81bb7e399345b2888d49c74/lean/CellsProofs/Tissue/TubeNetwork.lean#L223-L250",
+          "Mathlib Matrix.det_fin_two, the same two-row determinant proved locally here by elimination": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/Determinant/Basic.lean#L807-L815"
         }
       },
       "numerical": {
-        "status": "open",
-        "comparisons": [],
-        "result": "The [pressure section](../checks/tube_network.py) checks each signed work, energy and heat term for rates −1, 0 and +1 pL/s in both edge orientations. The [bridge section](../PROGRESS.md#fr67-bridge) checks the discrete volume, rate and heat after one or more steps against the closed form with and without wall drag. The [walls section](../PROGRESS.md#fr67-wall-trial) also checks the original load, storage rate and depletion decision across six node orders. The [endpoint section](../PROGRESS.md#fr67-wall-endpoints) checks exact depletion, common pressure offsets and cancellation of elastic and active loads. A published engine replay is pending. The [cycle and load checks](../PROGRESS.md#fr67-cycle) compare closed work and predict a third relaxation time from two loads. The inverse step maps adjacent binary64 volumes to an interval of times. The [bench-scale development checks](../PROGRESS.md#tube-certificate) cover a static wall and eight pressure decays. The analytic reference checks both stored volume and liquid heat at each discharge endpoint. No empirical wall heat is inferred."
+        "status": "checked",
+        "comparisons": [
+          "fr67-v1-network",
+          "fr67-v1-bench"
+        ],
+        "result": "The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 166/166 wall, endpoint and load cases, including [depletion](../PROGRESS.md#fr67-wall-endpoints) and [three-load predictions](../PROGRESS.md#fr67-cycle). With two moving rest volumes, the [bridge](../PROGRESS.md#fr67-paired) gave −0.5 and +1.75 pL/s in all 48 layouts. The checks score each signed work and heat term separately. The [bench controls](../docs/CPU_REPLAYS.md#tube-bench) include a static wall and eight simulated decays with independently computed discrete endpoints. Experimental wall heat remains unmeasured."
       },
       "biology": {
         "status": "open",
@@ -14024,7 +14118,7 @@
       "id": "tube-layer-carriage",
       "category": "tissue-and-conservation",
       "title": "Transport in equal-volume core and rim layers",
-      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A passive step stays within the range of the old and incoming concentrations.\n\nAfter m upwind steps of spacing d in each direction, a pulse returns to its original centroid with added variance 2mp(1 − p)d². Complementary donor fractions produce the same return profile. In the instantaneous parabola the center velocity and wall gradient vanish together. After a clear fill and equal drain of volume x, two layers export cx²/(4(V+x)) less tracer than a mixed chamber.\n\nThe instantaneous parabola cannot have opposite axial signs at two radii. For two mixed ends, opposing flows u and v carry the same signed tracer packet as upwind flow u − v plus symmetric exchange of min(u,v).\n\nBounds on velocity between consecutive samples give bounds on the area integral over each band. If the outer signed flow is at most −u and total flow is at least −δ with 0 ≤ δ < u, at least u − δ flows in each direction.",
+      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A passive step stays within the range of the old and incoming concentrations.\n\nAfter m upwind steps of spacing d in each direction, a pulse returns to its original centroid with added variance 2mp(1 − p)d². Complementary donor fractions produce the same return profile. In the instantaneous parabola the center velocity and wall gradient vanish together. After a clear fill and equal drain of volume x, two layers export cx²/(4(V+x)) less tracer than a mixed chamber.\n\nThe instantaneous parabola cannot have opposite axial signs at two radii. For two mixed ends, opposing flows u and v carry the same signed tracer packet as upwind flow u − v plus symmetric exchange of min(u,v).\n\nBounds on velocity between consecutive samples give bounds on the area integral over each band. If the outer signed flow is at most −u and total flow is at least −δ with 0 ≤ δ < u, at least u − δ flows in each direction.\n\nLet c be the exact final concentration. For reported amount x and positive volume w, the error before rounding division is |x − cw|/w. If fraction f caps the gross volume withdrawal from v, the concentration error is at most ρ + (ε + |c|δ)/((1 − f)v − δ). With a cap of one, an amount error t in volume 4t can leave a concentration error of ¼ even as t tends to zero.",
       "assumptions": [
         "Area fraction is squared radial distance divided by squared tube radius. The speed profile is linear in this fraction and vanishes at the wall.",
         "Each layer occupies half the volume. A signed packet uses the upstream concentration. Diffusive withdrawals act in both directions on the same old state.",
@@ -14032,7 +14126,8 @@
         "The pulse has constant spacing, fixed volumes and no physical diffusion, radial exchange or external source. Each step moves a fixed fraction p between 0 and 1 by one cell. The return takes equally many opposite steps. Moments use unwrapped coordinates.",
         "Both layers start at concentration c > 0 in a chamber of volume V > 0. Admissible strokes use x > 0, the old donor concentration, no chemistry or diffusion and no extra mixing between strokes.",
         "Compare axial signs at one time with a common orientation and nonnegative profile factors. In the separate packet identity u and v are nonnegative prescribed rates, with one old concentration at each end. The equivalent exchange coefficient is an algebraic representation of the opposing flows.",
-        "For the band estimate use a continuous axisymmetric profile in enclosed area s = (r/R)². On each span require a specified velocity range widened by an allowance. Clipping a span at the half-area boundary preserves its original limits. The separate radius argument assumes the resulting bound is affine in 1/R² between successive crossings."
+        "For the band estimate use a continuous axisymmetric profile in enclosed area s = (r/R)². On each span require a specified velocity range widened by an allowance. Clipping a span at the half-area boundary preserves its original limits. The separate radius argument assumes the resulting bound is affine in 1/R² between successive crossings.",
+        "The reserve estimate takes absolute bounds ε on the amount error, δ on the volume error and ρ on the final division error. The exact step must respect the stated gross debit limit, with nonnegative credits and δ < (1 − f)v. The real-arithmetic range theorem alone gives no floating-point error bound."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -14057,7 +14152,10 @@
           "CellsProofs.Tissue.TubeTransport.counterflow_packet": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.band_bounds": "lean/CellsProofs/Tissue/TubeTransport.lean",
           "CellsProofs.Tissue.TubeTransport.rim_and_total": "lean/CellsProofs/Tissue/TubeTransport.lean",
-          "CellsProofs.Tissue.TubeTransport.radius_extremum": "lean/CellsProofs/Tissue/TubeTransport.lean"
+          "CellsProofs.Tissue.TubeTransport.radius_extremum": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.concentration_defect": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.reserve_readout": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.near_dry": "lean/CellsProofs/Tissue/TubeTransport.lean"
         },
         "about": [],
         "sources": {
@@ -14073,13 +14171,20 @@
           "Imported Mathlib sq_nonneg for the common velocity amplitude": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Ring/Unbundled/Basic.lean#L685",
           "Imported Mathlib mul_mul_mul_comm to collect the two amplitude factors": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Group/Basic.lean#L122",
           "Mathlib integral over adjacent intervals, imported for the clipped area bands": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L922",
-          "Mathlib order of integrals, specialized to upper and lower velocity bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L1169"
+          "Mathlib order of integrals, specialized to upper and lower velocity bounds": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/MeasureTheory/Integral/IntervalIntegral/Basic.lean#L1169",
+          "Local residual, positive reserve bound and near-empty example": "https://github.com/Eidosoma/Cells/blob/ba41b57aff7fed6fe81bb7e399345b2888d49c74/lean/CellsProofs/Tissue/TubeTransport.lean#L409-L449",
+          "Mathlib abs_div, imported for the amount defect divided by volume": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Field/Basic.lean#L650-L651",
+          "Mathlib div_le_div₀, imported for a lower bound on the denominator": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1212-L1214"
         }
       },
       "numerical": {
-        "status": "open",
-        "comparisons": [],
-        "result": "The [carriage and gradients sections](../checks/tube_network.py) compare uniform and unequal concentrations in a mixed reservoir and two changing layers, with both flow directions and at rest. The [pulse section](../PROGRESS.md#fr67-pulse) checks each bin before and after reversal and distinguishes a layer swap on the outward stroke. A published engine replay is pending. The [cycle check](../PROGRESS.md#fr67-cycle) measures tracer export after the liquid volume returns. The [counterflow check](../PROGRESS.md#fr67-counterflow) compares a net discharge and a symmetric exchange with the two independent withdrawals. It prescribes both rates. The [bench-scale check](../docs/CPU_REPLAYS.md#tube-bench) also tests both directions at the nominal pump flow with an artificial uniform tracer. The measured speed does not identify the layer discharges."
+        "status": "failed",
+        "comparisons": [
+          "fr67-v1-network",
+          "fr67-v1-bench",
+          "fr67-v1-conditioning"
+        ],
+        "result": "In the [near-dry stress test](../PROGRESS.md#fr67-conditioning), two accepted steps returned **1.25 µM** instead of 1 µM. Both used a cap of 1, leaving 2⁻⁵² or 2⁻⁵³ pL. The default 0.90 cap refused those steps. All ten accepted stocks matched the rounded packet reference and the six expected refusals matched. The [signed input replay](../PROGRESS.md#fr67-signed) passed 48/48. The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 36/36 uniform, gradient and [pulse reversal](../PROGRESS.md#fr67-pulse) cases, 160/160 [cycle steps](../PROGRESS.md#fr67-cycle) and 48/48 [counterflow checks](../PROGRESS.md#fr67-counterflow). With [two moving chambers](../PROGRESS.md#fr67-paired), the total went from 130 to 132.625 amol in all 48 layouts. The 3 amol supply and 0.375 amol removal account for this change. The [bench check](../docs/CPU_REPLAYS.md#tube-bench) uses an artificial uniform tracer. A measured peak speed alone leaves the two layer discharges undetermined."
       },
       "biology": {
         "status": "open",
@@ -14198,7 +14303,7 @@
       "id": "tube-donor-reserve",
       "category": "tissue-and-conservation",
       "title": "Gross withdrawal limits before credits",
-      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools.\n\nThe product and ratio guards are equivalent in exact arithmetic. With the binary64 inputs called 2.7, 3 and 0.9, the debit exceeds the allowed product by 2⁻⁵³. With a common integer denominator, the guard and final stock can use unrounded integer numerators. If x − t, x and x + t round to x, that rounded debit alone cannot distinguish a legal remainder from exact depletion or an overdraft.\n\nA reserve rule that sees only u − v cannot decide the gross debit for arbitrary opposing withdrawals. Restoring min(u,v) to each one-way part recovers both withdrawals. If a phase net in [l, u] is observed with absolute whole-pipe net at most δ ≤ l, the common exchange can be any rate at least l−δ. For some compatible withdrawals to pass both caps the minimum required debits are h l and h(l−δ) respectively.",
+      "statement": "In exact arithmetic, changing the order of withdrawal packets preserves the reserve decision. A donor that passes the check retains at least the specified fraction of its old stock after credits. Each paired local transfer cancels in the total across all counted pools.\n\nThe product and ratio guards are equivalent in exact arithmetic. With the binary64 inputs called 2.7, 3 and 0.9, the debit exceeds the allowed product by 2⁻⁵³. With a common integer denominator, the guard and final stock can use unrounded integer numerators. If x − t, x and x + t round to x, that rounded debit alone cannot distinguish a legal remainder from exact depletion or an overdraft.\n\nA reserve rule that sees only u − v cannot decide the gross debit for arbitrary opposing withdrawals. Restoring min(u,v) to each one-way part recovers both withdrawals. If a phase net in [l, u] is observed with absolute whole-pipe net at most δ ≤ l, the common exchange can be any rate at least l−δ. For some compatible withdrawals to pass both caps the minimum required debits are h l and h(l−δ) respectively.\n\nSumming the changes over a group of pools and subtracting the net port receipts leaves only transfers across the group boundary. Grouping by species cancels carriage and retains conversion. Grouping by node cancels local reactions and retains transport.",
       "assumptions": [
         "The gross debit sums outward packets from the old state. Check liquid against old volume and each solute against its own old amount. Incoming credits are nonnegative.",
         "The cap is the maximum fraction that can leave, between zero and one. A cap of one permits exact depletion. Local transfers use the same molecular units on both sides.",
@@ -14206,7 +14311,8 @@
         "The ratio form requires positive stock. The product witness uses the exact rational values of the three binary64 inputs.",
         "Use the same positive denominator for step, rates, cap and stock. Compare products before rounding. In the last-tick example x > 0, t = x/2⁵⁴, the cap is one and the credit is fixed. The collision result assumes equality of the rounded gross amounts. Each packet and each legal final balance is separately representable in the replay.",
         "For the indistinguishable net flows, fix positive stock and a nonnegative cap. Opposing packets may vary independently, even when their net is zero. The cap is applied before any incoming credit.",
-        "Orient the phase net downwards. Use four nonnegative one-way rates, two for each liquid group, at one section over the same interval. Assume 0 ≤ δ ≤ l ≤ u. No profile, phase purity, or bound on return flow is imposed. Passing the two minimum tests only establishes possibility."
+        "Orient the phase net downwards. Use four nonnegative one-way rates, two for each liquid group, at one section over the same interval. Assume 0 ≤ δ ≤ l ≤ u. No profile, phase purity, or bound on return flow is imposed. Passing the two minimum tests only establishes possibility.",
+        "Each local transfer is a signed one-for-one exchange between two distinct pools on a single node. Carriage preserves species. Pool amounts and port receipts use the same units. Simultaneous opposing transfers are separate withdrawals."
       ],
       "uses": [
         "transfer-inventory"
@@ -14231,7 +14337,9 @@
           "CellsProofs.Tissue.TubeObserved.common_exchange": "lean/CellsProofs/Tissue/TubeObserved.lean",
           "CellsProofs.Tissue.TubeObserved.exchange_range": "lean/CellsProofs/Tissue/TubeObserved.lean",
           "CellsProofs.Tissue.TubeObserved.possible_reserve": "lean/CellsProofs/Tissue/TubeObserved.lean",
-          "CellsProofs.Tissue.TubeObserved.unbounded": "lean/CellsProofs/Tissue/TubeObserved.lean"
+          "CellsProofs.Tissue.TubeObserved.unbounded": "lean/CellsProofs/Tissue/TubeObserved.lean",
+          "CellsProofs.Tissue.TubeTransport.group_balance": "lean/CellsProofs/Tissue/TubeTransport.lean",
+          "CellsProofs.Tissue.TubeTransport.hook_debit": "lean/CellsProofs/Tissue/TubeTransport.lean"
         },
         "about": [],
         "sources": {
@@ -14246,13 +14354,19 @@
           "Imported Mathlib Int.cast_list_sum for exact conversion of the total": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Ring/Finset.lean#L346",
           "Local gross withdrawal reconstruction and impossibility of a test using only net flow": "https://github.com/Eidosoma/Cells/blob/e6bf53fe0135af40d3cb2256de8cc063f2420e9d/lean/CellsProofs/Tissue/TubeTransport.lean#L295",
           "Local identification region, sharp exchange range and reserve conditions": "https://github.com/Eidosoma/Cells/blob/fb470247080822db03ad8a0eac927acaad89e33e/lean/CellsProofs/Tissue/TubeObserved.lean#L21-L81",
-          "Mathlib mul_le_mul_of_nonneg_left, imported to turn rate bounds into debits for a nonnegative interval": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L196"
+          "Mathlib mul_le_mul_of_nonneg_left, imported to turn rate bounds into debits for a nonnegative interval": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L196",
+          "Cells Accounting.region_balance, imported for both transfer sets": "https://github.com/Eidosoma/Cells/blob/627c376c463ae66c0f9e53db6dbb1374ec8ac1fd/lean/CellsProofs/Accounting/Transfer.lean#L42-L50",
+          "Mathlib Finset.sum_add_distrib, imported via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L267-L269",
+          "Local proof for port receipts, conversions and the stationary donor": "https://github.com/Eidosoma/Cells/blob/ba41b57aff7fed6fe81bb7e399345b2888d49c74/lean/CellsProofs/Tissue/TubeTransport.lean#L384-L408"
         }
       },
       "numerical": {
-        "status": "open",
-        "comparisons": [],
-        "result": "The [debits section](../checks/tube_network.py) uses exact fractions of the binary64 inputs to score each permutation at and around the cap. The probes separate a reaction, axial exchange at zero concentration and a local partition. A published engine replay is pending. The [products check](../PROGRESS.md#fr67-cycle) tests both the reaction and axial paths on either side of the exact product. The [remainder check](../PROGRESS.md#tube-remainders) compares every pool after admission and requires refusal before credit for a one-tick overdraft. Development runs do not close the published comparison. The [counterflow check](../PROGRESS.md#fr67-counterflow) keeps net volume fixed on either side of the half-volume cap, including with zero tracer. At [three phase transfer scales](../PROGRESS.md#tube-observed), 36 development decisions matched the old-stock reference, including same-net returns and unlabelled controls."
+        "status": "checked",
+        "comparisons": [
+          "fr67-v1-network",
+          "fr67-v1-bench"
+        ],
+        "result": "The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 384/384 debit, product, [remainder](../PROGRESS.md#tube-remainders) and [counterflow](../PROGRESS.md#fr67-counterflow) cases. At [three phase transfer scales](../PROGRESS.md#tube-observed) the 36 stock decisions include added return flow and zero tracer. In the [coupled check](../PROGRESS.md#fr67-coupled), 24 cases spent exactly 3/8 of the stationary stock and passed. At the next lower binary64 cap, all 24 steps refused the debit and left the input unchanged. Net spending was only 5/16."
       },
       "biology": {
         "status": "open",
