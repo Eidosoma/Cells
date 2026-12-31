@@ -1358,6 +1358,7 @@ class CellsViewer extends HTMLElement {
    * writes one) is the hash's, as before.
    */
   followAddress() {
+    this.lenses.get("cell")?.living?.heed();
     const life = lifeIn(location.search), turned = life !== lifeAsked(), place = history.state?.cells?.place ?? null; // a species' life, and where the visitor stood before it: also of a page read again since
     if (!this.model || !(this.keptAddress || turned || place)) return;
     const query = new URLSearchParams(location.search), kept = history.state?.cells ?? null;
@@ -1709,6 +1710,7 @@ class CellsViewer extends HTMLElement {
     if (!chrome.rail) this.toggleRail(false);
     if (chrome.rail && chrome.road?.held) for (const button of this.rail.querySelectorAll("[data-stop]")) button.setAttribute("aria-pressed", String(button.dataset.stop === chrome.railActive)); // under a hand on its knob the card is not made anew
     else if (chrome.rail) {
+      const held = this.rail.contains(this.shadowRoot.activeElement) ? this.shadowRoot.activeElement : null;
       this.rail.classList.remove("has-road");
       this.rail.replaceChildren(
         h("span", { class: "rail-title" }, chrome.railTitle || "Scale"),
@@ -1737,7 +1739,8 @@ class CellsViewer extends HTMLElement {
         // A living cell's motion can be switched off (lenses/cell_living.js).
         ...(chrome.motion ? [h("div", { class: "rail-motion" }, h("button", { type: "button", "aria-pressed": String(chrome.motion.on), "aria-label": "Motion", title: chrome.motion.on ? "Let the picture stand still" : "Let the cell move", onclick: () => chrome.motion.set(!chrome.motion.on) }, `Motion: ${chrome.motion.on ? "on" : "off"}`))] : [])
       );
-      chrome.road?.lay(this.rail); // one road through all the levels, with a knob (lenses/cell_road.js)
+      chrome.road?.lay(this.rail); // one road through all the levels, with a knob, and its speed (lenses/cell_road.js)
+      if (chrome.motion && held) (held.isConnected ? held : held.closest(".rail-motion") && this.rail.querySelector(".rail-motion button"))?.focus({ preventScroll: true }); // a living cell's: the keyboard stays where it was
       const active = chrome.rail.find((stop) => stop.id === chrome.railActive) || chrome.rail[0];
       this.railToggle.replaceChildren(h("span", { class: "seg-label" }, chrome.railTitle || "Scale"), h("span", {}, active?.label || ""), h("span", { class: "chevron", "aria-hidden": "true" }));
       this.railToggle.setAttribute("aria-label", `${chrome.railTitle || "Scale"}: ${active?.label || ""}. Press for the other levels.`);
@@ -2926,7 +2929,7 @@ class CellsViewer extends HTMLElement {
       pending.at = { x: event.offsetX, y: event.offsetY };
       requestAnimationFrame(() => {
         if (!pending || canvas !== this.canvas || !this.stage || !this.current) return;
-        const hit = this.stage.pick(pending.x, pending.y, this.current.pickRoots);
+        const drawn = this.stage.pick(pending.x, pending.y, this.current.pickRoots), hit = this.current.meets ? this.current.meets(drawn, pending.at) : drawn; // a view may have more there than the picture gives
         nameProtein(this, hit, pending.at); // a protein of the cell's own, where the picture is filled with them
         pending = null;
         this.current.setHover(hit?.id || null);
@@ -2947,10 +2950,11 @@ class CellsViewer extends HTMLElement {
         return;
       }
       const hit = this.stage.pick(event.clientX, event.clientY, this.current.pickRoots);
-      if (this.current.openOnMap?.(hit?.id)) return;
-      if (event.pointerType === "touch" && nameProtein(this, hit, { x: event.offsetX, y: event.offsetY }, true)) return;
-      this.current.picked?.(hit); // where it was pressed: a foot that has a machine is looked at closer there
-      this.select(hit?.id || null, { pressed: true });
+      const met = this.current.meets ? this.current.meets(hit, { x: event.offsetX, y: event.offsetY }, event.pointerType === "touch") : hit; // a view may have more there than the picture gives
+      if (this.current.openOnMap?.(met?.id)) return;
+      if (event.pointerType === "touch" && nameProtein(this, met, { x: event.offsetX, y: event.offsetY }, true)) return;
+      this.current.picked?.(met); // where it was pressed: a foot that has a machine is looked at closer there
+      this.select(met?.id || null, { pressed: true });
     });
     // Labels lie over the canvas. A press on one is handed to the camera control, which
     // captures the pointer on the canvas: a drag turns the view, a plain click selects the label.

@@ -42,18 +42,20 @@ const MOST_HURRIED = 4;
  *   pace     D, in the caller's lengths squared a second
  *   turns    how fast they turn: the same for turning, in radians squared a second (0: they do not)
  *   reach    how long a step may be on an axis at most (its standard deviation): a part of the narrowest wall it could otherwise step over
+ *   most     the most steps one call takes for one of them
  *   room     what they walk in: `at(x, y, z, k)` names the room of a place for walker k, 0 where it cannot be; `crosses(x, y, z, x2, y2, z2)`, where there is one, whether
  *            something thin lies between two places; `taken(k, x, y, z)`, where there is one, is told of each step taken; `among(far, way)`, where walkers turn one another back, how long their steps of `far` are for that, `way` being how far one alone goes while somebody looks on. `flat`: the heights of a floor and a lid that turn back as mirrors do. A walker stays in the room it began in. None: they walk free
  *   faces    which way each is turned at the start, as quaternions
  */
 export class Walkers {
-  constructor(places, { pace, turns = 0, reach = Infinity, room = null, seed = 1, faces = null }) {
-    Object.assign(this, { pace, turns, reach, room, faces, count: places.length / 3, chance: chanceOf(seed) });
+  constructor(places, { pace, turns = 0, reach = Infinity, most = MOST_STEPS, room = null, seed = 1, faces = null }) {
+    Object.assign(this, { pace, turns, reach, most, room, faces, count: places.length / 3, chance: chanceOf(seed) });
     this.home = Float64Array.from(places);
     this.at = Float64Array.from(places);
     this.own = null; // which room each is in, once it has been looked for (`settle`)
     this.watched = Infinity; // how much of their time goes by while somebody looks on
     this.only = null; // which of them go on now, where the rest are out of sight; null: all
+    this.held = -1; // one that somebody follows and that goes by itself (`Alone`): the rest go on without it
     this.turn = turns ? Float64Array.from(faces ?? { length: 4 * this.count }, (own, k) => (faces ? own : k % 4 === 3 ? 1 : 0)) : null; // quaternions
   }
 
@@ -71,13 +73,13 @@ export class Walkers {
   }
 
   /** `dt` seconds of their time go by: for all of them, or for every `each`th from the `first` on. */
-  step(dt, first = 0, each = 1, most = MOST_STEPS) {
-    const { at, own, room, pace, chance, only } = this, count = only ? only.length : this.count;
+  step(dt, first = 0, each = 1, most = this.most) {
+    const { at, own, room, pace, chance, only, held } = this, count = only ? only.length : this.count;
     if (!own || !(dt > 0)) return;
     const steps = Math.min(most, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), bare = Math.sqrt((2 * pace * dt) / steps), far = room?.among ? room.among(bare, Math.sqrt(2 * pace * this.watched)) : bare, told = Boolean(room?.taken), flat = room?.flat ?? null;
     for (let m = first; m < count; m += each) {
       const k = only ? only[m] : m, i = 3 * k;
-      if (!own[k]) continue;
+      if (!own[k] || k === held) continue;
       for (let n = 0; n < steps; n++) {
         const x = at[i] + far * chance.next(), up = at[i + 1] + far * chance.next(), y = flat ? mirrored(up, flat[0], flat[1]) : up, z = at[i + 2] + far * chance.next();
         if (room && (room.at(x, y, z, k) !== own[k] || room.crosses?.(at[i], at[i + 1], at[i + 2], x, y, z))) continue;
@@ -144,11 +146,11 @@ export class LaneWalkers extends Walkers {
   }
 
   step(dt, first = 0, each = 1, most = MOST_STEPS) {
-    const { at, own, room, pace, chance, count, spans: [low, side] } = this;
+    const { at, own, room, pace, chance, count, held, spans: [low, side] } = this;
     if (!own || !(dt > 0)) return;
     const steps = Math.min(most, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
     for (let k = first, i = 3 * first; k < count; k += each, i += 3 * each) {
-      if (!own[k]) continue;
+      if (!own[k] || k === held) continue;
       for (let n = 0; n < steps; n++) {
         const s = at[i] + far * chance.next();
         if (room.at(s) === own[k]) at[i] = s;
@@ -156,6 +158,70 @@ export class LaneWalkers extends Walkers {
         at[i + 2] = mirrored(at[i + 2] + far * chance.next(), side[0], side[1]);
       }
     }
+  }
+}
+
+/** The most steps one call takes for one that is followed: more than the longest picture asks of any kind, an ion's in a cleft 40 nm wide at the fastest speed there is (16,000). */
+const MOST_ALONE = 20000;
+/**
+ * One walker by itself, which somebody follows for as long as they like. It goes on in every picture, wherever the eye is, and its steps are never made longer than they may be: time for which
+ * there is no room in one picture is kept, and walked in the next. `time` is what it has walked, and nothing else is to be told of it.
+ * Its room may have `mirror(at, to)`, which turns back what would go into a wall as a mirror does (`to` is set right; false: it cannot be), so that a narrow place costs it nothing of its way; and `left(at)`, whether it
+ * has come to where the picture of that room ends: there its way ends, and it is not turned back as one of a crowd is, for which another would come in.
+ */
+export class Alone extends Walkers {
+  constructor(place, { room = null, ...more }) {
+    super(place, { ...more, room, most: MOST_ALONE });
+    this.own = Int32Array.of(room ? room.at(...this.at, 0) || 1 : 1);
+    Object.assign(this, { time: 0, owed: 0, gone: false, to: [0, 0, 0] });
+  }
+
+  step(dt) {
+    if (this.gone || !(dt > 0)) return;
+    const { pace, reach, most } = this, all = (this.owed += dt), now = Math.min(all, (most * reach ** 2) / (2 * pace));
+    this.owed = all - now;
+    this.time += now;
+    if (this.room?.mirror) this.along(now);
+    else super.step(now);
+    if (this.room?.left?.(this.at)) this.gone = true;
+  }
+
+  along(dt) {
+    const { at, to, room, pace, chance } = this, steps = Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2)), far = Math.sqrt((2 * pace * dt) / steps);
+    for (let n = 0; n < steps; n++) {
+      for (let d = 0; d < 3; d++) to[d] = at[d] + far * chance.next();
+      if (room.mirror(at, to)) at.set(to);
+    }
+  }
+}
+
+/**
+ * The way one thing has gone: places, each with its own time (`when`), no more than `most` of them however long it goes on. When there is no room for another, one is left out: that whose neighbours are
+ * the nearest in time for its age, so that what is long past is told more coarsely than what was just now, and evenly. The first place and the last stay.
+ */
+export class Trail {
+  constructor(most = 1024) {
+    Object.assign(this, { most, count: 0, at: new Float64Array(3 * most), when: new Float64Array(most) });
+  }
+
+  add([x, y, z], when) {
+    if (this.count === this.most) this.thin(when);
+    this.at[3 * this.count] = x;
+    this.at[3 * this.count + 1] = y;
+    this.at[3 * this.count + 2] = z;
+    this.when[this.count++] = when;
+  }
+
+  thin(now) {
+    const { at, when, count } = this;
+    let least = Infinity, out = 1;
+    for (let k = 1; k < count - 1; k++) {
+      const share = (when[k + 1] - when[k - 1]) / (now - when[k] || 1e-30);
+      if (share < least) (least = share), (out = k);
+    }
+    at.copyWithin(3 * out, 3 * out + 3, 3 * count);
+    when.copyWithin(out, out + 1, count);
+    this.count--;
   }
 }
 
@@ -181,19 +247,22 @@ export function seen(shown, at, real, opens) {
  * place (`width(way)`), and in the pore next to none, so that they pass in single file. As many are drawn in the pore as on as long a way outside: a pore draws in what passes it.
  *   places   how far along the way, and where to its sides, each from -1 to 1 of the room there
  *   ends     from where to where the way goes; its ends are open (one leaves, one comes in)
+ *   alone    it is one that is followed: at an end it has left, and none comes in for it
  */
 export class GateWalkers extends Walkers {
-  constructor(places, { ends, width, ...more }) {
+  constructor(places, { ends, width, alone = false, ...more }) {
     super(places, { ...more, room: { at: () => 1 } });
-    Object.assign(this, { ends, width });
+    Object.assign(this, { ends, width, alone, gone: false, time: 0 });
   }
 
   step(dt, first = 0, each = 1, most = MOST_STEPS) {
-    const { at, own, pace, chance, count, ends: [from, to], width } = this;
-    if (!own || !(dt > 0)) return;
+    const { at, own, pace, chance, count, held, alone, ends: [from, to], width } = this;
+    if (!own || !(dt > 0) || this.gone) return;
     const steps = Math.min(most, Math.max(1, Math.ceil((2 * pace * dt) / this.reach ** 2))), far = Math.sqrt((2 * pace * dt) / steps);
-    for (let i = 3 * first; i < 3 * count; i += 3 * each) for (let n = 0; n < steps; n++) {
-      const wide = width((at[i] = mirrored(at[i] + far * chance.next(), from, to)));
+    for (let i = 3 * first; i < 3 * count; i += 3 * each) for (let n = 0; n < steps && i !== 3 * held; n++) {
+      const way = at[i] + far * chance.next();
+      if (alone && (this.time += dt / steps) && (way < from || way > to)) return void ((at[i] = way < from ? from : to), (this.gone = true));
+      const wide = width((at[i] = mirrored(way, from, to)));
       at[i + 1] = mirrored(at[i + 1] + (far / wide) * chance.next(), -1, 1);
       at[i + 2] = mirrored(at[i + 2] + (far / wide) * chance.next(), -1, 1);
     }
@@ -203,7 +272,7 @@ export class GateWalkers extends Walkers {
 // ------------------------------------------------------------ a crowd, as it is drawn
 
 /** So many seconds of the page somebody is taken to look on. */
-const WATCHED = 20;
+export const WATCHED = 20;
 /** From how many walkers on a crowd goes on a part at a time, and in how many parts. */
 const LARGE = 1000, EIGHTHS = 8;
 
@@ -215,6 +284,38 @@ export class Crowd {
     this.turn = 0; // which part goes next, of a large crowd, and the time each is owed
     this.owed = new Array(EIGHTHS).fill(0);
     this.shown = Float64Array.from(walkers.home);
+    this.wrote = false; // whether it was drawn anew since it was asked last (one that goes by itself, `Alone`)
+  }
+
+  /** Where one of them is seen, in the cell's frame. Where they walk in a frame of their own, `place` leads from it. */
+  spot(k, into = [0, 0, 0], from = this.shown) {
+    const i = 3 * k;
+    if (this.place) this.place(from[i], from[i + 1], from[i + 2], into, 0);
+    else (into[0] = from[i]), (into[1] = from[i + 1]), (into[2] = from[i + 2]);
+    return into;
+  }
+
+  /** How large one of them is drawn, half across, in micrometres; nothing: it is a dot. */
+  half() {
+    return 0;
+  }
+
+  /** Whether one of them is drawn in the picture as it is. */
+  drawn() {
+    return true;
+  }
+
+  /** One that went by itself is among them again (`Alone`): where it is, if their room has a place for it there, else at its own first place, or another's. `own`: the same place in the frame they walk in, or null where that has none. */
+  rejoin(k, own) {
+    const { walkers } = this, { room, at, home, count } = walkers;
+    walkers.held = -1;
+    let place = own, there = own ? (room ? room.at(...own, k) : 1) : 0;
+    for (let n = 0; !there && n < Math.min(count, 60); n++) there = room.at(...(place = home.subarray(3 * ((k + n) % count), 3 * ((k + n) % count) + 3)), k);
+    if (!there) return;
+    at.set(place, 3 * k);
+    this.shown.set(place, 3 * k);
+    walkers.own[k] = there;
+    room?.taken?.(k, ...place);
   }
 
   /** `dt` seconds go by in the cell, `real` on the page. What would go less than `least` (a part of the page's pixel) in that time waits until it has more to go: its time is kept. */
@@ -236,6 +337,7 @@ export class Crowd {
     if (all > 1.5 * dt) this.shown.set(walkers.at); // slower than any shutter
     else seen(this.shown, walkers.at, real, shutter);
     this.write();
+    this.wrote = true;
   }
 
   home() {

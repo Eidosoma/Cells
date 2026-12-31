@@ -16,6 +16,7 @@
 import * as THREE from "../three.js";
 import { CHANNEL, CUT, PUMP, closeUpAngle } from "./cell_layout.js";
 import { seeded } from "./parts/geometry.js";
+import { betweenCells } from "./cell_rooms.js";
 import { Crowd, Walkers, chanceOf } from "./cell_walk.js";
 
 const NM = 1e-3; // of a micrometre
@@ -36,13 +37,15 @@ const SEEN = { ribosome: [1.8, 3.4, 27], protein: [8, 14, 5], atp: [2.2, 4.5, 1.
  * has met its neighbours, than it keeps up; so the pace is made right for the time somebody looks on (WATCHED, cell_walk.js), in which one alone would go `way` nanometres. Of steps of `far` nanometres so large
  * a part of the pace is left: measured on this crowd for steps of 0.05 to 0.55 and ways of 1.3 to 20 (tests/cell_walk.test.mjs), and the length asked for is the one with which the measured pace comes out.
  */
-const left = (far, way) => 0.71 + 0.23 / (way + 0.2) - 0.4 * far;
+const left = (far, way) => Math.min(1, 0.71 + 0.23 / (way + 0.2) - 0.4 * far); // over a shorter way than those, at the slowest speed to choose, all of it: few have met a neighbour yet
 export function among(bare, way = Infinity) {
   const own = Math.min(bare, 0.45);
   let far = own;
   for (let k = 0; k < 8; k++) far = own / Math.sqrt(left(far, way));
   return far;
 }
+/** How long a step of an ion between the cells is at most, to scale, when it goes by itself: a third of a cleft. */
+export const BETWEEN = 0.012;
 /** So far, in micrometres, round the line from the channel to the pump no ribosome is drawn that would stand between them and the eye: at the clock of that stop one would hang there for minutes. */
 const HOLE = 0.01;
 /** How far a lipid is held to its place, in nanometres (the picture's choice: small beside the way to the next), and how far one place is from the next (as the close-up draws them). */
@@ -154,7 +157,29 @@ class BallCrowd extends Crowd {
     super.home();
     this.write();
   }
+
+  /** One of them drawn somewhere, in the cell's frame. */
+  put(k, [x, y, z]) {
+    const { iAt } = this.balls.mesh.geometry.attributes;
+    iAt.setXYZ(k, x, y, z).needsUpdate = true;
+  }
+
+  /** Whether the shader leaves one of them in the picture: the same sums as its own. */
+  drawn(k) {
+    const { mesh, uniforms: { uMuch, uMiddle, uThin, uHole, uBefore, uRound } } = this.balls, { iAt, iLook } = mesh.geometry.attributes, at = P.fromBufferAttribute(iAt, k), there = 1 - smooth(0.55, 1, at.distanceTo(uMiddle.value) / uThin.value);
+    if (!mesh.visible || uMuch.value < 0.3 || there < 0.5 || iLook.getZ(k) > there * 1.02) return false;
+    if (!uHole.value) return true;
+    const [one, other] = uBefore.value.map((place, n) => BEFORE[n].copy(place).applyMatrix4(mesh.modelViewMatrix)), middle = at.applyMatrix4(mesh.modelViewMatrix), near = one.z / middle.z, hole = uHole.value * (1 - smooth(0.2, 0.45, -one.z));
+    const x = other.x - one.x, y = other.y - one.y, a = middle.x * near - one.x, b = middle.y * near - one.y, along = Math.min(1, Math.max(0, (a * x + b * y) / (x * x + y * y)));
+    return middle.z / one.z > 1 || Math.hypot(a - x * along, b - y * along) - uRound.value * iLook.getX(k) * near > 0.85 * hole;
+  }
+
+  /** A little less than the ball that holds all of it. */
+  half(k) {
+    return 0.8 * this.balls.uniforms.uRound.value * this.balls.mesh.geometry.attributes.iLook.getX(k);
+  }
 }
+const P = new THREE.Vector3(), BEFORE = [new THREE.Vector3(), new THREE.Vector3()];
 
 // ------------------------------------------------------------ rooms
 
@@ -204,21 +229,28 @@ export class Slice {
   }
 
   put(k, x, y, z) {
-    const { where, bins } = this, bin = this.bin(x, z), had = where[k];
+    const { where, bins } = this, bin = this.bin(x, z);
     this.at_[3 * k] = x;
     this.at_[3 * k + 1] = y;
     this.at_[3 * k + 2] = z;
-    if (bin === had) return;
-    let p, end;
-    if (had >= 0) {
-      for (p = MOST_NEAR * had; bins[p] !== k; p++);
-      for (end = p; bins[end + 1] >= 0; end++);
-      bins[p] = bins[end];
-      bins[end] = -1;
-    }
-    for (p = MOST_NEAR * bin; bins[p] >= 0; p++);
+    if (bin === where[k]) return;
+    this.drop(k);
+    let p = MOST_NEAR * bin;
+    while (bins[p] >= 0) p++;
     bins[p] = k;
     where[k] = bin;
+  }
+
+  /** Walker k is not in the slice, and nobody's neighbour. */
+  drop(k) {
+    const { where, bins } = this, had = where[k];
+    if (had < 0) return;
+    let p = MOST_NEAR * had, end;
+    while (bins[p] !== k) p++;
+    for (end = p; bins[end + 1] >= 0; end++);
+    bins[p] = bins[end];
+    bins[end] = -1;
+    where[k] = -1;
   }
 
   /** Places for `count` of them by chance, in pieces; the last few where a crowd is too dense for them are left out. */
@@ -301,9 +333,44 @@ export class Near {
   *making({ rooms, paces, turnsOf, add, sources, toward, seed }) {
     const { lens, cell } = this, { frame, walls: { layout } } = cell, { outline } = frame, { u } = frame, nm = NM / u, angle = closeUpAngle((id) => lens.capabilityByPart.has(id)), here = outline.reach(angle), patch = outline.point(angle);
     const strip = (x, y, z, into, i) => { const at = outline.spot(here + x, z, y); into[i] = at.x, (into[i + 1] = at.y), (into[i + 2] = at.z); };
+    /** The other way round: how far along the membrane from the close-up, and how far out of it, a place is. */
+    const lay = (x, z) => {
+      let s = outline.reach(Math.atan2(z, x)), out = 0;
+      for (let n = 0; n < 3; n++) {
+        const { x: a, z: b, facing } = outline.at(s), c = Math.cos(facing), d = Math.sin(facing);
+        s += (z - b) * c - (x - a) * d;
+        out = (x - a) * c + (z - b) * d;
+      }
+      const along = s - here;
+      return [along - Math.round(along / outline.length) * outline.length, out];
+    };
+    /**
+     * What one of a slice walks in while somebody follows it (cell_walk.js, `Alone`): the cell's own room, and what stands in the membrane. The slice's edges are the picture's choice, and are none to it. Its steps are as
+     * short as in the slice while the time that goes by in a picture is short, and as long as anywhere in the cell when it is not; among the proteins others turn it back as long as they are the shorter.
+     */
+    const alone = (slice, base, { solid, clear, fine, coarse }) => (k) => {
+      const near = (x, z) => (x - patch.x) ** 2 + (z - patch.z) ** 2 < (300 * nm) ** 2, stood = (x, z) => { const [a, c] = lay(x, z); return solid.some(([b, d, radius]) => (a - b) ** 2 + (c - d) ** 2 < (radius + clear) ** 2); };
+      const walls = { crosses: base.crosses, left: base.left, at: (x, y, z) => { const own = base.at(x, y, z, k); return own === 1 && near(x, z) && stood(x, z) ? 0 : own; } };
+      if (base.mirror) walls.mirror = (at, to) => base.mirror(at, to) && !(near(to[0], to[2]) && stood(to[0], to[2]));
+      const full = slice.radii && { ...walls, among: slice.among, at: (x, y, z) => { const own = walls.at(x, y, z); if (own !== 1 || !near(x, z)) return own; const [a, c] = lay(x, z); return slice.free(a, y, c, k) ? 1 : 0; } };
+      return {
+        room: walls,
+        reach: coarse,
+        /** Before each picture: its steps, and who turns it back. */
+        before(walker, dt) {
+          walker.reach = Math.min(coarse, Math.max(fine, Math.sqrt((2 * walker.pace * dt) / 64)));
+          if (!full) return;
+          const [x, y, z] = walker.at, [a, c] = lay(x, z), in_ = near(x, z) && slice.open(a, y, c);
+          walker.room = walker.reach === fine && full.at(x, y, z) ? full : walls;
+          if (in_) slice.put(k, a, y, c);
+          else slice.drop(k);
+        },
+      };
+    };
+    const inward = (thick, clear) => rooms.room({ clear, high: CUT + thick * nm }), own = ([x, y, z]) => { const [a, c] = lay(x, z); return [a, y, c]; };
     const kind = (name, places, { place = null, middle, thin, heights, sizes, before, order = 5, ...walk }) => {
       const balls = new Balls(name, places.length / 3, { middle, thin, heights, order, seed: (seed += 1), sizes, before }), source = sources[name];
-      const crowd = new BallCrowd(new Walkers(places, { ...walk, seed: (seed += 1), faces: walk.turns ? balls.turns : null }), balls, place);
+      const crowd = Object.assign(new BallCrowd(new Walkers(places, { ...walk, seed: (seed += 1), faces: walk.turns ? balls.turns : null }), balls, place), { kind: name, part: source?.part?.entity.id, own: place && own });
       this.kinds.push({ name, crowd, balls, source });
       this.group.add(balls.mesh);
       return crowd;
@@ -323,7 +390,8 @@ export class Near {
     };
     {
       const room = rooms.room({ clear: 0.014 / u, low: CUT, high: CUT + 113 * nm }), places = yield* scattered(Math.round(COUNTS.ribosome * 0.087 * (2 * wide * u) ** 2), room);
-      yield* add(kind("ribosome", places, { pace: paces.ribosome, turns: turnsOf(0.25, 0.0125), reach: 0.12, room, middle: mid, thin: wide, heights: [CUT - 60 * nm, CUT + 100 * nm], before: [0, 24 * nm].map((x) => { const at = []; strip(x, CUT, 0, at, 0); return new THREE.Vector3(...at); }), order: 4 }));
+      const crowd = kind("ribosome", places, { pace: paces.ribosome, turns: turnsOf(0.25, 0.0125), reach: 0.12, room, middle: mid, thin: wide, heights: [CUT - 60 * nm, CUT + 100 * nm], before: [0, 24 * nm].map((x) => { const at = []; strip(x, CUT, 0, at, 0); return new THREE.Vector3(...at); }), order: 4 });
+      yield* add(Object.assign(crowd, { alone: () => ({ room: inward(113, 0.014 / u), reach: 0.12 }) }));
     }
 
     // Before the membrane: the proteins, each by its own size, then the fuel and the ions between them.
@@ -331,17 +399,20 @@ export class Near {
     {
       const along = 180 * nm, out = [-245 * nm, -skin - 2.6 * nm], heights = [CUT + 2.7 * nm, CUT + 10.5 * nm], count = Math.round(COUNTS.protein * (2 * along * (out[1] - out[0]) * 10 * nm) * u ** 3);
       const sizes = Float32Array.from({ length: count }, () => 0.72 + 0.62 * random() ** 1.7), room = new Slice({ along, heights, out, solid: stands, clear: 2.5 * nm, radii: sizes.map((size) => 2.5 * nm * size), touch: 0.92, nm }), places = yield* room.places(count, random);
-      yield* add(kind("protein", places, { pace: paces.protein, turns: 1 / (6 * 36e-9), reach: 0.4 * nm, room, place: strip, middle, thin: 200 * nm, heights: lying(10.5), sizes }));
+      const crowd = kind("protein", places, { pace: paces.protein, turns: 1 / (6 * 36e-9), reach: 0.4 * nm, room, place: strip, middle, thin: 200 * nm, heights: lying(10.5), sizes });
+      yield* add(Object.assign(crowd, { alone: alone(room, inward(10.5, skin + 2.6 * nm), { solid: stands, clear: 2.5 * nm, fine: 0.4 * nm, coarse: 0.12 }) }));
     }
     for (const [name, along, deep, thick, pace] of [["atp", 90, 110, 9, paces.atp], ["ion", 66, 62, 6, paces.inside]]) {
       const size = SEEN[name][2] / 2, heights = [CUT + (0.4 + size) * nm, CUT + thick * nm], out = [-deep * nm, -skin - size * nm], room = new Slice({ along: along * nm, heights, out, solid: stands, clear: size * nm });
       const places = yield* room.places(Math.round(COUNTS[name] * 2 * along * deep * thick * nm ** 3 * u ** 3), random);
-      yield* add(kind(name, places, { pace, reach: 0.8 * nm, room, place: strip, middle, thin: 1.25 * Math.max(along, deep) * nm, heights: lying(thick) }));
+      const crowd = kind(name, places, { pace, reach: 0.8 * nm, room, place: strip, middle, thin: 1.25 * Math.max(along, deep) * nm, heights: lying(thick) });
+      yield* add(Object.assign(crowd, { alone: alone(room, inward(thick, skin + size * nm), { solid: stands, clear: size * nm, fine: 0.8 * nm, coarse: 0.12 }) }));
     }
     {
       // Sodium outside, as far as the next cell.
       const heights = [CUT + 0.6 * nm, CUT + 6 * nm], room = new Slice({ along: 66 * nm, heights, out: [skin + 0.3 * nm, 38 * nm], solid: stands, clear: 0.3 * nm }), places = yield* room.places(Math.round(COUNTS.ion * 132 * 36 * 6 * nm ** 3 * u ** 3), random);
-      yield* add(kind("ion", places, { pace: paces.ion, reach: 0.8 * nm, room, place: strip, middle, thin: 82 * nm, heights: lying(6) }));
+      const crowd = kind("ion", places, { pace: paces.ion, reach: 0.8 * nm, room, place: strip, middle, thin: 82 * nm, heights: lying(6) });
+      yield* add(Object.assign(crowd, { part: lens.capabilityByPart.get("extracellular")?.id ?? crowd.part, alone: alone(room, betweenCells({ layout, clear: skin + 0.3 * nm }), { solid: stands, clear: 0.3 * nm, fine: 0.8 * nm, coarse: BETWEEN }) }));
     }
 
     // The membrane goes on to both sides of the close-up's own heads, and those are loose.

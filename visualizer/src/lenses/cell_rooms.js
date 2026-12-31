@@ -8,12 +8,15 @@
 
 import * as THREE from "../three.js";
 import { CUT, SPOT } from "./cell_layout.js";
+import { mirrored } from "./cell_walk.js";
 import { radial } from "./parts/geometry.js";
 
 /** How wide the boxes are in which it is kept what stands anywhere near, and half the way across one. What a box says (`boxes`): that it was looked at, and what is to be asked there; none of these: it is open. */
 const BOX = 0.3, NEAR = (BOX * Math.sqrt(3)) / 2;
 /** From so far off it is asked whether a step leads through a sheet: four times the longest steps there are, fuel's to scale. */
 const BESIDE = 4 * NEAR;
+/** Through so much of the cytoplasm's gel a thing is hardly seen. Lipid heads and what stands between them edge the cut in the schematic picture: so far in from the cell's side, so far out, and so far below the cut and above it. */
+const GEL = 3, EDGE = { inner: 0.53, outer: -0.35, below: 0.14, above: 0.26 };
 const LOOKED = 1, WALL = 2, NUCLEUS = 4, BODY = 8, SHEET = 16;
 /** How far apart the points are at which the distance from a side is worked out beforehand, for the flat-sided cells. */
 const GRID = 0.08;
@@ -62,7 +65,7 @@ class Capsule {
 export class Cytoplasm {
   constructor({ layout, mitochondria = null, arcs = [] }) {
     const { inside, vacuole, parts, NUCLEUS, style, frame } = layout, wide = frame.equator.widest, { top, base, bevel, round } = frame, side = round ? null : charted((x, z) => frame.equator.depth(x, z), wide + BOX);
-    Object.assign(this, { inside, vacuole, frame, nucleus: parts.nucleus ? NUCLEUS : null, radius: style.nucleusRadius, arcs });
+    Object.assign(this, { inside, vacuole, frame, edged: Boolean(style.beads), nucleus: parts.nucleus ? NUCLEUS : null, radius: style.nucleusRadius, arcs });
     // Beside a vacuole there is little room: a wall is kept off by no more than a part of it.
     this.thin = vacuole ? vacuole.inset : Infinity;
     const X = new THREE.Vector3(1, 0, 0), Y = new THREE.Vector3(0, 1, 0), flat = new THREE.Quaternion().setFromUnitVectors(Y, X);
@@ -137,6 +140,31 @@ export class Cytoplasm {
     return { at, crosses: this.arcs.length ? (x, y, z, x2, y2, z2) => this.crosses(x, y, z, x2, y2, z2) : null };
   }
 
+  /**
+   * Whether something of the cell stands between a place and the eye, so that the picture itself hides what is there or nearly: from what is outside, the cell; from what is within, the nucleus, a mitochondrion,
+   * a sheet, or much of the gel (`gel`: how much of it is much); from both the beads along the cut. The cell's side is clear, and over the cut there is nothing.
+   */
+  hides([x, y, z], [ex, ey, ez], gel = GEL) {
+    const { nucleus, bodies, held, edged, frame } = this, far = Math.hypot(ex - x, ey - y, ez - z), step = Math.min(0.2, far / 3), [a, b, c] = [ex - x, ey - y, ez - z].map((way) => (way / far) * step);
+    const within = this.deep(x, y, z) > 0, top = edged ? CUT + EDGE.above : CUT, wide = frame.equator.widest + 1, room = (this.clear ??= this.room({ clear: 0, high: Infinity }).at), own = within ? room(x, y, z, -1) : 0;
+    for (let n = 1; n * step < far; n++) {
+      const [X, Y, Z] = [x + n * a, y + n * b, z + n * c];
+      if ((Y > top && b >= 0) || (X * X + Z * Z > wide * wide && X * a + Z * c > 0)) return false;
+      const deep = this.deep(X, Y, Z);
+      if (edged && Y > CUT - EDGE.below && Y < top && deep > EDGE.outer && deep < EDGE.inner) return true;
+      if (Y > CUT) continue;
+      if (!(deep > 0)) {
+        if (within) return false;
+        continue;
+      }
+      if (!within || n * step > gel) return true;
+      if (nucleus && (X - nucleus.x) ** 2 + (Y - nucleus.y) ** 2 + (Z - nucleus.z) ** 2 < this.radius ** 2) return true;
+      const says = room(X, Y, Z, -1);
+      if ((says >= WITHIN && says !== own) || this.crosses(X - a, Y - b, Z - c, X, Y, Z)) return true;
+    }
+    return false;
+  }
+
   /** Whether the way to the place that was asked for last leads through a sheet of the ER or a cisterna: only where one is near that place, for no step is as long as that. */
   crosses(x, y, z, x2, y2, z2) {
     if (!(this.asked & SHEET)) return false;
@@ -158,25 +186,34 @@ export const arcOf = (centre, radius, from, to, middle, height) => ({ x: centre.
 
 /** Depths at which the crowd of ions in the gaps between cells is parted, to scale: more of them are drawn near the cut, where they are seen, and a layer keeps its share. */
 const LAYERS = [0.4, 1.2, 2.8, 5.5];
+/** In the schematic picture, how far under the cut the clefts are drawn. There the gaps at the corners are parted: above it clefts and gaps are one room all round the cell; what is drawn deeper in the gaps keeps its share. */
+const RIM = 1.06;
+/** How far out of the membrane an ion passes what stands in the cut edge there, a channel or a pump (0.4 out at the most), and half the stretch in which it is kept so far out. */
+const ASIDE = 0.5, STAND = 0.34;
 
-/** The space between the cell and its neighbours, for ions `clear` in radius: the gaps where three cells meet, and in the schematic picture the clefts too. */
+/**
+ * The space between the cell and its neighbours, for ions `clear` in radius: the gaps where three cells meet, and in the schematic picture the clefts too, all along the cell's edge. What stands in
+ * that edge is passed on its outside. Only the wound, the junction, which fills the cleft, and the stretch that the close-up of the membrane shows are kept clear.
+ */
 export function gapsRoom({ layout, clear }) {
   const { outline, pack, cells, style, real, BASE, taken } = layout, wide = real ? 0.7 : 1.3, corners = pack.turns.map((_, k) => pack.corner(k)), at = corners.map((angle) => radial(angle).multiplyScalar(pack.radius));
-  // What the builder keeps clear along the cut (parts/extracellular.js): what stands in the cut edge, the charges, and the stretch the close-up shows.
-  const shown = real ? [] : [...taken, ...SPOT.charges.map((angle) => [angle, 0.6]), [SPOT.channels[1], 3.4]].map(([angle, stretch]) => [outline.reach(angle), stretch - 0.4]); // a little less than the builder keeps: a place out from a corner is told here by its angle alone
+  // The builder's own ions begin clear of all of these (parts/extracellular.js), by a little more: a place out from a corner is told here by its angle alone.
+  const along = (angle, stretch) => [outline.reach(angle), stretch], shut = ([angle]) => angle === SPOT.wound || angle === SPOT.junction;
+  const shown = real ? [] : [...taken.filter(shut).map(([angle, stretch]) => along(angle, stretch - 0.4)), along(SPOT.channels[1], 3)], beside = real ? [] : [...taken.filter((one) => !shut(one)).map(([angle]) => angle), ...SPOT.charges].map((angle) => along(angle, STAND));
   // How far out of the cells a place is, and how far along the cell's own outline: read from charts, for it is asked at every step.
   const free = charted((x, z) => Math.min(...cells.map((one) => -outline.depth(x - one.x, z - one.z))), pack.radius + wide + 0.2), own = charted((x, z) => -outline.depth(x, z), pack.radius + wide + 0.2);
-  const top = CUT + 0.1001, asked = (x, y, z) => {
+  const top = CUT + 0.1001, rim = CUT - RIM, on = (places, s) => places.some(([place, stretch]) => outline.apart(s, place) < stretch), asked = (x, y, z) => {
     if (y > top || y < BASE + 0.4) return 0;
     let corner = -1;
     for (let k = 0; k < at.length; k++) if ((x - at[k].x) ** 2 + (z - at[k].z) ** 2 < (wide + 0.001) ** 2) corner = k;
     if (corner < 0 && real) return 0; // to scale the clefts are walked by themselves (`cleft`)
     if (free(x, z) < clear) return 0;
     if (real) return 1 + LAYERS.filter((depth) => top - y > depth).length;
-    if (corner >= 0 && !(y > CUT - 2.4 && Math.abs(corners[corner] - SPOT.wound) < 0.01)) return 1; // what leaves the wound is drawn there
-    if (y < CUT - 1.06 || own(x, z) > style.neighbourGap) return 0;
+    if (corner >= 0 && !(y > CUT - 2.4 && Math.abs(corners[corner] - SPOT.wound) < 0.01)) return y < rim ? 1 : 2; // what leaves the wound is drawn there
+    const out = own(x, z);
+    if (y < rim || out > style.neighbourGap) return 0;
     const s = outline.reach(Math.atan2(z, x));
-    return shown.some(([place, stretch]) => outline.apart(s, place) < stretch) ? 0 : 2;
+    return on(shown, s) || (out < ASIDE && on(beside, s)) ? 0 : 2;
   };
   // Most places are far enough from every edge that what holds in the middle of their square holds all over it: that is looked up, and nothing comes out otherwise than asked.
   const square = squared((x, z, half) => {
@@ -186,23 +223,58 @@ export function gapsRoom({ layout, clear }) {
     const away = at.map((corner) => Math.hypot(x - corner.x, z - corner.z) - wide - 0.001), corner = away.findLastIndex((one) => one < 0);
     if (away.some((one) => Math.abs(one) < off)) return ASK;
     if (corner >= 0) return !real && Math.abs(corners[corner] - SPOT.wound) < 0.01 ? ASK : GAP;
-    const beyond = own(x, z) - style.neighbourGap;
+    const out = own(x, z), beyond = out - style.neighbourGap;
     if (real || beyond > off) return NONE;
-    const s = outline.reach(Math.atan2(z, x)), beside = shown.map(([place, stretch]) => outline.apart(s, place) - stretch);
-    return beyond > -off || beside.some((one) => Math.abs(one) < 2 * off) ? ASK : beside.some((one) => one < 0) ? NONE : CLEFT;
+    const s = outline.reach(Math.atan2(z, x)), edge = ([place, stretch]) => Math.abs(outline.apart(s, place) - stretch) < 2 * off, past = on(beside, s);
+    if (beyond > -off || shown.some(edge) || beside.some(edge) || (past && Math.abs(out - ASIDE) < off)) return ASK;
+    return on(shown, s) || (past && out < ASIDE) ? NONE : CLEFT;
   }, pack.radius + wide + 0.2);
   const room = (x, y, z) => {
     if (y > top || y < BASE + 0.4) return 0;
     const says = square(x, z);
     if (says === ASK) return asked(x, y, z);
-    if (says === CLEFT) return y < CUT - 1.06 ? 0 : 2;
+    if (says === CLEFT) return y < rim ? 0 : 2;
     if (says === NONE) return 0;
-    if (!real) return 1;
+    if (!real) return y < rim ? 1 : 2;
     let layer = 1;
     for (const depth of LAYERS) if (top - y > depth) layer++;
     return layer;
   };
   return { at: room, asked, corners: at, wide };
+}
+
+/**
+ * The same space for one ion that somebody follows (cell_walk.js, `Alone`): all gaps and clefts between the cells as one room, at any depth, to either size. It has only walls: the cells, the cut above, the
+ * floor, and in the schematic picture what fills the cleft or stands in the cut edge. No layer, rim or stretch that is kept clear for the picture's sake. Every wall is asked for itself, not read from a chart, and
+ * turns back what comes to it as a mirror does: to scale a cleft is but three of its steps wide. Past the neighbours the picture ends, and its way with it.
+ */
+export function betweenCells({ layout, clear }) {
+  const { outline, pack, cells, style, real, BASE, taken } = layout, top = CUT + 0.1, floor = BASE + 0.4, end = 2 * pack.radius, H = 1e-4;
+  const round = Array.from({ length: 360 }, (_, k) => outline.at((k * outline.length) / 360)), far = (Math.max(...round.map(({ x, z }) => Math.hypot(x, z))) + clear) ** 2;
+  const along = (angle, stretch) => [outline.reach(angle), stretch], on = (places, s) => places.some(([place, stretch]) => outline.apart(s, place) < stretch);
+  const filled = real ? [] : taken.filter(([angle]) => angle === SPOT.junction).map(([angle, stretch]) => along(angle, stretch - 0.4)), beside = real ? [] : [...taken.map(([angle]) => angle).filter((angle) => angle !== SPOT.wound && angle !== SPOT.junction), ...SPOT.charges].map((angle) => along(angle, STAND));
+  /** Which cell a place is in, or too near to, if in any. */
+  const inside = (x, z) => cells.find((one) => (x - one.x) ** 2 + (z - one.z) ** 2 < far && outline.depth(x - one.x, z - one.z) > -clear);
+  const stood = (x, y, z) => {
+    if (real || x * x + z * z > (Math.sqrt(far) + style.neighbourGap) ** 2) return false;
+    const out = -outline.depth(x, z), s = outline.reach(Math.atan2(z, x));
+    return (out < style.neighbourGap && on(filled, s)) || (y > CUT - RIM && out < ASIDE && on(beside, s));
+  };
+  return {
+    at: (x, y, z) => (y > top || y < floor || inside(x, z) || stood(x, y, z) ? 0 : 1),
+    left: ([x, , z]) => x * x + z * z > end * end,
+    mirror: (at, to) => {
+      to[1] = mirrored(to[1], floor, top);
+      for (let n = 0; n < 4; n++) {
+        const cell = inside(to[0], to[2]);
+        if (!cell) return !stood(...to);
+        const x = to[0] - cell.x, z = to[2] - cell.z, off = 2 * (outline.depth(x, z) + clear), a = outline.depth(x + H, z) - outline.depth(x - H, z), b = outline.depth(x, z + H) - outline.depth(x, z - H), way = Math.hypot(a, b) || 1;
+        to[0] -= (off * a) / way;
+        to[2] -= (off * b) / way;
+      }
+      return false;
+    },
+  };
 }
 
 /** To scale, the cleft along the cell's cut edge, 40 nm wide: its places by how far along the outline they are, their height and how far out. `place(s, y, out, into, i)` writes one in the cell's frame. */
@@ -215,6 +287,7 @@ export function cleft({ layout, clear }) {
   return {
     spans: [[CUT - 0.3, CUT + 0.05], [clear, style.neighbourGap - clear]],
     of: ({ x, y, z }) => { const s = outline.reach(Math.atan2(z, x)); return [s, y, -outline.depth(x, z)]; },
+    holds: ([, y, out]) => y > CUT - 0.3 && y < CUT + 0.05 && out >= clear && out <= style.neighbourGap - clear,
     place: (s, y, out, into, i) => {
       const along = (((s / step) % count) + count) % count, k = Math.floor(along), t = along - k, a = 4 * k, b = a + 4, mix = (n) => table[a + n] + t * (table[b + n] - table[a + n]);
       into[i] = mix(0) + out * mix(2);

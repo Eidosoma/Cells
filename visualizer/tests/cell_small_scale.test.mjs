@@ -16,11 +16,11 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as THREE from "three";
 import { buildCell, buildMolecules, CUT } from "../src/lenses/cell_parts.js";
-import { makeLayout, stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
+import { SPOT, makeLayout, stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
 import { cellFrame } from "../src/lenses/shapes.js";
-import { Cytoplasm, gapsRoom } from "../src/lenses/cell_rooms.js";
+import { Cytoplasm, betweenCells, gapsRoom } from "../src/lenses/cell_rooms.js";
 import { FUEL_STEP, PACES } from "../src/lenses/cell_living.js";
-import { Walkers } from "../src/lenses/cell_walk.js";
+import { Alone, Walkers } from "../src/lenses/cell_walk.js";
 import { seeded } from "../src/lenses/parts/geometry.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { PROUD, acrossOf, fromEllipsoid, inMembrane, jobsShow } from "../src/lenses/parts/proteins.js";
@@ -608,6 +608,59 @@ test("between the cells, where a loose ion may be is looked up by squares, and i
     for (const place of places) all.set(at(...place), (all.get(at(...place)) ?? 0) + 1);
     assert.deepEqual([wrong.length, all.has(1), all.has(2)], [0, true, true], `${id}, ${mode}: ${wrong.slice(0, 3).join(" | ")}`);
   }
+});
+
+test("an ion that is followed has the whole space between the cells, and only their walls: it keeps its measured pace along a cleft of 40 nm, gets under what the picture draws, and is in no cell; and where the cell stands before a way is known", () => {
+  for (const mode of ["schematic", "real"]) {
+    const { layout } = built("human", mode).handles.walls, { outline } = layout, clear = mode === "real" ? 0.0035 : 0.175, reach = mode === "real" ? 0.012 : 0.07, room = betweenCells({ layout, clear }), gaps = gapsRoom({ layout, clear }), dt = 1 / 500 / 60, random = seeded(3), starts = [];
+    // Wherever one of the crowd may be, one alone may be too, but for the rounding of a chart.
+    for (let k = 0; k < 60000 && starts.length < 200; k++) { const spot = [13 * (2 * random() - 1), CUT - 3 * random(), 13 * (2 * random() - 1)]; if (gaps.at(...spot)) starts.push(spot); }
+    const near = ([x, y, z]) => [0, 1, -1].some((a) => [0, 1, -1].some((b) => room.at(x + 1e-4 * a, y, z + 1e-4 * b)));
+    assert.ok(starts.length === 200 && starts.every(near));
+    // Along the middle of a side: the mean square way there is 2 D t, and without the walls' mirrors it is not.
+    const s = outline.reach(Math.PI / 3 + 0.13), { facing } = outline.at(s), from = outline.spot(s, layout.style.neighbourGap / 2, CUT - 3).toArray(), pace = (own) => {
+      let sum = 0;
+      for (let k = 0; k < 400; k++) { const one = new Alone(from, { pace: PACES.ion, reach, seed: k + 1, room: own }); for (let n = 0; n < 3; n++) one.step(dt); sum += ((one.at[2] - from[2]) * Math.cos(facing) - (one.at[0] - from[0]) * Math.sin(facing)) ** 2; }
+      return sum / 400 / (6 * PACES.ion * dt);
+    };
+    const kept = pace(room);
+    assert.ok(Math.abs(kept - 1) < 4.5 * Math.sqrt(2 / 400), `${mode}: ${kept}`);
+    if (mode === "real") assert.ok(pace({ at: room.at }) < 0.8);
+    let low = CUT;
+    for (const [k, spot] of starts.slice(0, 8).entries()) {
+      const one = new Alone(spot, { pace: PACES.ion, reach, seed: 50 + k, room });
+      for (let n = 0; n < 160 && !one.gone; n++) one.step(2 * dt), (low = Math.min(low, one.at[1])), assert.ok(one.gone || room.at(...one.at), `${mode}: in a wall at ${one.at}`);
+    }
+    assert.ok(low < CUT - 3.5, `${mode}: ${low}`);
+    // Seen from before the cell and above it: what the cell hides of a way (outside it before, behind, and behind but over the edge of the cut; within near the cut, deep in the gel, low by the clear side, behind the nucleus).
+    const rooms = new Cytoplasm(built("human", mode).handles.walls), { x, z } = layout.NUCLEUS;
+    for (const _ of rooms.making());
+    const ways = [[0, 0, 9.3], [-8.5, -5.5, -5.4], [0, CUT + 0.05, -9.2], [-1, CUT - 0.3, 6], [-1, CUT - 4, 4], [0, -2, 8.2], [x - 2, CUT - 0.8, z - layout.style.nucleusRadius - 0.3]];
+    assert.deepEqual(ways.map((spot) => rooms.hides(spot, [10, 33, 37])), [false, true, false, false, true, false, true], mode);
+    assert.deepEqual([4, 6].map((k) => rooms.hides(ways[k], [10, 33, 37], Infinity)), [false, true], `${mode}: a press asks what stands before it, not how deep in the gel it is`);
+  }
+});
+
+test("in the schematic picture the ions go on past the channels and the pumps, on their outside, along clefts and corners alike, and keep as many near the cut; the wound, the junction and the close-up stay clear", () => {
+  const { handles, kept } = built("human", "schematic"), { layout } = handles.walls, { outline } = layout, { item } = kept.find((one) => one.item.isInstancedMesh && one.item.material.userData.moves === "ion"), matrix = new THREE.Matrix4();
+  const places = Array.from({ length: item.count }, (_, k) => (item.getMatrixAt(k, matrix), [12, 13, 14].map((i) => matrix.elements[i]))).flat(), rim = CUT - 1.06, close = outline.reach(SPOT.channels[1]), stands = [...SPOT.channels, ...SPOT.pumps].map((angle) => outline.reach(angle));
+  const walkers = new Walkers(places, { pace: PACES.ion, reach: 0.07, most: 64, seed: 2, room: gapsRoom({ layout, clear: 0.175 }) }), s = (k) => outline.reach(Math.atan2(walkers.at[3 * k + 2], walkers.at[3 * k])), all = Array.from({ length: item.count }, (_, k) => k);
+  for (const _ of walkers.settle());
+  const high = () => all.filter((k) => walkers.at[3 * k + 1] > rim).length, before = [walkers.lost, high()], side = (k, at) => { const far = ((s(k) - at + 1.5 * outline.length) % outline.length) - outline.length / 2; return Math.abs(far) < 1.5 ? Math.sign(far) : 0; };
+  let last = all.map((k) => stands.map((at) => side(k, at))), past = 0, wrong = 0;
+  for (let n = 0; n < 1200; n++) {
+    walkers.step(1 / 5000 / 15); // some 80 seconds of the page
+    const now = all.map((k) => stands.map((at) => side(k, at)));
+    for (const k of all) {
+      past += now[k].filter((one, n) => one * last[k][n] < 0).length;
+      const [x, y, z] = walkers.at.slice(3 * k), out = -outline.depth(x, z), near = (at, stretch) => outline.apart(s(k), at) < stretch;
+      // A hundredth to spare: a place's way out of the cell is read from a chart.
+      if (y > rim && (near(close, 2.95) || (out < 0.89 && (near(outline.reach(SPOT.wound), 0.3) || near(outline.reach(SPOT.junction), 0.85))) || (out < 0.49 && stands.some((at) => near(at, 0.3))))) wrong++;
+    }
+    last = now;
+  }
+  assert.deepEqual([before[0], wrong, high()], [0, 0, before[1]]);
+  assert.ok(past > 100, `${past} went past one`);
 });
 
 test("to scale, the fuel's steps lead through no sheet of the ER or the Golgi unseen", () => {

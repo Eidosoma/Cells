@@ -1182,7 +1182,8 @@ export class CellLens {
     const inCell = said?.state ? `In this cell: ${MODELLED[said.state] || said.state}${said.says ? `. ${said.says}` : ""}` : null;
     const note = [entity.note, said?.note ? `${this.species.label}: ${said.note}` : null, inCell].filter(Boolean).join(" ");
     // With what flows through the part, and on what basis it is drawn (layers/cellflux.js).
-    return this.flux.inPanel(this.structural(said?.note || inCell ? { ...entity, note } : entity));
+    const part = this.flux.inPanel(this.structural(said?.note || inCell ? { ...entity, note } : entity)), { marked } = this.living ?? {};
+    return marked && marked.id === entity.id ? { ...part, first: () => marked.element() } : part; // of one of its molecules, pressed in a living cell, the card says first how far it has gone
   }
 
   /**
@@ -1554,7 +1555,17 @@ export class CellLens {
 
   /** The visitor pressed something in the picture: where, so that "Look closer" goes to the foot that was pressed. */
   picked(hit) {
-    this.machine?.picked(hit);
+    if (!this.living?.mark(hit)) this.machine?.picked(hit);
+  }
+
+  /** What a press or the pointer meets, where the view has more there than the picture gives (`hit`): in a living cell, one of its molecules. */
+  meets(hit, spot, touch) {
+    return this.living?.meets(hit, spot, touch) ?? hit;
+  }
+
+  /** Escape: an eye that goes with one of them stays where it is. */
+  escape() {
+    return this.living?.escape() ?? false;
   }
 
   /** Look closer at a machine of the species' cell (`id`, or its first): fetched, built at its foot, flown to. */
@@ -1758,6 +1769,7 @@ export class CellLens {
 
   setSelection(id) {
     this.selected = id && this.has(id) ? id : null;
+    this.living?.choose(this.selected);
     this.refresh();
   }
 
@@ -1834,8 +1846,9 @@ export class CellLens {
     this.onChrome?.();
   }
 
+  /** Whether a part keeps its colours: all but the chosen one step back, unless it was chosen by one of its molecules, which is followed through the whole cell. */
   lit(entity) {
-    if (this.selected && entity.kind === "capability" && entity.id !== this.selected && this.model.get(this.selected)?.kind === "capability") return false;
+    if (this.selected && !this.living?.marked && entity.kind === "capability" && entity.id !== this.selected && this.model.get(this.selected)?.kind === "capability") return false;
     if (this.isolate && entity.status !== this.isolate) return false;
     if (this.together && entity.kind === "capability" && !(entity.runs_in || []).includes(this.together)) return false;
     return true;
@@ -1959,7 +1972,8 @@ export class CellLens {
     // There it comes as close as 0.03 units, but never kept farther than the membrane's close-up drawn to scale stands: that
     // stop is in nanometres whatever the cell's size, so a cell many times the reference's (an egg a millimetre across) can
     // still be seen close (closestApproach).
-    rig.limits.minDistance = this.machine?.open ? LEAST_DISTANCE : road?.holds(rig.target, distance) ? this.closestApproach() : (R + 6) * u * (1 - atEdge) + this.closestApproach() * atEdge;
+    const least = (R + 6) * u * (1 - atEdge) + this.closestApproach() * atEdge, led = this.living?.led(least, distance); // an eye that went with a molecule is not thrown out again
+    rig.limits.minDistance = this.machine?.open ? LEAST_DISTANCE : led || road?.holds(rig.target, distance) ? this.closestApproach() : least;
     return changed;
   }
 
