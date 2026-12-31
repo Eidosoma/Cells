@@ -1844,7 +1844,7 @@ It is an illustration, no run of Cells, and says so on the page as before.
 
 **Shared files it changes**: `src/ui/viewer.js` (a view is asked what a press meets, may keep Escape, and hears of the browser's back; the Scale card keeps the keyboard's place) and `src/ui/panel.js` (three lines: what a part's card says first). The rest is `src/lenses/cell*.js`, four files of rows and the document. One row's list of 2D canvases names a new one (`tests/painted_textures.test.mjs`).
 
-**It is one commit of code**: it was built in thirteen, two of which moved the page's old press line and put it back, which the scan's "any commit" row would have counted. The files are the same to the byte.
+**It is one commit of code**: it was built in seventeen, two of which moved the page's old press line and put it back, which the scan's "any commit" row would have counted. The files are the same to the byte.
 
 **How it was checked.** The code is that of the lane's `8afc166e7`; what comes after it is this note. The step before it, `51fa7f04f`, had no speed in the molecule's card, and a canvas for the line as large as the window.
 
