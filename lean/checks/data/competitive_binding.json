@@ -1,0 +1,33 @@
+{
+  "alnajjar2021_cb7@1": {
+    "doi": "10.1039/D1OB01304A",
+    "host": "CB7",
+    "ligands": ["PXD", "HMD"],
+    "calibration": "Table 1, fluorescence displacement fits with a common berberine reference in water. Each fit used six titrations. Uncertainty incorporates uncertainty in the reference affinity.",
+    "association_per_M": [2.00e10, 1.22e9],
+    "reported_plus_minus_per_M": [0.35e10, 0.25e9],
+    "evaluation": "Figure 4, proton NMR in D₂O at pD 7.4. The relative affinity comes from two PXD and three HMD pairs of free and complexed peaks. The PXD benzylic area needs host subtraction. The SD across six peak combinations describes a single spectrum.",
+    "mixtures_host_first_mM": [[1.0, 1.6, 5.7]],
+    "nmr_ratio": 17.7,
+    "nmr_plus_minus": 1.4,
+    "scope": "Keep the reported ratio. Direct normalization of rounded peak areas does not recover the reported mean exactly. Solvent and calibration differ between assays."
+  },
+  "tobajas2023_host4@1": {
+    "doi": "10.1039/D3SC01027A",
+    "host": "Calix[4]pyrrole 4",
+    "ligands": ["Pyridine N-oxide 7", "Pyridine N-oxide 9"],
+    "calibration": "Supporting Table S2, right column for host 4, calorimetric fits in chloroform at 298 K. At least two repeats, twice the SD. The first printed zero error is rounded.",
+    "association_per_M": [3.2e6, 5.4e5],
+    "reported_plus_minus_per_M": [0.0, 0.2e5],
+    "evaluation": "Supporting Figure S108 b–e, proton NMR in CDCl₃ at 298 K. One reported relative affinity from integrated signals across the competition series. The caption gives the spread without a separate definition.",
+    "mixtures_host_first_mM": [
+      [0.45, 0.53, 2.12],
+      [0.37, 0.44, 2.62],
+      [0.29, 0.34, 3.15],
+      [0.23, 0.28, 3.48]
+    ],
+    "nmr_ratio": 6.3,
+    "nmr_plus_minus": 0.7,
+    "scope": "Figure S108a has no guest 9. The bound-to-free ratio of the two guests is undefined there. The four mixtures belong to one titration."
+  }
+}
