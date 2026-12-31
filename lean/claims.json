@@ -48,7 +48,7 @@
       "laws": [],
       "operators": [],
       "engine_revision": "d4864f5df8b96d951b44bfe92ceb71ae05906585",
-      "record_revision": "d250fcb5f67f549c4263751cc83d094ee702fe58",
+      "record_revision": "c949f6eaf5a2c3ee6331bf327a8e1ed7f50517de",
       "sources": {
         "Quadratic terms": "src/cells/models/tube_network.py#L47-L55",
         "Circular conductance and midpoint loads": "src/cells/models/tube_network.py#L63-L128",
@@ -75,7 +75,7 @@
       "laws": [],
       "operators": [],
       "engine_revision": "d4864f5df8b96d951b44bfe92ceb71ae05906585",
-      "record_revision": "d250fcb5f67f549c4263751cc83d094ee702fe58",
+      "record_revision": "c949f6eaf5a2c3ee6331bf327a8e1ed7f50517de",
       "sources": {
         "Quadratic terms": "src/cells/models/tube_network.py#L47-L55",
         "Circular conductance and midpoint loads": "src/cells/models/tube_network.py#L63-L128",
@@ -102,7 +102,7 @@
       "laws": [],
       "operators": [],
       "engine_revision": "d4864f5df8b96d951b44bfe92ceb71ae05906585",
-      "record_revision": "d250fcb5f67f549c4263751cc83d094ee702fe58",
+      "record_revision": "c949f6eaf5a2c3ee6331bf327a8e1ed7f50517de",
       "sources": {
         "Quadratic terms": "src/cells/models/tube_network.py#L47-L55",
         "Circular conductance and midpoint loads": "src/cells/models/tube_network.py#L63-L128",
