@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,53 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+<a id="binding-free-pool"></a>
+
+### Replaying the D600 binding checks
+
+Use the [CPU environment](#environment), engine [D600](https://github.com/Eidosoma/Cells/tree/747b7e3832dc03a47a08859cd6e25f32776fa56d) and [these readers](https://github.com/Eidosoma/Cells/tree/032fab3bd05a23ee9b4eb4a74066cc52b4ccdc2f/lean/checks). Capture the JSON even on exit 1. Each report contains its inputs and individual verdicts. A failed comparison preserves its output for inspection.
+
+```bash
+"$cells_python" -B checks/binding_free_pool.py
+"$cells_python" -B checks/binding_free_pool.py --mixtures
+"$cells_python" -B checks/binding_common_mode.py
+"$cells_python" -B checks/binding_inverse.py
+"$cells_python" -B checks/binding_inverse.py --lag
+"$cells_python" -B checks/binding_voxel_lag.py
+```
+
+**Free concentrations.** Use `free_ligands` and `speciation` at the stored binary64 totals. The [reader](../checks/binding_free_pool.py) builds rational bounds for the association coefficients at the supplied log weights. For strong binding use the quadratic bounds when sufficiently narrow. Otherwise use the returned empty binder to get a bracket and apply one [secant refinement](EXAMPLES.md#binding-free-pool). Both endpoint signs must hold independently. The optional bisection count was zero throughout. The reader rejects unresolved intervals.
+
+A passing case requires relative error at most 10⁻¹³ for every free species, both for the exponential of the accepted log and for the free concentration returned by speciation. The separate inventory diagnostic recomputes each total from those logs and divides the error by the input total. On D600 the free-species command exits 1. For `--mixtures`, convert the [separate affinity estimates](../checks/data/competitive_binding.json) from M⁻¹ to mM⁻¹ by dividing by 1000 before taking logs. Require the numerical free-species check and compare only the within-study ordering of the two bound-to-free ratios with NMR.
+
+**Common response of two release forms.** The [inverse reader](../checks/binding_common_mode.py) prescribes five free-log pairs at 1 pL and 1 mM binder. It sums the ligand entries of `free_log_sensitivity_block` as exact binary rationals. Compare S with the independent positive-term formula at 2⁻⁴⁵ relative tolerance. Test 4/S only for (−40, −41) and (−40, −40) with the [propagated bound](EXAMPLES.md#binding-common-mode). The earlier [inverse and lag protocol](#d597-binding) uses **binding** forms instead. On D600 the inverse entry command exits 0 and both lag commands exit 1.
+
+**Single buffered voxel.** In a 1 pL voxel use ligand totals of 0.5 fmol each, binder total 1 fmol and rates (t, −t, 0) in fmol/s. At log weight 0 take t = 2⁻⁹, and at 80 take t = 2⁻¹²⁶. Compare the maximum absolute natural-log lag divided by ln 10 with the independent equilibrium gain times |t|/ln 10. Require relative error at most 2⁻⁴⁵, exact zero at rest and the correct decision at 0.001 pX. Test 0, t and 2t separately, then both orders of (0, t) and (t, −2t) on the same state. Each pair uses the larger absolute rate. This invokes the voxel check directly without a time integration.
+
+**Earlier controls.** Keep the raw curvature and release reports for the three readers that take a file argument. Set `out` to a new directory path before starting. The curvature command exits 1 on D600 because it requires a strictly positive response in every prescribed direction, including after matrix storage. Run its reader on that saved report.
+
+```bash
+: "${out:?Set out to a new run directory}"
+mkdir "$out"
+"$cells_python" -B checks/binding_response.py
+"$cells_python" -B checks/binding_response.py --curvature > "$out/curvature.json"
+"$cells_python" -IB checks/binding_resolution.py "$out/curvature.json"
+"$cells_python" -B checks/binding_contrast.py
+"$cells_python" -B checks/binding_contrast.py --directions
+"$cells_python" -B checks/binding_ladder.py
+"$cells_python" -B checks/binding_guard.py
+"$cells_python" -B checks/binding_feasibility.py
+"$cells_python" -B checks/binding_feasibility.py --orders
+"$cells_python" -B checks/binding_margin.py
+"$cells_python" -B checks/binding_reference.py
+"$cells_python" -B checks/binding_reference.py --rays > "$out/rays.json"
+"$cells_python" -IB checks/binding_projection.py "$out/rays.json"
+"$cells_python" -B checks/binding_reference.py --joint > "$out/joint.json"
+"$cells_python" -IB checks/binding_budget.py "$out/joint.json"
+```
+
+Compare the [new readings](../PROGRESS.md#binding-recheck) with the original [D591 tests](#replaying-the-d591-checks) and [D589 tests](#replaying-the-d589-checks). The direction reader uses form fractions before dense storage. Its positive results leave the dense discrepancy visible.
 
 ### Replaying the D597 checks
 

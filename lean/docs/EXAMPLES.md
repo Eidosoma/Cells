@@ -346,6 +346,51 @@ Because 4xy ≤ (x + y)², Q lies between x + y and 1.25(x + y). When both log c
 
 For [equal logs of −40](../CellsProofs/Chemistry/BindingResolution.lean#L224) the four nearest entries are ±1/4. For [−40 and −41](../CellsProofs/Chemistry/BindingResolution.lean#L232) their magnitudes are 7083691434263444/2⁵⁵. Both matrices have two positive diagonal entries and two negative cross entries, so both give zero. Evaluating the grouped expression for Q avoids this particular subtraction. [D589 results](../PROGRESS.md#d589-binding-resolution)
 
+<a id="binding-common-mode"></a>
+
+#### What can an inverse tell us when the stored response vanishes?
+
+In the [two-release example](#binding-resolution), increase both **free logs** together. Let a and b be the row sums of the exact response H, and −c its cross entry. All three of a, b and c are positive. For x and y in mM, c = xy/(x + y + xy)², a = x + yc and b = y + xc. The total response Q is a + b. The sum S of the four entries of the exact inverse satisfies
+
+```text
+H = [[c + a, −c], [−c, c + b]]
+S = (4c + Q)/(cQ + ab)
+Q − 4/S = (a − b)²/(4c + Q).
+```
+
+[The last identity](../CellsProofs/Chemistry/BindingCommonMode.lean) explains both the usefulness and the bias of the reciprocal. It is exact for equal row sums. At logs (−2, −3) the estimate is about 2.34% low. If both logs are at most −40 and c > 1/8, the relative bias is at most 2⁻⁵⁵. With relative error ε < 1 in S, the relative error in the estimate is at most (ε + 2⁻⁵⁵)/(1 − ε).
+
+The [CPU comparison](../PROGRESS.md#binding-common-mode) uses the engine’s separately computed inverse block at **1 pL**, where the numerical values per fmol match those per mM. It sums the stored binary64 entries exactly. The rounded H can be singular. Inverting it after storage would lose the information this test needs.
+
+[Common response claim](../claims/binding-common-mode.md) · [Matrix entry limits](../claims/binding-ligand-response.md)
+
+<a id="binding-free-pool"></a>
+
+#### Do accurate totals imply accurate free concentrations?
+
+A binder can be empty or carry one of several ligands. For ligand i let Tᵢ be its total and Kᵢ the association coefficient in mM⁻¹. Let B and b be total and empty binder in mM. Eliminating the occupied forms leaves a scalar balance.
+
+```text
+xᵢ(b) = Tᵢ/(1 + Kᵢ b)
+r = B − Σ Tᵢ
+F(b) = r + Σ xᵢ(b)
+b = F(b).
+```
+
+The [proof](../CellsProofs/Chemistry/BindingFreePool.lean) starts from the log-weight ensemble. Because F decreases, a trial t and F(t) bracket b. To narrow that interval one can use the exact identity
+
+```text
+F(t) − t = (b − t) [1 + Σ Kᵢ xᵢ(t)/(1 + Kᵢ b)].
+```
+
+Bound the positive factor with the old endpoints, then divide the residual by those bounds. If the affinity lies between Kₗ and Kₕ component by component, the two checks l ≤ F(Kₕ, l) and F(Kₗ, h) ≤ h certify l ≤ b ≤ h. The free concentration is then between Tᵢ/(1 + Kₕᵢ h) and Tᵢ/(1 + Kₗᵢ l).
+
+For very strong binding, set z = Σ Tᵢ/Kᵢ and bound every 1/Kᵢ between d and D. Then (b + d)(b − r) ≤ z ≤ (b + D)(b − r). The quadratic roots bound b directly. At r = 0 this gives √z − D/2 ≤ b ≤ √z. Keep the sign of r even when the rounded sum of the totals equals B. In the [two neighboring tests](../PROGRESS.md#binding-free-pool), the true free concentrations differ by a factor of about 344.
+
+In the same mixture the bound-to-free ratio is Kᵢ b, so two such ratios divide to Kᵢ/Kⱼ. The [NMR measurements](../PROGRESS.md#competitive-ligand-preference) test which ligand binds more strongly. That ratio cancels the very quantity b whose accuracy matters near saturation.
+
+[Free concentration claim](../claims/binding-free-pool.md) · [CPU commands](CPU_REPLAYS.md#binding-free-pool)
+
 <a id="binding-inverse"></a>
 
 #### Can accurate inverse entries erase a response?

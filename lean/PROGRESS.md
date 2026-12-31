@@ -2,6 +2,61 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="binding-free-pool"></a>
+
+## Accurate ligand totals can hide large errors in free concentration
+
+[D600 on CPU](docs/CPU_REPLAYS.md#binding-free-pool) accepted all 18 synthetic cases. At the returned free logs, recomputing the ligand totals gave relative errors below 3.45 × 10⁻¹⁵ for every case. Applying a separate relative limit of 10⁻¹³ to **each free concentration** gave **10/18**. The five ordinary mixtures passed on NumPy and compiled CPU JAX x64. Four strong-binding mixtures missed on both.
+
+The table gives the free X concentration from the [scalar balance](docs/EXAMPLES.md#binding-free-pool) and the reported value divided by that reference. All four mixtures have 1 mM binder, with at most one X or one Y bound.
+
+| X and Y totals (mM) | Log weights at 1 mM | Free X (mM) | NumPy / reference | JAX / reference |
+| --- | --- | ---: | ---: | ---: |
+| ½, ½ | 80, 80 | 2.12418 × 10⁻¹⁸ | 0.6463 | 19.6186 |
+| ¼, ¾ | 79, 80 | 2.41464 × 10⁻¹⁸ | 12.5646 | 0.02805 |
+| ½ − 2⁻⁵⁴, ½ | 80, 80 | 1.61625 × 10⁻¹⁹ | 2.8329 | 1.0851 |
+| ½ + 2⁻⁵³, ½ | 80, 80 | 5.55923 × 10⁻¹⁷ | 1.1269 | 1.0973 |
+
+In the last two rows the binary64 sum of X and Y rounds to 1 mM in both cases. The exact excesses have opposite signs, and the true free X concentrations differ by a factor of about 344. At the precision shown, exponentiating the returned log and reading the free concentration from speciation give the same ratios. The engine checks conservation. Its tolerance alone cannot certify free concentrations in this regime.
+
+<a id="competitive-ligand-preference"></a>
+
+## Which competitor binds more strongly?
+
+For each study, Cells used affinities from a separate assay. Dividing the two simulated bound-to-free ratios gave the same preference as the competition spectrum in each study. The [paired comparison](WET_LAB_EVIDENCE.md#pair-competitive-ligand-preference) scores only this ordering.
+
+| System | Inputs for Cells | NMR ratio | Cells |
+| --- | --- | ---: | ---: |
+| [CB7 with PXD and HMD](https://doi.org/10.1039/D1OB01304A), Fig. 4 | Table 1 fluorescence in water | 17.7 ± 1.4 | 16.39 |
+| [Host 4 with guests 7 and 9](https://www.rsc.org/suppdata/d3/sc/d3sc01027a/d3sc01027a1.pdf#page=77), Fig. S108 b–e | Table S2 calorimetry in chloroform | 6.3 ± 0.7 | 5.93 |
+
+The first spread is the SD of six peak combinations in one spectrum. The second accompanies one titration with four two-guest mixtures. Its caption leaves the statistic unspecified. The [input file](checks/data/competitive_binding.json) records the assay conditions and units. The free-concentration check passed on the five compositions on both backends. That numerical check compares the engine with the scalar balance. The experimental selectivity cancels the empty binder and gives no independent test of the absolute free pools.
+
+<a id="binding-common-mode"></a>
+
+## The inverse retains a weak response that the stored matrix loses
+
+This comparison uses two **release** forms at prescribed free logs. For [seven prescribed cases](docs/CPU_REPLAYS.md#binding-free-pool), the three methods gave **21/21** positive responses when evaluated from form probabilities before matrix storage. Summing the stored entries with exact arithmetic gave **15/21** positive responses, although all 21 matrices met the entry tolerance. NumPy, compiled CPU JAX and the residual Jacobian each gave zero at (−40, −41) and (−40, −40) for unit releases and 1 mM binder. The true responses are 6.954 × 10⁻¹⁸ and 1.062 × 10⁻¹⁷ mM. This [matrix discrepancy](claims/binding-ligand-response.md) stays open.
+
+The engine also computes an inverse block separately. At 1 pL the [sum S of its ligand entries](claims/binding-common-mode.md) agreed with an independent inverse sum within 1.09 × 10⁻¹⁵ relative error in **10/10** readings. At the four weak readings 4/S recovered the common response to within 4.5 × 10⁻¹⁶ relative error. At (−2, −3) it was 2.34% low, as expected from the [row-sum difference](docs/EXAMPLES.md#binding-common-mode). Only the four weak readings test 4/S as a substitute.
+
+<a id="binding-recheck"></a>
+
+## What changed after the D599 binding repairs?
+
+| Check | Earlier record | D600 CPU result |
+| --- | --- | --- |
+| [Stored inverse entries](#d597-binding-inverse) at prescribed logs | D597 passed 2/4 | **4/4**. At log weight 80 the entries now round to the same number. The stored action gives (0, 0). The exact action is (2, −2) per fmol. |
+| [Lag at accepted logs](#d597-binding-lag) | D597 passed 6/12 | **6/12**. Strong binding still gives a singular solve in NumPy and nonfinite lag in compiled CPU JAX. |
+| One buffered voxel at 0.001 pX | Same binding inputs at smaller drives | **6/12** single-rate and **8/16** paired readings matched both maximum lag and decision. All strong-binding readings failed. |
+| [All 65 forms present](#d591-binding-ladder) | D591 refused one input | **3/3** totals reached the reference root in both kernels and the tissue read. |
+| [Adjacent log inputs](#d591-binding-contrast) | D591 lost the contrast | **18/18** mixed entries passed across three inputs, three methods and both orders. |
+| [Reference changes](#d583-binding) | D583 passed 5/11 signed and 8/16 positive cases | **11/11** signed and **16/16** positive. All 80 downhill trials were accepted and all eight uphill trials rejected. |
+| [Shared release](#d585-binding-budget) | One accepted result needed 29.15 times the available stock | **22/22** outcomes. The independent inventory test certified all eight returned roots and confirmed 14 refusals. |
+| [Unequal release counts](#d589-weighted-release) | D589 passed 25/30 signs | **30/30** signs. Of ten positive margins, eight returned roots and two involved a free concentration below binary64 range. Both of those were refused. |
+
+The 108 one-ligand permutations on each backend gave **216/216** correct signs and validity decisions. The separate margin test met its tolerance on **80/80** readings, including 78 nearest values. All results concern the stated inputs and readouts. [Replay commands and revision](docs/CPU_REPLAYS.md#binding-free-pool)
+
 <a id="d597-binding-inverse"></a>
 
 ## D597 loses the response to opposite ligand changes
