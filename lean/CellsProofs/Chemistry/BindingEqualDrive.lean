@@ -153,5 +153,103 @@ theorem decisions :
       _ < ((1/2:ℝ)-2124177127645794494/10^36)^2 * (1/2^123) := by norm_num
       _ ≤ _ := by gcongr
 
+/-- Recompute the lag at a trial free concentration a. These are
+the equilibrium concentrations for a nearby pair of totals. -/
+def trialPX (K a t : ℝ) : ℝ :=
+  let b := 1 / (1 + 2*K*a)
+  let p := K*a / (1 + 2*K*a)
+  share a b p ^ 2 * t / (a*b) / log 10
+
+private theorem trial_share {a K : ℝ} (ha : 0 < a) (hk : 0 < K) :
+    share a (1/(1+2*K*a)) (K*a/(1+2*K*a)) = K/(K+(1+2*K*a)^2) := by
+  unfold share
+  rw [div_eq_div_iff (by positivity) (by positivity)]
+  field_simp
+  ring
+
+private theorem coefficient :
+    554 * 10^32 < exp 80 ∧ exp 80 < 555 * 10^32 := by
+  rw [show exp 80 = exp 1 ^ 80 by simp [← exp_nat_mul]]
+  exact ⟨lt_of_lt_of_le (by norm_num)
+          (pow_le_pow_left₀ (by norm_num) exp_one_gt_d9.le 80),
+    lt_of_le_of_lt (pow_le_pow_left₀ (exp_pos _).le exp_one_lt_d9.le 80) (by norm_num)⟩
+
+/-- Every trial in this band meets the relative ligand-total limit.
+The low end overstates the smaller lag and the high end understates
+the larger lag. Both reverse the exact decision in real arithmetic. -/
+theorem total_tolerance {a : ℝ} (lo : 1/10^18 ≤ a) (hi : a ≤ 5/10^17) :
+    let K := exp 80
+    |a + K*a/(1+2*K*a) - 1/2| < (1/2)/10^13 ∧
+    (a ≤ 14/10^19 → 1/1000 < trialPX K a (1/2^124)) ∧
+    (4/10^17 ≤ a → trialPX K a (1/2^123) < 1/10^7) := by
+  intro K
+  have kl : 554 * 10^32 < K := coefficient.1
+  have kh : K < 555 * 10^32 := coefficient.2
+  have hk : 0 < K := exp_pos _
+  have ha : 0 < a := lt_of_lt_of_le (by norm_num) lo
+  let d := 1+2*K*a
+  have hd : 0 < d := by unfold d; positivity
+  have ka : 10^16 < K*a := by
+    calc
+      _ < ((554:ℝ)*10^32)*(1/10^18) := by norm_num
+      _ ≤ _ := by gcongr
+  have hb : 1/d < 1/10^16 := by
+    rw [div_lt_div_iff₀ hd (by positivity)]
+    unfold d
+    linarith
+  have sum : 1/d + 2*(K*a/d) = 1 := by
+    rw [← mul_div_assoc, ← add_div, ← mul_assoc]
+    exact div_self hd.ne'
+  have j := show 0 < a*(1/d) by positivity
+  have l : 0 < log 10 := log_pos (by norm_num)
+  have term : 0 < K+d^2 := by positivity
+  refine ⟨?_, ?_, ?_⟩
+  · change |a + K*a/d - 1/2| < _
+    have b : 0 < 1/d := by positivity
+    rw [abs_lt]
+    constructor <;> linarith
+  · intro low
+    have size : d^2 < 11/25*K := by
+      calc
+        _ ≤ (1+2*((555:ℝ)*10^32)*(14/10^19))^2 := by unfold d; gcongr
+        _ < 11/25*(554*10^32) := by norm_num
+        _ ≤ _ := by gcongr
+    have f : 25/36 < K/(K+d^2) := by rw [lt_div_iff₀ term]; linarith
+    have flux : a*(1/d) ≤ 1/(2*(554*10^32)) := by
+      rw [← mul_div_assoc, div_le_div_iff₀ hd (by positivity)]
+      have t := mul_le_mul_of_nonneg_right kl.le ha.le
+      unfold d
+      linarith
+    simp only [trialPX, trial_share ha hk]
+    rw [lt_div_iff₀ l, lt_div_iff₀ j]
+    calc
+      _ ≤ (1/1000:ℝ)*(5/2)*(1/(2*(554*10^32))) := by
+        have := log_bounds.2
+        gcongr
+      _ < (25/36)^2*(1/2^124) := by norm_num
+      _ ≤ _ := by gcongr
+  · intro high
+    have size : 299*K < d^2 := by
+      calc
+        _ ≤ (299:ℝ)*(555*10^32) := by gcongr
+        _ < (1+2*(554*10^32)*(4/10^17))^2 := by norm_num
+        _ ≤ _ := by unfold d; gcongr
+    have f : K/(K+d^2) < 1/300 := by
+      rw [div_lt_div_iff₀ term (by norm_num)]
+      linarith only [size]
+    have flux : 1/(3*(555*10^32)) ≤ a*(1/d) := by
+      rw [← mul_div_assoc, div_le_div_iff₀ (by positivity) hd]
+      have t := mul_le_mul_of_nonneg_right kh.le ha.le
+      unfold d
+      linarith
+    simp only [trialPX, trial_share ha hk]
+    rw [div_lt_iff₀ l, div_lt_iff₀ j]
+    calc
+      _ ≤ (1/300:ℝ)^2*(1/2^123) := by gcongr
+      _ < 1/10^7 * 2 * (1/(3*(555*10^32))) := by norm_num
+      _ ≤ _ := by
+        have := log_bounds.1
+        gcongr
+
 end
 end CellsProofs.Chemistry.BindingEqualDrive

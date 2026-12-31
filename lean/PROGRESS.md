@@ -19,6 +19,21 @@ The table gives the free X concentration from the [scalar balance](docs/EXAMPLES
 
 In the last two rows the binary64 sum of X and Y rounds to 1 mM in both cases. The exact excesses have opposite signs, and the true free X concentrations differ by a factor of about 344. At the precision shown, exponentiating the returned log and reading the free concentration from speciation give the same ratios. The engine checks conservation. Its tolerance alone cannot certify free concentrations in this regime.
 
+<a id="binding-equal-drive"></a>
+
+## Two accurate totals can give the wrong lag decision
+
+In a 1 pL voxel with log weights 80, drive **both** ligands at t fmol/s. The [exact equilibrium](docs/EXAMPLES.md#binding-equal-drive) has 2.12418 × 10⁻¹⁸ mM of each free ligand. Lean proves the two decisions at the 0.001 pX limit. It also proves that every trial concentration from 10⁻¹⁸ to 5 × 10⁻¹⁷ mM reproduces both ligand totals within 10⁻¹³ relative error when its bound forms are recomputed.
+
+| t per ligand | Exact equilibrium lag, rounded | Free concentration at a nearby equilibrium | Lag there, proved bound |
+| --- | ---: | --- | --- |
+| 2⁻¹²⁴ | 0.000565709 pX, accept | [1.0, 1.4] × 10⁻¹⁸ mM | Above 0.001 pX, refuse |
+| 2⁻¹²³ | 0.001131419 pX, refuse | [4.0, 5.0] × 10⁻¹⁷ mM | Below 10⁻⁷ pX, accept |
+
+The [D600 free reads](#binding-free-pool) of 1.373 × 10⁻¹⁸ mM in NumPy and 4.167 × 10⁻¹⁷ mM in compiled CPU JAX fall in those two intervals. The last column describes exact arithmetic at the trial concentrations. The D600 lag solve failed before it could produce those finite values.
+
+The [D600 voxel replay](docs/CPU_REPLAYS.md#binding-equal-drive) matched the maximum lag and decision on **14/28** checks. All 14 ordinary readings passed. At log weight 80, NumPy reported a singular matrix and compiled CPU JAX returned infinite maximum lag. Supplying the reference free logs directly to the lag kernel gave **6/12**, with the same six strong-binding cases still failing. The [opposite-drive readings](#binding-recheck) were unchanged byte for byte.
+
 <a id="competitive-ligand-preference"></a>
 
 ## Which competitor binds more strongly?

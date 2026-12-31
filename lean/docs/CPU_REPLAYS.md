@@ -42,7 +42,7 @@ For an engine in a different clean checkout or frozen snapshot, point `PYTHONPAT
 
 ### Replaying the D600 binding checks
 
-Use the [CPU environment](#environment), engine [D600](https://github.com/Eidosoma/Cells/tree/747b7e3832dc03a47a08859cd6e25f32776fa56d) and [these readers](https://github.com/Eidosoma/Cells/tree/032fab3bd05a23ee9b4eb4a74066cc52b4ccdc2f/lean/checks). Capture the JSON even on exit 1. Each report contains its inputs and individual verdicts. A failed comparison preserves its output for inspection.
+Use the [CPU environment](#environment), engine [D600](https://github.com/Eidosoma/Cells/tree/747b7e3832dc03a47a08859cd6e25f32776fa56d) and [these readers](https://github.com/Eidosoma/Cells/tree/6cdca42204907b1b25bb4d5b4ae3fe8e0d11293d/lean/checks). Capture the JSON even on exit 1. Each report contains its inputs and individual verdicts. A failed comparison preserves its output for inspection.
 
 ```bash
 "$cells_python" -B checks/binding_free_pool.py
@@ -51,6 +51,7 @@ Use the [CPU environment](#environment), engine [D600](https://github.com/Eidoso
 "$cells_python" -B checks/binding_inverse.py
 "$cells_python" -B checks/binding_inverse.py --lag
 "$cells_python" -B checks/binding_voxel_lag.py
+"$cells_python" -B checks/binding_voxel_lag.py --equal
 ```
 
 **Free concentrations.** Use `free_ligands` and `speciation` at the stored binary64 totals. The [reader](../checks/binding_free_pool.py) builds rational bounds for the association coefficients at the supplied log weights. For strong binding use the quadratic bounds when sufficiently narrow. Otherwise use the returned empty binder to get a bracket and apply one [secant refinement](EXAMPLES.md#binding-free-pool). Both endpoint signs must hold independently. The optional bisection count was zero throughout. The reader rejects unresolved intervals.
@@ -60,6 +61,10 @@ A passing case requires relative error at most 10⁻¹³ for every free species,
 **Common response of two release forms.** The [inverse reader](../checks/binding_common_mode.py) prescribes five free-log pairs at 1 pL and 1 mM binder. It sums the ligand entries of `free_log_sensitivity_block` as exact binary rationals. Compare S with the independent positive-term formula at 2⁻⁴⁵ relative tolerance. Test 4/S only for (−40, −41) and (−40, −40) with the [propagated bound](EXAMPLES.md#binding-common-mode). The earlier [inverse and lag protocol](#d597-binding) uses **binding** forms instead. On D600 the inverse entry command exits 0 and both lag commands exit 1.
 
 **Single buffered voxel.** In a 1 pL voxel use ligand totals of 0.5 fmol each, binder total 1 fmol and rates (t, −t, 0) in fmol/s. At log weight 0 take t = 2⁻⁹, and at 80 take t = 2⁻¹²⁶. Compare the maximum absolute natural-log lag divided by ln 10 with the independent equilibrium gain times |t|/ln 10. Require relative error at most 2⁻⁴⁵, exact zero at rest and the correct decision at 0.001 pX. Test 0, t and 2t separately, then both orders of (0, t) and (t, −2t) on the same state. Each pair uses the larger absolute rate. This invokes the voxel check directly without a time integration.
+
+<a id="binding-equal-drive"></a>
+
+**Equal drives.** Add `--equal` to the voxel command for rates (t, t, 0). Use t = 2⁻⁸ at log weight 0 and 2⁻¹²⁴ at 80. The same single and paired multipliers now bracket the budget using the [equal-drive gain](EXAMPLES.md#binding-equal-drive). The single-rate control supplies the reference free logs directly to `lag_first_order` and checks both components. Its result appears under `prescribed_logs` and does not replace a failed voxel reading. On D600 both voxel commands exit 1.
 
 **Earlier controls.** Keep the raw curvature and release reports for the three readers that take a file argument. Set `out` to a new directory path before starting. The curvature command exits 1 on D600 because it requires a strictly positive response in every prescribed direction, including after matrix storage. Run its reader on that saved report.
 

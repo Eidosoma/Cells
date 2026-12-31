@@ -428,6 +428,25 @@ For opposite drives (t, −t), symmetry gives opposite free lags (y, −y), zero
 
 [Lag claim](../claims/binding-lag-conservation.md) · [D597 controls](../PROGRESS.md#d597-binding-lag) · [CPU commands](CPU_REPLAYS.md#d597-binding)
 
+<a id="binding-equal-drive"></a>
+
+#### Can an accurate ligand total give the wrong lag decision?
+
+Yes. In the [same three-form system](#binding-lag), raise both ligand totals at t mM/s while holding the binder total B fixed. Each ligand now competes for the same shrinking pool of empty binder b. Let x be either free concentration, p either bound concentration and J the one-way flux of either binding reaction. At the symmetric state B = b + 2p.
+
+[Differentiate the binding equations](../CellsProofs/Chemistry/BindingEqualDrive.lean#L22) and the three balances. Each bound form gains f t, where f = pb/(xB + pb). Conservation makes the two bound log lags −xy/p and the base log lag 2xy/b when the two free log lags equal y. The [five equations](../CellsProofs/Chemistry/BindingEqualDrive.lean#L59) imply that equality and give
+
+```text
+J (y + 2xy/b + xy/p) = f t
+y = f² t / J.
+```
+
+With 1 mM binder, 0.5 mM of each ligand and unit on-rates, b = 2x, J = 2x² and f = (½ − x)/(1 − x). The [opposite-drive formula](#binding-lag) instead uses p/(x + p). At strong binding this last fraction stays near one even when x and b are inaccurate. Equal drives remain sensitive to their ratio.
+
+At log weight 80, take any trial free concentration a from 10⁻¹⁸ to 5 × 10⁻¹⁷ mM and compute its forms by mass action. With K = exp(80) in mM⁻¹ and d = 1 + 2Ka, the trial values are b = 1/d, p = Ka/d, f = K/(K + d²). The [total-error bound](../CellsProofs/Chemistry/BindingEqualDrive.lean#L180) holds across this entire interval. The [decision table](../PROGRESS.md#binding-equal-drive) compares the exact solution with two subintervals of these nearby states.
+
+[Equal-drive claim](../claims/binding-equal-drive.md) · [CPU commands](CPU_REPLAYS.md#binding-equal-drive)
+
 <a id="binding-pivot"></a>
 
 **Which coordinate should we replace?** With release counts (7, 9, 11), moving the log concentrations along w = (99, 77, 63) changes each release log weight by the same amount per unit step, −693. To retain that shared response, choose a column j of the identity and replace it with w. Call the result B. For a positive definite response H, define D(H) as the determinant divided by the product of the diagonal entries.
