@@ -468,7 +468,8 @@
   "/mnt/workspaces/Cells/o2-quinol-oxidase-measure-20261225/out-v2/measured.json",
   "/mnt/workspaces/Cells/cuda-hooks-stage3-measure-20261225/out-f0bb3b13c/measured.json",
   "/mnt/workspaces/Cells/stage4-trackAB-measure-308ef12f7/out/measured.json",
-  "/mnt/workspaces/Cells/stage4-trackC-measure-7d9df0476/out/measured.json"
+  "/mnt/workspaces/Cells/stage4-trackC-measure-7d9df0476/out/measured.json",
+  "/mnt/workspaces/Cells/lean-fr67-v1-20261231/signed-measure/current/measured.json"
  ],
  "measured_provenance": [
   {
@@ -3992,6 +3993,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/cuda-fused-stage4-c-periodic-contact-20261226",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-26T15:29:10+00:00"
+  },
+  {
+   "git_revision": "a18bfb5e1ba330e02e3ea2a4bfdd737776ddc4ec",
+   "dirty": false,
+   "root": "lean/.lake/tmp/lean-fr67-converge-20261231",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-31T14:08:34+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -6545,6 +6553,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 80
+    }
+   },
+   {
+    "file": "tests/unit/test_tube_network.py",
+    "seconds": 1.37,
+    "exit_code": 0,
+    "counts": {
+     "passed": 10
     }
    },
    {
