@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D602 binding](#d602-binding) · [FR-67 mixed edge](#tube-split) · [D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,29 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+<a id="d602-binding"></a>
+
+### D602 binding and lag
+
+Use [D602](https://github.com/Eidosoma/Cells/tree/8071067f5faf2246cec7756137bc9e4458604e80) with the [CPU environment](#environment) and the current readers. Set `out` to a new run directory. The free and equal-drive commands return 1 on this engine. Keep their JSON for the two controls.
+
+```bash
+mkdir "${out:?choose a new output directory}"
+"$cells_python" -B checks/binding_free_pool.py > "$out/free.json" || test "$?" -eq 1
+"$cells_python" -B checks/binding_free_pool.py --mixtures > "$out/mixtures.json"
+"$cells_python" -B checks/binding_voxel_lag.py --equal > "$out/equal.json" || test "$?" -eq 1
+"$cells_python" -SB checks/binding_residual.py "$out/free.json" "$out/mixtures.json"
+"$cells_python" -B checks/binding_refinement.py "$out/free.json" "$out/mixtures.json" "$out/equal.json"
+```
+
+For the remaining comparisons repeat the [D600 commands](#binding-free-pool) with the D602 engine and a separate new output directory. The opposite-drive lag commands now exit 0. The stored-matrix curvature test still exits 1. See [results by observable](../PROGRESS.md#d602-binding).
+
+**Single-residual test.** The standard-library reader checks both free concentrations for each ligand against a [certificate](EXAMPLES.md#binding-residual). Its exit status tests whether the two methods agree on the classifications. A confirmed miss counts as agreement.
+
+**Correction control.** The candidate takes the supplied empty concentration, binder total, individual totals and log weights. Accumulate the signed excess with `_exact_sum_axis0`. For each Newton proposal outside (0, B], halve the trial. After 16 iterations, require both free readings to meet 10⁻¹³ relative error against the final residual enclosure. The input reports supply neither a target concentration nor a fitted rate to this update.
+
+For the [equal-drive layouts](#binding-equal-drive), evaluate `lag_first_order` at the refined logs. Check the signed pX lag of **each** component and each rate to 2⁻⁴⁵ relative error, exact zero at rest, and the decision from the maximum magnitude. Bound ln 10 by checking exponentials at both endpoints. Separately compare the decisions implied by the original free logs to the saved voxel decisions. The [voxel replay](../PROGRESS.md#d602-binding) remains the end-to-end test.
 
 <a id="binding-free-pool"></a>
 
@@ -826,6 +849,18 @@ For the complete [FR-67 v1 comparison](../PROGRESS.md#fr67-host), the replay blo
 ```
 
 The [signed cases](../PROGRESS.md#fr67-signed) use integer widths 8, 16, 32 and 64, each with the four combinations of mixed and layered nodes. Check the signed face amounts, volumes, port totals and each pool separately. The [concentration stress test](../PROGRESS.md#fr67-conditioning) deliberately includes an override of the normal withdrawal cap. Its two misses give exit 1 on v1. For each admitted row, `packet_balance` compares with the exactly summed rounded packets, while `uniform` checks the concentration against the passive reference.
+
+<a id="tube-split"></a>
+
+#### Concentration on both sides of a mixed edge
+
+```bash
+"$cells_python" -B checks/tube_network.py split
+```
+
+On [D602](../PROGRESS.md#fr67-split) this comparison exits 1. Use two mixed 1 pL chambers at 1, 1.5 or 2.5 µM. Over one second transfer enough liquid to leave 1/8 pL or n × 2⁻⁵³ pL for n = 8, 4, 3, 2 or 1. Reverse the edge flow for a second set of cases. Set the cap to 1. Compare both readouts to their own amount/volume quotient and both quotients to the initial concentration within 2 × 10⁻¹³ relative or 2 × 10⁻¹⁴ µM absolute error.
+
+`matches_faces` separately checks both settled amounts against the signed binary64 face transfers. The controls compare one rounded product with a [paired correction](EXAMPLES.md#tube-split). The latter uses fused multiply-add for each product remainder, verifies the expansion with exact rationals and rounds the two balances only after settlement.
 
 <a id="tube-bench"></a>
 

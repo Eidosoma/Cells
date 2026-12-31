@@ -44,6 +44,12 @@ The fitted decay rate is high and the fitted time constant is low. These bounds 
 
 For initial volume v, a gross withdrawal up to fraction f and a nonnegative credit leave at least (1 − f)v in exact arithmetic. Let ε bound the amount error in amol, δ the volume error in pL and ρ the final rounding in µM. If δ < (1 − f)v, [the error in the readout](../CellsProofs/Tissue/TubeTransport.lean#L420) is at most ρ + (ε + |c|δ)/((1 − f)v − δ). This bound needs supplied error limits. It gives no guarantee at f = 1.
 
+<a id="tube-split"></a>
+
+**Can the face ledger balance while a mixed concentration changes?** Start both chambers at c µM. Move q pL and p amol from volume v to volume w. The [exact errors](../CellsProofs/Tissue/TubeTransport.lean) are (cq − p)/(v − q) at the donor and −(cq − p)/(w + q) at the receiver. The amount p cancels in the sum for every p, while uniformity requires p = cq. Rounding the endpoints can even change the sign of the smaller error.
+
+For a near-unit withdrawal q = 1 − n × 2⁻⁵³, the exact core share 3q/4 fits the binary64 grid on [½,1) only when n is divisible by four. For each share s, let u be the rounded volume and x the rounded amount. The identity x + (cu − x) + c(sq − u) = csq separates the two missing terms. The [control](../PROGRESS.md#fr67-split) debits and credits the same expanded amount before rounding. It does not alter the withdrawal cap.
+
 <a id="tube-area-bounds"></a>
 
 **Does a forward center imply a forward core?** The two [half-area bands](../claims/tube-layer-carriage.md) meet at s = ½ in enclosed area s = (r/R)². A band mean is twice the integral of axial velocity over that half of s. One velocity at the center cannot determine that integral.
@@ -396,6 +402,22 @@ For very strong binding, set z = Σ Tᵢ/Kᵢ and bound every 1/Kᵢ between d a
 In the same mixture the bound-to-free ratio is Kᵢ b, so two such ratios divide to Kᵢ/Kⱼ. The [NMR measurements](../PROGRESS.md#competitive-ligand-preference) test which ligand binds more strongly. That ratio cancels the very quantity b whose accuracy matters near saturation.
 
 [Free concentration claim](../claims/binding-free-pool.md) · [CPU commands](CPU_REPLAYS.md#binding-free-pool)
+
+<a id="binding-residual"></a>
+
+#### How can one trial certify the free concentrations?
+
+At a positive trial t for the [empty binder](#binding-free-pool), compute the following dimensionless score.
+
+```text
+D(t) = 1 + Σ Kᵢ xᵢ(t)/(1 + Kᵢ t)
+s = (F(t) − t)/(t D(t))
+(b − t)/b ≤ s ≤ (b − t)/t.
+```
+
+The [slope bounds](../CellsProofs/Chemistry/BindingResidual.lean) hold on either side of the root. They give a lower bound t(1+s) and, for s < 1, an upper bound t/(1−s). Intersect with [0,B]. The untrimmed interval has width t s²/(1−s). The [reader](../checks/binding_residual.py) uses outward bounds on each exponential and each quotient, then bounds the free concentrations by monotonicity.
+
+The lower expression n = t(1+s) is also a Newton step. In exact arithmetic 0 ≤ (b−n)/b ≤ ((b−t)/b)². Starting below b gives a positive step toward b. A large trial can give a nonpositive proposal, and the proof does not guarantee any fixed number of floating-point steps. The [CPU control](../PROGRESS.md#d602-binding-controls) checks the final readings independently.
 
 <a id="binding-inverse"></a>
 

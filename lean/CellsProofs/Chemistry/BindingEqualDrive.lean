@@ -251,5 +251,41 @@ theorem total_tolerance {a : ℝ} (lo : 1/10^18 ≤ a) (hi : a ≤ 5/10^17) :
         have := log_bounds.1
         gcongr
 
+/-- Evaluate the response with independent endpoints for the association
+coefficient, free concentration, share denominator and base-ten conversion.
+All numerical concentrations use mM and the on-rate is one. -/
+def gainPX (k a d t c : ℝ) : ℝ := (k/d)^2 * (1/a + 2*k) * t / c
+
+theorem trial_value {K a : ℝ} (hk : 0 < K) (ha : 0 < a) (t : ℝ) :
+    trialPX K a t = gainPX K a (K + (1+2*K*a)^2) t (log 10) := by
+  simp only [trialPX, trial_share ha hk, gainPX]
+  congr 1
+  field_simp
+  ring
+
+/-- The same formula applies at the exact root of the stated totals. -/
+theorem trial_at_root {K : ℝ} (hk : 0 < K) (t : ℝ) :
+    trialPX K (free K) t = pX (free K) t := by
+  obtain ⟨_, _, _, hp, hb⟩ := balance hk
+  simp only [trialPX, hp, hb]
+  exact at_balance hk t
+
+/-- At fixed K a larger free trial lowers the predicted lag. Varying K
+needs independent bounds on the numerator and denominator of the share. -/
+theorem trial_bounds {k K m a x z t c d : ℝ}
+    (hk : 0 < k) (kl : k ≤ K) (kh : K ≤ m)
+    (ha : 0 < a) (xl : a ≤ x) (xh : x ≤ z) (ht : 0 ≤ t)
+    (hc : 0 < c) (cl : c ≤ log 10) (ch : log 10 ≤ d) :
+    gainPX k z (m + (1+2*m*z)^2) t d ≤ trialPX K x t ∧
+    trialPX K x t ≤ gainPX m a (k + (1+2*k*a)^2) t c := by
+  have hk' := hk.trans_le kl
+  have hm := hk'.trans_le kh
+  have hx := ha.trans_le xl
+  have hz := hx.trans_le xh
+  have hl := hc.trans_le cl
+  rw [trial_value hk' hx]
+  unfold gainPX
+  constructor <;> gcongr
+
 end
 end CellsProofs.Chemistry.BindingEqualDrive

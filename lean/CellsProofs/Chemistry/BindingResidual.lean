@@ -192,5 +192,32 @@ theorem at_equilibrium [DecidableEq L] (a : Option L → ℝ) (hB : 0 < B)
   rw [spec]
   exact component hT hk kl kh (le_max_left _ _) box j
 
+/-- A Newton step on the empty-binder balance gives a lower bound.
+The error as a fraction of the true pool is at most the square of the
+original relative error. A poor initial trial can give a negative bound. -/
+theorem step_error (hT : ∀ j, 0 < T j) (hK : ∀ j, 0 ≤ K j) (ht : 0 < t)
+    (hb : 0 < b) (root : available B T K b = b) :
+    let n := t * (1 + score B T K t)
+    0 ≤ (b - n) / b ∧ (b - n) / b ≤ ((b - t) / b)^2 := by
+  obtain ⟨low, high⟩ := signed hT hK ht hb root
+  dsimp only
+  constructor
+  · apply div_nonneg _ hb.le
+    linarith only [(le_div_iff₀ ht).mp high]
+  · rw [div_pow, sq b, ← div_div, div_le_div_iff_of_pos_right hb, le_div_iff₀ hb]
+    have hl := (div_le_iff₀ hb).mp low
+    linear_combination t * hl
+
+/-- Starting below the root is sufficient for a safe update. The lower
+endpoint of an outward score bracket also works when it is nonnegative. -/
+theorem safe_lower (hT : ∀ j, 0 < T j) (hK : ∀ j, 0 ≤ K j) (ht : 0 < t)
+    (hb : 0 < b) (root : available B T K b = b)
+    (hs : 0 ≤ l) (hl : l ≤ score B T K t) :
+    t ≤ t * (1 + l) ∧ t * (1 + l) ≤ b := by
+  have upper := hl.trans (signed hT hK ht hb root).2
+  constructor
+  · linarith only [mul_nonneg ht.le hs]
+  · linarith only [(le_div_iff₀ ht).mp upper]
+
 end
 end CellsProofs.Chemistry.BindingResidual

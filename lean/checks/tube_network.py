@@ -1690,6 +1690,77 @@ def conditioning():
         )
 
 
+def split_packets():
+    """One internal edge. Compare both ends before taking the ratio.
+
+    Reusing the actual two face values tests consistency. The physical
+    reference uses exact c*q and exact end volumes. Controls retain the
+    product tails on both sides, or round one unsplit product instead.
+    """
+    from cells.models.tube_network import Edge, Network
+    from cells.models.tube_transport import Pool, carry
+
+    net = Network(2, (Edge(0, 1, 1.0),))
+    pools = (Pool(0, "mixed", "X"), Pool(1, "mixed", "X"))
+    for sign, c, ticks in product((1, -1), (1.0, 1.5, 2.5), (2**50, 8, 4, 3, 2, 1)):
+        left = Fraction(ticks, 2**53)
+        q = float(1 - left)
+        donor, receiver = pools[::sign]
+        out = carry(
+            net,
+            1.0,
+            volume=(1.0, 1.0),
+            layered=(False, False),
+            species=("X",),
+            amount=dict.fromkeys(pools, c),
+            discharge=(sign * q,),
+            source=(0.0, 0.0),
+            cap=1.0,
+        )
+        exact = Fraction(c) * (1 - left)
+        tails = []
+        faces = []
+        for layer, share in (("core", 0.75), ("rim", 0.25)):
+            faces.append(sign * out.faces[0, layer, "X"])
+            volume = share * q
+            # In this grid the product of the small volume tail and c
+            # is representable. Check each expansion with exact rationals.
+            high = volume * c
+            tail = math.fma(share, q, -volume) * c
+            parts = (high, math.fma(volume, c, -high), tail)
+            if sum(map(Fraction, parts)) != Fraction(share) * exact:
+                raise ArithmeticError("inexact packet expansion")
+            tails.extend(parts)
+        sent = sum(map(Fraction, faces))
+        targets = [float(Fraction(c) + side * exact) for side in (-1, 1)]
+        paired = [math.fsum([c, *(side * p for p in tails)]) for side in (-1, 1)]
+        actual = [out.amount[p] for p in (donor, receiver)]
+        volumes = [out.volume[p.node] for p in (donor, receiver)]
+        if paired != targets or volumes != [float(left), float(2 - left)]:
+            raise ArithmeticError("unexpected paired settlement or volume")
+        reported = [out.concentration[p] for p in (donor, receiver)]
+        ratios = [a / v for a, v in zip(actual, volumes, strict=True)]
+        control = [a / v for a, v in zip(paired, volumes, strict=True)]
+        uniform = all(math.isclose(x, c, rel_tol=2e-13, abs_tol=2e-14) for x in ratios)
+        if not all(math.isclose(x, c, rel_tol=2e-13, abs_tol=2e-14) for x in control):
+            raise ArithmeticError("paired control failed")
+        yield dict(
+            case=f"direction={sign} c={c} remaining={ticks}*2^-53",
+            volume_pL=volumes,
+            nominal_uM=c,
+            donor_uM=out.concentration[donor],
+            receiver_uM=out.concentration[receiver],
+            amount_amol=actual,
+            reference_amol=targets,
+            packet_residual_amol=str(exact - sent),
+            matches_faces=actual == [float(Fraction(c) + side * sent) for side in (-1, 1)],
+            single_product_uM=math.fsum((c, -q * c)) / float(left),
+            paired_uM=control,
+            readout_matches_amount=reported == ratios,
+            passed=uniform and reported == ratios,
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cases = {
@@ -1712,6 +1783,7 @@ def main():
         "paired": paired,
         "signed": signed_inputs,
         "conditioning": conditioning,
+        "split": split_packets,
     }
     parser.add_argument("section", choices=(*cases, "bench"))
     section = parser.parse_args().section

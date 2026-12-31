@@ -448,4 +448,51 @@ theorem near_dry {t : ℝ} (ht : 0 < t) (small : 5*t ≤ 1) :
   · field_simp
     ring
 
+/-- Take the unit to be one binary64 tick in [1/2,1). For a withdrawal
+of 1 - n ticks and a 3:1 split, the exact core share (when in this binade)
+fits that grid exactly when 4 divides n. The rim fits a finer grid. -/
+theorem core_ticks (n : ℤ) :
+    (∃ k : ℤ, 4*k = 3*(2^53 - n)) ↔ 4 ∣ n := by
+  constructor
+  · rintro ⟨k, hk⟩
+    omega
+  · rintro ⟨k, rfl⟩
+    exact ⟨3*(2^51 - k), by ring⟩
+
+/-- A mixed donor loses a volume q, and both chambers start at c.
+Using the same amount p at both ends conserves mass exactly, but the
+donor and receiver concentration errors have opposite signs and different
+denominators. In particular, uniformity requires p = c*q. -/
+theorem mixed_split {v w q : ℝ} (hv : 0 < v - q) (hw : 0 < w + q) (c p : ℝ) :
+    (c*v - p) + (c*w + p) = c*(v+w) ∧
+    (c*v - p)/(v-q) - c = (c*q - p)/(v-q) ∧
+    (c*w + p)/(w+q) - c = -(c*q - p)/(w+q) ∧
+    ((c*v - p)/(v-q) = c ↔ p = c*q) := by
+  refine ⟨by ring, ?_, ?_, ?_⟩
+  · field_simp
+    ring
+  · field_simp
+    ring
+  · rw [div_eq_iff hv.ne']
+    constructor <;> intro h <;> linarith
+
+/-- Recover the intended amount across two layers from the rounded
+volumes u, v and rounded amounts x, y. Carry both product residuals
+and the omitted volume at concentration c. No floating point exactness
+assumption is implicit in this real identity. -/
+theorem split_correction (q c u v x y : ℝ) :
+    x + y + (c*u - x) + (c*v - y) + c*(3*q/4 - u) + c*(q/4 - v) = c*q := by
+  ring
+
+/-- At c = 3/2, q = 1 - 2⁻⁵³, even a single product rounded to
+3/2 - 2⁻⁵² leaves 2 µM instead of 1.5. Retaining its low part at
+both ends gives uniform concentrations in exact arithmetic. -/
+theorem single_product_drain :
+    let q : ℝ := 1 - 1/2^53
+    let p : ℝ := 3/2 - 1/2^52
+    let r := 3/2*q - p
+    (3/2 - p)/(1-q) = 2 ∧ r = 1/2^54 ∧
+    (3/2 - (p+r))/(1-q) = 3/2 ∧ (3/2 + (p+r))/(1+q) = 3/2 := by
+  norm_num
+
 end CellsProofs.Tissue.TubeTransport

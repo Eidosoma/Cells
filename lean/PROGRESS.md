@@ -2,6 +2,41 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d602-binding"></a>
+
+## D602 restores the lag for opposite drives
+
+[Engine 8071067f5](https://github.com/Eidosoma/Cells/tree/8071067f5faf2246cec7756137bc9e4458604e80) · [CPU commands](docs/CPU_REPLAYS.md#d602-binding) · [D600 comparison](#binding-recheck)
+
+With 0.5 fmol of each ligand and 1 fmol of binder in 1 pL, the [opposite-drive calculation](claims/binding-lag-conservation.md) passed **12/12** direct checks and **28/28** voxel checks. Both counts include zero drive. Equal drives still expose an error in the free concentrations.
+
+| D602 test on NumPy and compiled CPU JAX | Result |
+| --- | --- |
+| [Free concentrations](claims/binding-free-pool.md) within 10⁻¹³ relative error | **10/18** synthetic cases. All 18 had relative errors below 3.45 × 10⁻¹⁵ in the reconstructed totals. |
+| [Equal drives](claims/binding-equal-drive.md), original voxel | **16/28** matched both maximum lag and decision, **22/28** matched the decision alone. |
+| Same direction, reference free logs supplied directly | **12/12** single rates, up from 6/12 on D600. |
+| [Inverse at prescribed logs](claims/binding-inverse-resolution.md) | **4/4** stored matrices. At log weight 80, multiplying their rounded entries still loses the opposite response. |
+| [Release forms](claims/binding-common-mode.md) | **10/10** inverse sums. The [stored derivative matrix](claims/binding-ligand-response.md) gives a positive response in **15/21** projections. |
+
+At log weight 80 the lag budget is 0.001 pX. The table shows one rate from each backend. Each wrong decision occurs once alone and twice in ordered rate pairs. Six more cases missed the magnitude tolerance of 2⁻⁴⁵ without changing the decision.
+
+| Backend | Rate per ligand (fmol/s) | Equilibrium lag (pX) | Voxel lag (pX) | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| NumPy | 2⁻¹²⁴ | 0.000565709 | 0.001125893 | False refusal |
+| Compiled CPU JAX | 2⁻¹²³ | 0.001131419 | 3.0392 × 10⁻⁸ | False acceptance |
+
+<a id="d602-binding-controls"></a>
+
+### How much of the discrepancy comes from the free concentrations?
+
+A [single signed residual](docs/EXAMPLES.md#binding-residual) bounded the error of **116 readings** without another solve. There were nine synthetic mixtures and five mixtures from [two competition studies](#competitive-ligand-preference) per backend. Each ligand contributes two readings, the exponential of its log and its exported concentration. **84** met 10⁻¹³ and **32** missed it, with no ambiguous intervals. All agreed with the earlier independent concentration bounds. The numerical mixture check does not add any experimental replicates.
+
+Putting the separately read free logs into the exact equal-drive expression predicted **28/28** recorded decisions, including all six errors. These logs came from a separate equilibrium call. This comparison assesses decisions only.
+
+A [diagnostic correction](checks/binding_refinement.py) started at the returned empty binder, kept the signed difference between binder and summed ligand inventories, and took 16 scalar updates. All **116/116** refined readings met the concentration tolerance. At those logs the existing lag kernel passed **28/28** direct single and paired layouts, including both signed components. This is a restricted one-site control. The original engine verdicts above stand.
+
+The [other binding checks](#binding-recheck) reproduced the D600 outcomes, including 216/216 permutation checks, 80/80 margin readings and the 22 shared-release cases (eight certified roots and 14 correct refusals).
+
 <a id="fr67-host"></a>
 
 ## FR-67 v1 on the CPU
@@ -78,6 +113,16 @@ Start with 1 amol in 1 pL, withdraw liquid for one second, and leave 2⁻ᵏ pL.
 
 The [stress test](checks/tube_network.py#L1641) passes **14/16** decisions. All six expected refusals and all ten accepted packet balances match. Eight of the ten accepted concentrations meet the existing tolerance (relative 2 × 10⁻¹³, absolute 2 × 10⁻¹⁴ µM). The two misses at cap 1 remain in the [layer claim](claims/tube-layer-carriage.md#numerical-comparison). The default cap rejects both inputs. [Lean bounds the amplification](docs/EXAMPLES.md#tube-reserve-error) given separate amount, volume and final rounding errors.
 
+<a id="fr67-split"></a>
+
+### FR-67 concentration after an internal transfer
+
+The [D602 split test](docs/CPU_REPLAYS.md#tube-split) sends liquid between two initially identical, mixed 1 pL chambers. Both directions and all 36 pairs of final amounts agree with the recorded face packets. Only **14/36** runs preserve the starting concentration in both chambers. Each readout also matches its own stored amount divided by the current volume. The error arises earlier in the transfer.
+
+With 2⁻⁵³ pL left in the donor and 1.5 µM initially, the engine reports **2.5 µM** there. Rounding a single unsplit product gives **2 µM** and preserves the donor concentration in only 22/36 runs. Both mechanisms matter because the ¾ and ¼ volume shares and the solute products can each lose a remainder.
+
+Accounting for [both remainders](docs/EXAMPLES.md#tube-split) on both sides before rounding the final amounts restores **36/36** within tolerance. Both concentrations are exact in 30 of those cases. The same transfer cancels before rounding. The two rounded endpoint amounts need not sum exactly to the initial inventory. This control uses a cap of 1 and tests no reaction or wall motion. The default cap of 0.90 excludes all near-empty cases in this series.
+
 <details>
 <summary>Replay the 1,014 host cases from lean/</summary>
 
@@ -99,6 +144,76 @@ Use the [CPU environment](docs/CPU_REPLAYS.md#environment) with the two FR-67 mo
 </details>
 
 The [signed and near-dry commands](docs/CPU_REPLAYS.md#tube-limits) are separate so the concentration failure stays visible.
+
+<a id="binding-free-pool"></a>
+
+## Accurate ligand totals can hide large errors in free concentration
+
+[D600 on CPU](docs/CPU_REPLAYS.md#binding-free-pool) accepted all 18 synthetic cases. At the returned free logs, recomputing the ligand totals gave relative errors below 3.45 × 10⁻¹⁵ for every case. Applying a separate relative limit of 10⁻¹³ to **each free concentration** gave **10/18**. The five ordinary mixtures passed on NumPy and compiled CPU JAX x64. Four strong-binding mixtures missed on both.
+
+The table gives the free X concentration from the [scalar balance](docs/EXAMPLES.md#binding-free-pool) and the reported value divided by that reference. All four mixtures have 1 mM binder, with at most one X or one Y bound.
+
+| X and Y totals (mM) | Log weights at 1 mM | Free X (mM) | NumPy / reference | JAX / reference |
+| --- | --- | ---: | ---: | ---: |
+| ½, ½ | 80, 80 | 2.12418 × 10⁻¹⁸ | 0.6463 | 19.6186 |
+| ¼, ¾ | 79, 80 | 2.41464 × 10⁻¹⁸ | 12.5646 | 0.02805 |
+| ½ − 2⁻⁵⁴, ½ | 80, 80 | 1.61625 × 10⁻¹⁹ | 2.8329 | 1.0851 |
+| ½ + 2⁻⁵³, ½ | 80, 80 | 5.55923 × 10⁻¹⁷ | 1.1269 | 1.0973 |
+
+In the last two rows the binary64 sum of X and Y rounds to 1 mM in both cases. The exact excesses have opposite signs, and the true free X concentrations differ by a factor of about 344. At the precision shown, exponentiating the returned log and reading the free concentration from speciation give the same ratios. The engine checks conservation. Its tolerance alone cannot certify free concentrations in this regime.
+
+<a id="binding-equal-drive"></a>
+
+## Two accurate totals can give the wrong lag decision
+
+In a 1 pL voxel with log weights 80, drive **both** ligands at t fmol/s. The [exact equilibrium](docs/EXAMPLES.md#binding-equal-drive) has 2.12418 × 10⁻¹⁸ mM of each free ligand. Lean proves the two decisions at the 0.001 pX limit. It also proves that every trial concentration from 10⁻¹⁸ to 5 × 10⁻¹⁷ mM reproduces both ligand totals within 10⁻¹³ relative error when its bound forms are recomputed.
+
+| t per ligand | Exact equilibrium lag, rounded | Free concentration at a nearby equilibrium | Lag there, proved bound |
+| --- | ---: | --- | --- |
+| 2⁻¹²⁴ | 0.000565709 pX, accept | [1.0, 1.4] × 10⁻¹⁸ mM | Above 0.001 pX, refuse |
+| 2⁻¹²³ | 0.001131419 pX, refuse | [4.0, 5.0] × 10⁻¹⁷ mM | Below 10⁻⁷ pX, accept |
+
+The [D600 free reads](#binding-free-pool) of 1.373 × 10⁻¹⁸ mM in NumPy and 4.167 × 10⁻¹⁷ mM in compiled CPU JAX fall in those two intervals. The last column describes exact arithmetic at the trial concentrations. The D600 lag solve failed before it could produce those finite values.
+
+The [D600 voxel replay](docs/CPU_REPLAYS.md#binding-equal-drive) matched the maximum lag and decision on **14/28** checks. All 14 ordinary readings passed. At log weight 80, NumPy reported a singular matrix and compiled CPU JAX returned infinite maximum lag. Supplying the reference free logs directly to the lag kernel gave **6/12**, with the same six strong-binding cases still failing. The [opposite-drive readings](#binding-recheck) were unchanged byte for byte.
+
+<a id="competitive-ligand-preference"></a>
+
+## Which competitor binds more strongly?
+
+For each study, Cells used affinities from a separate assay. Dividing the two simulated bound-to-free ratios gave the same preference as the competition spectrum in each study. The [paired comparison](WET_LAB_EVIDENCE.md#pair-competitive-ligand-preference) scores only this ordering.
+
+| System | Inputs for Cells | NMR ratio | Cells |
+| --- | --- | ---: | ---: |
+| [CB7 with PXD and HMD](https://doi.org/10.1039/D1OB01304A), Fig. 4 | Table 1 fluorescence in water | 17.7 ± 1.4 | 16.39 |
+| [Host 4 with guests 7 and 9](https://www.rsc.org/suppdata/d3/sc/d3sc01027a/d3sc01027a1.pdf#page=77), Fig. S108 b–e | Table S2 calorimetry in chloroform | 6.3 ± 0.7 | 5.93 |
+
+The first spread is the SD of six peak combinations in one spectrum. The second accompanies one titration with four two-guest mixtures. Its caption leaves the statistic unspecified. The [input file](checks/data/competitive_binding.json) records the assay conditions and units. The free-concentration check passed on the five compositions on both backends. That numerical check compares the engine with the scalar balance. The experimental selectivity cancels the empty binder and gives no independent test of the absolute free pools.
+
+<a id="binding-common-mode"></a>
+
+## The inverse retains a weak response that the stored matrix loses
+
+This comparison uses two **release** forms at prescribed free logs. For [seven prescribed cases](docs/CPU_REPLAYS.md#binding-free-pool), the three methods gave **21/21** positive responses when evaluated from form probabilities before matrix storage. Summing the stored entries with exact arithmetic gave **15/21** positive responses, although all 21 matrices met the entry tolerance. NumPy, compiled CPU JAX and the residual Jacobian each gave zero at (−40, −41) and (−40, −40) for unit releases and 1 mM binder. The true responses are 6.954 × 10⁻¹⁸ and 1.062 × 10⁻¹⁷ mM. This [matrix discrepancy](claims/binding-ligand-response.md) stays open.
+
+The engine also computes an inverse block separately. At 1 pL the [sum S of its ligand entries](claims/binding-common-mode.md) agreed with an independent inverse sum within 1.09 × 10⁻¹⁵ relative error in **10/10** readings. At the four weak readings 4/S recovered the common response to within 4.5 × 10⁻¹⁶ relative error. At (−2, −3) it was 2.34% low, as expected from the [row-sum difference](docs/EXAMPLES.md#binding-common-mode). Only the four weak readings test 4/S as a substitute.
+
+<a id="binding-recheck"></a>
+
+## What changed after the D599 binding repairs?
+
+| Check | Earlier record | D600 CPU result |
+| --- | --- | --- |
+| [Stored inverse entries](#d597-binding-inverse) at prescribed logs | D597 passed 2/4 | **4/4**. At log weight 80 the entries now round to the same number. The stored action gives (0, 0). The exact action is (2, −2) per fmol. |
+| [Lag at accepted logs](#d597-binding-lag) | D597 passed 6/12 | **6/12**. Strong binding still gives a singular solve in NumPy and nonfinite lag in compiled CPU JAX. |
+| One buffered voxel at 0.001 pX | Same binding inputs at smaller drives | **6/12** single-rate and **8/16** paired readings matched both maximum lag and decision. All strong-binding readings failed. |
+| [All 65 forms present](#d591-binding-ladder) | D591 refused one input | **3/3** totals reached the reference root in both kernels and the tissue read. |
+| [Adjacent log inputs](#d591-binding-contrast) | D591 lost the contrast | **18/18** mixed entries passed across three inputs, three methods and both orders. |
+| [Reference changes](#d583-binding) | D583 passed 5/11 signed and 8/16 positive cases | **11/11** signed and **16/16** positive. All 80 downhill trials were accepted and all eight uphill trials rejected. |
+| [Shared release](#d585-binding-budget) | One accepted result needed 29.15 times the available stock | **22/22** outcomes. The independent inventory test certified all eight returned roots and confirmed 14 refusals. |
+| [Unequal release counts](#d589-weighted-release) | D589 passed 25/30 signs | **30/30** signs. Of ten positive margins, eight returned roots and two involved a free concentration below binary64 range. Both of those were refused. |
+
+The 108 one-ligand permutations on each backend gave **216/216** correct signs and validity decisions. The separate margin test met its tolerance on **80/80** readings, including 78 nearest values. All results concern the stated inputs and readouts. [Replay commands and revision](docs/CPU_REPLAYS.md#binding-free-pool)
 
 <a id="d597-binding-inverse"></a>
 
