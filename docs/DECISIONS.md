@@ -4406,6 +4406,21 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification & readiness (`/mnt/workspaces/Cells/lean-binding-inverse-20261230/qualification`):**
   - Re-verified exact-tip `lean-ready.sh` against D599 `origin/main` (`fa580cb47`): **`GO`** (`gate done = 0` on `89e787aac80a`, `275/275` selected files — `268` ran, `7` reused, `0` changed outcomes — on physical cores `8–11` under the Lane B lock in `2239 s` (`prelock` `214 s` + `tiers` `2025 s`), `ruff` `0` issues, `jax_cache_entries: 0`, empty patch, clean trial merge, `13` `lean/`-only files, all cited commits valid, privacy scan `0/0/0/0` across `3` commits and messages).
 
+## D601: Rapid-binding conservation-row-reduced lag Gram solve (`ea540baee` → `70bb54ba2`) and facilitated Newton reverse-mode step-cap AD hardening (`3f999e030` → `092f9e437`) landed
+
+2026-12-31.
+
+- **Head 1 — Rapid-binding `lag_first_order` conservation row reduction & congruent shift (`rapid-binding-d600-lag-gram-20261231`, `ea540baee` → `70bb54ba2`, `2` files, `+0` pytest IDs):**
+  - Adds `_spd_ill` and concentration-ordered conservation row reduction (`_reduce_conservation`) prior to weighting by `conc` in `src/cells/laws/reactions/rapid_binding.py` (gated on `ill_g`, `0-ULP` ordinary parity, `jax.lax.cond` with `gram_safe` on JAX) plus cancellation-free anchor-centered binder form shift `(dc_z - dmean_z) @ dz` inside `congruent_du`, generalized to arbitrary multi-ligand, multi-binder, and non-unit/coprime stoichiometry networks, with regression tests in `tests/unit/test_rapid_binding_kernel.py`.
+  - Closes Lean D600's #1 priority: `lean/checks/binding_inverse.py` (`4/4` PASS) and `--lag` (`12/12` PASS on NumPy & CPU JAX), plus `continuum_grid.buffered_voxel_lag_check` (`log_weight = 80`, `t ∈ {0, 2⁻¹²⁶, 2⁻¹²⁵}` exact on NumPy & compiled CPU JAX — also independently replayed `12/12` + `12/12` PASS by Lean).
+  - Independent adversarial audit: `APPROVE` (`0` blockers; threshold sweep `s = 10..120`, coprime/multi-binder networks, rank-deficient/bad-lane mixed batches, `jax.vmap` & `jacfwd`/`jacrev` `<= 5e-16` rel diff, `0-ULP` parity on `S1`–`S7` & `5/5` `stage_read`, identical `bodies_world` `stage_read` jaxpr `5877 eqns / 2 conds`, cold single-core `test_rapid_binding_kernel.py` `91 passed` in `151.45 s`).
+- **Head 2 — Facilitated Newton reverse-mode step-cap AD hardening (`continuum-grid-d600-facilitated-ad-20261231`, `3f999e030` → `092f9e437`, `2` files, `+0` pytest IDs):**
+  - Replaces `cap = xp.minimum(1.0, FACILITATED_STEP_CAP / xp.maximum(du_max, 1e-300))` with `cap = FACILITATED_STEP_CAP / xp.maximum(du_max, FACILITATED_STEP_CAP)` at all 4 facilitated Newton loops in `src/cells/numerics/continuum_grid.py` (`L4670`, `L4919`, `L8423`, `L8704`), with non-tautological regression tests in `tests/unit/test_field_solver_composite.py`.
+  - Independent adversarial audit: `APPROVE` (`0` blockers; eliminates all `20–24` `+inf` VJP tape residuals per solver across `48/48` solver × regime cases with `0` infs / `0` NaNs, `jacrev == jacfwd <= 1.15e-15`, `8/8` second-order `jacfwd(jacrev)` finite `<= 3.32e-16`, `0/48` `0-ULP` forward parity diffs across uncapped and capped regimes, cold single-core `test_field_solver_composite.py` `34 passed` in `71.07 s`, `lean/checks/field_depletion.py` byte-identical).
+- **Landing gate (`/mnt/workspaces/Cells/stack-d601-lag-gram-facil-ad-20261231/out`):**
+  - Lane A 2-head stack (`done = 0`, `GATE_JAX_CACHE=shared`): `prelock` `9/9` (`358 s`, `12583 == 12583` `+0` IDs), `crossrev` `11/11` sets identical (`156 s`), `tiers 1+2` `537/537` (`528` ran + `9` reused, `0` changed, `1347 s`), `G1` `113/113` worlds equal (`0` problems, `169 s`), privacy scan `0/0/0/0`.
+
+
 
 
 
