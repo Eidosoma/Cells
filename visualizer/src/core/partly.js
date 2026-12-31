@@ -193,14 +193,12 @@ void main() {
 
 /** So many of the shade's own pixels round a changed one are changed too: it is smoothed over six, read between two and put to whole ones. */
 const SMOOTHED = 6 + 1 + 1;
-/** How long the look's own shimmer (core/materials.js) may stand between two whole pictures, in milliseconds, where the view does not say (`Stage.shimmerStands`): at nought every picture is whole. */
-export const EVERY = 100;
 
 export class Partly {
   constructor(stage) {
     this.stage = stage;
     this.kept = Boolean(stage.renderer.getContext().getContextAttributes?.()?.preserveDrawingBuffer);
-    this.every = null; // the same, where a check sets it by hand
+    this.every = null; // how long the look's own shimmer (core/materials.js) may stand between two whole pictures, in milliseconds, where a check sets it by hand; else the view says (`Stage.shimmerStands`), and where that does not every picture is whole
     this.places = new Places();
     this.picture = []; // what the page knows of the picture on the canvas: the eye, its window and its light
     this.things = new Float64Array(8192); // and what stood in it
@@ -215,7 +213,7 @@ export class Partly {
   /** Whether the next picture may be drawn partly, as far as that can be said before anything of it is made. `animating`: it comes because something moves. */
   may(animating) {
     const { needsRender, cover, warming, finish, numbers, decoration } = this.stage;
-    this.why = !this.kept ? "the canvas lets go of its picture" : needsRender || !animating ? "it was asked for" : cover || warming ? "one picture gives way to another" : finish?.bloom.strength > 0 || finish?.contact.shared ? "its passes" : !this.noted ? "the last one is not known" : numbers.drift.value > 0 ? "the drift" : numbers.shimmer.value > 0 && 1000 * (decoration.time - this.time) >= (this.every ?? this.stage.shimmerStands?.() ?? EVERY) ? "the shimmer" : null;
+    this.why = !this.kept ? "the canvas lets go of its picture" : needsRender || !animating ? "it was asked for" : cover || warming ? "one picture gives way to another" : finish?.bloom.strength > 0 || finish?.contact.shared ? "its passes" : !this.noted ? "the last one is not known" : numbers.drift.value > 0 ? "the drift" : numbers.shimmer.value > 0 && 1000 * (decoration.time - this.time) >= (this.every ?? this.stage.shimmerStands?.() ?? 0) ? "the shimmer" : null;
     return this.why === null;
   }
 

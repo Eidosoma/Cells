@@ -739,7 +739,7 @@ in the rooms that the membrane, the organelles and the cut leave them. It holds 
   shade reaches. Everywhere else the canvas keeps what it holds. The outcome is the whole picture, to the pixel. Whole is the rule, though: all of it is drawn as soon as anything else is not as it was (the eye, the window, the light, the level, a
   colour, a thing more or less, one picture giving way to another), and where that cannot be told: a kind of loose thing that does not say where it is, or a surface that asks for depth in another way than the rest. All of it is drawn for the membranes'
   shimmer too, which stands in between: for a tenth of a second at High, a quarter by the molecules to scale, and 80 ms at Film (100 by the molecules), so that its next step changes no colour by more than some 4 of 255 (`SHIMMER`,
-  `cell_living.js`). So where one picture alone takes that long, every one is whole. `partly=0` in the address draws every picture whole.
+  `cell_living.js`). At Standard the membranes gleam and one step already changes more, so every picture is whole there; and so it is where one picture alone takes that long. `partly=0` in the address draws every picture whole.
 - `tests/cell_walk.test.mjs` holds the steps as physics: a mean square way of 2 D t on each axis, no drift, nothing through a wall, the same at every frame rate.
 
 ### The sheet of cells, at every level
