@@ -124,6 +124,7 @@ export class Stage {
     this.finish = null; // the finishing passes (core/passes.js), made when first asked for
     this.patches = new ShadowPatches(this.renderer); // what one look tells of a lamp's shadow (core/shadow_patches.js)
     this.names = null; // a view's own: gives the things that move in the picture shown, where nothing else does, or null (core/partly.js)
+    this.shimmerStands = null; // and for how many milliseconds the look's shimmer may stand meanwhile
     this.partly = keeps ? new Partly(this) : null;
     this.moving = false;
     this.look.onChange(() => this.applyLook());

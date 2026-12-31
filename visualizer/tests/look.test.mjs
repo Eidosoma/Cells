@@ -1106,7 +1106,8 @@ test("a picture drawn only where something moved: whole is the rule, and anythin
     ["one that passes at the very depth that is there", () => (still.material.depthFunc = THREE.EqualDepth), () => (still.material.depthFunc = THREE.LessEqualDepth)],
     ["the crowd's own drift", () => (numbers.drift.value = 1), () => (numbers.drift.value = 0)],
     ["one that cannot be told where it is", () => (squares.userData = {}), () => (squares.userData = { squares: known })],
-    ["the shimmer's turn", () => ((numbers.shimmer.value = 1), (stage.decoration.time = 1)), () => (numbers.shimmer.value = 0)],
+    ["the shimmer's turn", () => ((numbers.shimmer.value = 1), (stage.decoration.time = 0.2)), () => (stage.shimmerStands = () => 250)],
+    ["its turn where the view lets it stand longer", () => (stage.decoration.time = 0.3), () => (numbers.shimmer.value = 0)],
   ]) {
     change();
     assert.deepEqual([picture(), picture(), picture(), picture()], Array(4).fill("whole"), `${what}: for as long as it lasts`);

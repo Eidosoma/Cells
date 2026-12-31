@@ -332,6 +332,11 @@ const CLEAR = 0.5;
 const EVERY = 0.05, PICTURE = 1 / 60, STRETCHES = 24, WIDE = [1.5, 3.4], RIM = 1, TRACE = 1.2;
 /** Where something of the cell stands before it, the line is one of dots, so wide and so far apart. That is asked anew of so many places a picture, once the eye has gone so far, of its distance. */
 const DOTS = [0.01, 5], DOTTED = 1.8, ASKED = 96, MOVED = 0.02;
+/**
+ * For how many milliseconds the membranes' shimmer may stand while only what is loose is drawn anew (core/partly.js): the longest after which its next step still changes no colour by more than 4 of 255.
+ * By the molecules to scale little of the picture shimmers, and that slowly; Film shows more of it than High. Measured on 31 December 2026 at the stops, between them and turned. Standard has no shimmer.
+ */
+const SHIMMER = { molecules: { high: 250, film: 100 }, elsewhere: { high: 100, film: 80 } };
 /** Its canvas: so much beyond the middle of its line and of its ring, for their own breadth; and as large as that asks, in steps of so many pixels. */
 const AROUND = 9, SHEET = 128;
 /** The eye that goes with it comes to it in about so many seconds, without swinging past. */
@@ -696,6 +701,12 @@ export class Living {
     if (!this.alone || !this.on || !roaming || roaming !== this.sets.get(lens.cells[lens.sizeMode]) || lens.finery?.shade?.due || this.nearest?.changed) return null;
     const crowds = roaming.crowds.filter(({ zone }) => zone.fade > 0.01);
     return crowds.every(({ things }) => things) ? [...new Set(crowds.flatMap(({ things }) => things))] : null;
+  }
+
+  /** For how many milliseconds the membranes' shimmer may stand here (SHIMMER). */
+  get shimmerStands() {
+    const { sizeMode, stage: { level, rig } } = this.lens, near = sizeMode === "real" && rig.distance < 1.6 * this.road().marks.find(({ id }) => id === "molecule").distance;
+    return SHIMMER[near ? "molecules" : "elsewhere"][level === "film" ? "film" : "high"];
   }
 
   /** What the page's switch says and does (the Scale card); null where there is nothing to switch. */

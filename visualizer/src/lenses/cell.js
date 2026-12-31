@@ -1477,7 +1477,7 @@ export class CellLens {
     if (!this.built) this.draw();
     this.active = true;
     this.living?.enter();
-    if (this.living) stage.names = () => this.living.movers;
+    if (this.living) Object.assign(stage, { names: () => this.living.movers, shimmerStands: () => this.living.shimmerStands });
     stage.scene.add(this.root);
     stage.sun.castShadow = false;
     stage.sun.position.set(55, 100, 80);
@@ -1646,7 +1646,7 @@ export class CellLens {
     this.active = false;
     this.stage.rig.scales = this.stage.rig.road = this.stage.rig.goal = null;
     this.living?.leave();
-    this.stage.names = null;
+    this.stage.names = this.stage.shimmerStands = null;
     this.stagePlayer.pause(); // a run's span on the strip does not play on behind another view
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);
