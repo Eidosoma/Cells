@@ -2,6 +2,20 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="fr67-outlets"></a>
+
+## FR-67 · Two receivers and a nearly empty donor
+
+[D603 engine](https://github.com/Eidosoma/Cells/tree/31c630f7b8b716f7976cfb0d3b91356fbe60a8c9) · [CPU replay](docs/CPU_REPLAYS.md#tube-outlets) · [Proof and error budgets](docs/EXAMPLES.md#tube-outlets)
+
+The [reader](checks/tube_outlets.py) passed **54/72** synthetic cases. All 18 ordinary withdrawals passed. The default cap refused all 18 near-empty withdrawals as expected. At cap 1, all 18 nearly empty donors missed ⅓ µM. Both receiving chambers passed in every admitted case. Reversing the edge directions and flow signs together or changing the edge order preserved every verdict.
+
+In the near-empty parallel-edge pair, both allocations sent ⅜ pL to the first receiver and the same remaining flow to the second. Both receivers stored identical amounts and volumes across the pair. The second allocation sent **5 × 2⁻⁵⁶ amol more** in its rounded packets. With 2⁻⁵¹ pL left in the donor, its concentration fell from **0.625 to 0.46875 µM**. All 45 admitted cases settled the displayed packets correctly.
+
+The separate 1 pL boundary check passed **18/18**, included in the 72. At exactly the stored 0.90 limit one partition exceeded the cap by 2⁻⁵⁵ pL in rounded liquid packets and the other met it. The engine correctly refused the first and admitted the second. One binary64 step below the limit, both passed. One step above it, both were refused. All 27 admitted default-cap rows met the conditional error budgets.
+
+A separate calculation kept all three concentrations within tolerance in **45/45** admitted cases. In six ordinary controls the receivers had equal and opposite rounding balances. Checking the sum alone would miss either a swap or omission of both balances.
+
 <a id="fr67-drain"></a>
 
 ## FR-67 withdrawal from a 3 pL chamber

@@ -48,6 +48,8 @@ The [48 signed-input checks](PROGRESS.md#fr67-signed) passed. The separate [near
 
 A [two-chamber check](PROGRESS.md#fr67-split) separates the face balance from concentration accuracy. All 36 pairs of amounts agree with the face transfers. Only 14 preserve a uniform concentration. In a [3 pL chamber](PROGRESS.md#fr67-drain), rounding the starting concentration or the liquid withdrawal can independently change the result. [Lean shows when the two stored amounts cannot sum exactly](docs/EXAMPLES.md#tube-drain) while keeping the donor concentration accurate.
 
+The [two-receiver check](PROGRESS.md#fr67-outlets) holds both receivers’ liquid gains fixed. With the default reserve, [the donor error bound](docs/EXAMPLES.md#tube-outlets) is independent of the number of outlets under stated rounding assumptions. With cap 1 and only 2⁻⁵¹ pL left, changing the allocation across two parallel edges changed the donor reading by **0.15625 µM**.
+
 <details>
 <summary>Other comparisons against independent references</summary>
 

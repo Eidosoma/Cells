@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D603 withdrawal](#tube-drain) · [D602 binding](#d602-binding) · [FR-67 mixed edge](#tube-split) · [D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D603 outlets](#tube-outlets) · [D603 withdrawal](#tube-drain) · [D602 binding](#d602-binding) · [FR-67 mixed edge](#tube-split) · [D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -877,6 +877,22 @@ The reference treats the input floats as exact fractions. At withdrawn volume Q 
 Two diagnostics ask different questions. `matches_displayed` settles the displayed face amounts or the aggregate outlet removal with exact sums and rounds each endpoint once. `packets_nearest` compares the display with the separately rounded ideal transfers. Neither is a pass requirement for concentration accuracy. Low parts can be lost on display.
 
 `quotient_only_uM` rounds only the starting concentration before computing the debit. `volume_only_uM` uses the correct amount with the host volume. Each control rounds its result for display. The separate `control_*` fields use one fused multiply-add for 3 − h|q| and compute retained amount from this volume. The amount and volume pairs list the donor first, followed by the receiver or the removed packet. For an outlet, the host reports the remaining liquid volume only. Every signed balance is the initial total minus the reported pair. Check both rounded endpoints against exact fractions, then add the signed rounding balance to recover the initial total exactly. The [grid calculation](EXAMPLES.md#tube-drain) explains why this balance can be necessary.
+
+<a id="tube-outlets"></a>
+
+#### A mixed donor with two receivers
+
+```bash
+"$cells_python" -B checks/tube_outlets.py
+```
+
+The [D603 result](../PROGRESS.md#fr67-outlets) exits 1. Three chambers start with 1 amol each. Prescribe discharges over 1 s with no other transfers. For 3 pL chambers use Q = 2.625 pL and the binary64 predecessor of 3 pL. Try one active edge, equal halves, 1 pL and Q − 1 in both orders, and two allocations with ⅜ pL to the first receiver and two parallel edges to the second. Those edges carry b and Q − ⅜ − b, with b = ⅜ or ⅝ pL. Repeat the larger Q at cap 1. Each layout runs as declared, with reversed orientations and negated flows, and with reversed declaration order. Compare the results numerically after restoring path order and direction.
+
+For 1 pL chambers repeat the parallel layouts at the stored default cap and its two adjacent binary64 values, with b = ⅛ or ¼ pL. The [cap](../../docs/TUBE_NETWORK.md) applies to the exact sum of individually rounded liquid and solute withdrawals. `unsplit_allowed` compares the input volume directly with the liquid limit. The two tests can differ at the boundary.
+
+Use the [single-withdrawal tolerance](#tube-drain) for physical amounts, volumes, concentrations, face transfers and peak debit. Check every accepted stock against the once-rounded settlement of its displayed packets and each readout against the current stock and volume. Check for changed inputs, nonzero unused accounts and incorrect refusals. `matches_packet_rounding` is a separate diagnostic. `default_bound` checks the [rounding budgets](EXAMPLES.md#tube-outlets) where the default liquid reserve holds.
+
+The host's `amount_tail_amol` subtracts each stored amount from the exact settlement of the displayed packets. In `control`, the target instead uses the exact physical share. Form the donor amount from the retained volume. At each receiver add the incoming share with its division remainder. Verify the nearest values and the signed liquid and solute remainders for each chamber with rational arithmetic. This control assumes exactly representable net discharges and one uniform step.
 
 <a id="tube-bench"></a>
 

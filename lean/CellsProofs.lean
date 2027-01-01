@@ -148,6 +148,7 @@ import CellsProofs.Tissue.TubeDecay
 import CellsProofs.Tissue.TubeDrain
 import CellsProofs.Tissue.TubeNetwork
 import CellsProofs.Tissue.TubeObserved
+import CellsProofs.Tissue.TubeOutlets
 import CellsProofs.Tissue.TubePressure
 import CellsProofs.Tissue.TubeReadout
 import CellsProofs.Tissue.TubeSealed

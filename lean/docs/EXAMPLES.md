@@ -44,6 +44,16 @@ The fitted decay rate is high and the fitted time constant is low. These bounds 
 
 For initial volume v, a gross withdrawal up to fraction f and a nonnegative credit leave at least (1 − f)v in exact arithmetic. Let ε bound the amount error in amol, δ the volume error in pL and ρ the final rounding in µM. If δ < (1 − f)v, [the error in the readout](../CellsProofs/Tissue/TubeTransport.lean#L420) is at most ρ + (ε + |c|δ)/((1 − f)v − δ). This bound needs supplied error limits. It gives no guarantee at f = 1.
 
+<a id="tube-outlets"></a>
+
+**Can splitting a withdrawal change the donor?** In a passive, well-mixed step, [each receiver](../CellsProofs/Tissue/TubeOutlets.lean#L36) must receive c times its liquid gain to retain the common concentration c. Sum all packets to that receiver first, including parallel edges. If every receiver gets the right amount, so does the donor. The converse fails when two errors cancel.
+
+For two allocations with the same total withdrawal Q, let E₁ and E₂ be the amounts sent in excess of cQ. Before rounding the endpoints, the [difference in donor concentrations](../CellsProofs/Tissue/TubeOutlets.lean#L68) is (E₂ − E₁)/(V − Q). Withdrawing almost all of 3 pL in [the replay](../PROGRESS.md#fr67-outlets) turns a difference of 5 × 2⁻⁵⁶ amol into 5/32 µM. Adding more receivers does not remove the [spacing constraint](../CellsProofs/Tissue/TubeOutlets.lean#L179) when all their increments lie on the same grid.
+
+**How much does the default reserve protect?** Write u = 2⁻⁵³ and f for the stored binary64 value of 0.90. For each exact liquid share q, assume the rounded withdrawal differs by at most 3uq and the solute packet differs from cq by at most 5ucq. The [liquid guard](../CellsProofs/Tissue/TubeOutlets.lean#L99) then implies Q ≤ fV/(1 − 3u). These bounds scale with the volume withdrawn, so summing them introduces no factor for the number of outlets.
+
+Allow 2ucV for settling the donor amount, 5uV for its final volume including the rate sum, and u times the magnitude of the unrounded final quotient for division. Under these budgets, [Lean bounds](../CellsProofs/Tissue/TubeOutlets.lean#L139) the one-step error by **1.3 × 10⁻¹⁴ c**. The theorem takes the budgets as hypotheses. The reader checks them on the admitted default-cap cases and reconstructs the liquid shares from the specified products. Cap 1 has no such margin.
+
 <a id="tube-split"></a>
 
 **Can the face ledger balance while a mixed concentration changes?** Start both chambers at c µM. Move q pL and p amol from volume v to volume w. The [exact errors](../CellsProofs/Tissue/TubeTransport.lean) are (cq − p)/(v − q) at the donor and −(cq − p)/(w + q) at the receiver. The amount p cancels in the sum for every p, while uniformity requires p = cq. Rounding the endpoints can even change the sign of the smaller error.
