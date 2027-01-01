@@ -266,6 +266,86 @@ def default_cache_dir() -> Path:
         return fallback
 
 
+def _find_shared_lib(lib_dir: Path, stem: str) -> Path | None:
+    """Return a matching versioned (preferred) or unversioned ``<stem>.so*`` file."""
+    if not lib_dir.is_dir():
+        return None
+    pat = re.compile(rf"^{re.escape(stem)}\.so(?:\.\d+)*$")
+    matches = [p for p in lib_dir.iterdir() if pat.match(p.name) and p.is_file()]
+    if not matches:
+        return None
+    matches.sort(key=lambda p: (0 if p.name != f"{stem}.so" else 1, len(p.name), p.name))
+    return matches[0]
+
+
+def _dedup_paths(paths: list[Path]) -> tuple[Path, ...]:
+    out: list[Path] = []
+    seen: set[str] = set()
+    for p in paths:
+        key = str(p)
+        if key not in seen:
+            seen.add(key)
+            out.append(p)
+    return tuple(out)
+
+
+def _discover_cuda_math_libs(
+    root: Path,
+    include_dir: Path,
+    lib_dir: Path,
+    *,
+    python_prefix: Path | None = None,
+) -> tuple[Path | None, Path | None, tuple[Path, ...], tuple[Path, ...]]:
+    """Locate optional ``libcublas`` and ``libcusolver`` libraries and extra search dirs.
+
+    Checks ``lib_dir`` first (CUDA 13 unified wheels and standard ``/usr/local/cuda*``
+    installs), then falls back to split CUDA 12 wheel sibling directories
+    (``nvidia/{cublas,cusolver}/{lib,include}``).
+    """
+    prefix = Path(sys.prefix) if python_prefix is None else Path(python_prefix)
+    extra_libs: list[Path] = []
+    extra_incs: list[Path] = []
+    found: dict[str, Path | None] = {"cublas": None, "cusolver": None}
+
+    for pkg_name in ("cublas", "cusolver"):
+        candidates: list[tuple[Path, Path]] = [(lib_dir, include_dir)]
+        sib = root.parent / pkg_name
+        candidates.append((sib / "lib", sib / "include"))
+        candidates.append((sib / "lib64", sib / "include"))
+        for pkg_dir in sorted(prefix.glob(f"lib/python*/site-packages/nvidia/{pkg_name}")):
+            candidates.append((pkg_dir / "lib", pkg_dir / "include"))
+            candidates.append((pkg_dir / "lib64", pkg_dir / "include"))
+        win_pkg = prefix / "Lib" / "site-packages" / "nvidia" / pkg_name
+        candidates.append((win_pkg / "lib", win_pkg / "include"))
+
+        for cand_lib, cand_inc in candidates:
+            hit = _find_shared_lib(cand_lib, f"lib{pkg_name}")
+            if hit is not None:
+                found[pkg_name] = hit
+                if cand_lib != lib_dir:
+                    extra_libs.append(cand_lib)
+                if cand_inc != include_dir and cand_inc.is_dir():
+                    extra_incs.append(cand_inc)
+                if (
+                    pkg_name == "cusolver"
+                    and cand_lib != lib_dir
+                    and cand_lib.parent.parent.name == "nvidia"
+                ):
+                    nv_root = cand_lib.parent.parent
+                    for dep in ("cusparse", "nvjitlink"):
+                        dep_lib = nv_root / dep / "lib"
+                        if dep_lib.is_dir() and dep_lib != lib_dir:
+                            extra_libs.append(dep_lib)
+                break
+
+    return (
+        found["cublas"],
+        found["cusolver"],
+        _dedup_paths(extra_libs),
+        _dedup_paths(extra_incs),
+    )
+
+
 @dataclass(frozen=True)
 class CudaToolchain:
     """Discovered CUDA compiler and runtime libraries for fused backend builds."""
@@ -279,6 +359,10 @@ class CudaToolchain:
     arch: str
     nvcc_version: str
     arch_profile: GpuArchProfile
+    cublas_so: Path | None = None
+    cusolver_so: Path | None = None
+    extra_lib_dirs: tuple[Path, ...] = ()
+    extra_include_dirs: tuple[Path, ...] = ()
 
     def compile_shared(
         self,
@@ -289,11 +373,15 @@ class CudaToolchain:
         fmad: bool = False,
         maxrregcount: int | None = None,
         extra_flags: tuple[str, ...] = (),
+        extra_link_flags: tuple[str, ...] = (),
+        extra_lib_dirs: tuple[Path, ...] = (),
     ) -> tuple[tuple[str, ...], PtxasDiagnostics]:
         """Compile a CUDA C++17 source into a position-independent shared library."""
         if maxrregcount is not None and int(maxrregcount) <= 0:
             raise ValueError("maxrregcount must be a positive integer")
         out_so.parent.mkdir(parents=True, exist_ok=True)
+        all_includes = _dedup_paths([self.include_dir, *self.extra_include_dirs, *include_dirs])
+        all_lib_dirs = _dedup_paths([self.lib_dir, *self.extra_lib_dirs, *extra_lib_dirs])
         cmd = [
             str(self.nvcc),
             "-O3",
@@ -305,24 +393,16 @@ class CudaToolchain:
             "--ptxas-options=-v",
             "-Xcompiler",
             "-fPIC,-O3,-ffp-contract=off,-Wall,-Wextra",
-            "-I",
-            str(self.include_dir),
         ]
-        for inc in include_dirs:
+        for inc in all_includes:
             cmd.extend(["-I", str(inc)])
         cmd.extend(extra_flags)
-        cmd.extend(
-            [
-                str(cu_source),
-                "-L",
-                str(self.lib_dir),
-                "-Xlinker",
-                f"-rpath,{self.lib_dir}",
-                f"-l:{self.cudart_so.name}",
-                "-o",
-                str(out_so),
-            ]
-        )
+        cmd.append(str(cu_source))
+        for ldir in all_lib_dirs:
+            cmd.extend(["-L", str(ldir), "-Xlinker", f"-rpath,{ldir}"])
+        cmd.append(f"-l:{self.cudart_so.name}")
+        cmd.extend(extra_link_flags)
+        cmd.extend(["-o", str(out_so)])
         env = os.environ.copy()
         env["PATH"] = f"{self.cuda_root / 'bin'}:{env.get('PATH', '')}"
         proc = subprocess.run(cmd, env=env, capture_output=True, text=True)
@@ -421,20 +501,49 @@ class CudaToolchain:
             nvrtc.nvrtcDestroyProgram(ct.byref(prog))
 
 
-def find_toolchain(*, arch: str | None = None) -> CudaToolchain:
-    """Locate ``nvcc``, CUDA headers, ``libcudart``, and optional ``libnvrtc``."""
-    for root in discover_cuda_candidates():
+def find_toolchain(
+    *,
+    arch: str | None = None,
+    env: dict[str, str] | None = None,
+    python_prefix: Path | None = None,
+) -> CudaToolchain:
+    """Locate ``nvcc``, CUDA headers, ``libcudart``, and optional math/NVRTC libraries."""
+    for root in discover_cuda_candidates(env=env, python_prefix=python_prefix):
         nvcc = root / "bin" / "nvcc"
+        if not nvcc.is_file():
+            continue
         inc = root / "include"
         lib = root / "lib"
         if not lib.is_dir():
             lib = root / "lib64"
-        if not (nvcc.is_file() and (inc / "cuda_runtime.h").is_file() and lib.is_dir()):
+        extra_incs_base: list[Path] = []
+        cudart_so = _find_shared_lib(lib, "libcudart") if lib.is_dir() else None
+        if not ((inc / "cuda_runtime.h").is_file() and cudart_so is not None):
+            # Split CUDA 12 pip install: nvidia/cuda_nvcc + sibling nvidia/cuda_runtime
+            rt_root = root.parent / "cuda_runtime"
+            rt_inc = rt_root / "include"
+            rt_lib = rt_root / "lib"
+            if not rt_lib.is_dir():
+                rt_lib = rt_root / "lib64"
+            rt_cudart = _find_shared_lib(rt_lib, "libcudart") if rt_lib.is_dir() else None
+            if (rt_inc / "cuda_runtime.h").is_file() and rt_cudart is not None:
+                if inc.is_dir() and inc != rt_inc:
+                    extra_incs_base.append(inc)
+                inc = rt_inc
+                lib = rt_lib
+                cudart_so = rt_cudart
+            else:
+                continue
+        if cudart_so is None:
             continue
-        cudarts = sorted(lib.glob("libcudart.so*"))
-        if not cudarts:
-            continue
-        nvrtcs = sorted(lib.glob("libnvrtc.so*"))
+        nvrtc_so = _find_shared_lib(lib, "libnvrtc")
+        if nvrtc_so is None:
+            nvrtc_sib = root.parent / "cuda_nvrtc" / "lib"
+            nvrtc_so = _find_shared_lib(nvrtc_sib, "libnvrtc")
+        cublas_so, cusolver_so, extra_lib_dirs, math_inc_dirs = _discover_cuda_math_libs(
+            root, inc, lib, python_prefix=python_prefix
+        )
+        all_extra_incs = _dedup_paths([*extra_incs_base, *math_inc_dirs])
         ver_out = subprocess.check_output([str(nvcc), "--version"], text=True)
         ver_line = next(
             (ln.strip() for ln in ver_out.splitlines() if "release" in ln),
@@ -447,11 +556,15 @@ def find_toolchain(*, arch: str | None = None) -> CudaToolchain:
             cuda_root=root,
             include_dir=inc,
             lib_dir=lib,
-            cudart_so=cudarts[0],
-            nvrtc_so=nvrtcs[0] if nvrtcs else None,
+            cudart_so=cudart_so,
+            nvrtc_so=nvrtc_so,
             arch=profile.arch,
             nvcc_version=ver_line,
             arch_profile=profile,
+            cublas_so=cublas_so,
+            cusolver_so=cusolver_so,
+            extra_lib_dirs=extra_lib_dirs,
+            extra_include_dirs=all_extra_incs,
         )
 
     raise CudaToolchainError(
