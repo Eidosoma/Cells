@@ -770,9 +770,9 @@ export async function gridRows(t) {
   const timeSaid = (found) => found.frames.filter((one) => one.field === "stale").every((one) => one.said?.[0] && one.said?.[1]) && found.frames.some((one) => one.field === "stale");
   check("grids: 16. while the field's rows are read, the picture drawn last is said with the time it is of, on the card and in the legend", timeSaid(unheld), JSON.stringify(unheld.frames.filter((one) => one.field === "stale").slice(0, 3)));
   // A field keeps up with the play a read behind (VIEWER_AND_PACKAGER.md, section 19.11): each row read slower than the
-  // play passes a saved time (0.8 s a read; a saved time every 0.25 s of the run, played from 0 s at half speed: one
-  // every 0.5 s), the read in
-  // flight is not stopped by each new time, and what it read is drawn, said with its time: over the play the picture
+  // play passes a saved time (0.8 s a read and one after another, so that reading ahead cannot keep up either; a saved time
+  // every 0.25 s of the run, played from 0 s at half speed: one every 0.5 s), the read in flight is not stopped by each
+  // new time, and what it read is drawn, said with its time: over the play the picture
   // shown moves on (at least two times it is of, each later than the one before, none past the playhead), never standing
   // at the first. Planted: the read in flight stopped at each new saved time (the rule before), so that none ever ends.
   const keepUp = () =>
@@ -786,7 +786,8 @@ export async function gridRows(t) {
       }
       for (const name of bodies_) files.delete(name);
       for (const name of files) run.store.release(name);
-      run.store.delay = (name) => (files.has(name) ? new Promise((done) => setTimeout(done, 800)) : null);
+      let line = Promise.resolve();
+      run.store.delay = (name) => (files.has(name) ? (line = line.then(() => new Promise((done) => setTimeout(done, 800)))) : null);
       const frames = [], began = performance.now();
       lens.player.speed = 0.5;
       lens.player.play();

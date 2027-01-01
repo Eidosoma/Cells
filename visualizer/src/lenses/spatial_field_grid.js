@@ -10,7 +10,8 @@
 //                64-bit box made) where its bricks are held, and kept while play moves between the same two saved times
 //                (only the weight changes), each row under its own key, so that a new pair of saved times reads only the
 //                row the card lacks. What a time needs is asked of the reader (fieldNeeds, prepareField: one read in
-//                flight, cancelled by its signal when a newer want comes, which is read once it has stopped); nothing
+//                flight, cancelled by its signal when a newer want comes, which is read once it has stopped), and the
+//                rows the playhead comes to next are read beside it (RowsAhead, spatial_field_ahead.js); nothing
 //                waits for it: the bodies are placed at every frame (VIEWER_AND_PACKAGER.md, section 18.9). A texture
 //                carries the key of what it holds; a key that is not the playhead's own is never drawn as the
 //                playhead's: until the playhead's rows are held, the picture drawn last stands, said with the time it is
@@ -36,6 +37,7 @@
 // bits; a frame between the same two saved times changes one number.
 
 import * as T from "../three.js";
+import { RowsAhead } from "./spatial_field_ahead.js";
 import { number } from "./spatial_words.js";
 
 /** No value, on the card: a 32-bit number no field's value is (a value is finite, and this is past -1e38). */
@@ -186,6 +188,7 @@ export class GridSource {
     this.key = null; // what the textures hold: epoch, level, box, member and rows
     this.reading = null; // the one read in flight: { key, promise, stop } (stop: its AbortController)
     this.after = null; // the want that came while a read was in flight, read once that one has stopped
+    this.ahead = new RowsAhead(this); // the rows the playhead comes to next, read beside it (spatial_field_ahead.js)
     this.factor = 1; // the level drawn, by its factor
     this.asked = null; // the visitor's level (a factor), or null: chosen by size and budget
     this.pixels = 0; // the picture's pixels to one of the run's units, as the scene last said (fit)
@@ -399,7 +402,7 @@ export class GridSource {
     const need = this.run.fieldNeeds(this.field.field_id, wanted.time, { side: wanted.side, level: wanted.level, box: wanted.box });
     if (need.status === "grid") {
       // While the page plays, the rows the last read ended with are kept too, until the next frame draws them (catchUp).
-      const keep = [...need.resources], done = this.readWant;
+      const keep = [...need.resources, ...this.ahead.names], done = this.readWant;
       if (done && done !== wanted && done.status === "grid" && this.guest.playing?.()) {
         const was = this.run.fieldNeeds(this.field.field_id, done.time, { side: done.side, level: done.level, box: done.box });
         if (was.status === "grid") keep.push(...was.resources);
@@ -561,8 +564,9 @@ export class GridSource {
   /**
    * While the playhead's rows are being read: a saved row read since the picture drawn last, nearer the playhead, takes
    * its place, said with the time it was saved at (`stale`, as the picture drawn last is): the earlier saved row of what
-   * the last read ended with, as saved (no blend toward the later one). Played on, the read in flight is not stopped by
-   * each new time (`request`), so that the field keeps up with the play a read behind; never a time past the playhead,
+   * the last read ended with, as saved (no blend toward the later one). Where the rows do not come as fast as the play
+   * needs them, read ahead as they are (RowsAhead), the read in flight is not stopped by each new time (`request`), so
+   * that the field keeps up with the play a read behind; never a time past the playhead,
    * never rows the run's whole check has not held, and never another shape's rows.
    */
   catchUp(wanted) {
@@ -772,6 +776,7 @@ export class GridSource {
     for (const held of this.textures) held?.texture.dispose();
     this.textures = [null, null];
     this.empty.dispose();
+    this.ahead.stop();
     // The store's budget back to the reader's own while no field is shown.
     this.run.releaseField?.(this.field.field_id);
   }

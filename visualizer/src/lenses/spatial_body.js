@@ -813,9 +813,9 @@ export class BodyChoice {
   /**
    * A level of detail a model wants and has not built is built after the frame that first wanted it and not in it,
    * one model at a time, in tasks of their own of a few pieces each (BodyModel.buildNext, as many as `slice` has room
-   * for), so that the page answers between them: every frame until the last piece is drawn with the level the model had, and the frame after it with the one it
-   * wanted. So a package that opens with a model shows its first picture before a whole cell is built, and no cell is
-   * seen to come before the others.
+   * for), so that the page answers between them: every frame until the last piece is drawn with the level the model had,
+   * and the frame after it with the one it wanted. So a package that opens with a model shows its first picture before a
+   * whole cell is built, and no cell is seen to come before the others.
    */
   owe(scene) {
     this.owed.add(scene);

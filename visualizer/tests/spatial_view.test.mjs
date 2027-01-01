@@ -40,6 +40,7 @@ import { Series } from "../src/spatial/series.js";
 import { kindWords, lengthFactor } from "../src/lenses/spatial_compare.js";
 import { fieldStatus, legendOf as legendOfView } from "../src/lenses/spatial_legend.js";
 import { FIRST_PER_ROW, aheadOf } from "../src/lenses/spatial_checks.js";
+import { RowsAhead } from "../src/lenses/spatial_field_ahead.js";
 import { writeComparisonPackages } from "../tools/lib/spatial_compare_packages.mjs";
 import { writeFieldPackages } from "../tools/lib/spatial_field_packages.mjs";
 import { writeModelledPackages } from "../tools/lib/spatial_modelled_packages.mjs";
@@ -3644,6 +3645,37 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     assert.ok(mended.stopped && mended.held && mended.told > 0 && mended.later === 0 && mended.drawn === "drawn" && !mended.stale && mended.own && mended.lastRead === 0.25, JSON.stringify(mended));
     assert.ok(planted.stopped && planted.held && planted.told === 0 && planted.later === 1 && planted.lastRead === 1, `planted: the stopped read's want taken as being read, found (${JSON.stringify(planted)})`);
   }
+  // The rows the playhead comes to next, read before it does (RowsAhead): at 0.3 s of a play, the rows of 0.75 s and 1 s
+  // and, past the end, of 0 s, with its own; at rest, those either side. Nobody is told of them, and the page is at rest
+  // once its own are there. Planted: none asked for ahead, as until 1 January 2027.
+  {
+    const saved = (time) => {
+      const wanted = source.want(guest.epoch, time, "at"), need = run.fieldNeeds("solved-level", time, { side: "at", level: wanted.level, box: wanted.box });
+      return { names: need.resources, held: () => need.bytes === 0 };
+    };
+    const comes = async (time, playing, planted) => {
+      await at(time);
+      for (const one of [0, 0.25, 0.5, 0.75, 1]) for (const name of saved(one).names) if (!saved(time).names.includes(name)) run.store.release(name);
+      for (let k = 0; k < 20; k += 1) await pause(2); // what the seek itself asked for either side has come
+      for (const one of [0, 0.25, 0.5, 0.75, 1]) for (const name of saved(one).names) if (!saved(time).names.includes(name)) run.store.release(name);
+      Object.assign(lens.player, { playing, speed: 1 });
+      source.ahead.stop();
+      if (planted) source.ahead.read = () => {};
+      let told = 0;
+      const tells = lens.guestRead;
+      lens.guestRead = () => (told += 1);
+      lens.show();
+      const busy = lens.fields.busy;
+      for (let k = 0; k < 200 && source.ahead.coming.size; k += 1) await pause(2);
+      lens.guestRead = tells;
+      lens.player.playing = false;
+      delete source.ahead.read;
+      return [[0, 0.25, 0.5, 0.75, 1].filter((one) => saved(one).held()), told, busy];
+    };
+    assert.deepEqual([await comes(0.3, true), await comes(0.3, true, true)], [[[0, 0.25, 0.5, 0.75, 1], 0, false], [[0.25, 0.5], 0, false]], "a play; planted, found");
+    assert.deepEqual([await comes(0.5, false), await comes(0, false)], [[[0.25, 0.5, 0.75, 1], 0, false], [[0, 0.25, 0.5], 0, false]], "at rest");
+    await at(0.25);
+  }
   assert.deepEqual([lens.address().field, source.levels, source.factors, guest.drawn().grid.status, guest.drawn().grid.factor, lens.fields.volumeOffered()], ["solved-level;drawn=slice+volume;between=cells", 3, [1, 2, 4], "drawn", 1, true]);
   // Every cell's middle and four places in each cell, at level 0 and at level 1, at a saved time and between two: the
   // view's rule gives the reader's own value in 32 bits, and none where the reader gives none.
@@ -3784,6 +3816,61 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
     const atRestPlayed = { from: 75, stride: 1, count: 2, perRow: FIRST_PER_ROW, speed: 1 };
     assert.equal(reachedAfter(atRestPlayed, 9.3), false, "planted: the rows at rest asked while the page plays, found");
     lens.fields.drawn = drawnWas;
+  }
+  // Rows read ahead (RowsAhead), over a long run on a clock of the test's own: 241 saved times, one each 0.125 s, a file each of
+  // 1 MB that comes `trip` ms after it is asked for, drawn sixty times a second. No frame finds its rows still to come, at
+  // any speed the files can keep to, and through a jump once its own are there; no file is asked for twice, no more than
+  // four are on their way, and what is kept is never over the budget. Planted: none read ahead.
+  {
+    const times = Float64Array.from({ length: 241 }, (_, k) => k * 0.125), MB = 1e6;
+    const play = async ({ speed, trip, jump = null, planted = false, budget = 256 * MB, checks = null }) => {
+      const held = new Set(), loading = new Map(), seen = { late: 0, twice: 0, most: 0, kept: 0, frames: 0, after: 0 }, asked = new Set();
+      let clockNow = 0, keeps = new Set();
+      const read = (name) => {
+        if (held.has(name)) return Promise.resolve();
+        if (loading.has(name)) return loading.get(name).promise;
+        if (asked.has(name)) seen.twice += 1;
+        asked.add(name);
+        const way = { ...Promise.withResolvers(), due: clockNow + trip };
+        loading.set(name, way);
+        seen.most = Math.max(seen.most, loading.size);
+        return way.promise;
+      };
+      const pairAt = (time) => [Math.floor(time / 0.125 + 1e-9), Math.ceil(time / 0.125 - 1e-9)].map((k) => Math.min(240, k));
+      const names = (time) => [...new Set(pairAt(time))].map((k) => `row-${k}`);
+      const run = { store: { index: { resources: Object.fromEntries(Array.from(times, (_, k) => [`row-${k}`, { byte_length: MB }])) }, isRead: (name) => held.has(name), read }, fieldTimes: () => ({ times }), fieldRows: () => ({ status: "grid", epoch_id: "e" }), fieldNeeds: (id, time) => ({ status: "grid", resources: names(time) }), releaseField: (id, { keep }) => (keeps = keep) };
+      const source = { run, field: { field_id: "f" }, guest: { checks }, budget, keeps: (wanted, into) => wanted.names.forEach((name) => into.add(name)) }, ahead = new RowsAhead(source), epoch = { epoch_id: "e" };
+      let time = 0.01;
+      for (; time < 30 && seen.frames < 1200; seen.frames += 1) {
+        if (seen.frames === jump) time = 20.01;
+        const wanted = { status: "grid", epoch, level: 0, box: null, time, names: names(time), key: names(time).join() }, missing = wanted.names.filter((name) => !held.has(name));
+        if (!planted) ahead.plan(wanted, speed, new Set(), missing.length > 0);
+        for (const name of missing) read(name);
+        if (!planted) ahead.read();
+        if (missing.length) (seen.late += 1), (seen.after = seen.frames);
+        seen.kept = Math.max(seen.kept, keeps.size * MB);
+        clockNow += 1000 / 60;
+        for (const [name, way] of loading) if (way.due <= clockNow) (loading.delete(name), held.add(name), way.resolve());
+        await null, await null, await null;
+        time += speed / 60;
+      }
+      return seen;
+    };
+    const first = (trip) => Math.ceil(trip / (1000 / 60)); // the frames the first rows take, which nothing was there to ask for
+    for (const [speed, trip] of [[0.25, 100], [1, 30], [1, 300], [4, 30], [4, 100], [8, 30]]) {
+      const seen = await play({ speed, trip });
+      assert.ok(seen.late <= 2 * first(trip) && seen.twice === 0 && seen.most <= 6 && seen.kept <= 256 * MB, `${speed} times, ${trip} ms: ${JSON.stringify(seen)}`);
+    }
+    const jumped = await play({ speed: 1, trip: 100, jump: 300 });
+    assert.ok(jumped.late <= 4 * first(100) && jumped.after < 320 && jumped.twice === 0, `a jump: ${JSON.stringify(jumped)}`);
+    const small = await play({ speed: 60, trip: 100, budget: 8 * MB });
+    assert.ok(small.kept <= 12 * MB, `a budget of eight files, and four a jump of the play left behind: ${JSON.stringify(small)}`);
+    const without = await play({ speed: 1, trip: 100, planted: true });
+    assert.ok(without.late > 500, `planted: none read ahead, found (${JSON.stringify(without)})`);
+    // While the run's check runs: only rows it holds, one file at a time.
+    const checked = { timesOf: () => ({ times }), running: () => true, heldCount: () => 9, held: (run, id, time) => time < 1 };
+    const during = await play({ speed: 1, trip: 30, checks: checked });
+    assert.ok(during.most <= 3, JSON.stringify(during));
   }
   // Never more than the budget: with nothing held and a budget of 100 bytes, nothing is read and it says where it stopped.
   run.releaseField("solved-level", { budget: 0 });

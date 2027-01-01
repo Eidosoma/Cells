@@ -615,7 +615,7 @@ export class RunChecks {
 }
 
 /** The first place among sorted saved times whose time is after `time` (times.length where none is). */
-function after(times, time) {
+export function after(times, time) {
   let low = 0, high = times.length;
   while (low < high) {
     const middle = (low + high) >> 1;
