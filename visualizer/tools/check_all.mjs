@@ -47,7 +47,7 @@
 // scenarios, with no page built.
 
 import { spawn, execFileSync } from "node:child_process";
-import { createWriteStream, readFileSync, rmSync } from "node:fs";
+import { createWriteStream, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_RUNS, DEFAULT_SCENE, keepScript, proteinFiles, ROOT } from "./lib/build_page.mjs";
@@ -296,7 +296,8 @@ const KEPT = path.join(out, `.page-script.${process.pid}.json`);
 process.once("exit", () => rmSync(KEPT, { force: true }));
 if (!MADE) await proteinFiles(JSON.parse(await readFile(DEFAULT_SCENE, "utf8")));
 const keeping = !MADE && (await keepScript(KEPT));
-// Asked to stop, the run stops what it started, each scenario with its browser, and then itself; a scenario it stopped has no result.
+// Asked to stop, the run stops what it started, each scenario with its browser, writes the results it has (summary.json,
+// `stopped`) and then ends; a scenario it stopped has no result, and is run by the next call (tools/release.mjs).
 const running = new Set();
 let stopping = false;
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
@@ -305,6 +306,7 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
   for (const stop of under) stop("SIGTERM");
   setTimeout(() => {
     for (const stop of under) stop("SIGKILL");
+    writeFileSync(path.join(out, "summary.json"), JSON.stringify({ ...summaryOf(chosen.map((item) => results.get(item.name)).filter(Boolean)), stopped: true }, null, 1) + "\n");
     process.exit(130);
   }, under.length ? 4000 : 0);
 });
@@ -458,8 +460,37 @@ if (apart.length) {
 }
 
 // ---------------------------------------------------------------- what passed
+function good(result) {
+  return result.exit === 0 && result.checks !== null && result.passed === result.checks;
+}
+/** The run's summary, of the scenarios that have a result. */
+function summaryOf(list) {
+  const bad = list.filter((result) => !good(result));
+  return {
+    format: "cells.visualizer.check_all@1",
+    revision,
+    clean: dirty === "",
+    started: new Date(began).toISOString(),
+    seconds: Math.round((Date.now() - began) / 1000),
+    jobs,
+    places: places(),
+    scenarios: list,
+    passed: list.length - bad.length - list.filter((result) => good(result) && result.skipped).length,
+    skipped: list.filter((result) => good(result) && result.skipped).map((result) => result.name),
+    failed: bad.map((result) => result.name),
+    alone: apart.map((item) => item.name),
+    // The scenarios a measure over its bound beside others sent to the alone phase: each measure's value both times, and the result alone.
+    sent_alone: list.filter((result) => result.sent_alone).map((result) => ({ name: result.name, passed: good(result), measures: result.both })),
+    checks: { passed: list.reduce((sum, result) => sum + (result.passed || 0), 0), of: list.reduce((sum, result) => sum + (result.checks || 0), 0) },
+    // The set run, and what it left to the release set: scenarios (of those --only chose) and rows.
+    set: RELEASE ? "release" : "routine",
+    for_release: {
+      scenarios: RELEASE ? [] : (MADE || SUITE).filter((item) => item.release && (!only || only.test(item.name))).map((item) => item.name),
+      rows: list.flatMap((result) => (result.for_release || []).map((row) => `${result.name}: ${row}`)),
+    },
+  };
+}
 const list = chosen.map((item) => results.get(item.name));
-const good = (result) => result.exit === 0 && result.checks !== null && result.passed === result.checks;
 const bad = list.filter((result) => !good(result));
 // The spatial check's parts that ran, their rows held against the whole's at a known head: every row in exactly one part,
 // none twice and none lost (tools/lib/spatial_parts.mjs, rowsAccount). A row lost or said twice fails the command; a row
@@ -482,30 +513,7 @@ if (spatialRan.length) {
 const anew = list.filter((result) => result.script?.anew);
 if (keeping) console.log(`the page's script: made once, taken ${list.reduce((sum, result) => sum + (result.script?.kept ?? 0), 0)} times; made anew ${anew.reduce((sum, result) => sum + result.script.anew, 0)} times${anew.length ? ` (${anew.map((result) => result.name).join(", ")})` : ""}`);
 else if (!MADE) console.log("the page's script: none kept (a source changed while it was made); made at every opening");
-const summary = {
-  format: "cells.visualizer.check_all@1",
-  revision,
-  clean: dirty === "",
-  started: new Date(began).toISOString(),
-  seconds: Math.round((Date.now() - began) / 1000),
-  jobs,
-  places: places(),
-  scenarios: list,
-  passed: list.length - bad.length - list.filter((result) => good(result) && result.skipped).length,
-  skipped: list.filter((result) => good(result) && result.skipped).map((result) => result.name),
-  failed: bad.map((result) => result.name),
-  alone: apart.map((item) => item.name),
-  // The scenarios a measure over its bound beside others sent to the alone phase: each measure's value both times, and the result alone.
-  sent_alone: list.filter((result) => result.sent_alone).map((result) => ({ name: result.name, passed: good(result), measures: result.both })),
-  checks: { passed: list.reduce((sum, result) => sum + (result.passed || 0), 0), of: list.reduce((sum, result) => sum + (result.checks || 0), 0) },
-  spatial_rows: spatialRows,
-  // The set run, and what it left to the release set: scenarios (of those --only chose) and rows.
-  set: RELEASE ? "release" : "routine",
-  for_release: {
-    scenarios: RELEASE ? [] : (MADE || SUITE).filter((item) => item.release && (!only || only.test(item.name))).map((item) => item.name),
-    rows: list.flatMap((result) => (result.for_release || []).map((row) => `${result.name}: ${row}`)),
-  },
-};
+const summary = { ...summaryOf(list), spatial_rows: spatialRows };
 await writeFile(path.join(out, "summary.json"), JSON.stringify(summary, null, 1) + "\n");
 const minutes = (summary.seconds / 60).toFixed(1);
 if (bad.length) console.log(`${bad.length} of ${list.length} scenarios did not pass (${bad.map((result) => result.name).join(", ")}); ${summary.checks.passed} of ${summary.checks.of} checks passed; ${minutes} minutes`);

@@ -9,7 +9,7 @@
 //   node --test tests/check_all_measures.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -112,6 +112,22 @@ test("a scenario of the alone class is judged on its first run, alone, as before
 
 // On a small tree of its own, with what the page's script is made of. About five seconds: each page that does not take the
 // kept script bundles its own.
+test("a run that is asked to stop ends what it started and writes the results it has; the scenario it stopped has none", async () => {
+  const LONG = path.join(HOME, "long_scenario.mjs"), at = path.join(HOME, "stopped");
+  writeFileSync(LONG, 'import { writeFileSync } from "node:fs";\nwriteFileSync(process.env.MADE_PID, String(process.pid));\nsetTimeout(() => {}, 60000);\n');
+  writeFileSync(path.join(HOME, "long.json"), JSON.stringify([bare("short", "its part is skipped", 2), { name: "long", tool: LONG, env: { MADE_PID: path.join(HOME, "pid") }, minutes: 1 }]));
+  const run = spawn(process.execPath, [path.join(ROOT, "tools", "check_all.mjs"), "--suite", path.join(HOME, "long.json"), "--jobs", "2", "--out", at], { cwd: ROOT, env, stdio: ["ignore", "pipe", "ignore"] });
+  const over = new Promise((done) => run.on("close", done));
+  let said = "";
+  run.stdout.on("data", (chunk) => (said += chunk));
+  while (!(/pass  short/.test(said) && existsSync(path.join(HOME, "pid")))) await new Promise((done) => setTimeout(done, 50));
+  run.kill("SIGTERM");
+  assert.equal(await over, 130);
+  const left = JSON.parse(readFileSync(path.join(at, "summary.json"), "utf8"));
+  assert.deepEqual([left.stopped, left.scenarios.map((one) => one.name), left.checks], [true, ["short"], { passed: 2, of: 2 }]);
+  assert.throws(() => process.kill(Number(readFileSync(path.join(HOME, "pid"), "utf8")), 0), /ESRCH/);
+});
+
 test("a run's kept script gives the same page byte for byte, and one of other sources, or for another page, enters none", async () => {
   const tree = path.join(HOME, "tree"), main = path.join(tree, "src", "main.js"), file = path.join(HOME, "kept.json"), MARK = "\n// the kept one";
   const was = [process.env.CELLS_PAGE_KEPT, process.env.CELLS_PAGE_SCRIPT];
