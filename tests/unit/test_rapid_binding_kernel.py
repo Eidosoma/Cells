@@ -1784,7 +1784,12 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
         )[0][:, 0]
 
     ad2_rev = jax.jit(jax.jacrev(_f2_ad, argnums=0))
-    for lw_ad in ((0.0, 0.0), (80.0, 80.0)):
+    ad2_jvp = jax.jit(
+        lambda tl_v, tv, lb_v: jax.jvp(
+            lambda x: _f2_ad(x, jnp.array([1.0]), lb_v), (tl_v,), (tv,)
+        )[1]
+    )
+    for lw_ad in ((0.0, 0.0), (12.0, 12.0), (80.0, 80.0)):
         lb_ad_np = np.array([[0.0, lw_ad[0], lw_ad[1]]])
         ar_np = np.asarray(ad2_rev(jnp.array([0.5, 0.5]), jnp.array([1.0]), jnp.asarray(lb_ad_np)))
         u_ad, ok_ad = kernel.free_ligands(
@@ -1801,6 +1806,19 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
         )
         assert np.all(np.isfinite(ar_np))
         assert np.allclose(ar_np, sens_ad[:2, :2, 0], rtol=1e-12, atol=0.0)
+        assert abs(float(ar_np[0, 1] - ar_np[1, 0])) <= 1e-12 * max(abs(float(ar_np[0, 1])), 1.0)
+    # Round-2 audit B1: tied-maximum JVP in _log_probs_basic and free_ligands along [1, -1].
+    t_mask = jnp.ones((1, 3), dtype=bool)
+    a_tie = jnp.array([[0.0, 5.0, 5.0]])
+    _, p_tie, _ = kernel._log_probs_basic(a_tie, t_mask, xp=jnp)
+    jp_tie = np.asarray(jax.jacfwd(lambda x: kernel._log_probs_basic(x, t_mask, xp=jnp)[1])(a_tie))
+    jl_tie = np.asarray(jax.grad(lambda x: kernel._log_probs_basic(x, t_mask, xp=jnp)[2][0])(a_tie))
+    assert np.allclose(jp_tie.sum(axis=(0, 1)), 0.0, atol=1e-15)
+    assert np.allclose(jl_tie, np.asarray(p_tie), rtol=0, atol=1e-15)
+    jvp_80 = np.asarray(
+        ad2_jvp(jnp.array([0.5, 0.5]), jnp.array([1.0, -1.0]), jnp.array([[0.0, 80.0, 80.0]]))
+    )
+    assert np.allclose(jvp_80, np.array([2.0, -2.0]), rtol=1e-12, atol=0.0)
 
     # NB1 + D602: optimization_barriers stay outside all loops; Veltkamp stays outside Newton loops.
     def barrier_counts(jaxpr, in_loop=False, in_newton=False):

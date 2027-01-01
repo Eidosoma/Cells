@@ -443,21 +443,20 @@ def _log_partition(a, mask, *, xp):
     return log_p, p
 
 
-def _forms_dd_log(u, lb, counts, mask, *, xp):
-    """Compensated (a_hi [B, F, ...], ln P [B, ...], p [B, F, ...], ln p [B, F, ...]) preserving
-    product and sum rounding errors through anchor subtraction (Lean BindingContrast). ln p stays
-    finite for present forms even when exp(ln p) underflows to 0."""
+def _forms_dd(u, lb, counts, mask, *, xp):
+    """Compensated (a_hi [B, F, ...], ln P [B, ...], p [B, F, ...]) preserving product and sum
+    rounding errors through anchor subtraction (Lean BindingContrast)."""
     nb, nf, nl = counts.shape
     tail = u.shape[1:]
     shape = (1,) * len(tail)
     a_hi = xp.broadcast_to(lb, (nb, nf) + tail)
     a_lo = xp.zeros((nb, nf) + tail, dtype=u.dtype)
-    c_all = counts.reshape((nb, nf, nl) + shape)
-    u_all = xp.where(c_all != 0.0, u[None, None], 0.0)
-    p_all, e_all = _two_prod_fast(c_all, u_all, xp=xp)
     for lig in range(nl):
-        a_hi, s_err = _two_sum_fast(a_hi, p_all[:, :, lig], xp=xp)
-        a_lo = a_lo + (s_err + e_all[:, :, lig])
+        c_l = counts[:, :, lig].reshape((nb, nf) + shape)
+        u_eff = xp.where(c_l != 0.0, u[lig][None, None], 0.0)
+        p_l, e_l = _two_prod_fast(c_l, u_eff, xp=xp)
+        a_hi, s_err = _two_sum_fast(a_hi, p_l, xp=xp)
+        a_lo = a_lo + (s_err + e_l)
     a_hi_m = xp.where(mask, a_hi, -xp.inf)
     keep = mask & ~xp.isneginf(a_hi)
     a_lo_m = xp.where(mask & xp.isfinite(a_hi), a_lo, 0.0)
@@ -465,29 +464,31 @@ def _forms_dd_log(u, lb, counts, mask, *, xp):
     anchor = xp.arange(nf).reshape((1, nf) + shape) == idx[:, None]
     anc_f = anchor.astype(u.dtype)
     safe_hi = xp.where(keep, a_hi, 0.0)
-    top_hi = xp.sum(anc_f * safe_hi, axis=1)
-    top_lo = xp.sum(anc_f * a_lo_m, axis=1)
+    top_hi = xp.einsum("bf...,bf...->b...", anc_f, safe_hi)
+    top_lo = xp.einsum("bf...,bf...->b...", anc_f, a_lo_m)
     d_hi, d_err = _two_sum_fast(safe_hi, -top_hi[:, None], xp=xp)
     delta = xp.where(keep, d_hi + (d_err + (a_lo_m - top_lo[:, None])), -xp.inf)
     top2 = _stop_grad(xp.maximum(xp.max(delta, axis=1), 0.0), xp)
-    shifted = xp.where(keep, xp.where(keep, delta, 0.0) - top2[:, None], 0.0)
-    w = xp.where(keep, xp.exp(shifted), 0.0)
-    rest = xp.sum(xp.where(keep & ~anchor, w, 0.0), axis=1)
-    w_anc = xp.sum(anc_f * w, axis=1)
-    zero_t2 = top2 == 0.0
-    z = xp.where(zero_t2, 1.0 + rest, w_anc + rest)
-    safe_z = xp.where(z > 0.0, z, 1.0)
-    log_z = xp.where(zero_t2, xp.log1p(rest), xp.log(safe_z))
-    log_p = top_hi + (top_lo + top2 + log_z)
-    d_log = xp.where(keep, shifted - log_z[:, None], -xp.inf)
-    p = xp.where(keep, w / safe_z[:, None], 0.0)
-    return a_hi_m, log_p, p, d_log
-
-
-def _forms_dd(u, lb, counts, mask, *, xp):
-    """Compensated (a_hi [B, F, ...], ln P [B, ...], p [B, F, ...]) preserving product and sum
-    rounding errors through anchor subtraction (Lean BindingContrast)."""
-    a_hi_m, log_p, p, _ = _forms_dd_log(u, lb, counts, mask, xp=xp)
+    other = mask & ~anchor
+    rest = xp.sum(
+        xp.where(other, xp.exp(xp.where(other, delta - top2[:, None], -xp.inf)), 0.0), axis=1
+    )
+    small = (top2 == 0.0) & (rest < SMALL_FORM_TAIL)
+    log_offset = xp.log1p(xp.where(small, rest, 0.0))
+    shifted_all = xp.where(keep, delta - top2[:, None], -xp.inf)
+    w = xp.where(mask, xp.exp(shifted_all), 0.0)
+    z = xp.sum(w, axis=1)
+    log_p_std = top_hi + (top_lo + top2 + xp.log(z))
+    log_p = xp.where(small, top_hi + (top_lo + log_offset), log_p_std)
+    p = xp.where(
+        mask,
+        xp.where(
+            small[:, None],
+            xp.exp(xp.where(keep, delta - log_offset[:, None], -xp.inf)),
+            w / z[:, None],
+        ),
+        0.0,
+    )
     return a_hi_m, log_p, p
 
 
@@ -497,11 +498,12 @@ def _log_probs_basic(a, mask, *, xp):
     a_m = xp.where(mask, a, -xp.inf)
     top = xp.max(a_m, axis=1)
     top_fin = xp.isfinite(top)
-    safe_top = xp.where(top_fin, top, 0.0)
     idx = xp.argmax(a_m, axis=1)
     shape = (1,) * (a.ndim - 2)
     anchor = xp.arange(a.shape[1]).reshape((1, a.shape[1]) + shape) == idx[:, None]
     keep = mask & top_fin[:, None] & ~xp.isneginf(a_m)
+    anc_f = anchor.astype(a.dtype)
+    safe_top = xp.sum(anc_f * xp.where(keep, a_m, 0.0), axis=1)
     shifted = xp.where(keep, xp.where(keep, a_m, 0.0) - safe_top[:, None], 0.0)
     w = xp.where(keep, xp.exp(shifted), 0.0)
     rest = xp.sum(xp.where(keep & ~anchor, w, 0.0), axis=1)
@@ -1368,7 +1370,7 @@ def _congruent_frame_impl(u, total_ligand, total_binder, log_beta, counts, prese
 
 def _congruent_frame(u, total_ligand, total_binder, log_beta, counts, present, held, comp_l, *, xp):
     """Build the anchor-congruence frame (A_held, dn_tilde, E, comp_z, col_held, p, d_log)
-    using compensated form scores and 106-bit Dot2 stoichiometric offsets."""
+    using _log_probs_basic form weights and 106-bit Dot2 stoichiometric offsets."""
     return _congruent_frame_impl(
         u, total_ligand, total_binder, log_beta, counts, present, held, comp_l, xp=xp
     )
@@ -1392,7 +1394,7 @@ def _log_sum_dom(logs, qs, *, axis=0, xp):
 
 def _congruent_log_jump_impl(u_in, total_binder, held, frame, *, xp):
     """Guarded vectorized 1-shot log-asymptotic jump across all congruence columns (zero loops),
-    wrapped in _stop_grad. Returns (u_jumped, d_log_jumped)."""
+    wrapped in _stop_grad. Returns (u_jumped, d_log_jumped, jumped)."""
     a_held = frame["a_held"]
     dn_tilde = frame["dn_tilde"]
     col_held = frame["col_held"]
