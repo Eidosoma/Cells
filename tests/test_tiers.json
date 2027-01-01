@@ -473,7 +473,8 @@
   "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured.json",
   "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured-writers/measured.json",
   "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured-cycle/measured.json",
-  "/mnt/workspaces/Cells/mechanics-measure-20270101/rpy-measure/measured.json"
+  "/mnt/workspaces/Cells/mechanics-measure-20270101/rpy-measure/measured.json",
+  "/mnt/workspaces/Cells/mechanics-measure-20270101/swept-measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -4032,6 +4033,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/cuda-rpy-mobility-20270101",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2027-01-01T15:18:05+00:00"
+  },
+  {
+   "git_revision": "8e0d33d374c7792357cdbed01326d3273cd2508b",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/cuda-swept-clearance-20270101",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2027-01-01T15:18:19+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -6570,6 +6578,15 @@
     "exit_code": 0,
     "counts": {
      "passed": 21
+    }
+   },
+   {
+    "file": "tests/unit/test_swept_clearance_gpu.py",
+    "seconds": 0.92,
+    "exit_code": 0,
+    "counts": {
+     "passed": 26,
+     "skipped": 13
     }
    },
    {
