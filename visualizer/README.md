@@ -1259,10 +1259,10 @@ page can be published to any link, or to a new one (the user, 18 November 2026).
    files to publish beside it: the runs (`runs/`), the species' own proteins
    (`proteins/<species>/`), the catalogue, the machines' shapes, the assembly's files, and
    the landing's cards and stills (`cards.json`, `stills/`). The files that hold a run's
-   parts together are written by the export into `out/cells-architecture.runs/`. On 19
-   November 2026 (Version 50) that is 467 files (169 MB with the page): 341 of 112 runs,
-   78 of proteins, 22 shapes, 8 of the catalogue, 2 of the assembly, 1 machine, the cards
-   and 14 stills.
+   parts together are written by the export into `out/cells-architecture.runs/`. On 1
+   January 2027 (viewer v77) that is 509 files and the page: 326 of runs, 89 of proteins,
+   62 shapes, 14 stills, 10 of the catalogue, 4 models, 2 of the cards, 1 machine and the
+   Lean claims.
 2. `npm run stage -- --new out/publish-NAME` lays the export out as the artifact is, in a
    folder that is kept as the record of what was published, and writes the list of each
    upload (`tools/stage_publish.py`). A publish takes at most 255 files and 64 MB, and one
@@ -1293,8 +1293,8 @@ page can be published to any link, or to a new one (the user, 18 November 2026).
    also searched for a path of the build's machine (`/home/`, `/mnt/`, `/Users/`): the build
    refuses to write one, and the page-build test holds it.
 
-**A site of its own.** The page will also be served at `cells.eidosoma.ai`, beside the
-artifact. `docs/HOSTING_AND_API.md` (19 November 2026) reviews how, and how an API for the
+**A site of its own.** The page is public at `cells.eidosoma.ai`; the newest
+release on record stands first in `artifacts.json`, under `site`. `docs/HOSTING_AND_API.md` (19 November 2026) reviews how, and how an API for the
 page's data could come in stages; its section 9 records what the owner then decided: the site
 is served from a container on a machine of the project's own, set up by the owner; releases
 are marked by these tags; the site serves three.js and the fonts itself; and the API's only
@@ -1312,7 +1312,7 @@ document):
   (`tools/lib/body_files.mjs`), made into DIR where it does not hold them yet, in under a minute;
 - `node tools/check_site.mjs --site SITE --id vNN` holds that a visit asks no other host;
 - `node tools/stage_site.mjs --site SITE --id vNN --release` moves the pointer;
-- the release is recorded in `artifacts.json` and the commit tagged, then `--retain 3 --remove`.
+- the release is recorded in `artifacts.json` and its commit tagged, then `--retain 3 --remove`.
 
 Each release's pages carry the site's own head: the About words' title and description,
 `https://cells.eidosoma.ai/` as canonical (the one place `tools/stage_site.mjs` states the

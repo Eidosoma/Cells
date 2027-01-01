@@ -390,8 +390,9 @@ The standalone file (`npm run export -- --standalone`) is a third target already
 **Recommendation.** A site release rests on the same gate as an artifact publish and on the same
 staged folder. Its read-back is a listing of the release's folder compared file by file with the
 staged folder, plus a check of headers on one file of each kind through the CDN; only then does
-the pointer move. Each release and each move of the pointer is recorded in `artifacts.json`, beside
-the artifact's versions.
+the pointer move. Each release that the pointer moves to is recorded in `artifacts.json`, beside
+the artifact's versions, and its commit tagged (those of v61 to v77 were recorded from their tags
+on 1 January 2027).
 
 ### A release, step by step
 
@@ -986,7 +987,8 @@ certificates or accounts.
    packages the site's list names, `node tools/make_site_packages.mjs --out out/site-packages-vNN` (section 11), and run
    `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json --packages out/site-packages-vNN`
    (`--no-packages` for a release that carries none: one of the two is asked for).
-2. **Check.** Run `node tools/check_site.mjs --site SITE --id vNN` (45 s). On the server, read
+2. **Check.** Run `node tools/check_site.mjs --site SITE --id vNN` (16 to 19 minutes at the end of 2026, on a machine
+   with a graphics card; 45 s at Version 49, before the store, the cover and the replay packages). On the server, read
    `/r/vNN/` back and check the headers of one file of each kind.
 3. **Pointer.** Run `node tools/stage_site.mjs --site SITE --id vNN --release`, which checks the release against its
    `release.json` first and says which release it left. A rollback is the same command with an older id.
