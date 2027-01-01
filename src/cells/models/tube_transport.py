@@ -7,6 +7,7 @@ All inputs stay untouched on rejection. No reconstruction or clipping.
 
 from collections import defaultdict
 from dataclasses import dataclass
+from fractions import Fraction
 from math import fsum, isfinite, ulp
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping
@@ -38,7 +39,7 @@ Reaction = Callable[[Mapping[Pool, float], Mapping[Pool, float]], Iterable[Trans
 @dataclass(frozen=True)
 class Transport:
     volume: tuple[float, ...]
-    amount: dict[Pool, float]
+    amount: dict[Pool, float | Fraction]
     concentration: dict[Pool, float]
     supplied: dict[Pool, float]
     removed: dict[Pool, float]
@@ -81,14 +82,24 @@ def _packet(x, y):
     return value
 
 
-def _concentration(amount, volume):
-    fa, fv = float(amount), float(volume)
+def _concentration(amount, volume, exact_settlement=False):
+    fv = float(volume)
     if fv <= 0:
         raise ValueError("unresolved layer volume")
-    value = fa / fv
-    if (fa and not value) or not isfinite(value):
+    num, den = (amount, _exact(fv)) if exact_settlement else (float(amount), fv)
+    try:
+        value = float(num / den)
+    except OverflowError as exc:
+        raise ValueError("unresolved concentration") from exc
+    if (num and not value) or not isfinite(value):
         raise ValueError("unresolved concentration")
     return value
+
+
+def _exact_debit(total, stock, cap, reason):
+    if total > _exact(cap) * stock:
+        raise ValueError(reason)
+    return float(total / stock) if total else 0.0
 
 
 def _debit(packets, stock, cap, reason):
@@ -104,23 +115,25 @@ def _debit(packets, stock, cap, reason):
     stock_f = float(stock)
     limit = float(cap) * stock_f
     if not isfinite(limit) or abs(total - limit) <= 2 * max(ulp(total), ulp(limit)):
-        exact = sum(map(_exact, packets))
-        if exact > _exact(cap) * _exact(stock):
-            raise ValueError(reason)
-        return float(exact / _exact(stock))
+        return _exact_debit(sum(map(_exact, packets)), _exact(stock), cap, reason)
     if total > limit:
         raise ValueError(reason)
     return total / stock_f
 
 
 class _Book:
-    def __init__(self, amount):
+    def __init__(self, amount, exact_settlement):
+        if type(exact_settlement) is not bool:
+            raise ValueError("expected boolean exact_settlement")
+        self.exact_settlement = exact_settlement
         self.amount = dict(amount)
         for p in self.amount:
             _pool(p)
         _finite(*self.amount.values())
         if not self.amount or min(self.amount.values()) < 0:
             raise ValueError("invalid amounts")
+        if exact_settlement:
+            self.amount = {p: _exact(x) for p, x in self.amount.items()}
         self.sent = defaultdict(list)
         self.received = defaultdict(list)
         self.converted = defaultdict(list)
@@ -150,21 +163,34 @@ class _Book:
         peak = 0.0
         for k, x in self.amount.items():
             out = self.sent[k]
-            peak = max(peak, _debit(out, x, cap, "gross debit exceeds reserve"))
-            # Retain small remainders. Even fsum(out) can round to x.
-            new[k] = _fsum((x, *(-d for d in out), *self.received[k]))
+            reason = "gross debit exceeds reserve"
+            if self.exact_settlement:
+                gross = sum(map(_exact, out))
+                debit = _exact_debit(gross, x, cap, reason)
+                new[k] = x - gross + sum(map(_exact, self.received[k]))
+            else:
+                debit = _debit(out, x, cap, reason)
+                # Retain small remainders. Even fsum(out) can round to x.
+                new[k] = _fsum((x, *(-d for d in out), *self.received[k]))
+            peak = max(peak, debit)
             _finite(new[k])
             if new[k] < 0:
                 raise ValueError("negative endpoint")
         return new, peak
 
 
-def redistribute(amount: Mapping[Pool, float], transfers: Iterable[Transfer], h: float):
+def redistribute(
+    amount: Mapping[Pool, float | Fraction],
+    transfers: Iterable[Transfer],
+    h: float,
+    *,
+    exact_settlement: bool = False,
+):
     """Separate local stage, e.g. instantaneous partition. No borrowing from its credits."""
     _finite(h)
     if h <= 0:
         raise ValueError("nonpositive step")
-    book = _Book(amount)
+    book = _Book(amount, exact_settlement)
     book.reactions(h, transfers)
     return book.settle(1.0)[0]
 
@@ -176,7 +202,7 @@ def carry(
     volume,
     layered,
     species,
-    amount: Mapping[Pool, float],
+    amount: Mapping[Pool, float | Fraction],
     discharge,
     source,
     inlet=None,
@@ -186,6 +212,7 @@ def carry(
     reaction: Reaction | None = None,
     replace_local: bool = False,
     cap: float = 0.90,
+    exact_settlement: bool = False,
 ):
     """Advance a single explicit stage, including external port and reaction accounts.
 
@@ -194,6 +221,11 @@ def carry(
     conductance per edge, split equally. radial gives conductance per layered node.
     Both are in pL/s. replace_local exchanges advected packets with external
     reservoirs at their respective local concentrations, disabling axial carriage.
+
+    With exact_settlement=True the returned amounts are Fractions. Pass these
+    unchanged and keep the flag on at each carry or redistribute stage. This
+    preserves every accepted binary64 packet across steps. Liquid volumes,
+    transfers, hook inputs and concentration readouts remain binary64.
     """
     n = net.size
     if isinstance(species, (str, bytes)):
@@ -249,10 +281,10 @@ def carry(
                 pools[Pool(i, "core", s)] = pools[Pool(i, "rim", s)] = float(volume[i]) / 2
             else:
                 pools[Pool(i, "mixed", s)] = float(volume[i])
-    book = _Book(amount)
+    book = _Book(amount, exact_settlement)
     if book.amount.keys() != pools.keys():
         raise ValueError("pool ownership mismatch")
-    c = {p: _concentration(book.amount[p], v) for p, v in pools.items()}
+    c = {p: _concentration(book.amount[p], v, exact_settlement) for p, v in pools.items()}
     incoming = defaultdict(list)
     outgoing = defaultdict(list)
     capacity = defaultdict(list)
@@ -308,7 +340,12 @@ def carry(
     for k, terms in outgoing.items():
         book.sent[k].extend(terms)
     if reaction is not None:
-        book.reactions(h, reaction(MappingProxyType(book.amount), MappingProxyType(c)))
+        old = book.amount
+        if exact_settlement:
+            old = {p: float(x) for p, x in book.amount.items()}
+            if any(x and not old[p] for p, x in book.amount.items()):
+                raise ValueError("unresolved reaction amount")
+        book.reactions(h, reaction(MappingProxyType(old), MappingProxyType(c)))
     max_volume = max(
         (
             _debit(terms, pools[p], cap, "outgoing liquid and exchange exceed reserve")
@@ -324,12 +361,24 @@ def carry(
         p: _concentration(
             new[p],
             stationary[p] if p in stationary else end[p.node] / (2 if layered[p.node] else 1),
+            exact_settlement,
         )
         for p in new
     }
     _finite(*conc.values(), *faces.values(), *cross.values())
     for s in {p.species for p in new}:
         keys = [p for p in new if p.species == s]
+        if exact_settlement:
+            # Compare the individual packets before rounding port and reaction totals.
+            if sum(
+                new[p]
+                - book.amount[p]
+                - sum(map(_exact, incoming[p]))
+                + sum(map(_exact, outgoing[p]))
+                - sum(map(_exact, book.converted[p]))
+                for p in keys
+            ):
+                raise ValueError("unbalanced species packets")
         residual = _fsum(
             v
             for p in keys
