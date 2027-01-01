@@ -582,8 +582,31 @@ def has_cuda_toolchain() -> bool:
         return False
 
 
+def _cuda_visible_devices_disabled(
+    env: dict[str, str] | os._Environ[str] | None = None,
+) -> bool:
+    """Return True if ``CUDA_VISIBLE_DEVICES`` explicitly masks all CUDA GPUs."""
+    env_map = os.environ if env is None else env
+    if "CUDA_VISIBLE_DEVICES" not in env_map:
+        return False
+    raw = env_map["CUDA_VISIBLE_DEVICES"].strip()
+    if not raw:
+        return True
+    first = raw.split(",", 1)[0].strip()
+    if not first or first.lower() in ("none", "nodevfiles", "void"):
+        return True
+    try:
+        if int(first) < 0:
+            return True
+    except ValueError:
+        pass
+    return False
+
+
 def has_cuda_gpu() -> bool:
-    """Return True if ``nvidia-smi`` reports at least one accessible CUDA GPU."""
+    """Return True if at least one CUDA GPU is visible (respecting ``CUDA_VISIBLE_DEVICES``)."""
+    if _cuda_visible_devices_disabled():
+        return False
     try:
         out = subprocess.check_output(
             ["nvidia-smi", "--query-gpu=compute_cap", "--format=csv,noheader"],

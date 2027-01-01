@@ -255,7 +255,7 @@ def _validate_jac(jac: Any, expected_rows: int, *, name: str = "jac") -> np.ndar
         )
     if not np.all(np.isfinite(arr)):
         raise ValueError(f"{name} contains non-finite values")
-    if float(np.linalg.norm(arr)) <= 0.0:
+    if float(np.max(np.abs(arr))) <= 0.0:
         raise ValueError(f"{name} must have strictly positive Frobenius norm")
     return np.asfortranarray(arr, dtype=np.float64)
 
@@ -314,14 +314,16 @@ def _validate_block_cuts(block_cuts: Any, dim: int) -> np.ndarray:
         raise ValueError(
             f"block_cuts must be 1D with length >= 3 (n_blocks >= 2), got shape {raw.shape}"
         )
-    cuts = np.ascontiguousarray(raw, dtype=np.int32)
-    if int(cuts[0]) != 0 or int(cuts[-1]) != dim:
+    vals = [int(v) for v in raw.tolist()]
+    if vals[0] != 0 or vals[-1] != dim:
         raise ValueError(
-            f"block_cuts must start at 0 and end at {dim}, got [{cuts[0]}, ..., {cuts[-1]}]"
+            f"block_cuts must start at 0 and end at {dim}, got [{vals[0]}, ..., {vals[-1]}]"
         )
-    if not bool(np.all(np.diff(cuts) > 0)):
+    if not all(vals[i] < vals[i + 1] for i in range(len(vals) - 1)):
         raise ValueError("block_cuts must be strictly increasing")
-    return cuts
+    if vals[-1] >= (1 << 31):
+        raise ValueError("block_cuts values exceed signed 32-bit integer range")
+    return np.ascontiguousarray(vals, dtype=np.int32)
 
 
 def _validate_precision_override(
@@ -344,15 +346,22 @@ def _certify_resistance_solve(
     ir_iters: int,
     used_fp64_fallback: bool,
 ) -> RpySolveResult:
-    if not math.isfinite(rel_residual) or not np.all(np.isfinite(R_raw)):
+    if (
+        not math.isfinite(rel_residual)
+        or not np.all(np.isfinite(R_raw))
+        or not np.all(np.isfinite(forces))
+    ):
         raise RpyMobilityError(
             f"Non-finite resistance solution or residual (rel_residual={rel_residual!r})"
         )
-    raw_max = float(np.max(np.abs(R_raw)))
-    reciprocity_err = (
-        float(np.max(np.abs(R_raw - R_raw.T)) / raw_max) if raw_max > 0.0 else math.inf
-    )
-    R = np.ascontiguousarray(0.5 * (R_raw + R_raw.T), dtype=np.float64)
+    with np.errstate(over="ignore", invalid="ignore"):
+        raw_max = float(np.max(np.abs(R_raw)))
+        reciprocity_err = (
+            float(np.max(np.abs(R_raw - R_raw.T)) / raw_max) if raw_max > 0.0 else math.inf
+        )
+        R = np.ascontiguousarray(0.5 * (R_raw + R_raw.T), dtype=np.float64)
+    if not np.all(np.isfinite(R)):
+        raise RpyMobilityError("Symmetrized resistance matrix overflowed to non-finite values")
     min_eig = float(np.linalg.eigvalsh(R).min())
     if not (
         math.isfinite(reciprocity_err)
@@ -864,8 +873,9 @@ class DenseRpyMobilityCpu:
             F = np.asfortranarray(sla.cho_solve(cho, J, check_finite=False), dtype=np.float64)
         except sla.LinAlgError as exc:
             raise RpyMobilityError(f"CPU Cholesky factorization failed: {exc}") from exc
-        rel_res = float(np.linalg.norm(M @ F - J) / np.linalg.norm(J))
-        R_raw = float(cps) * (J.T @ F)
+        with np.errstate(over="ignore", invalid="ignore"):
+            rel_res = float(np.linalg.norm(M @ F - J) / np.linalg.norm(J))
+            R_raw = float(cps) * (J.T @ F)
         return _certify_resistance_solve(R_raw, F, rel_res, 0, False)
 
     def axial_blocks(
@@ -937,8 +947,9 @@ class DenseRpyMobilityCpu:
             F = np.asfortranarray(sla.cho_solve(cho, J_aug, check_finite=False), dtype=np.float64)
         except sla.LinAlgError as exc:
             raise RpyMobilityError(f"CPU joint Cholesky factorization failed: {exc}") from exc
-        rel_res = float(np.linalg.norm(M_aug @ F - J_aug) / np.linalg.norm(J_aug))
-        R_raw = J_aug.T @ F
+        with np.errstate(over="ignore", invalid="ignore"):
+            rel_res = float(np.linalg.norm(M_aug @ F - J_aug) / np.linalg.norm(J_aug))
+            R_raw = J_aug.T @ F
         return _certify_resistance_solve(R_raw, F, rel_res, 0, False)
 
     def coupled_spin_factors(
@@ -985,40 +996,59 @@ class DenseRpyMobilityCpu:
         min_diag_L = float(np.min(np.diag(L[:d, :d])))
         min_diag_LS = float(np.min(np.diag(L[d:, d:]))) / s_a
 
-        fields = sla.solve_triangular(L, rhs, lower=True, check_finite=False)
-        zero_pad_err = float(np.max(np.abs(fields[:d, n_tr:]))) if n_tot > n_tr else 0.0
-        applied = sla.solve_triangular(L.T, fields, lower=False, check_finite=False)
+        with np.errstate(over="ignore", invalid="ignore"):
+            fields = sla.solve_triangular(L, rhs, lower=True, check_finite=False)
+            zero_pad_err = float(np.max(np.abs(fields[:d, n_tr:]))) if n_tot > n_tr else 0.0
+            applied = sla.solve_triangular(L.T, fields, lower=False, check_finite=False)
 
-        Y = np.asfortranarray(fields[:d, :n_tr], dtype=np.float64)
-        Z = np.asfortranarray(fields[d:, :], dtype=np.float64)
-        bare = np.asfortranarray(
-            sla.solve_triangular(L[:d, :d].T, Y, lower=False, check_finite=False),
-            dtype=np.float64,
+            Y = np.asfortranarray(fields[:d, :n_tr], dtype=np.float64)
+            Z = np.asfortranarray(fields[d:, :], dtype=np.float64)
+            bare = np.asfortranarray(
+                sla.solve_triangular(L[:d, :d].T, Y, lower=False, check_finite=False),
+                dtype=np.float64,
+            )
+            forces = np.asfortranarray(applied[:d, :], dtype=np.float64)
+            torque = np.asfortranarray(s_a * applied[d:, :], dtype=np.float64)
+
+            R_raw = fields.T @ fields
+            R = np.ascontiguousarray(0.5 * (R_raw + R_raw.T), dtype=np.float64)
+            R_bare_raw = Y.T @ Y
+            R_bare = np.ascontiguousarray(0.5 * (R_bare_raw + R_bare_raw.T), dtype=np.float64)
+            R_extra_raw = Z.T @ Z
+            R_extra = np.ascontiguousarray(0.5 * (R_extra_raw + R_extra_raw.T), dtype=np.float64)
+
+            fields_norm = max(1.0, float(np.linalg.norm(fields)))
+            err_lt = float(np.linalg.norm(L.T @ applied - fields) / fields_norm)
+            diff_full = A @ applied - rhs
+            err_full = float(np.linalg.norm(diff_full) / max(1.0, float(np.linalg.norm(rhs))))
+            j_norm = float(np.linalg.norm(J_tr))
+            sp_norm = float(np.linalg.norm(rhs[d:, :]))
+            err_top = float(np.linalg.norm(diff_full[:d, :]) / max(1.0, j_norm))
+            err_bot = float(np.linalg.norm(diff_full[d:, :]) / max(1.0, sp_norm))
+            err_bare = float(np.linalg.norm(A[:d, :d] @ bare - J_tr) / max(1.0, j_norm))
+
+        arrays_finite = all(
+            bool(np.all(np.isfinite(arr)))
+            for arr in (Y, Z, bare, forces, torque, R, R_bare, R_extra)
         )
-        forces = np.asfortranarray(applied[:d, :], dtype=np.float64)
-        torque = np.asfortranarray(s_a * applied[d:, :], dtype=np.float64)
-
-        R_raw = fields.T @ fields
-        R = np.ascontiguousarray(0.5 * (R_raw + R_raw.T), dtype=np.float64)
-        R_bare_raw = Y.T @ Y
-        R_bare = np.ascontiguousarray(0.5 * (R_bare_raw + R_bare_raw.T), dtype=np.float64)
-        R_extra_raw = Z.T @ Z
-        R_extra = np.ascontiguousarray(0.5 * (R_extra_raw + R_extra_raw.T), dtype=np.float64)
-
-        fields_norm = max(1.0, float(np.linalg.norm(fields)))
-        err_lt = float(np.linalg.norm(L.T @ applied - fields) / fields_norm)
-        diff_full = A @ applied - rhs
-        err_full = float(np.linalg.norm(diff_full) / max(1.0, float(np.linalg.norm(rhs))))
-        j_norm = float(np.linalg.norm(J_tr))
-        sp_norm = float(np.linalg.norm(rhs[d:, :]))
-        err_top = float(np.linalg.norm(diff_full[:d, :]) / max(1.0, j_norm))
-        err_bot = float(np.linalg.norm(diff_full[d:, :]) / max(1.0, sp_norm))
-        err_bare = float(np.linalg.norm(A[:d, :d] @ bare - J_tr) / max(1.0, j_norm))
-
+        scalars_finite = all(
+            math.isfinite(val)
+            for val in (
+                min_diag_L,
+                min_diag_LS,
+                err_lt,
+                err_full,
+                err_bare,
+                err_top,
+                err_bot,
+                zero_pad_err,
+            )
+        )
         if not (
-            min_diag_L > 0.0
+            arrays_finite
+            and scalars_finite
+            and min_diag_L > 0.0
             and min_diag_LS > 0.0
-            and math.isfinite(err_full)
             and err_full < _CERTIFIED_RESIDUAL_MAX
             and err_lt < _CERTIFIED_RESIDUAL_MAX
             and err_bare < _CERTIFIED_RESIDUAL_MAX
@@ -1075,58 +1105,83 @@ class DenseRpyMobilityCpu:
         # Stage 1: block-diagonal solve
         F_block = np.empty_like(J_probe, order="F")
         app0 = np.empty_like(J_probe, order="F")
-        for b in range(n_blocks):
-            a0, a1 = int(cuts[b]), int(cuts[b + 1])
-            Mb = M[a0:a1, a0:a1]
+        with np.errstate(over="ignore", invalid="ignore"):
+            for b in range(n_blocks):
+                a0, a1 = int(cuts[b]), int(cuts[b + 1])
+                Mb = M[a0:a1, a0:a1]
+                try:
+                    cb = sla.cho_factor(Mb, lower=True, overwrite_a=False, check_finite=False)
+                except sla.LinAlgError as exc:
+                    raise RpyMobilityError(f"Block {b} Cholesky failed: {exc}") from exc
+                F_block[a0:a1, :] = sla.cho_solve(cb, J_probe[a0:a1, :], check_finite=False)
+                app0[a0:a1, :] = Mb @ F_block[a0:a1, :]
+            res_block = float(np.max(np.abs(app0 - J_probe)))
+
+            # Full Cholesky factor L of untouched M
             try:
-                cb = sla.cho_factor(Mb, lower=True, overwrite_a=False, check_finite=False)
+                cho_full = sla.cho_factor(M, lower=True, overwrite_a=False, check_finite=False)
             except sla.LinAlgError as exc:
-                raise RpyMobilityError(f"Block {b} Cholesky failed: {exc}") from exc
-            F_block[a0:a1, :] = sla.cho_solve(cb, J_probe[a0:a1, :], check_finite=False)
-            app0[a0:a1, :] = Mb @ F_block[a0:a1, :]
-        res_block = float(np.max(np.abs(app0 - J_probe)))
+                raise RpyMobilityError(f"Full Cholesky failed: {exc}") from exc
 
-        # Full Cholesky factor L of untouched M
-        try:
-            cho_full = sla.cho_factor(M, lower=True, overwrite_a=False, check_finite=False)
-        except sla.LinAlgError as exc:
-            raise RpyMobilityError(f"Full Cholesky failed: {exc}") from exc
+            # Stage 2: leading-subset coupled + final block isolated
+            F_lead = F_block.copy(order="F")
+            L_lead = cho_full[0][:lead_dim, :lead_dim]
+            F_lead[:lead_dim, :] = sla.cho_solve(
+                (L_lead, True), J_probe[:lead_dim, :], check_finite=False
+            )
 
-        # Stage 2: leading-subset coupled + final block isolated
-        F_lead = F_block.copy(order="F")
-        L_lead = cho_full[0][:lead_dim, :lead_dim]
-        F_lead[:lead_dim, :] = sla.cho_solve(
-            (L_lead, True), J_probe[:lead_dim, :], check_finite=False
-        )
+            # Bilinear form 0 -> 1
+            app1_f0 = np.empty_like(J_probe, order="F")
+            app1_f0[:lead_dim, :] = M[:lead_dim, :lead_dim] @ F_block[:lead_dim, :]
+            app1_f0[lead_dim:, :] = M[lead_dim:, lead_dim:] @ F_block[lead_dim:, :]
+            form_01 = np.ascontiguousarray(F_lead.T @ (app0 - app1_f0), dtype=np.float64)
 
-        # Bilinear form 0 -> 1
-        app1_f0 = np.empty_like(J_probe, order="F")
-        app1_f0[:lead_dim, :] = M[:lead_dim, :lead_dim] @ F_block[:lead_dim, :]
-        app1_f0[lead_dim:, :] = M[lead_dim:, lead_dim:] @ F_block[lead_dim:, :]
-        form_01 = np.ascontiguousarray(F_lead.T @ (app0 - app1_f0), dtype=np.float64)
+            app1 = np.empty_like(J_probe, order="F")
+            app1[:lead_dim, :] = M[:lead_dim, :lead_dim] @ F_lead[:lead_dim, :]
+            app1[lead_dim:, :] = M[lead_dim:, lead_dim:] @ F_lead[lead_dim:, :]
+            res_lead = float(np.max(np.abs(app1 - J_probe)))
 
-        app1 = np.empty_like(J_probe, order="F")
-        app1[:lead_dim, :] = M[:lead_dim, :lead_dim] @ F_lead[:lead_dim, :]
-        app1[lead_dim:, :] = M[lead_dim:, lead_dim:] @ F_lead[lead_dim:, :]
-        res_lead = float(np.max(np.abs(app1 - J_probe)))
+            # Stage 3: full coupled solves
+            F_full = np.asfortranarray(
+                sla.cho_solve(cho_full, J_probe, check_finite=False), dtype=np.float64
+            )
+            F_all = np.asfortranarray(
+                sla.cho_solve(cho_full, J_all, check_finite=False), dtype=np.float64
+            )
 
-        # Stage 3: full coupled solves
-        F_full = np.asfortranarray(
-            sla.cho_solve(cho_full, J_probe, check_finite=False), dtype=np.float64
-        )
-        F_all = np.asfortranarray(
-            sla.cho_solve(cho_full, J_all, check_finite=False), dtype=np.float64
-        )
+            form_12 = np.ascontiguousarray(F_full.T @ (app1 - M @ F_lead), dtype=np.float64)
+            res_full = float(np.max(np.abs(M @ F_full - J_probe)))
+            res_all = float(np.max(np.abs(M @ F_all - J_all)))
 
-        form_12 = np.ascontiguousarray(F_full.T @ (app1 - M @ F_lead), dtype=np.float64)
-        res_full = float(np.max(np.abs(M @ F_full - J_probe)))
-        res_all = float(np.max(np.abs(M @ F_all - J_all)))
+            def _sym(A_in: np.ndarray) -> np.ndarray:
+                return np.ascontiguousarray(0.5 * (A_in + A_in.T), dtype=np.float64)
+
+            R_block = _sym(J_probe.T @ F_block)
+            R_lead = _sym(J_probe.T @ F_lead)
+            R_full = _sym(J_probe.T @ F_full)
+            R_all = _sym(J_all.T @ F_all)
 
         j_probe_peak = max(1.0, float(np.max(np.abs(J_probe))))
         j_all_peak = max(1.0, float(np.max(np.abs(J_all))))
         rcond, norm1_M = _hager_higham_rcond_cpu(M, cho_full)
+        arrays_finite = all(
+            bool(np.all(np.isfinite(arr)))
+            for arr in (
+                F_block,
+                F_lead,
+                F_full,
+                F_all,
+                R_block,
+                R_lead,
+                R_full,
+                R_all,
+                form_01,
+                form_12,
+            )
+        )
         if not (
-            math.isfinite(rcond)
+            arrays_finite
+            and math.isfinite(rcond)
             and rcond > 0.0
             and math.isfinite(norm1_M)
             and norm1_M > 0.0
@@ -1136,21 +1191,19 @@ class DenseRpyMobilityCpu:
         ):
             raise RpyMobilityError(
                 f"CPU ordered_block_resolve certification failed (rcond={rcond!r}, "
-                f"res_full={res_full:.3e}, res_all={res_all:.3e})"
+                f"res_full={res_full:.3e}, res_all={res_all:.3e}, "
+                f"arrays_finite={arrays_finite})"
             )
-
-        def _sym(A_in: np.ndarray) -> np.ndarray:
-            return np.ascontiguousarray(0.5 * (A_in + A_in.T), dtype=np.float64)
 
         return {
             "F_block": F_block,
             "F_lead": F_lead,
             "F_full": F_full,
             "F_all": F_all,
-            "R_block": _sym(J_probe.T @ F_block),
-            "R_lead": _sym(J_probe.T @ F_lead),
-            "R_full": _sym(J_probe.T @ F_full),
-            "R_all": _sym(J_all.T @ F_all),
+            "R_block": R_block,
+            "R_lead": R_lead,
+            "R_full": R_full,
+            "R_all": R_all,
             "form_block_to_lead": form_01,
             "form_lead_to_full": form_12,
             "rcond": rcond,
@@ -1336,11 +1389,13 @@ def compile_rpy_mobility_library(
         raise CudaToolchainError("libcusolver shared library not found in discovered CUDA toolkit")
 
     src_bytes = _RPY_KERNEL_SOURCE.read_bytes()
+    extra_lib_str = ",".join(str(p.resolve()) for p in tc.extra_lib_dirs)
     h = hashlib.sha256()
     h.update(src_bytes)
     h.update(
         (
             f"|arch={tc.arch}|fmad={int(bool(fmad))}|nvcc={tc.nvcc_version}"
+            f"|lib_dir={tc.lib_dir.resolve()}|extra_lib_dirs={extra_lib_str}"
             f"|cudart={tc.cudart_so.name}|cublas={tc.cublas_so.name}"
             f"|cusolver={tc.cusolver_so.name}"
         ).encode()
@@ -1390,10 +1445,14 @@ def _load_rpy_dll(
 ) -> tuple[ct.CDLL, Path, PtxasDiagnostics | None, CudaToolchain]:
     tc = find_toolchain(arch=arch) if toolchain is None else toolchain
     root = default_cache_dir() if cache_dir is None else Path(cache_dir)
+    extra_lib_str = ",".join(str(p.resolve()) for p in tc.extra_lib_dirs)
     cache_key = (
         tc.arch,
         bool(fmad),
-        f"{tc.nvcc_version}|{root.resolve()}|{tc.cublas_so}|{tc.cusolver_so}",
+        (
+            f"{tc.nvcc_version}|{root.resolve()}|{tc.lib_dir.resolve()}"
+            f"|{extra_lib_str}|{tc.cublas_so}|{tc.cusolver_so}"
+        ),
     )
     with _DLL_CACHE_LOCK:
         cached = _DLL_CACHE.get(cache_key)
@@ -1818,19 +1877,37 @@ class DenseRpyMobilityGpu:
         err_lt, err_full, err_bare, err_top, err_bot, zero_pad_err, min_diag_L, min_diag_LS = (
             float(v) for v in stats
         )
-        R = np.ascontiguousarray(0.5 * (R_raw + R_raw.T), dtype=np.float64)
-        R_bare = np.ascontiguousarray(0.5 * (R_bare_raw + R_bare_raw.T), dtype=np.float64)
-        R_extra = np.ascontiguousarray(0.5 * (R_extra_raw + R_extra_raw.T), dtype=np.float64)
+        with np.errstate(over="ignore", invalid="ignore"):
+            R = np.ascontiguousarray(0.5 * (R_raw + R_raw.T), dtype=np.float64)
+            R_bare = np.ascontiguousarray(0.5 * (R_bare_raw + R_bare_raw.T), dtype=np.float64)
+            R_extra = np.ascontiguousarray(0.5 * (R_extra_raw + R_extra_raw.T), dtype=np.float64)
 
+        arrays_finite = all(
+            bool(np.all(np.isfinite(arr)))
+            for arr in (Y, Z, bare, forces, torque, R, R_bare, R_extra)
+        )
+        scalars_finite = all(
+            math.isfinite(val)
+            for val in (
+                min_diag_L,
+                min_diag_LS,
+                err_lt,
+                err_full,
+                err_bare,
+                err_top,
+                err_bot,
+                zero_pad_err,
+            )
+        )
         if not (
-            min_diag_L > 0.0
+            arrays_finite
+            and scalars_finite
+            and min_diag_L > 0.0
             and min_diag_LS > 0.0
-            and math.isfinite(err_full)
             and err_full < _CERTIFIED_RESIDUAL_MAX
             and err_lt < _CERTIFIED_RESIDUAL_MAX
             and err_bare < _CERTIFIED_RESIDUAL_MAX
             and zero_pad_err < 1.0e-12
-            and np.all(np.isfinite(R))
             and float(np.linalg.eigvalsh(R).min()) > 0.0
         ):
             raise RpyMobilityError(
@@ -1918,11 +1995,38 @@ class DenseRpyMobilityGpu:
                 f"cells_rpy_ordered_block_resolve failed ({rc}): {decode_rpy_error(rc)}"
             )
 
+        def _sym(A_in: np.ndarray) -> np.ndarray:
+            return np.ascontiguousarray(0.5 * (A_in + A_in.T), dtype=np.float64)
+
+        with np.errstate(over="ignore", invalid="ignore"):
+            R_block = _sym(J_probe.T @ F_block)
+            R_lead = _sym(J_probe.T @ F_lead)
+            R_full = _sym(J_probe.T @ F_full)
+            R_all = _sym(J_all.T @ F_all)
+        form01_c = np.ascontiguousarray(form01, dtype=np.float64)
+        form12_c = np.ascontiguousarray(form12, dtype=np.float64)
+
         j_probe_peak = max(1.0, float(np.max(np.abs(J_probe))))
         j_all_peak = max(1.0, float(np.max(np.abs(J_all))))
         res_all, res_block, res_lead, res_full, rcond, norm1_M = (float(v) for v in stats)
+        arrays_finite = all(
+            bool(np.all(np.isfinite(arr)))
+            for arr in (
+                F_block,
+                F_lead,
+                F_full,
+                F_all,
+                R_block,
+                R_lead,
+                R_full,
+                R_all,
+                form01_c,
+                form12_c,
+            )
+        )
         if not (
-            math.isfinite(rcond)
+            arrays_finite
+            and math.isfinite(rcond)
             and rcond > 0.0
             and math.isfinite(norm1_M)
             and norm1_M > 0.0
@@ -1932,23 +2036,21 @@ class DenseRpyMobilityGpu:
         ):
             raise RpyMobilityError(
                 f"GPU ordered_block_resolve certification failed (rcond={rcond!r}, "
-                f"res_full={res_full:.3e}, res_all={res_all:.3e})"
+                f"res_full={res_full:.3e}, res_all={res_all:.3e}, "
+                f"arrays_finite={arrays_finite})"
             )
-
-        def _sym(A_in: np.ndarray) -> np.ndarray:
-            return np.ascontiguousarray(0.5 * (A_in + A_in.T), dtype=np.float64)
 
         return {
             "F_block": F_block,
             "F_lead": F_lead,
             "F_full": F_full,
             "F_all": F_all,
-            "R_block": _sym(J_probe.T @ F_block),
-            "R_lead": _sym(J_probe.T @ F_lead),
-            "R_full": _sym(J_probe.T @ F_full),
-            "R_all": _sym(J_all.T @ F_all),
-            "form_block_to_lead": np.ascontiguousarray(form01, dtype=np.float64),
-            "form_lead_to_full": np.ascontiguousarray(form12, dtype=np.float64),
+            "R_block": R_block,
+            "R_lead": R_lead,
+            "R_full": R_full,
+            "R_all": R_all,
+            "form_block_to_lead": form01_c,
+            "form_lead_to_full": form12_c,
             "rcond": rcond,
             "norm1_M": norm1_M,
             "res_block": res_block,

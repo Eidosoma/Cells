@@ -91,12 +91,14 @@ inline int map_cusolver_err(cusolverStatus_t st) {
     } while (0)
 
 // Atomic min/max for FP64 using CAS on uint64_t bit representation.
+// Propagates NaN stickily so device-side residual/pivot checks never swallow NaN.
 __device__ __forceinline__ void atomicMinDouble(double* addr, double val) {
     unsigned long long* ull = reinterpret_cast<unsigned long long*>(addr);
     unsigned long long old = *ull;
     while (true) {
         const double cur = __longlong_as_double(static_cast<long long>(old));
-        if (!(val < cur)) break;
+        if (isnan(cur)) break;
+        if (!isnan(val) && !(val < cur)) break;
         const unsigned long long assumed = old;
         old = atomicCAS(
             ull, assumed, static_cast<unsigned long long>(__double_as_longlong(val))
@@ -110,7 +112,8 @@ __device__ __forceinline__ void atomicMaxDouble(double* addr, double val) {
     unsigned long long old = *ull;
     while (true) {
         const double cur = __longlong_as_double(static_cast<long long>(old));
-        if (!(val > cur)) break;
+        if (isnan(cur)) break;
+        if (!isnan(val) && !(val > cur)) break;
         const unsigned long long assumed = old;
         old = atomicCAS(
             ull, assumed, static_cast<unsigned long long>(__double_as_longlong(val))
@@ -843,6 +846,26 @@ struct RpyWorkspace {
         return 0;
     }
 
+    int ensure_spotrf_work(int dim_sub) {
+        int need_s = 0;
+        CHECK_CUSOLVER(
+            cusolverDnSpotrf_bufferSize(
+                cusolver, CUBLAS_FILL_MODE_LOWER, dim_sub, d_Mf, dim_sub, &need_s
+            )
+        );
+        if (need_s > lwork_s) {
+            cudaFree(d_work_s);
+            d_work_s = nullptr;
+            lwork_s = 0;
+            CHECK_CUDA(
+                cudaMalloc(&d_work_s, static_cast<size_t>(std::max(1, need_s)) * sizeof(float))
+            );
+            lwork_s = need_s;
+            ++alloc_events;
+        }
+        return 0;
+    }
+
     int ensure_fluid(int dim, int nrhs) {
         if (dim <= cap_dim && nrhs <= cap_nrhs) return 0;
         const int new_dim = std::max(dim, cap_dim);
@@ -1137,6 +1160,8 @@ static int solve_spd_dense_ctx(
     bool solved = false;
 
     if (use_mixed_ir) {
+        const int rc_ws = ctx->ensure_spotrf_work(dim);
+        if (rc_ws != 0) return rc_ws;
         k_cast_f64_to_f32<<<static_cast<unsigned>((nM + 255) / 256), 256>>>(
             nM, ctx->d_M, ctx->d_Mf
         );
@@ -1231,6 +1256,8 @@ static int solve_spd_dense_ctx(
 
     if (!solved) {
         // Pure FP64 exact factorization (always keep d_M untouched for residual check).
+        const int rc_wd = ctx->ensure_dpotrf_work(dim);
+        if (rc_wd != 0) return rc_wd;
         k_copy_f64<<<static_cast<unsigned>((nM + 255) / 256), 256>>>(
             nM, ctx->d_M, ctx->d_M_work
         );
@@ -1749,6 +1776,8 @@ int cells_rpy_coupled_spin_factors(
     CHECK_CUDA(cudaGetLastError());
 
     // Exact FP64 Cholesky L of untouched d_M into d_M_work
+    rc = ctx->ensure_dpotrf_work(tot);
+    if (rc != 0) return rc;
     k_copy_f64<<<static_cast<unsigned>((nA + 255) / 256), 256>>>(nA, ctx->d_M, ctx->d_M_work);
     CHECK_CUSOLVER(
         cusolverDnDpotrf(

@@ -283,12 +283,21 @@ class TestRpyConfigAndGuards:
             with pytest.raises(ValueError, match="spin"):
                 op.coupled_spin_factors(xyz, radii, tan, jac, bad_spin, angular_scale=0.08)
 
-            # Invalid block_cuts
+            # Invalid block_cuts (including int64 wraparound past 2**32)
             with pytest.raises(ValueError, match="block_cuts"):
                 op.ordered_block_resolve(xyz, radii, grp, np.array([0, 3 * len(xyz)]), jac, jac)
             with pytest.raises(ValueError, match="strictly increasing"):
                 op.ordered_block_resolve(
                     xyz, radii, grp, np.array([0, 9, 9, 3 * len(xyz)]), jac, jac
+                )
+            with pytest.raises(ValueError, match="strictly increasing"):
+                op.ordered_block_resolve(
+                    xyz,
+                    radii,
+                    grp,
+                    np.array([0, (1 << 32) + 3, 3 * len(xyz)], dtype=np.int64),
+                    jac,
+                    jac,
                 )
 
         # Closed instance refuses subsequent calls
@@ -544,6 +553,24 @@ class TestRpyPhysicsCpu:
             ratio = out["rcond"] / rcond_lapack
             assert 0.95 <= ratio <= 1.05, f"rcond={out['rcond']:.6e} vs dpocon={rcond_lapack:.6e}"
 
+    @pytest.mark.parametrize("eta_extreme", [1.0e20, 1.0e-20])
+    def test_overflow_nan_fail_closed_cpu(self, eta_extreme: float) -> None:
+        """Extreme viscosity + Jacobian scaling must fail closed with RpyMobilityError on CPU."""
+        xyz, radii, tan, grp = _make_mixed_cluster(3, 4, tail_radius=0.08)
+        dim = 3 * len(xyz)
+        block_cuts = np.array([0, 9, dim], dtype=np.int32)
+        signs = np.where((np.arange(dim)[:, None] + np.arange(3)[None, :]) % 2 == 0, 1.0, -1.0)
+        J_huge = 1.0e305 * signs
+        spin_huge = np.full((len(tan), 3), 1.0e305, dtype=np.float64)
+
+        with DenseRpyMobilityCpu(RpyConfig(eta=eta_extreme)) as op:
+            with pytest.raises(RpyMobilityError):
+                op.ordered_block_resolve(xyz, radii, grp, block_cuts, J_huge, J_huge)
+            with pytest.raises(RpyMobilityError):
+                op.resistance(xyz, radii, J_huge, group_ids=grp)
+            with pytest.raises(RpyMobilityError):
+                op.coupled_spin_factors(xyz, radii, tan, J_huge, spin_huge, angular_scale=0.08)
+
 
 # ===========================================================================
 # 3. Toolchain cuBLAS/cuSOLVER Discovery & Link Flags (Pure Python / CPU)
@@ -653,6 +680,69 @@ class TestToolchainMathLibDiscovery:
         assert legacy.cusolver_so is None
         assert legacy.extra_lib_dirs == ()
         assert legacy.extra_include_dirs == ()
+
+    def test_has_cuda_gpu_respects_cuda_visible_devices(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        with patch(
+            "cells.execution.cuda_fused.toolchain.subprocess.check_output", return_value="8.9\n"
+        ):
+            for masked in ("", "   ", "-1", "-1,0", "NoDevFiles", "none", "VOID"):
+                monkeypatch.setenv("CUDA_VISIBLE_DEVICES", masked)
+                assert has_cuda_gpu() is False
+            monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "0")
+            assert has_cuda_gpu() is True
+            monkeypatch.delenv("CUDA_VISIBLE_DEVICES", raising=False)
+            assert has_cuda_gpu() is True
+
+    def test_compile_cache_key_includes_rpath_lib_dirs(self, tmp_path: Path) -> None:
+        """Changing lib_dir or extra_lib_dirs produces distinct build cache directories."""
+        tc_paths: list[Path] = []
+        for idx in (0, 1):
+            root = tmp_path / f"cuda_{idx}"
+            lib_d = root / "lib"
+            extra_d = tmp_path / f"extra_{idx}"
+            inc_d = root / "include"
+            lib_d.mkdir(parents=True)
+            extra_d.mkdir(parents=True)
+            inc_d.mkdir(parents=True)
+            nvcc = self._make_fake_nvcc(root / "bin")
+            cudart = lib_d / "libcudart.so.13"
+            cublas = lib_d / "libcublas.so.13"
+            cusolver = lib_d / "libcusolver.so.12"
+            for f in (cudart, cublas, cusolver):
+                f.write_bytes(b"")
+            tc = CudaToolchain(
+                nvcc=nvcc,
+                cuda_root=root,
+                include_dir=inc_d,
+                lib_dir=lib_d,
+                cudart_so=cudart,
+                nvrtc_so=None,
+                arch="sm_89",
+                nvcc_version="V13.4",
+                arch_profile=arch_profile_for("sm_89"),
+                cublas_so=cublas,
+                cusolver_so=cusolver,
+                extra_lib_dirs=(extra_d,),
+            )
+
+            def _fake_compile(
+                cu_src: Path,
+                out_so: Path,
+                *_args,
+                **_kwargs,
+            ):
+                out_so.parent.mkdir(parents=True, exist_ok=True)
+                out_so.write_bytes(b"ELF")
+                return (str(cu_src),), None
+
+            with patch.object(CudaToolchain, "compile_shared", side_effect=_fake_compile):
+                so_path, _ = compile_rpy_mobility_library(
+                    fmad=False, cache_dir=tmp_path / "cache", toolchain=tc
+                )
+            tc_paths.append(so_path)
+        assert tc_paths[0] != tc_paths[1]
 
 
 # ===========================================================================
@@ -947,3 +1037,58 @@ class TestDenseRpyMobilityGpuLive:
         gpu.close()
         with pytest.raises(RpyMobilityError, match="closed"):
             gpu.mobility(xyz, radii)
+
+    @pytest.mark.parametrize("eta_extreme", [1.0e20, 1.0e-20])
+    def test_planted_fault_overflow_nan_fail_closed_gpu(
+        self, tmp_path: Path, eta_extreme: float
+    ) -> None:
+        """Planted fault: overflow/NaN in ordered_block_resolve/resistance/spin fails closed."""
+        xyz, radii, tan, grp = _make_mixed_cluster(3, 4, tail_radius=0.08)
+        n = len(xyz)
+        dim = 3 * n
+        block_cuts = np.array([0, 9, dim], dtype=np.int32)
+        signs = np.where((np.arange(dim)[:, None] + np.arange(3)[None, :]) % 2 == 0, 1.0, -1.0)
+        J_huge = np.asfortranarray(1.0e305 * signs, dtype=np.float64)
+        spin_huge = np.asfortranarray(np.full((len(tan), 3), 1.0e305, dtype=np.float64))
+
+        cfg = RpyConfig(eta=eta_extreme, fmad=False)
+        with DenseRpyMobilityGpu(cfg, cache_dir=tmp_path) as gpu:
+            with pytest.raises(RpyMobilityError):
+                gpu.ordered_block_resolve(xyz, radii, grp, block_cuts, J_huge, J_huge)
+            with pytest.raises(RpyMobilityError):
+                gpu.resistance(xyz, radii, J_huge, group_ids=grp)
+            with pytest.raises(RpyMobilityError):
+                gpu.coupled_spin_factors(xyz, radii, tan, J_huge, spin_huge, angular_scale=0.08)
+
+            # Verify sticky NaN propagation in device atomicMaxDouble directly via C ABI
+            if eta_extreme > 1.0:
+                F0 = np.empty((dim, 3), dtype=np.float64, order="F")
+                F1 = np.empty((dim, 3), dtype=np.float64, order="F")
+                F2 = np.empty((dim, 3), dtype=np.float64, order="F")
+                Fa = np.empty((dim, 3), dtype=np.float64, order="F")
+                fm01 = np.empty((3, 3), dtype=np.float64, order="F")
+                fm12 = np.empty((3, 3), dtype=np.float64, order="F")
+                stats = np.zeros(6, dtype=np.float64)
+                rc = gpu._dll.cells_rpy_ordered_block_resolve(
+                    gpu._ensure_open(),
+                    n,
+                    float(eta_extreme),
+                    xyz.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    radii.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    grp.ctypes.data_as(ct.POINTER(ct.c_int)),
+                    2,
+                    block_cuts.ctypes.data_as(ct.POINTER(ct.c_int)),
+                    3,
+                    3,
+                    J_huge.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    J_huge.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    F0.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    F1.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    F2.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    Fa.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    fm01.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    fm12.ctypes.data_as(ct.POINTER(ct.c_double)),
+                    stats.ctypes.data_as(ct.POINTER(ct.c_double)),
+                )
+                assert rc == 0
+                assert not math.isfinite(float(stats[3]))  # res_full must be NaN/inf, never 0.0
