@@ -1155,6 +1155,181 @@ def test_the_envelope_reduces_to_b4_and_its_plants_are_caught():
                     assert float(px_v) == 0.0
                 else:
                     assert abs(float(px_v) / exp_px - 1.0) < 1e-6
+            # D602 Track C: equal-drive buffered_voxel_lag_check at lw=80 (t in {2^-124, 2^-123}).
+            with localcontext() as ctx:
+                ctx.prec = 100
+                x_eq80 = Decimal(1) / (
+                    (Decimal(1) + Decimal(4) * Decimal(80).exp()).sqrt() + Decimal(1)
+                )
+                gain_eq80 = ((Decimal("0.5") - x_eq80) / (Decimal(1) - x_eq80)) ** 2 / (
+                    Decimal(2) * x_eq80 * x_eq80
+                )
+                ln10_d = Decimal(10).ln()
+                for t_eq, exp_ok in ((2.0**-124, True), (2.0**-123, False)):
+                    ref_px = float(Decimal.from_float(t_eq) * gain_eq80 / ln10_d)
+                    r_eq = np.array([t_eq, t_eq, 0.0], dtype=np.float64).reshape((3, 1, 1, 1))
+                    px_eq, ok_eq = cg.buffered_voxel_lag_check(g80, r_eq, 1.0, bp80, xp=np)
+                    assert bool(ok_eq) is exp_ok
+                    assert abs(float(px_eq) - ref_px) <= 2.0**-45 * ref_px
+
+    # D602 Track C host regressions: 4 strong binding_free_pool cases (<=1 ULP), extreme lw sweep,
+    # multi-phase B/BH/BH2 (0,150,250), 2-binder/3-ligand, decoupled (1.0,0.5) lw=(80,0), mixed
+    # batch, _congruent_converged planted refusals, and steps=3 truncation.
+    def _dec_eq_u(tl_v, tb_v, net_d, u_seed):
+        with localcontext() as ctx:
+            ctx.prec = 320
+            nl_d = len(tl_v)
+            nb_d, nf_d, _ = net_d["counts"].shape
+            u_d = [Decimal.from_float(float(v)) for v in u_seed]
+            tl_d = [Decimal.from_float(float(v)) for v in tl_v]
+            tb_d = [Decimal.from_float(float(v)) for v in tb_v]
+            for _ in range(40):
+                xv = [v.exp() for v in u_d]
+                gv = [xv[i] - tl_d[i] for i in range(nl_d)]
+                hm = [[Decimal(0)] * nl_d for _ in range(nl_d)]
+                for i in range(nl_d):
+                    hm[i][i] = xv[i]
+                for b in range(nb_d):
+                    fi = [f for f in range(nf_d) if net_d["present"][b, f]]
+                    sc = [
+                        Decimal.from_float(float(net_d["log_beta"][b, f]))
+                        + sum(Decimal(int(net_d["counts"][b, f, j])) * u_d[j] for j in range(nl_d))
+                        for f in fi
+                    ]
+                    ma = max(sc)
+                    ws = [(a_i - ma).exp() for a_i in sc]
+                    zs = sum(ws)
+                    ps = [w_i / zs for w_i in ws]
+                    mb = [
+                        sum(
+                            ps[k] * Decimal(int(net_d["counts"][b, fi[k], j]))
+                            for k in range(len(fi))
+                        )
+                        for j in range(nl_d)
+                    ]
+                    for i in range(nl_d):
+                        gv[i] += tb_d[b] * mb[i]
+                        for j in range(nl_d):
+                            hm[i][j] += tb_d[b] * sum(
+                                ps[k]
+                                * (Decimal(int(net_d["counts"][b, fi[k], i])) - mb[i])
+                                * (Decimal(int(net_d["counts"][b, fi[k], j])) - mb[j])
+                                for k in range(len(fi))
+                            )
+                aug = [hm[i][:] + [-gv[i]] for i in range(nl_d)]
+                for col in range(nl_d):
+                    piv = max(range(col, nl_d), key=lambda r_i: abs(aug[r_i][col]))
+                    aug[col], aug[piv] = aug[piv], aug[col]
+                    pv = aug[col][col]
+                    for j in range(col, nl_d + 1):
+                        aug[col][j] /= pv
+                    for r_i in range(nl_d):
+                        if r_i != col:
+                            fac = aug[r_i][col]
+                            for j in range(col, nl_d + 1):
+                                aug[r_i][j] -= fac * aug[col][j]
+                du_d = [aug[i][nl_d] for i in range(nl_d)]
+                st = max(abs(v) for v in du_d)
+                if st > Decimal(4):
+                    du_d = [v * Decimal(4) / st for v in du_d]
+                u_d = [u_d[i] + du_d[i] for i in range(nl_d)]
+                if st < Decimal("1e-50"):
+                    break
+            return np.array([float(v) for v in u_d]), u_d
+
+    def _ulp_diff(a, b):
+        return int(abs(np.float64(a).view(np.int64) - np.float64(b).view(np.int64)))
+
+    strong_host_cases = [
+        ("pool_sym80", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 80.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         [0.5, 0.5], [1.0], 1),
+        ("pool_asym79_80", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 79.0), ("BY", (("Y", 1),), 80.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         [0.25, 0.75], [1.0], 1),
+        ("pool_sub1ulp80", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 80.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         [math.nextafter(0.5, 0.0), 0.5], [1.0], 1),
+        ("pool_sup1ulp80", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 80.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         [math.nextafter(0.5, 1.0), 0.5], [1.0], 1),
+        ("bh_bh2_150_250", ("H",),
+         (("B", (("B", (), 0.0), ("BH", (("H", 1),), 150.0), ("BH2", (("H", 2),), 250.0)), 1.0,
+           (("H", 1.0),)),),
+         [1.0], [1.0], 1),
+        ("2bind_3lig80", ("X", "Y", "Z"),
+         (("B1", (("B1", (), 0.0), ("B1X", (("X", 1),), 80.0), ("B1Y", (("Y", 1),), 80.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),
+          ("B2", (("B2", (), 0.0), ("B2Y", (("Y", 1),), 80.0), ("B2Z", (("Z", 1),), 80.0)), 1.0,
+           (("Y", 1.0), ("Z", 1.0)))),
+         [0.5, 1.0, 0.5], [1.0, 1.0], 1),
+        ("decoupled_80_0", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 0.0)), 1.0,
+           (("X", 1.0), ("Y", 1.0))),),
+         [1.0, 0.5], [1.0], 1),
+    ] + [
+        (f"sym_lw{lw_v}", ("X", "Y"),
+         (("B", (("B", (), 0.0), ("BX", (("X", 1),), float(lw_v)),
+                 ("BY", (("Y", 1),), float(lw_v))),
+           1.0, (("X", 1.0), ("Y", 1.0))),),
+         [0.5, 0.5], [1.0], 1)
+        for lw_v in (14, 16, 40, 200, 600)
+    ]
+    for lbl_s, ligs_s, bspecs_s, tl_s, tb_s, ulp_lim in strong_host_cases:
+        net_s = kernel.network(ligs_s, bspecs_s)
+        hs, cls, cbs = masks(net_s, 1)
+        us, oks = kernel.free_ligands(
+            np.array(tl_s)[:, None], np.array(tb_s)[:, None], net_s["log_beta"], net_s["counts"],
+            net_s["present"], hs, cls, cbs, vertices=net_s["margin_vertices"], xp=np,
+        )
+        assert bool(oks[0]), lbl_s
+        u_ref_s, u_dec_s = _dec_eq_u(tl_s, tb_s, net_s, us[:, 0])
+        with localcontext() as ctx:
+            ctx.prec = 320
+            for j in range(len(ligs_s)):
+                assert _ulp_diff(us[j, 0], u_ref_s[j]) <= ulp_lim, lbl_s
+                x_rel = abs(float(Decimal.from_float(float(us[j, 0])).exp() / u_dec_s[j].exp() - 1))
+                assert x_rel < 1e-13, (lbl_s, x_rel)
+
+    # Mixed batch (ordinary + lw=80 + infeasible), planted _congruent_converged refusals, steps=3.
+    n80 = kernel.network(
+        ("X", "Y"),
+        (("B", (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 80.0)), 1.0,
+          (("X", 1.0), ("Y", 1.0))),),
+    )
+    hm_s, clm_s, cbm_s = masks(n80, 3)
+    tl_mx = np.array([[2.0, 0.5, 0.5], [2.0, 0.5, 0.5]])
+    tb_mx = np.array([[1.0, 1.0, -1.0]])
+    u_mx, ok_mx = kernel.free_ligands(
+        tl_mx, tb_mx, n80["log_beta"], n80["counts"], n80["present"], hm_s, clm_s, cbm_s,
+        vertices=n80["margin_vertices"], xp=np,
+    )
+    assert ok_mx.tolist() == [True, True, False]
+    h80_1, cl80_1, cb80_1 = masks(n80, 1)
+    u80_1 = u_mx[:, 1:2]
+    tl80_1, tb80_1 = np.array([[0.5], [0.5]]), np.array([[1.0]])
+    assert bool(
+        kernel._congruent_converged(
+            u80_1, tl80_1, tb80_1, n80["log_beta"], n80["counts"], n80["present"], h80_1, cl80_1,
+            xp=np,
+        )[0]
+    )
+    for du_bad in (math.log(0.6463), math.log(19.62), 1e-12, -1e-12):
+        assert not bool(
+            kernel._congruent_converged(
+                u80_1 + du_bad, tl80_1, tb80_1, n80["log_beta"], n80["counts"], n80["present"],
+                h80_1, cl80_1, xp=np,
+            )[0]
+        )
+    _, ok_s3_80 = kernel.free_ligands(
+        tl80_1, tb80_1, n80["log_beta"], n80["counts"], n80["present"], h80_1, cl80_1, cb80_1,
+        steps=3, vertices=n80["margin_vertices"], xp=np,
+    )
+    assert not bool(ok_s3_80[0])
 
 
 def test_the_fixed_iteration_count_converges_and_too_few_do_not():
@@ -1258,6 +1433,15 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
     )
     assert np.asarray(ok65_d).all()
     assert abs(math.exp(float(u65_d[0, 1])) / 0.9041023217286553 - 1.0) <= 1e-12
+
+    # D602 Track C compiled parity: multi-phase B/BH/BH2 (0, 150, 250) reusing run_1lig.
+    f_bh2 = (("B", (), 0.0), ("BH", (("H", 1),), 150.0), ("BH2", (("H", 2),), 250.0))
+    net_bh2 = kernel.network(("H",), (("B", f_bh2, 1.0, (("H", 1.0),)),))
+    h_bh2, cl_bh2, cb_bh2 = masks(net_bh2, 1)
+    u_bh2_d, ok_bh2_d = run_1lig(
+        *pad_1lig(np.array([[1.0]]), np.array([[1.0]]), net_bh2, h_bh2, cl_bh2, cb_bh2)
+    )
+    assert bool(ok_bh2_d[0]) and abs(float(u_bh2_d[0, 0]) - (-125.0)) <= 1e-13
 
     # D586 + D591: single shared compiled (L=3, B=1, F=4, V=7, N=4) JAX callable across
     # denom=3 (1/3,1/3,1/3) and denom in {239, 256, 257, 271} + NB1 fori_loop hoisting.
@@ -1527,9 +1711,118 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
         else:
             assert abs(float(px_j) / exp_px - 1.0) < 1e-6
 
-    # NB1: exact-sum optimization_barriers must be hoisted completely outside fori_loop bodies.
-    def barrier_counts(jaxpr, in_loop=False):
-        in_l, out_l = 0, 0
+    # D602 Track C compiled JAX parity: equal-drive voxel lag, 4 strong binding_free_pool cases +
+    # extreme lw/decoupled/mixed batch via one shared run_2lig, and jacfwd == jacrev at lw=0 & 80.
+    from decimal import Decimal, localcontext
+
+    with localcontext() as ctx:
+        ctx.prec = 100
+        x_eq80_j = Decimal(1) / ((Decimal(1) + Decimal(4) * Decimal(80).exp()).sqrt() + Decimal(1))
+        gain_eq80_j = ((Decimal("0.5") - x_eq80_j) / (Decimal(1) - x_eq80_j)) ** 2 / (
+            Decimal(2) * x_eq80_j * x_eq80_j
+        )
+        ln10_dj = Decimal(10).ln()
+        for t_eq, exp_ok in ((2.0**-124, True), (2.0**-123, False)):
+            ref_px_j = float(Decimal.from_float(t_eq) * gain_eq80_j / ln10_dj)
+            r_eq_j = jnp.array([t_eq, t_eq, 0.0], dtype=jnp.float64).reshape((3, 1, 1, 1))
+            px_eq_j, ok_eq_j = vox_lag_j(g80_j, r_eq_j)
+            assert bool(ok_eq_j) is exp_ok
+            assert abs(float(px_eq_j) - ref_px_j) <= 2.0**-45 * ref_px_j
+
+    # Reuse already-compiled run_3lig (L=3, B=1, F=4, V=7, N=4) with ligand 2 unheld for all 4
+    # strong binding_free_pool cases, lw=600, decoupled (80, 0), and mixed batch (0 extra compiles).
+    h80_3, cl80_3, cb80_3 = masks(net80, 3)
+    cnt23 = np.zeros((1, 4, 3))
+    cnt23[:, :3, :2] = net80["counts"]
+    pre23 = np.zeros((1, 4), dtype=bool)
+    pre23[:, :3] = net80["present"]
+    h23 = np.zeros((3, 4), dtype=bool)
+    h23[:2, :3] = h80_3
+    cl23 = np.zeros((3, 3, 4))
+    cl23[:2, :2, :3] = cl80_3
+    cb23 = np.zeros((3, 1, 4))
+    cb23[:2, :, :3] = cb80_3
+    v23 = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] * 3 + [[1.0, 0.0, 0.0]])
+    j23_s = [jnp.asarray(a) for a in (cnt23, pre23, h23, cl23, cb23, v23)]
+
+    for tl_2, tb_2, lw_2, exp_ok_2 in (
+        (np.array([[0.5, math.nextafter(0.5, 0.0), math.nextafter(0.5, 1.0)], [0.5, 0.5, 0.5]]),
+         np.ones((1, 3)), (80.0, 80.0), [True, True, True]),
+        (np.array([[0.25, 2.0, 0.5], [0.75, 2.0, 0.5]]),
+         np.array([[1.0, 1.0, -1.0]]), (79.0, 80.0), [True, True, False]),
+        (np.array([[0.5, 0.5, 0.5], [0.5, 0.5, 0.5]]),
+         np.ones((1, 3)), (600.0, 600.0), [True, True, True]),
+        (np.array([[1.0, 0.5, 0.5], [0.5, 0.5, 0.5]]),
+         np.ones((1, 3)), (80.0, 0.0), [True, True, True]),
+    ):
+        lb_2 = np.array([[0.0, lw_2[0], lw_2[1]]])
+        u2_h, ok2_h = kernel.free_ligands(
+            tl_2, tb_2, lb_2, net80["counts"], net80["present"], h80_3, cl80_3, cb80_3,
+            vertices=net80["margin_vertices"], xp=np,
+        )
+        tl23 = np.ones((3, 4))
+        tl23[:2, :3] = tl_2
+        tb23 = np.zeros((1, 4))
+        tb23[:, :3] = tb_2
+        lb23 = np.zeros((1, 4))
+        lb23[:, :3] = lb_2
+        _, u2_j, ok2_j = run_3lig(jnp.asarray(tl23), jnp.asarray(tb23), jnp.asarray(lb23), *j23_s)
+        assert ok2_h.tolist() == exp_ok_2 and np.asarray(ok2_j)[:3].tolist() == exp_ok_2
+        for col_i, good_i in enumerate(exp_ok_2):
+            if good_i:
+                assert np.allclose(
+                    np.asarray(u2_j)[:2, col_i], u2_h[:, col_i], rtol=0, atol=1e-13
+                )
+
+    j2_c, j2_p = jnp.asarray(net80["counts"]), jnp.asarray(net80["present"])
+    h80_1n, cl80_1n, cb80_1n = masks(net80, 1)
+    h80_1j, cl80_1j, cb80_1j = (jnp.asarray(a) for a in (h80_1n, cl80_1n, cb80_1n))
+
+    def _f2_ad(tl_v, tb_v, lb_v):
+        return kernel.free_ligands(
+            tl_v[:, None], tb_v[:, None], lb_v, j2_c, j2_p, h80_1j, cl80_1j, cb80_1j, xp=jnp
+        )[0][:, 0]
+
+    ad2_rev = jax.jit(jax.jacrev(_f2_ad, argnums=0))
+    ad2_jvp = jax.jit(
+        lambda tl_v, tv, lb_v: jax.jvp(
+            lambda x: _f2_ad(x, jnp.array([1.0]), lb_v), (tl_v,), (tv,)
+        )[1]
+    )
+    for lw_ad in ((0.0, 0.0), (12.0, 12.0), (80.0, 80.0)):
+        lb_ad_np = np.array([[0.0, lw_ad[0], lw_ad[1]]])
+        ar_np = np.asarray(ad2_rev(jnp.array([0.5, 0.5]), jnp.array([1.0]), jnp.asarray(lb_ad_np)))
+        u_ad, ok_ad = kernel.free_ligands(
+            np.array([[0.5], [0.5]]), np.ones((1, 1)), lb_ad_np, net80["counts"], net80["present"],
+            h80_1n, cl80_1n, cb80_1n, xp=np,
+        )
+        assert ok_ad.all()
+        _, forms_ad = kernel.speciation(
+            u_ad, np.ones((1, 1)), lb_ad_np, net80["counts"], net80["present"], xp=np
+        )
+        sens_ad, _ = kernel.free_log_sensitivity_block(
+            u_ad, forms_ad[:, 0], lb_ad_np, net80["counts"], net80["present"], h80_1n,
+            np.ones((1, 1), dtype=bool), np.array([1.0]), np.arange(3), 3, xp=np,
+        )
+        assert np.all(np.isfinite(ar_np))
+        assert np.allclose(ar_np, sens_ad[:2, :2, 0], rtol=1e-12, atol=0.0)
+        assert abs(float(ar_np[0, 1] - ar_np[1, 0])) <= 1e-12 * max(abs(float(ar_np[0, 1])), 1.0)
+    # Round-2 audit B1: tied-maximum JVP in _log_probs_basic and free_ligands along [1, -1].
+    t_mask = jnp.ones((1, 3), dtype=bool)
+    a_tie = jnp.array([[0.0, 5.0, 5.0]])
+    _, p_tie, _ = kernel._log_probs_basic(a_tie, t_mask, xp=jnp)
+    jp_tie = np.asarray(jax.jacfwd(lambda x: kernel._log_probs_basic(x, t_mask, xp=jnp)[1])(a_tie))
+    jl_tie = np.asarray(jax.grad(lambda x: kernel._log_probs_basic(x, t_mask, xp=jnp)[2][0])(a_tie))
+    assert np.allclose(jp_tie.sum(axis=(0, 1)), 0.0, atol=1e-15)
+    assert np.allclose(jl_tie, np.asarray(p_tie), rtol=0, atol=1e-15)
+    jvp_80 = np.asarray(
+        ad2_jvp(jnp.array([0.5, 0.5]), jnp.array([1.0, -1.0]), jnp.array([[0.0, 80.0, 80.0]]))
+    )
+    assert np.allclose(jvp_80, np.array([2.0, -2.0]), rtol=1e-12, atol=0.0)
+
+    # NB1 + D602: optimization_barriers stay outside all loops; Veltkamp stays outside Newton loops.
+    def barrier_counts(jaxpr, in_loop=False, in_newton=False):
+        in_l, out_l, velt_l = 0, 0, 0
         for eqn in jaxpr.eqns:
             prim = eqn.primitive.name
             if prim == "optimization_barrier":
@@ -1537,6 +1830,12 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
                     in_l += 1
                 else:
                     out_l += 1
+            elif in_newton and prim == "mul":
+                for iv in eqn.invars:
+                    if hasattr(iv, "val") and float(iv.val) == kernel._VELTKAMP_SPLIT:
+                        velt_l += 1
+            is_loop = prim in ("scan", "while")
+            is_newt = is_loop and eqn.params.get("length", 99) > 2
             for val in eqn.params.values():
                 subs = (
                     [val.jaxpr] if hasattr(val, "jaxpr")
@@ -1544,10 +1843,11 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
                     if isinstance(val, (tuple, list)) else []
                 )
                 for sub in subs:
-                    a, b = barrier_counts(sub, in_loop or prim in ("scan", "while"))
+                    a, b, c = barrier_counts(sub, in_loop or is_loop, in_newton or is_newt)
                     in_l += a
                     out_l += b
-        return in_l, out_l
+                    velt_l += c
+        return in_l, out_l, velt_l
 
     j_s6_v = jnp.asarray(net["margin_vertices"])
     for fn_trace, x_in, b_in in (
@@ -1556,8 +1856,8 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
         (lambda a, b: kernel.free_ligands(a, b, *j3_args, vertices=j3_v, xp=jnp),
          jnp.asarray(tl3), jnp.asarray(tb3)),
     ):
-        in_loop, out_loop = barrier_counts(jax.make_jaxpr(fn_trace)(x_in, b_in).jaxpr)
-        assert in_loop == 0 and out_loop > 0
+        in_loop, out_loop, velt_loop = barrier_counts(jax.make_jaxpr(fn_trace)(x_in, b_in).jaxpr)
+        assert in_loop == 0 and velt_loop == 0 and out_loop > 0
 
 
 # ------------------------------------------------------------------ Phase A0 buffered_volume_gauge
