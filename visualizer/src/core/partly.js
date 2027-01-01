@@ -197,7 +197,8 @@ const SMOOTHED = 6 + 1 + 1;
 export class Partly {
   constructor(stage) {
     this.stage = stage;
-    this.kept = Boolean(stage.renderer.getContext().getContextAttributes?.()?.preserveDrawingBuffer);
+    const gl = stage.renderer.getContext();
+    this.kept = Boolean(gl.getContextAttributes?.()?.preserveDrawingBuffer) && gl.getParameter(gl.DEPTH_BITS) >= 24; // with a coarser depth what is right before the eye could not be told from the places that stay (cell_near.js)
     this.every = null; // how long the look's own shimmer (core/materials.js) may stand between two whole pictures, in milliseconds, where a check sets it by hand; else the view says (`Stage.shimmerStands`), and where that does not every picture is whole
     this.places = new Places();
     this.picture = []; // what the page knows of the picture on the canvas: the eye, its window and its light

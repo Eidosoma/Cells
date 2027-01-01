@@ -1056,8 +1056,8 @@ test("a picture drawn only where something moved: whole is the rule, and anythin
   const lines = new THREE.LineSegments(new THREE.BufferGeometry().setAttribute("position", new THREE.BufferAttribute(new Float32Array(12), 3)), new THREE.LineBasicMaterial());
   const scene = new THREE.Scene().add(still, ball, copies, squares, lines), camera = new THREE.PerspectiveCamera(), numbers = lookNumbers();
   const known = squares.userData.squares;
-  let kept = true, movers = [ball, copies, squares, lines];
-  const renderer = { toneMapping: 0, toneMappingExposure: 1, getContext: () => ({ getContextAttributes: () => ({ preserveDrawingBuffer: kept }) }), getPixelRatio: () => 1, getDrawingBufferSize: (size) => size.set(640, 400) };
+  let kept = true, bits = 24, movers = [ball, copies, squares, lines];
+  const renderer = { toneMapping: 0, toneMappingExposure: 1, getContext: () => ({ getContextAttributes: () => ({ preserveDrawingBuffer: kept }), getParameter: () => bits }), getPixelRatio: () => 1, getDrawingBufferSize: (size) => size.set(640, 400) };
   const stage = { scene, camera, renderer, numbers, needsRender: false, cover: null, warming: false, finish: null, decoration: { time: 0 }, sky: {}, sun: {}, level: "high", names: () => movers }, partly = new Partly(stage);
   /** One picture as the stage goes about it (`draw`), told whether it was drawn partly and in how many places. */
   const picture = () => {
@@ -1119,4 +1119,6 @@ test("a picture drawn only where something moved: whole is the rule, and anythin
   assert.deepEqual([picture(), picture()], ["whole", 0], "a card that was lost");
   kept = false;
   assert.equal(new Partly(stage).may(true), false, "a canvas that lets go of its picture has none to draw into");
+  (kept = true), (bits = 16);
+  assert.equal(new Partly(stage).kept, false, "nor one whose depth is too coarse");
 });
