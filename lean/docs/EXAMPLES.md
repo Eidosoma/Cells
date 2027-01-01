@@ -50,6 +50,20 @@ For initial volume v, a gross withdrawal up to fraction f and a nonnegative cred
 
 For a near-unit withdrawal q = 1 − n × 2⁻⁵³, the exact core share 3q/4 fits the binary64 grid on [½,1) only when n is divisible by four. For each share s, let u be the rounded volume and x the rounded amount. The identity x + (cu − x) + c(sq − u) = csq separates the two missing terms. The [control](../PROGRESS.md#fr67-split) debits and credits the same expanded amount before rounding. It does not alter the withdrawal cap.
 
+<a id="tube-drain"></a>
+
+**Why can two accurately rounded stocks still need a balance?** Start two mixed chambers at 1 amol in 3 pL each. Leave 2t pL in the donor, with t = 2⁻⁵². A binary64 receiver amount in [1,2] amol has the form 2 − kt for an integer k. If the two stored amounts sum to 2, the donor has kt amol and its concentration is k/2 µM. That is at least ⅙ µM away from ⅓. To get within ε < ⅙ µM, [the balance outside these two numbers](../CellsProofs/Tissue/TubeDrain.lean#L67) must have magnitude at least 2t(⅙ − ε) amol.
+
+**What has to survive the withdrawal?** Start with amount x and volume v. Let c be the stored concentration, q the intended liquid withdrawal, p the amount debited and w the reported remaining volume. Before rounding the final division, the departure from c is
+
+```text
+(x − p)/w − c = [(x − cv) + (cq − p) + c((v − q) − w)] / w.
+```
+
+Even when p = cq, [two errors can remain](../PROGRESS.md#fr67-drain). The exact debit includes (x − cv)q/v, the withdrawn share of the original division residual. The volume difference needs its own accuracy check. At positive stock, the gross cap on proportional solute withdrawals is equivalent to the liquid cap. At zero stock, check the liquid separately.
+
+For true remaining volume t > 0 and true concentration C ≥ 0, suppose absolute errors in amount and volume are bounded by αCt and βt with β < 1. If rounding the final division contributes at most ρ, [the total concentration error](../CellsProofs/Tissue/TubeDrain.lean#L39) is at most ρ + C(α + β)/(1 − β). The bound depends on relative accuracy of the two remainders. It makes no assumption that the host supplies it.
+
 <a id="tube-area-bounds"></a>
 
 **Does a forward center imply a forward core?** The two [half-area bands](../claims/tube-layer-carriage.md) meet at s = ½ in enclosed area s = (r/R)². A band mean is twice the integral of axial velocity over that half of s. One velocity at the center cannot determine that integral.

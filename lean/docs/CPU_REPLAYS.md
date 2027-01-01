@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D602 binding](#d602-binding) · [FR-67 mixed edge](#tube-split) · [D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D603 withdrawal](#tube-drain) · [D602 binding](#d602-binding) · [FR-67 mixed edge](#tube-split) · [D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -861,6 +861,22 @@ The [signed cases](../PROGRESS.md#fr67-signed) use integer widths 8, 16, 32 and 
 On [D602](../PROGRESS.md#fr67-split) this comparison exits 1. Use two mixed 1 pL chambers at 1, 1.5 or 2.5 µM. Over one second transfer enough liquid to leave 1/8 pL or n × 2⁻⁵³ pL for n = 8, 4, 3, 2 or 1. Reverse the edge flow for a second set of cases. Set the cap to 1. Compare both readouts to their own amount/volume quotient and both quotients to the initial concentration within 2 × 10⁻¹³ relative or 2 × 10⁻¹⁴ µM absolute error.
 
 `matches_faces` separately checks both settled amounts against the signed binary64 face transfers. The controls compare one rounded product with a [paired correction](EXAMPLES.md#tube-split). The latter uses fused multiply-add for each product remainder, verifies the expansion with exact rationals and rounds the two balances only after settlement.
+
+<a id="tube-drain"></a>
+
+#### Mixed withdrawal with a rounded initial concentration or elapsed volume
+
+```bash
+"$cells_python" -B checks/tube_drain.py
+```
+
+The [D603 comparison](../PROGRESS.md#fr67-drain) returns 1. Each chamber starts with 1, 3 or 5 amol in 3 pL. Use a single edge in each direction or a single outlet. For h = 1 and 3 s withdraw at 2.625/h pL/s with the default cap. Then try the float immediately below 3/h pL/s with the default cap and again with cap 1. The guard test requires refusal on liquid reserve and unchanged amounts.
+
+The reference treats the input floats as exact fractions. At withdrawn volume Q = h|q|, the donor keeps (3 − Q)/3 of its amount. Check the receiver or external debit by difference. Check volume, amount, concentration, packets and maximum debit with relative tolerance 2 × 10⁻¹³ and zero absolute floor. The reported concentration must equal the stored amount divided by the stored volume. Require zero supply, conversion and unrelated removal.
+
+Two diagnostics ask different questions. `matches_displayed` settles the displayed face amounts or the aggregate outlet removal with exact sums and rounds each endpoint once. `packets_nearest` compares the display with the separately rounded ideal transfers. Neither is a pass requirement for concentration accuracy. Low parts can be lost on display.
+
+`quotient_only_uM` rounds only the starting concentration before computing the debit. `volume_only_uM` uses the correct amount with the host volume. Each control rounds its result for display. The separate `control_*` fields use one fused multiply-add for 3 − h|q| and compute retained amount from this volume. The amount and volume pairs list the donor first, followed by the receiver or the removed packet. For an outlet, the host reports the remaining liquid volume only. Every signed balance is the initial total minus the reported pair. Check both rounded endpoints against exact fractions, then add the signed rounding balance to recover the initial total exactly. The [grid calculation](EXAMPLES.md#tube-drain) explains why this balance can be necessary.
 
 <a id="tube-bench"></a>
 

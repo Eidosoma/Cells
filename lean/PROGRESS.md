@@ -2,6 +2,29 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="fr67-drain"></a>
+
+## FR-67 withdrawal from a 3 pL chamber
+
+[Engine D603](https://github.com/Eidosoma/Cells/tree/31c630f7b8b716f7976cfb0d3b91356fbe60a8c9) · [Replay](docs/CPU_REPLAYS.md#tube-drain) · [Proof and examples](docs/EXAMPLES.md#tube-drain) · [Earlier 1 pL check](#fr67-split)
+
+A well-mixed chamber should keep its concentration as liquid leaves. The [host](../src/cells/models/tube_transport.py) passed **36/54** checks. Each row below covers both edge directions and one outlet, three initial amounts and two step lengths.
+
+| Withdrawal | Cap | Result |
+| --- | ---: | --- |
+| ⅞ of the liquid | Default 0.90 | 18/18 preserved volume, amount and concentration within tolerance |
+| Almost all | Default 0.90 | 18/18 refused on the liquid reserve with the inputs unchanged |
+| Almost all | 1 | 0/18 preserved uniform concentration. Nine also missed the remaining volume. |
+
+All 36 accepted cases agreed with their stored amount divided by current volume. All packet sizes and maximum debit fractions passed the relative check. Unused accounts stayed zero. The displayed transfers reconstructed **24/24** edge settlements and **6/12** outlet settlements after rounding. An outlet displays one aggregate removal for both layers.
+
+Two separate controls locate errors that can remain even after recovering the [layer products](#fr67-split).
+
+- **Starting ratio.** Start with 1 amol. Over 1 s withdraw 3 − 2⁻⁵¹ pL. The host returned **0.625 µM** instead of ⅓. With only the initial division rounded, exact products and subtraction would still give about **0.45833 µM**.
+- **Elapsed time.** Start with 3 amol. Withdraw at 1 − 2⁻⁵³ pL/s for 3 s. The host returned **1.25 µM** instead of 1. The retained volume should be 3 × 2⁻⁵³ pL. Dividing the correct mass by the stored 4 × 2⁻⁵³ pL alone gives **0.75 µM**.
+
+A separate calculation formed the small volume with one fused multiply-add and retained the same fraction of the initial amount. All 36 accepted cases then met the tolerance. Exact accounting required a separate nonzero rounding balance in **16/18** near-empty cases for amount and **15/18** for liquid. These are synthetic one-stage controls. The [host comparison](claims/tube-layer-carriage.md#numerical-comparison) stays failed at cap 1.
+
 <a id="d602-binding"></a>
 
 ## D602 restores the lag for opposite drives

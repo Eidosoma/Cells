@@ -145,6 +145,7 @@ import CellsProofs.Tissue.TriangulatedMembrane
 import CellsProofs.Tissue.TubeCertificate
 import CellsProofs.Tissue.TubeCycle
 import CellsProofs.Tissue.TubeDecay
+import CellsProofs.Tissue.TubeDrain
 import CellsProofs.Tissue.TubeNetwork
 import CellsProofs.Tissue.TubeObserved
 import CellsProofs.Tissue.TubePressure
