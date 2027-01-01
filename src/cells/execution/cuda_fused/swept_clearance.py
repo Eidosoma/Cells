@@ -36,7 +36,7 @@ import threading
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 import numpy as np
 
@@ -61,6 +61,8 @@ _AABB_BLK = 16
 _INT32_MAX = 2_147_483_647
 
 DEFAULT_MAX_BLOCK_PAIRS = 524_288
+
+VALID_PER_WIRE_LAYOUTS: tuple[str, ...] = ("active", "wire")
 
 REQUIRED_CONSTANT_KEYS: tuple[str, ...] = (
     "ds",
@@ -100,7 +102,10 @@ SWEPT_CLEARANCE_ERROR_MESSAGES: dict[int, str] = {
     -2: "Invalid or mismatched interpolation table",
     -3: "Invalid active wire index, segment index, or non-finite input",
     -4: "Broad-phase block-pair buffer overflow (increase max_block_pairs)",
-    -5: "Invalid clearance constant or negative padding parameter",
+    -5: (
+        "Invalid clearance constant "
+        "(layer must be > 0; constants and padding must be finite and >= 0)"
+    ),
     -6: "Invalid max_block_pairs capacity (must be >= 1)",
 }
 
@@ -321,21 +326,19 @@ def _select_active_rows(
     n_wires: int,
     expected_tail: tuple[int, ...],
     label: str,
+    layout: Literal["active", "wire"],
 ) -> np.ndarray:
     n_active = int(active_ids.shape[0])
-    if arr.ndim != 1 + len(expected_tail) or arr.shape[1:] != expected_tail:
+    expected_first = n_active if layout == "active" else n_wires
+    expected_shape = (expected_first, *expected_tail)
+    if arr.shape != expected_shape:
         raise ValueError(
-            f"{label} must have shape ({n_active}, {', '.join(map(str, expected_tail))}) "
-            f"or ({n_wires}, {', '.join(map(str, expected_tail))}), got {arr.shape}"
+            f"{label} must have shape {expected_shape} for per_wire_layout={layout!r}, "
+            f"got {arr.shape}"
         )
-    if arr.shape[0] == n_wires:
+    if layout == "wire":
         return np.ascontiguousarray(arr[active_ids], dtype=np.float64)
-    if arr.shape[0] == n_active:
-        return np.ascontiguousarray(arr, dtype=np.float64)
-    raise ValueError(
-        f"{label} first axis must equal active count {n_active} or wire count {n_wires}, "
-        f"got {arr.shape[0]}"
-    )
+    return np.ascontiguousarray(arr, dtype=np.float64)
 
 
 def _validate_constants(constants: Any) -> np.ndarray:
@@ -353,6 +356,8 @@ def _validate_constants(constants: Any) -> np.ndarray:
         _validate_finite_scalar(constants[k], f"constants[{k!r}]", allow_negative=False)
         for k in REQUIRED_CONSTANT_KEYS
     ]
+    if not (vals[3] > 0.0):
+        raise ValueError(f"constants['layer'] must be strictly positive (> 0), got {vals[3]!r}")
     return np.ascontiguousarray(vals, dtype=np.float64)
 
 
@@ -373,7 +378,12 @@ def _validate_swept_inputs(
     enable_planes: bool,
     plane_trigger: float,
     plane_pad: float,
+    per_wire_layout: Literal["active", "wire"],
 ) -> _ValidatedSweptInputs:
+    if not isinstance(per_wire_layout, str) or per_wire_layout not in VALID_PER_WIRE_LAYOUTS:
+        raise ValueError(
+            f"per_wire_layout must be one of {VALID_PER_WIRE_LAYOUTS}, got {per_wire_layout!r}"
+        )
     if (base1 is None) != (blocks1 is None):
         raise ValueError("base1 and blocks1 must either both be None or both be provided")
     if not isinstance(enable_planes, (bool, np.bool_)):
@@ -433,11 +443,15 @@ def _validate_swept_inputs(
     bend_raw = _as_finite_f64_array(bend_bound, "bend_bound", non_negative=True)
     curv_raw = _as_finite_f64_array(curvature_bound, "curvature_bound", non_negative=True)
 
-    anc_act = _select_active_rows(anc_raw, act_c, n_wires, (3,), "anchors")
-    sp_act = _select_active_rows(sp_raw, act_c, n_wires, (n_pts,), "speed_cover")
-    acc_act = _select_active_rows(acc_raw, act_c, n_wires, (n_pts,), "accel_bound")
-    bend_act = _select_active_rows(bend_raw, act_c, n_wires, (), "bend_bound")
-    curv_act = _select_active_rows(curv_raw, act_c, n_wires, (), "curvature_bound")
+    anc_act = _select_active_rows(anc_raw, act_c, n_wires, (3,), "anchors", per_wire_layout)
+    sp_act = _select_active_rows(sp_raw, act_c, n_wires, (n_pts,), "speed_cover", per_wire_layout)
+    acc_act = _select_active_rows(
+        acc_raw, act_c, n_wires, (n_pts,), "accel_bound", per_wire_layout
+    )
+    bend_act = _select_active_rows(bend_raw, act_c, n_wires, (), "bend_bound", per_wire_layout)
+    curv_act = _select_active_rows(
+        curv_raw, act_c, n_wires, (), "curvature_bound", per_wire_layout
+    )
 
     return _ValidatedSweptInputs(
         n_wires=n_wires,
@@ -516,12 +530,38 @@ def _eval_polyline_pos_cpu(
     return out
 
 
+def _norm3_safe_cpu(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Overflow- and underflow-safe Euclidean norm matching CUDA ``norm3_safe``."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        m = np.maximum(np.abs(x), np.maximum(np.abs(y), np.abs(z)))
+        finite_pos = np.isfinite(m) & (m > 0.0)
+        need_scale = finite_pos & ((m > 1.0e100) | (m < 1.0e-100))
+        fast_mask = finite_pos & (~need_scale)
+
+        out = np.where(np.isfinite(m), 0.0, math.inf)
+        if bool(np.any(fast_mask)):
+            xf = np.where(fast_mask, x, 0.0)
+            yf = np.where(fast_mask, y, 0.0)
+            zf = np.where(fast_mask, z, 0.0)
+            out = np.where(fast_mask, np.sqrt(xf * xf + yf * yf + zf * zf), out)
+        if bool(np.any(need_scale)):
+            safe_m = np.where(need_scale, m, 1.0)
+            sx = np.where(need_scale, x, 0.0) / safe_m
+            sy = np.where(need_scale, y, 0.0) / safe_m
+            sz = np.where(need_scale, z, 0.0) / safe_m
+            out = np.where(need_scale, safe_m * np.sqrt(sx * sx + sy * sy + sz * sz), out)
+        return out
+
+
 def _support_8corners_batch_cpu(pts: np.ndarray) -> np.ndarray:
     """Vectorized exact 92-direction convex-hull separating-plane support on CPU.
 
     Tests all 8 vertices, C(8, 2) = 28 edge closest points, and C(8, 3) = 56
     two-sided face normals using the downward-rounded unit normalization
-    ``(1.0 - 64.0 * DBL_EPS) / norm``.
+    ``(1.0 - 64.0 * DBL_EPS) / norm``. Edge vectors and face cross products are
+    max-component rescaled before squaring/crossing, and any non-finite
+    direction or corner projection is skipped cleanly so the result is always
+    finite and >= 0 (never +inf or NaN).
     """
     n_boxes = pts.shape[0]
     best = np.zeros(n_boxes, dtype=np.float64)
@@ -536,13 +576,14 @@ def _support_8corners_batch_cpu(pts: np.ndarray) -> np.ndarray:
         dy = dirs[..., 1]
         dz = dirs[..., 2]
         m = np.maximum(np.abs(dx), np.maximum(np.abs(dy), np.abs(dz)))
-        nz = m > 0.0
+        nz = np.isfinite(m) & (m > 0.0)
         safe_m = np.where(nz, m, 1.0)
-        vx = np.where(nz, dx / safe_m, 0.0)
-        vy = np.where(nz, dy / safe_m, 0.0)
-        vz = np.where(nz, dz / safe_m, 0.0)
+        vx = np.where(nz, dx, 0.0) / safe_m
+        vy = np.where(nz, dy, 0.0) / safe_m
+        vz = np.where(nz, dz, 0.0) / safe_m
         norm = np.sqrt(vx * vx + vy * vy + vz * vz)
-        inv_len = np.where(nz, scale_num / np.where(nz, norm, 1.0), 0.0)
+        nz = nz & np.isfinite(norm) & (norm > 0.0)
+        inv_len = np.where(nz, scale_num, 0.0) / np.where(nz, norm, 1.0)
         vx = vx * inv_len
         vy = vy * inv_len
         vz = vz * inv_len
@@ -552,43 +593,60 @@ def _support_8corners_batch_cpu(pts: np.ndarray) -> np.ndarray:
             + pts[:, None, :, 1] * vy[:, :, None]
             + pts[:, None, :, 2] * vz[:, :, None]
         )
-        lo = np.where(nz, np.min(dots, axis=2), 0.0)
+        dir_ok = nz & np.all(np.isfinite(dots), axis=2)
+        safe_dots = np.where(dir_ok[:, :, None], dots, 0.0)
+        lo = np.where(dir_ok, np.min(safe_dots, axis=2), 0.0)
         best = np.maximum(best, np.max(lo, axis=1))
         if both:
-            hi = np.where(nz, -np.max(dots, axis=2), 0.0)
+            hi = np.where(dir_ok, -np.max(safe_dots, axis=2), 0.0)
             best = np.maximum(best, np.max(hi, axis=1))
 
-    # 1. 8 vertex directions (one-sided)
-    _apply_dirs(pts, both=False)
+    with np.errstate(over="ignore", invalid="ignore"):
+        # 1. 8 vertex directions (one-sided)
+        _apply_dirs(pts, both=False)
 
-    # 2. C(8, 2) = 28 edge closest-point directions (one-sided)
-    pi_e = pts[:, _EDGE_I, :]
-    pj_e = pts[:, _EDGE_J, :]
-    u_e = pj_e - pi_e
-    den_e = u_e[..., 0] * u_e[..., 0] + u_e[..., 1] * u_e[..., 1] + u_e[..., 2] * u_e[..., 2]
-    nz_e = den_e > 0.0
-    num_e = -(
-        pi_e[..., 0] * u_e[..., 0]
-        + pi_e[..., 1] * u_e[..., 1]
-        + pi_e[..., 2] * u_e[..., 2]
-    )
-    t_e = np.clip(np.where(nz_e, num_e / np.where(nz_e, den_e, 1.0), 0.0), 0.0, 1.0)
-    edge_dirs = np.where(nz_e[..., None], pi_e + t_e[..., None] * u_e, 0.0)
-    _apply_dirs(edge_dirs, both=False)
+        # 2. C(8, 2) = 28 edge closest-point directions (one-sided, max-component rescaled)
+        pi_e = pts[:, _EDGE_I, :]
+        pj_e = pts[:, _EDGE_J, :]
+        u_e = pj_e - pi_e
+        um_e = np.maximum(
+            np.abs(u_e[..., 0]), np.maximum(np.abs(u_e[..., 1]), np.abs(u_e[..., 2]))
+        )
+        ok_u = np.isfinite(um_e) & (um_e > 0.0)
+        safe_um = np.where(ok_u, um_e, 1.0)
+        su = np.where(ok_u[..., None], u_e, 0.0) / safe_um[..., None]
+        sden = su[..., 0] * su[..., 0] + su[..., 1] * su[..., 1] + su[..., 2] * su[..., 2]
+        pdot = pi_e[..., 0] * su[..., 0] + pi_e[..., 1] * su[..., 1] + pi_e[..., 2] * su[..., 2]
+        ok_e = ok_u & np.isfinite(sden) & (sden > 0.0) & np.isfinite(pdot)
+        t_raw = -(np.where(ok_e, pdot, 0.0) / safe_um) / np.where(ok_e, sden, 1.0)
+        ok_e = ok_e & np.isfinite(t_raw)
+        t_e = np.clip(np.where(ok_e, t_raw, 0.0), 0.0, 1.0)
+        edge_dirs = np.where(ok_e[..., None], pi_e + t_e[..., None] * u_e, 0.0)
+        _apply_dirs(edge_dirs, both=False)
 
-    # 3. C(8, 3) = 56 face normal directions (two-sided)
-    pi_f = pts[:, _FACE_I, :]
-    u_f = pts[:, _FACE_J, :] - pi_f
-    v_f = pts[:, _FACE_K, :] - pi_f
-    face_dirs = np.stack(
-        (
-            u_f[..., 1] * v_f[..., 2] - u_f[..., 2] * v_f[..., 1],
-            u_f[..., 2] * v_f[..., 0] - u_f[..., 0] * v_f[..., 2],
-            u_f[..., 0] * v_f[..., 1] - u_f[..., 1] * v_f[..., 0],
-        ),
-        axis=-1,
-    )
-    _apply_dirs(face_dirs, both=True)
+        # 3. C(8, 3) = 56 face normal directions (two-sided, max-component rescaled)
+        pi_f = pts[:, _FACE_I, :]
+        u_f = pts[:, _FACE_J, :] - pi_f
+        v_f = pts[:, _FACE_K, :] - pi_f
+        um_f = np.maximum(
+            np.abs(u_f[..., 0]), np.maximum(np.abs(u_f[..., 1]), np.abs(u_f[..., 2]))
+        )
+        vm_f = np.maximum(
+            np.abs(v_f[..., 0]), np.maximum(np.abs(v_f[..., 1]), np.abs(v_f[..., 2]))
+        )
+        ok_f = np.isfinite(um_f) & (um_f > 0.0) & np.isfinite(vm_f) & (vm_f > 0.0)
+        su_f = np.where(ok_f[..., None], u_f, 0.0) / np.where(ok_f, um_f, 1.0)[..., None]
+        sv_f = np.where(ok_f[..., None], v_f, 0.0) / np.where(ok_f, vm_f, 1.0)[..., None]
+        face_dirs = np.stack(
+            (
+                su_f[..., 1] * sv_f[..., 2] - su_f[..., 2] * sv_f[..., 1],
+                su_f[..., 2] * sv_f[..., 0] - su_f[..., 0] * sv_f[..., 2],
+                su_f[..., 0] * sv_f[..., 1] - su_f[..., 1] * sv_f[..., 0],
+            ),
+            axis=-1,
+        )
+        face_dirs = np.where(ok_f[..., None], face_dirs, 0.0)
+        _apply_dirs(face_dirs, both=True)
     return best
 
 
@@ -673,8 +731,38 @@ class SweptPolylineClearanceCpu:
         enable_planes: bool = False,
         plane_trigger: float = 0.0,
         plane_pad: float = 0.0,
+        per_wire_layout: Literal["active", "wire"] = "active",
     ) -> SweptClearanceResult:
-        """Evaluate swept polyline clearance on CPU matching GPU kernels identically."""
+        """Evaluate swept polyline clearance on CPU matching GPU kernels identically.
+
+        Args:
+            table_id: Opaque ID returned by ``upload_interpolation_table``.
+            base0, blocks0: Start-of-interval piecewise-Legendre curve coefficients
+                for all ``W`` stored wires.
+            base1, blocks1: End-of-interval curve coefficients (same shapes as
+                ``base0``/``blocks0``), or both ``None`` for a static configuration.
+            active_ids: 1D unique wire indices of length ``M >= 1`` in ``[0, W)``.
+            anchors, speed_cover, accel_bound, bend_bound, curvature_bound:
+                Per-wire exclusion anchors and motion/geometry bounds.
+            constants: Mapping with exact keys ``ds``, ``pad``, ``diameter``,
+                ``layer`` (strictly ``> 0.0``), ``capsule_half_len``,
+                ``capsule_radius``, and ``anchor_clearance`` (all finite and
+                ``>= 0.0``). Self-pair (``u == v``) broad/narrow-phase pruning
+                uses ``SELF_PRUNE_RADIUS = 0.20``, ``SELF_PRUNE_BEND = 0.75``,
+                and ``SELF_ARC_EXCLUSION = 0.25``.
+            enable_planes: If ``True``, run the 92-direction convex-hull
+                separating-plane audit on boxes with ``h <= plane_trigger`` and
+                disable canonical early-stop.
+            plane_trigger: Threshold ``h <= plane_trigger`` triggering plane audit.
+            plane_pad: Non-negative safety margin subtracted from plane support.
+            per_wire_layout: Explicit indexing layout for the five per-wire inputs
+                (``anchors``, ``speed_cover``, ``accel_bound``, ``bend_bound``,
+                ``curvature_bound``):
+                - ``"active"`` (default): leading axis must equal ``M = len(active_ids)``
+                  and rows are already aligned with ``active_ids`` (never re-indexed).
+                - ``"wire"``: leading axis must equal ``W = base0.shape[0]`` and rows
+                  are indexed by ``active_ids``.
+        """
         self._ensure_open()
         if not _is_strict_int(table_id) or int(table_id) not in self._tables:
             raise ValueError(f"Unknown or invalid table_id={table_id!r}")
@@ -696,6 +784,7 @@ class SweptPolylineClearanceCpu:
             enable_planes=enable_planes,
             plane_trigger=plane_trigger,
             plane_pad=plane_pad,
+            per_wire_layout=per_wire_layout,
         )
 
         m = inp.n_active
@@ -721,249 +810,290 @@ class SweptPolylineClearanceCpu:
             x1 = x0
 
         # 2. Capsule & foreign-anchor margins at both interval faces
-        cover = 0.5 * ds + inp.speed_cover + pad  # [M, N+1]
-        cap_end = [math.inf, math.inf]
-        anc_end = [math.inf, math.inf]
-        faces = (x0, x1) if inp.moving else (x0,)
-        for t_idx, xf in enumerate(faces):
-            axial = np.maximum(0.0, np.abs(xf[:, :, 0]) - capsule_half_len)
-            d_cap = (
-                np.sqrt(axial * axial + xf[:, :, 1] * xf[:, :, 1] + xf[:, :, 2] * xf[:, :, 2])
-                - capsule_radius
-                - 0.5 * diam
-                - cover
-            )
-            cap_end[t_idx] = float(np.min(d_cap))
-            if m > 1:
-                f_min = math.inf
-                for i in range(m):
-                    xi = xf[i]
-                    ci = cover[i]
-                    for l_idx in range(m):
-                        if l_idx == i:
-                            continue
-                        dv = xi - inp.anchors[l_idx]
-                        d_anc = np.sqrt(
-                            dv[:, 0] * dv[:, 0] + dv[:, 1] * dv[:, 1] + dv[:, 2] * dv[:, 2]
-                        ) - ci
-                        v_min = float(np.min(d_anc))
-                        if v_min < f_min:
-                            f_min = v_min
-                anc_end[t_idx] = f_min
-        if not inp.moving:
-            cap_end[1] = cap_end[0]
-            anc_end[1] = anc_end[0]
-        if m > 1:
-            anc_end[0] -= anchor_clearance + diam
-            anc_end[1] -= anchor_clearance + diam
-        if cap_end[0] <= 0.0 or anc_end[0] <= 0.0:
-            capsule_margin = max(cap_end[0], cap_end[1])
-            anchor_margin = max(anc_end[0], anc_end[1])
-        else:
-            capsule_margin = cap_end[0]
-            anchor_margin = anc_end[0]
-
-        # 3. Cell midpoints, bounding radii, and 16-cell AABBs
-        cell_c = 0.5 * (x0[:, :-1, :] + x0[:, 1:, :])  # [M, N, 3]
-        cell_r = (
-            0.5 * ds
-            + inp.speed_cover[:, 1:]
-            + inp.curvature_bound[:, None] * (ds * ds) * 0.125
-            + pad
-        )  # [M, N]
-        wire_max_r = np.max(cell_r, axis=1)  # [M]
-
-        n_blk = (n + _AABB_BLK - 1) // _AABB_BLK
-        pad_n = n_blk * _AABB_BLK - n
-        lo_cells = cell_c - cell_r[:, :, None]
-        hi_cells = cell_c + cell_r[:, :, None]
-        if pad_n > 0:
-            lo_pad = np.full((m, pad_n, 3), math.inf, dtype=np.float64)
-            hi_pad = np.full((m, pad_n, 3), -math.inf, dtype=np.float64)
-            lo_cells = np.concatenate((lo_cells, lo_pad), axis=1)
-            hi_cells = np.concatenate((hi_cells, hi_pad), axis=1)
-        blk_lo = np.min(lo_cells.reshape(m, n_blk, _AABB_BLK, 3), axis=2)  # [M, n_blk, 3]
-        blk_hi = np.max(hi_cells.reshape(m, n_blk, _AABB_BLK, 3), axis=2)  # [M, n_blk, 3]
-
-        # 4. Broad-phase across all canonical (u, v) pairs with optional capacity guard
-        cutoff = diam + layer
-        lim = cutoff + _EXTRA_BOX
-        ba_idx = np.arange(n_blk, dtype=np.int64)
-        ba_begin = ba_idx * _AABB_BLK
-        bb_end = np.minimum(n, (ba_idx + 1) * _AABB_BLK)
-        same_blk_mask = (ba_idx[None, :] >= ba_idx[:, None]) & (
-            (bb_end[None, :] - ba_begin[:, None]) * ds > _SELF_ARC_EXCLUSION
-        )
-
-        pair_blocks: list[tuple[int, int, np.ndarray, np.ndarray]] = []
-        total_bp = 0
-        for u in range(m):
-            for v in range(u + 1):
-                if (
-                    u == v
-                    and cutoff + wire_max_r[u] + wire_max_r[v] < _SELF_PRUNE_RADIUS
-                    and inp.bend_bound[u] < _SELF_PRUNE_BEND
-                ):
-                    empty_idx = np.empty(0, dtype=np.int64)
-                    pair_blocks.append((u, v, empty_idx, empty_idx))
-                    continue
-                lo_u, hi_u = blk_lo[u], blk_hi[u]
-                lo_v, hi_v = blk_lo[v], blk_hi[v]
-                ov = (
-                    (lo_u[:, None, 0] - hi_v[None, :, 0] <= lim)
-                    & (lo_v[None, :, 0] - hi_u[:, None, 0] <= lim)
-                    & (lo_u[:, None, 1] - hi_v[None, :, 1] <= lim)
-                    & (lo_v[None, :, 1] - hi_u[:, None, 1] <= lim)
-                    & (lo_u[:, None, 2] - hi_v[None, :, 2] <= lim)
-                    & (lo_v[None, :, 2] - hi_u[:, None, 2] <= lim)
+        with np.errstate(over="ignore", invalid="ignore"):
+            cover = 0.5 * ds + inp.speed_cover + pad  # [M, N+1]
+            cap_end = [math.inf, math.inf]
+            anc_end = [math.inf, math.inf]
+            faces = (x0, x1) if inp.moving else (x0,)
+            for t_idx, xf in enumerate(faces):
+                axial = np.maximum(0.0, np.abs(xf[:, :, 0]) - capsule_half_len)
+                d_cap = (
+                    _norm3_safe_cpu(axial, xf[:, :, 1], xf[:, :, 2])
+                    - capsule_radius
+                    - 0.5 * diam
+                    - cover
                 )
-                if u == v:
-                    ov &= same_blk_mask
-                ba_arr, bb_arr = np.nonzero(ov)
-                total_bp += int(ba_arr.size)
-                pair_blocks.append((u, v, ba_arr, bb_arr))
+                cap_end[t_idx] = float(np.min(d_cap))
+                if m > 1:
+                    f_min = math.inf
+                    for i in range(m):
+                        xi = xf[i]
+                        ci = cover[i]
+                        for l_idx in range(m):
+                            if l_idx == i:
+                                continue
+                            dv = xi - inp.anchors[l_idx]
+                            d_anc = _norm3_safe_cpu(dv[:, 0], dv[:, 1], dv[:, 2]) - ci
+                            v_min = float(np.min(d_anc))
+                            if v_min < f_min:
+                                f_min = v_min
+                    anc_end[t_idx] = f_min
+            if not inp.moving:
+                cap_end[1] = cap_end[0]
+                anc_end[1] = anc_end[0]
+            if m > 1:
+                anc_end[0] -= anchor_clearance + diam
+                anc_end[1] -= anchor_clearance + diam
+            if cap_end[0] <= 0.0 or anc_end[0] <= 0.0:
+                capsule_margin = max(cap_end[0], cap_end[1])
+                anchor_margin = max(anc_end[0], anc_end[1])
+            else:
+                capsule_margin = cap_end[0]
+                anchor_margin = anc_end[0]
 
-        if self._max_block_pairs is not None and total_bp > self._max_block_pairs:
-            raise SweptClearanceError(
-                f"SweptPolylineClearanceCpu broad-phase overflow (-4): "
-                f"{decode_swept_clearance_error(-4)} "
-                f"(needed {total_bp} > max_block_pairs={self._max_block_pairs})",
-                code=-4,
+            # 3. Cell midpoints, bounding radii, and 16-cell AABBs
+            cell_c = 0.5 * (x0[:, :-1, :] + x0[:, 1:, :])  # [M, N, 3]
+            ds2 = ds * ds
+            if math.isfinite(ds2):
+                curv_term = np.where(
+                    inp.curvature_bound == 0.0, 0.0, inp.curvature_bound * ds2 * 0.125
+                )
+            else:
+                curv_term = np.where(
+                    inp.curvature_bound == 0.0, 0.0, (inp.curvature_bound * ds) * ds * 0.125
+                )
+            cell_r = 0.5 * ds + inp.speed_cover[:, 1:] + curv_term[:, None] + pad  # [M, N]
+            wire_max_r = np.max(cell_r, axis=1)  # [M]
+
+            n_blk = (n + _AABB_BLK - 1) // _AABB_BLK
+            pad_n = n_blk * _AABB_BLK - n
+            lo_cells = cell_c - cell_r[:, :, None]
+            hi_cells = cell_c + cell_r[:, :, None]
+            if pad_n > 0:
+                lo_pad = np.full((m, pad_n, 3), math.inf, dtype=np.float64)
+                hi_pad = np.full((m, pad_n, 3), -math.inf, dtype=np.float64)
+                lo_cells = np.concatenate((lo_cells, lo_pad), axis=1)
+                hi_cells = np.concatenate((hi_cells, hi_pad), axis=1)
+            blk_lo = np.min(lo_cells.reshape(m, n_blk, _AABB_BLK, 3), axis=2)  # [M, n_blk, 3]
+            blk_hi = np.max(hi_cells.reshape(m, n_blk, _AABB_BLK, 3), axis=2)  # [M, n_blk, 3]
+
+            # 4. Broad-phase across all canonical (u, v) pairs with optional capacity guard
+            cutoff = diam + layer
+            lim = cutoff + _EXTRA_BOX
+            ba_idx = np.arange(n_blk, dtype=np.int64)
+            ba_begin = ba_idx * _AABB_BLK
+            bb_end = np.minimum(n, (ba_idx + 1) * _AABB_BLK)
+            same_blk_mask = (ba_idx[None, :] >= ba_idx[:, None]) & (
+                (bb_end[None, :] - ba_begin[:, None]) * ds > _SELF_ARC_EXCLUSION
             )
 
-        # 5. Narrow-phase 8-corner swept projection in canonical (u, v) order
-        h_lo = layer
-        h_hi = math.inf
-        h_spd = 0.0
-        h_pw = layer
-        leaf_pairs = 0
-        evaluated_boxes = 0
-        plane_retried = 0
-        plane_layer_boxes = 0
+            pair_blocks: list[tuple[int, int, np.ndarray, np.ndarray]] = []
+            total_bp = 0
+            for u in range(m):
+                for v in range(u + 1):
+                    if (
+                        u == v
+                        and cutoff + wire_max_r[u] + wire_max_r[v] < _SELF_PRUNE_RADIUS
+                        and inp.bend_bound[u] < _SELF_PRUNE_BEND
+                    ):
+                        empty_idx = np.empty(0, dtype=np.int64)
+                        pair_blocks.append((u, v, empty_idx, empty_idx))
+                        continue
+                    lo_u, hi_u = blk_lo[u], blk_hi[u]
+                    lo_v, hi_v = blk_lo[v], blk_hi[v]
+                    ov = (
+                        (lo_u[:, None, 0] - hi_v[None, :, 0] <= lim)
+                        & (lo_v[None, :, 0] - hi_u[:, None, 0] <= lim)
+                        & (lo_u[:, None, 1] - hi_v[None, :, 1] <= lim)
+                        & (lo_v[None, :, 1] - hi_u[:, None, 1] <= lim)
+                        & (lo_u[:, None, 2] - hi_v[None, :, 2] <= lim)
+                        & (lo_v[None, :, 2] - hi_u[:, None, 2] <= lim)
+                    )
+                    if u == v:
+                        ov &= same_blk_mask
+                    ba_arr, bb_arr = np.nonzero(ov)
+                    total_bp += int(ba_arr.size)
+                    pair_blocks.append((u, v, ba_arr, bb_arr))
 
-        if total_bp > 0:
-            for u, v, ba_arr, bb_arr in pair_blocks:
-                pair_lo = layer
-                pair_hi = math.inf
-                pair_spd = 0.0
-                pair_pw = layer
-                pair_leaves = 0
-                pair_calls = 0
-                pair_retried = 0
-                pair_layer = 0
+            if self._max_block_pairs is not None and total_bp > self._max_block_pairs:
+                raise SweptClearanceError(
+                    f"SweptPolylineClearanceCpu broad-phase overflow (-4): "
+                    f"{decode_swept_clearance_error(-4)} "
+                    f"(needed {total_bp} > max_block_pairs={self._max_block_pairs})",
+                    code=-4,
+                )
 
-                if ba_arr.size > 0:
-                    same = u == v
-                    i_vals = ba_arr[:, None, None] * _AABB_BLK + _TILE_OFF[None, :, None]
-                    j_vals = bb_arr[:, None, None] * _AABB_BLK + _TILE_OFF[None, None, :]
-                    valid = (i_vals < n) & (j_vals < n)
-                    if same:
-                        valid &= (j_vals > i_vals) & (
-                            (j_vals - i_vals + 1) * ds > _SELF_ARC_EXCLUSION
-                        )
-                    pair_leaves = int(np.count_nonzero(valid))
-                    if pair_leaves > 0:
-                        bp_idx, ti, tj = np.nonzero(valid)
-                        ii = ba_arr[bp_idx] * _AABB_BLK + ti
-                        jj = bb_arr[bp_idx] * _AABB_BLK + tj
-                        dcv = cell_c[u, ii] - cell_c[v, jj]
-                        dc = np.sqrt(
-                            dcv[:, 0] * dcv[:, 0]
-                            + dcv[:, 1] * dcv[:, 1]
-                            + dcv[:, 2] * dcv[:, 2]
-                        )
-                        rsum = cell_r[u, ii] + cell_r[v, jj] + cutoff
-                        cand = dc <= rsum
-                        pair_calls = int(np.count_nonzero(cand))
-                        if pair_calls > 0:
-                            ic = ii[cand]
-                            jc = jj[cand]
-                            pts = np.empty((pair_calls, 8, 3), dtype=np.float64)
-                            pts[:, 0] = x0[u, ic] - x0[v, jc]
-                            pts[:, 1] = x0[u, ic] - x0[v, jc + 1]
-                            pts[:, 2] = x0[u, ic + 1] - x0[v, jc]
-                            pts[:, 3] = x0[u, ic + 1] - x0[v, jc + 1]
-                            pts[:, 4] = x1[u, ic] - x1[v, jc]
-                            pts[:, 5] = x1[u, ic] - x1[v, jc + 1]
-                            pts[:, 6] = x1[u, ic + 1] - x1[v, jc]
-                            pts[:, 7] = x1[u, ic + 1] - x1[v, jc + 1]
+            # 5. Narrow-phase 8-corner swept projection in canonical (u, v) order
+            h_lo = layer
+            h_hi = math.inf
+            h_spd = 0.0
+            h_pw = layer
+            leaf_pairs = 0
+            evaluated_boxes = 0
+            plane_retried = 0
+            plane_layer_boxes = 0
 
-                            nx = np.zeros(pair_calls, dtype=np.float64)
-                            ny = np.zeros(pair_calls, dtype=np.float64)
-                            nz = np.zeros(pair_calls, dtype=np.float64)
-                            for q_idx in range(8):
-                                nx += pts[:, q_idx, 0] * 0.125
-                                ny += pts[:, q_idx, 1] * 0.125
-                                nz += pts[:, q_idx, 2] * 0.125
-                            n_len = np.maximum(np.sqrt(nx * nx + ny * ny + nz * nz), 1.0e-100)
-                            nx /= n_len
-                            ny /= n_len
-                            nz /= n_len
+            if total_bp > 0:
+                for u, v, ba_arr, bb_arr in pair_blocks:
+                    pair_lo = layer
+                    pair_hi = math.inf
+                    pair_spd = 0.0
+                    pair_pw = layer
+                    pair_leaves = 0
+                    pair_calls = 0
+                    pair_retried = 0
+                    pair_layer = 0
 
-                            proj_all = (
-                                pts[:, :, 0] * nx[:, None]
-                                + pts[:, :, 1] * ny[:, None]
-                                + pts[:, :, 2] * nz[:, None]
+                    if ba_arr.size > 0:
+                        same = u == v
+                        i_vals = ba_arr[:, None, None] * _AABB_BLK + _TILE_OFF[None, :, None]
+                        j_vals = bb_arr[:, None, None] * _AABB_BLK + _TILE_OFF[None, None, :]
+                        valid = (i_vals < n) & (j_vals < n)
+                        if same:
+                            valid &= (j_vals > i_vals) & (
+                                (j_vals - i_vals + 1) * ds > _SELF_ARC_EXCLUSION
                             )
-                            proj = np.min(proj_all, axis=1)
+                        pair_leaves = int(np.count_nonzero(valid))
+                        if pair_leaves > 0:
+                            bp_idx, ti, tj = np.nonzero(valid)
+                            ii = ba_arr[bp_idx] * _AABB_BLK + ti
+                            jj = bb_arr[bp_idx] * _AABB_BLK + tj
+                            dcv = cell_c[u, ii] - cell_c[v, jj]
+                            dc = _norm3_safe_cpu(dcv[:, 0], dcv[:, 1], dcv[:, 2])
+                            rsum = cell_r[u, ii] + cell_r[v, jj] + cutoff
+                            cand = dc <= rsum
+                            pair_calls = int(np.count_nonzero(cand))
+                            if pair_calls > 0:
+                                ic = ii[cand]
+                                jc = jj[cand]
+                                pts = np.empty((pair_calls, 8, 3), dtype=np.float64)
+                                pts[:, 0] = x0[u, ic] - x0[v, jc]
+                                pts[:, 1] = x0[u, ic] - x0[v, jc + 1]
+                                pts[:, 2] = x0[u, ic + 1] - x0[v, jc]
+                                pts[:, 3] = x0[u, ic + 1] - x0[v, jc + 1]
+                                pts[:, 4] = x1[u, ic] - x1[v, jc]
+                                pts[:, 5] = x1[u, ic] - x1[v, jc + 1]
+                                pts[:, 6] = x1[u, ic + 1] - x1[v, jc]
+                                pts[:, 7] = x1[u, ic + 1] - x1[v, jc + 1]
 
-                            sq_all = (
-                                pts[:, :, 0] * pts[:, :, 0]
-                                + pts[:, :, 1] * pts[:, :, 1]
-                                + pts[:, :, 2] * pts[:, :, 2]
-                            )
-                            hi2 = np.min(sq_all, axis=1)
-
-                            dt_pts = pts[:, 4:8, :] - pts[:, 0:4, :]
-                            rate2 = np.max(
-                                dt_pts[:, :, 0] * dt_pts[:, :, 0]
-                                + dt_pts[:, :, 1] * dt_pts[:, :, 1]
-                                + dt_pts[:, :, 2] * dt_pts[:, :, 2],
-                                axis=1,
-                            )
-
-                            arc = (inp.curvature_bound[u] + inp.curvature_bound[v]) * (ds * ds)
-                            acc_sum = inp.accel_bound[u, ic + 1] + inp.accel_bound[v, jc + 1]
-                            h_vals = proj - (arc + acc_sum) * 0.125 - diam - 2.0 * pad
-
-                            pair_lo = min(layer, float(np.min(h_vals)))
-                            pair_hi = float(np.min(np.sqrt(hi2) - diam))
-                            if not same:
-                                in_layer = h_vals < layer
-                                if bool(np.any(in_layer)):
-                                    spd_vals = (
-                                        np.sqrt(rate2[in_layer])
-                                        + arc * 0.25
-                                        + acc_sum[in_layer] * 0.5
-                                        + 4.0 * pad
+                                nx = np.zeros(pair_calls, dtype=np.float64)
+                                ny = np.zeros(pair_calls, dtype=np.float64)
+                                nz = np.zeros(pair_calls, dtype=np.float64)
+                                for q_idx in range(8):
+                                    nx += pts[:, q_idx, 0] * 0.125
+                                    ny += pts[:, q_idx, 1] * 0.125
+                                    nz += pts[:, q_idx, 2] * 0.125
+                                nm = np.maximum(
+                                    np.abs(nx), np.maximum(np.abs(ny), np.abs(nz))
+                                )
+                                nm_fin = np.isfinite(nm)
+                                nm_big = nm_fin & (nm > 1.0e100)
+                                nm_small = nm_fin & (~nm_big)
+                                nx_u = np.zeros(pair_calls, dtype=np.float64)
+                                ny_u = np.zeros(pair_calls, dtype=np.float64)
+                                nz_u = np.zeros(pair_calls, dtype=np.float64)
+                                if bool(np.any(nm_small)):
+                                    s_nx = np.where(nm_small, nx, 0.0)
+                                    s_ny = np.where(nm_small, ny, 0.0)
+                                    s_nz = np.where(nm_small, nz, 0.0)
+                                    n_len = np.maximum(
+                                        np.sqrt(s_nx * s_nx + s_ny * s_ny + s_nz * s_nz),
+                                        1.0e-100,
                                     )
-                                    pair_spd = float(np.max(spd_vals))
+                                    nx_u = np.where(nm_small, s_nx / n_len, nx_u)
+                                    ny_u = np.where(nm_small, s_ny / n_len, ny_u)
+                                    nz_u = np.where(nm_small, s_nz / n_len, nz_u)
+                                if bool(np.any(nm_big)):
+                                    safe_nm = np.where(nm_big, nm, 1.0)
+                                    b_nx = np.where(nm_big, nx, 0.0) / safe_nm
+                                    b_ny = np.where(nm_big, ny, 0.0) / safe_nm
+                                    b_nz = np.where(nm_big, nz, 0.0) / safe_nm
+                                    b_len = np.sqrt(b_nx * b_nx + b_ny * b_ny + b_nz * b_nz)
+                                    safe_bl = np.where(nm_big, b_len, 1.0)
+                                    nx_u = np.where(nm_big, b_nx / safe_bl, nx_u)
+                                    ny_u = np.where(nm_big, b_ny / safe_bl, ny_u)
+                                    nz_u = np.where(nm_big, b_nz / safe_bl, nz_u)
 
-                            if inp.enable_planes:
-                                pair_layer = int(np.count_nonzero(h_vals < layer))
-                                retry_mask = h_vals <= inp.plane_trigger
-                                pair_retried = int(np.count_nonzero(retry_mask))
-                                q_wire = h_vals.copy()
-                                if pair_retried > 0:
-                                    supp = _support_8corners_batch_cpu(pts[retry_mask])
-                                    alt = (
-                                        supp
-                                        - inp.plane_pad
-                                        - (proj[retry_mask] - h_vals[retry_mask])
-                                    )
-                                    q_wire[retry_mask] = np.maximum(h_vals[retry_mask], alt)
-                                pair_pw = min(layer, float(np.min(q_wire)))
+                                proj_all = (
+                                    pts[:, :, 0] * nx_u[:, None]
+                                    + pts[:, :, 1] * ny_u[:, None]
+                                    + pts[:, :, 2] * nz_u[:, None]
+                                )
+                                proj_ok = np.all(np.isfinite(proj_all), axis=1)
+                                proj = np.where(
+                                    proj_ok,
+                                    np.min(np.where(proj_ok[:, None], proj_all, 0.0), axis=1),
+                                    -math.inf,
+                                )
 
-                h_lo = min(h_lo, pair_lo)
-                h_hi = min(h_hi, pair_hi)
-                h_spd = max(h_spd, pair_spd)
-                h_pw = min(h_pw, pair_pw)
-                leaf_pairs += pair_leaves
-                evaluated_boxes += pair_calls
-                plane_retried += pair_retried
-                plane_layer_boxes += pair_layer
-                if (not inp.enable_planes) and h_lo <= 0.0:
-                    break
+                                norms_all = _norm3_safe_cpu(
+                                    pts[:, :, 0], pts[:, :, 1], pts[:, :, 2]
+                                )
+                                hi_d = np.min(norms_all, axis=1)
+
+                                dt_pts = pts[:, 4:8, :] - pts[:, 0:4, :]
+                                rate_d = np.max(
+                                    _norm3_safe_cpu(
+                                        dt_pts[:, :, 0], dt_pts[:, :, 1], dt_pts[:, :, 2]
+                                    ),
+                                    axis=1,
+                                )
+
+                                curv_sum = float(inp.curvature_bound[u] + inp.curvature_bound[v])
+                                if curv_sum == 0.0:
+                                    arc = 0.0
+                                elif math.isfinite(ds2):
+                                    arc = curv_sum * ds2
+                                else:
+                                    arc = (curv_sum * ds) * ds
+                                acc_sum = inp.accel_bound[u, ic + 1] + inp.accel_bound[v, jc + 1]
+                                slack = (arc + acc_sum) * 0.125 + diam + 2.0 * pad
+                                h_vals = proj - (arc + acc_sum) * 0.125 - diam - 2.0 * pad
+                                h_vals = np.where(np.isnan(h_vals), -math.inf, h_vals)
+
+                                pair_lo = min(layer, float(np.min(h_vals)))
+                                pair_hi = float(np.min(hi_d - diam))
+                                if not same:
+                                    in_layer = h_vals < layer
+                                    if bool(np.any(in_layer)):
+                                        spd_vals = (
+                                            rate_d[in_layer]
+                                            + arc * 0.25
+                                            + acc_sum[in_layer] * 0.5
+                                            + 4.0 * pad
+                                        )
+                                        pair_spd = float(np.max(spd_vals))
+
+                                if inp.enable_planes:
+                                    pair_layer = int(np.count_nonzero(h_vals < layer))
+                                    retry_mask = h_vals <= inp.plane_trigger
+                                    pair_retried = int(np.count_nonzero(retry_mask))
+                                    q_wire = h_vals.copy()
+                                    if pair_retried > 0:
+                                        supp = _support_8corners_batch_cpu(pts[retry_mask])
+                                        diff_ph = proj[retry_mask] - h_vals[retry_mask]
+                                        gap_pad = np.where(
+                                            np.isfinite(diff_ph), diff_ph, slack[retry_mask]
+                                        )
+                                        alt = supp - inp.plane_pad - gap_pad
+                                        q_wire[retry_mask] = np.where(
+                                            np.isnan(alt),
+                                            h_vals[retry_mask],
+                                            np.maximum(h_vals[retry_mask], alt),
+                                        )
+                                    q_wire = np.where(np.isnan(q_wire), -math.inf, q_wire)
+                                    pair_pw = min(layer, float(np.min(q_wire)))
+
+                    h_lo = min(h_lo, pair_lo)
+                    h_hi = min(h_hi, pair_hi)
+                    h_spd = max(h_spd, pair_spd)
+                    h_pw = min(h_pw, pair_pw)
+                    leaf_pairs += pair_leaves
+                    evaluated_boxes += pair_calls
+                    plane_retried += pair_retried
+                    plane_layer_boxes += pair_layer
+                    if (not inp.enable_planes) and h_lo <= 0.0:
+                        break
 
         return SweptClearanceResult(
             capsule_margin=float(capsule_margin),
@@ -1277,8 +1407,38 @@ class SweptPolylineClearanceGpu:
         enable_planes: bool = False,
         plane_trigger: float = 0.0,
         plane_pad: float = 0.0,
+        per_wire_layout: Literal["active", "wire"] = "active",
     ) -> SweptClearanceResult:
-        """Evaluate swept polyline clearance on GPU with fail-closed overflow guard."""
+        """Evaluate swept polyline clearance on GPU with fail-closed overflow guard.
+
+        Args:
+            table_id: Opaque ID returned by ``upload_interpolation_table``.
+            base0, blocks0: Start-of-interval piecewise-Legendre curve coefficients
+                for all ``W`` stored wires.
+            base1, blocks1: End-of-interval curve coefficients (same shapes as
+                ``base0``/``blocks0``), or both ``None`` for a static configuration.
+            active_ids: 1D unique wire indices of length ``M >= 1`` in ``[0, W)``.
+            anchors, speed_cover, accel_bound, bend_bound, curvature_bound:
+                Per-wire exclusion anchors and motion/geometry bounds.
+            constants: Mapping with exact keys ``ds``, ``pad``, ``diameter``,
+                ``layer`` (strictly ``> 0.0``), ``capsule_half_len``,
+                ``capsule_radius``, and ``anchor_clearance`` (all finite and
+                ``>= 0.0``). Self-pair (``u == v``) broad/narrow-phase pruning
+                uses ``SELF_PRUNE_RADIUS = 0.20``, ``SELF_PRUNE_BEND = 0.75``,
+                and ``SELF_ARC_EXCLUSION = 0.25``.
+            enable_planes: If ``True``, run the 92-direction convex-hull
+                separating-plane audit on boxes with ``h <= plane_trigger`` and
+                disable canonical early-stop.
+            plane_trigger: Threshold ``h <= plane_trigger`` triggering plane audit.
+            plane_pad: Non-negative safety margin subtracted from plane support.
+            per_wire_layout: Explicit indexing layout for the five per-wire inputs
+                (``anchors``, ``speed_cover``, ``accel_bound``, ``bend_bound``,
+                ``curvature_bound``):
+                - ``"active"`` (default): leading axis must equal ``M = len(active_ids)``
+                  and rows are already aligned with ``active_ids`` (never re-indexed).
+                - ``"wire"``: leading axis must equal ``W = base0.shape[0]`` and rows
+                  are indexed by ``active_ids``.
+        """
         handle = self._ensure_open()
         if not _is_strict_int(table_id) or int(table_id) not in self._tables:
             raise ValueError(f"Unknown or invalid table_id={table_id!r}")
@@ -1300,6 +1460,7 @@ class SweptPolylineClearanceGpu:
             enable_planes=enable_planes,
             plane_trigger=plane_trigger,
             plane_pad=plane_pad,
+            per_wire_layout=per_wire_layout,
         )
 
         rc = self._dll.cells_sc_evaluate_swept(
@@ -1352,6 +1513,7 @@ __all__ = [
     "DEFAULT_MAX_BLOCK_PAIRS",
     "REQUIRED_CONSTANT_KEYS",
     "SWEPT_CLEARANCE_ERROR_MESSAGES",
+    "VALID_PER_WIRE_LAYOUTS",
     "SweptClearanceError",
     "SweptClearanceResult",
     "SweptPolylineClearanceCpu",

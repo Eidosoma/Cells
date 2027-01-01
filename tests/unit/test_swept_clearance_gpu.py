@@ -12,7 +12,9 @@ refusal (skipped cleanly when CUDA_VISIBLE_DEVICES="" or no CUDA GPU/toolchain).
 
 from __future__ import annotations
 
+import ctypes as ct
 import math
+import os
 from pathlib import Path
 
 import numpy as np
@@ -32,7 +34,22 @@ from cells.execution.cuda_fused.swept_clearance import (
 )
 from cells.execution.cuda_fused.toolchain import has_cuda_gpu, has_cuda_toolchain
 
-_HAS_LIVE_CUDA = has_cuda_toolchain() and has_cuda_gpu()
+
+def _cuda_visible_devices_allows_gpu() -> bool:
+    raw = os.environ.get("CUDA_VISIBLE_DEVICES")
+    if raw is None:
+        return True
+    tokens = [tok.strip() for tok in raw.split(",") if tok.strip()]
+    if not tokens:
+        return False
+    if tokens[0] in ("-1", "NoDevFiles"):
+        return False
+    return not all(tok in ("-1", "NoDevFiles") for tok in tokens)
+
+
+_HAS_LIVE_CUDA = (
+    _cuda_visible_devices_allows_gpu() and has_cuda_toolchain() and has_cuda_gpu()
+)
 _SKIP_NO_GPU = pytest.mark.skipif(
     not _HAS_LIVE_CUDA,
     reason="CUDA toolchain and live GPU required",
@@ -485,6 +502,52 @@ class TestSweptClearanceValidation:
                     constants=c_extra,
                 )
 
+            # Blocker 1: layer == 0.0 must be rejected strictly (> 0.0 required)
+            c_zero_layer = dict(consts)
+            c_zero_layer["layer"] = 0.0
+            with pytest.raises(ValueError, match="layer"):
+                ev.evaluate_swept(
+                    tid, base0, blocks0, None, None,
+                    active_ids=active, anchors=anchors,
+                    speed_cover=sp, accel_bound=acc,
+                    bend_bound=bend, curvature_bound=curv,
+                    constants=c_zero_layer,
+                )
+
+            # Blocker 2: invalid per_wire_layout and layout/shape mismatches fail closed
+            for bad_layout in ("", "auto", "bad", 0, None):
+                with pytest.raises(ValueError, match="per_wire_layout"):
+                    ev.evaluate_swept(
+                        tid, base0, blocks0, None, None,
+                        active_ids=active, anchors=anchors,
+                        speed_cover=sp, accel_bound=acc,
+                        bend_bound=bend, curvature_bound=curv,
+                        constants=consts,
+                        per_wire_layout=bad_layout,  # type: ignore[arg-type]
+                    )
+            # Passing W-length arrays when per_wire_layout="active" and M < W fails closed
+            with pytest.raises(ValueError, match="per_wire_layout"):
+                ev.evaluate_swept(
+                    tid, base0, blocks0, None, None,
+                    active_ids=np.array([0], dtype=np.int32),
+                    anchors=anchors,
+                    speed_cover=sp, accel_bound=acc,
+                    bend_bound=bend, curvature_bound=curv,
+                    constants=consts,
+                    per_wire_layout="active",
+                )
+            # Passing M-length arrays when per_wire_layout="wire" and M < W fails closed
+            with pytest.raises(ValueError, match="per_wire_layout"):
+                ev.evaluate_swept(
+                    tid, base0, blocks0, None, None,
+                    active_ids=np.array([0], dtype=np.int32),
+                    anchors=anchors[:1],
+                    speed_cover=sp[:1], accel_bound=acc[:1],
+                    bend_bound=bend[:1], curvature_bound=curv[:1],
+                    constants=consts,
+                    per_wire_layout="wire",
+                )
+
             # plane_pad / plane_trigger / enable_planes validation
             with pytest.raises(ValueError, match="plane_pad"):
                 ev.evaluate_swept(
@@ -698,9 +761,140 @@ class TestPiecewiseLegendreAndMargins:
                 speed_cover=sp, accel_bound=acc,
                 bend_bound=bend, curvature_bound=curv,
                 constants=consts,
+                per_wire_layout="wire",
             )
             assert math.isinf(res_single.anchor_margin) and res_single.anchor_margin > 0.0
             assert abs(res_single.capsule_margin - expected_cap) < 1.0e-14
+
+    def test_permuted_active_ids_when_m_equals_w_no_double_permutation(self) -> None:
+        # Blocker 2 regression: M == W == 3 with non-identity permutation active_ids=[2, 0, 1].
+        # Distinct asymmetric anchors make any silent double-permutation corrupt anchor_margin.
+        n_cells, n_segs, degree = 16, 1, 2
+        length = 0.5
+        ds = length / n_cells
+        seg_idx, weights, _ = _build_uniform_legendre_table(n_cells, n_segs, degree, length)
+
+        # Wire 0 at y=0, Wire 1 at y=1.0, Wire 2 at y=3.0; each anchor sits at its OWN start!
+        starts = np.array(
+            [[1.5, 0.0, 0.0], [1.5, 1.0, 0.0], [1.5, 3.0, 0.0]],
+            dtype=np.float64,
+        )
+        dirs = np.broadcast_to(np.array([[1.0, 0.0, 0.0]]), (3, 3)).copy()
+        base0, blocks0 = _line_curve_set(
+            starts, dirs, n_segs=n_segs, degree=degree, total_length=length
+        )
+        anchors_wire = starts.copy()
+        active = np.array([2, 0, 1], dtype=np.int32)
+        anchors_active = anchors_wire[active]
+
+        sp_wire = np.array(
+            [
+                np.full(n_cells + 1, 0.01),
+                np.full(n_cells + 1, 0.02),
+                np.full(n_cells + 1, 0.03),
+            ],
+            dtype=np.float64,
+        )
+        acc_wire = np.zeros((3, n_cells + 1), dtype=np.float64)
+        bend_wire = np.zeros(3, dtype=np.float64)
+        curv_wire = np.zeros(3, dtype=np.float64)
+        consts = _default_constants(ds, pad=0.0, diameter=0.02, layer=0.05, anchor_clearance=0.05)
+
+        # True minimum foreign-anchor distance is between wire 1 (y=1, sp=0.02) and wire 0's
+        # anchor (y=0), i.e. 1.0 - (0.5*ds + 0.02) - (0.05 + 0.02).
+        # If anchors_active were double-permuted, wire 0 would see its own anchor at dist 0!
+        expected_anc = 1.0 - (0.5 * ds + 0.02) - (0.05 + 0.02)
+
+        with SweptPolylineClearanceCpu() as ev:
+            tid = ev.upload_interpolation_table(seg_idx, weights)
+            res_wire = ev.evaluate_swept(
+                tid, base0, blocks0, None, None,
+                active_ids=active,
+                anchors=anchors_wire,
+                speed_cover=sp_wire, accel_bound=acc_wire,
+                bend_bound=bend_wire, curvature_bound=curv_wire,
+                constants=consts,
+                per_wire_layout="wire",
+            )
+            res_active = ev.evaluate_swept(
+                tid, base0, blocks0, None, None,
+                active_ids=active,
+                anchors=anchors_active,
+                speed_cover=sp_wire[active], accel_bound=acc_wire[active],
+                bend_bound=bend_wire[active], curvature_bound=curv_wire[active],
+                constants=consts,
+                per_wire_layout="active",
+            )
+        assert abs(res_wire.anchor_margin - expected_anc) < 1.0e-14
+        assert abs(res_active.anchor_margin - expected_anc) < 1.0e-14
+        _assert_results_parity(res_active, res_wire, atol=0.0)
+
+    def test_large_scale_1e160_crossing_wires_no_false_separation_cpu(self) -> None:
+        # Blocker 3 regression (CPU): at ~1e160 scale, unscaled cross products overflow to inf;
+        # crossing wires must NEVER be falsely certified as separated (+layer) and must emit
+        # zero RuntimeWarnings.
+        scale = 1.0e160
+        n_cells, n_segs, degree = 8, 1, 2
+        length = 2.0 * scale
+        ds = length / n_cells
+        seg_idx, weights, _ = _build_uniform_legendre_table(n_cells, n_segs, degree, length)
+
+        # Two directly crossing swept wires around origin at ~1e160 scale
+        base0, blocks0 = _line_curve_set(
+            np.array([[-scale, 0.0, -0.01 * scale], [0.0, -scale, 0.0]], dtype=np.float64),
+            np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float64),
+            n_segs=n_segs, degree=degree, total_length=length,
+        )
+        base1, blocks1 = _line_curve_set(
+            np.array([[-scale, 0.0, 0.01 * scale], [0.0, -scale, 0.0]], dtype=np.float64),
+            np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float64),
+            n_segs=n_segs, degree=degree, total_length=length,
+        )
+        anchors = np.array([[-1.2 * scale, 0.0, 0.0], [0.0, -1.2 * scale, 0.0]], dtype=np.float64)
+        consts = _default_constants(
+            ds, pad=0.0, diameter=0.001 * scale, layer=0.05 * scale,
+            capsule_half_len=0.0, capsule_radius=0.0, anchor_clearance=0.0,
+        )
+
+        with SweptPolylineClearanceCpu() as ev:
+            tid = ev.upload_interpolation_table(seg_idx, weights)
+            res = ev.evaluate_swept(
+                tid, base0, blocks0, base1, blocks1,
+                active_ids=np.array([0, 1], dtype=np.int32),
+                anchors=anchors,
+                speed_cover=np.full((2, n_cells + 1), 0.03 * scale),
+                accel_bound=np.zeros((2, n_cells + 1)),
+                bend_bound=np.zeros(2),
+                curvature_bound=np.zeros(2),
+                constants=consts,
+                enable_planes=True,
+                plane_trigger=0.05 * scale,
+                plane_pad=0.0,
+            )
+        assert res.evaluated_boxes > 0
+        assert res.plane_retried > 0
+        assert res.wire_lower <= 0.0
+        assert res.plane_wire_lower is not None
+        assert res.plane_wire_lower <= 0.0
+
+        # Direct extreme-scale support_8corners_cpu checks (1e160 crossing, 1e160 separated,
+        # and 1e307 crossing where edge differences overflow to inf): always finite >= 0.
+        eps = float(np.finfo(np.float64).eps)
+        cross_160 = np.array(
+            [[a * scale, b * scale, c * scale]
+             for a in (-1.0, 1.0) for b in (-1.0, 1.0) for c in (-1.0, 1.0)],
+            dtype=np.float64,
+        )
+        assert support_8corners_cpu(cross_160) == 0.0
+
+        sep_160 = cross_160.copy()
+        sep_160[:, 2] += 3.0 * scale  # z in [2*scale, 4*scale] -> exact dist = 2*scale
+        supp_sep = support_8corners_cpu(sep_160)
+        assert math.isfinite(supp_sep)
+        assert abs(supp_sep - 2.0 * scale * (1.0 - 64.0 * eps)) / (2.0 * scale) < 1.0e-13
+
+        cross_307 = cross_160 * 1.0e147  # 1e307: corner differences overflow to inf
+        assert support_8corners_cpu(cross_307) == 0.0
 
 
 # ===========================================================================
@@ -1354,13 +1548,14 @@ class TestSweptPolylineClearanceGpu:
             tid_c = cpu.upload_interpolation_table(seg_idx, weights)
             tid_g = gpu.upload_interpolation_table(seg_idx, weights)
 
-            # Form A: full-bundle (W_total, ...) anchors & bounds sliced via active_ids
+            # Form A: full-bundle (W_total, ...) anchors & bounds via per_wire_layout="wire"
             res_c_full = cpu.evaluate_swept(
                 tid_c, base0, blocks0, base1, blocks1,
                 active_ids=active, anchors=anchors_all,
                 speed_cover=sp_all, accel_bound=acc_all,
                 bend_bound=bend_all, curvature_bound=curv_all,
                 constants=consts, enable_planes=True, plane_trigger=0.03,
+                per_wire_layout="wire",
             )
             res_g_full = gpu.evaluate_swept(
                 tid_g, base0, blocks0, base1, blocks1,
@@ -1368,10 +1563,11 @@ class TestSweptPolylineClearanceGpu:
                 speed_cover=sp_all, accel_bound=acc_all,
                 bend_bound=bend_all, curvature_bound=curv_all,
                 constants=consts, enable_planes=True, plane_trigger=0.03,
+                per_wire_layout="wire",
             )
             _assert_results_parity(res_g_full, res_c_full, atol=1.0e-14)
 
-            # Form B: pre-sliced (M, ...) anchors & bounds (and Fortran-order/int64) match Form A!
+            # Form B: pre-sliced (M, ...) via default per_wire_layout="active" (+ Fortran/int64)
             res_g_sliced = gpu.evaluate_swept(
                 tid_g,
                 np.asfortranarray(base0),
@@ -1389,6 +1585,176 @@ class TestSweptPolylineClearanceGpu:
                 plane_trigger=0.03,
             )
             _assert_results_parity(res_g_sliced, res_g_full, atol=0.0)
+
+    def test_permuted_active_ids_m_equals_w_and_layer_zero_c_abi_gpu(
+        self, _gpu_cache_dir: Path
+    ) -> None:
+        # Blocker 1 (GPU + C ABI layer==0 refusal) & Blocker 2 (M==W==3 permuted [2,0,1] parity)
+        n_cells, n_segs, degree = 32, 1, 2
+        length = 0.5
+        ds = length / n_cells
+        seg_idx, weights, _ = _build_uniform_legendre_table(n_cells, n_segs, degree, length)
+        starts = np.array(
+            [[1.5, 0.0, 0.0], [1.5, 1.0, 0.0], [1.5, 3.0, 0.0]],
+            dtype=np.float64,
+        )
+        dirs = np.broadcast_to(np.array([[1.0, 0.0, 0.0]]), (3, 3)).copy()
+        base0, blocks0 = _line_curve_set(
+            starts, dirs, n_segs=n_segs, degree=degree, total_length=length
+        )
+        anchors_wire = starts.copy()
+        active = np.array([2, 0, 1], dtype=np.int32)
+        sp_wire = np.array(
+            [
+                np.full(n_cells + 1, 0.01),
+                np.full(n_cells + 1, 0.02),
+                np.full(n_cells + 1, 0.03),
+            ],
+            dtype=np.float64,
+        )
+        acc_wire = np.zeros((3, n_cells + 1), dtype=np.float64)
+        bend_wire = np.zeros(3, dtype=np.float64)
+        curv_wire = np.zeros(3, dtype=np.float64)
+        consts = _default_constants(ds, pad=0.0, diameter=0.02, layer=0.05, anchor_clearance=0.05)
+        expected_anc = 1.0 - (0.5 * ds + 0.02) - (0.05 + 0.02)
+
+        with (
+            SweptPolylineClearanceCpu() as cpu,
+            SweptPolylineClearanceGpu(fmad=False, cache_dir=_gpu_cache_dir) as gpu,
+        ):
+            tid_c = cpu.upload_interpolation_table(seg_idx, weights)
+            tid_g = gpu.upload_interpolation_table(seg_idx, weights)
+
+            for layout, anc_in, sp_in in (
+                ("wire", anchors_wire, sp_wire),
+                ("active", anchors_wire[active], sp_wire[active]),
+            ):
+                rc = cpu.evaluate_swept(
+                    tid_c, base0, blocks0, None, None,
+                    active_ids=active, anchors=anc_in,
+                    speed_cover=sp_in, accel_bound=acc_wire,
+                    bend_bound=bend_wire, curvature_bound=curv_wire,
+                    constants=consts, per_wire_layout=layout,  # type: ignore[arg-type]
+                )
+                rg = gpu.evaluate_swept(
+                    tid_g, base0, blocks0, None, None,
+                    active_ids=active, anchors=anc_in,
+                    speed_cover=sp_in, accel_bound=acc_wire,
+                    bend_bound=bend_wire, curvature_bound=curv_wire,
+                    constants=consts, per_wire_layout=layout,  # type: ignore[arg-type]
+                )
+                assert abs(rg.anchor_margin - expected_anc) < 1.0e-14
+                _assert_results_parity(rg, rc, atol=1.0e-14)
+
+            # Blocker 1: Python GPU guard rejects layer == 0.0
+            c_zero = dict(consts)
+            c_zero["layer"] = 0.0
+            with pytest.raises(ValueError, match="layer"):
+                gpu.evaluate_swept(
+                    tid_g, base0, blocks0, None, None,
+                    active_ids=active, anchors=anchors_wire[active],
+                    speed_cover=sp_wire[active], accel_bound=acc_wire,
+                    bend_bound=bend_wire, curvature_bound=curv_wire,
+                    constants=c_zero,
+                )
+
+            # Blocker 1: Direct C ABI call with constants[3] == 0.0 returns -5
+            c_vec = np.array([ds, 0.0, 0.02, 0.0, 0.5, 0.4, 0.05], dtype=np.float64)
+            out_s = np.empty(6, dtype=np.float64)
+            out_c = np.empty(4, dtype=np.uint64)
+            b0_c = np.ascontiguousarray(base0, dtype=np.float64)
+            k0_c = np.ascontiguousarray(blocks0, dtype=np.float64)
+            anc_c = np.ascontiguousarray(anchors_wire[active], dtype=np.float64)
+            sp_c = np.ascontiguousarray(sp_wire[active], dtype=np.float64)
+            rc_abi = gpu._dll.cells_sc_evaluate_swept(
+                gpu._handle,
+                gpu._tables[tid_g].handle,
+                3, 3, active.ctypes.data_as(ct.POINTER(ct.c_int)),
+                0, n_segs, degree, 1,
+                b0_c.ctypes.data_as(ct.POINTER(ct.c_double)),
+                k0_c.ctypes.data_as(ct.POINTER(ct.c_double)),
+                ct.POINTER(ct.c_double)(),
+                ct.POINTER(ct.c_double)(),
+                anc_c.ctypes.data_as(ct.POINTER(ct.c_double)),
+                sp_c.ctypes.data_as(ct.POINTER(ct.c_double)),
+                acc_wire.ctypes.data_as(ct.POINTER(ct.c_double)),
+                bend_wire.ctypes.data_as(ct.POINTER(ct.c_double)),
+                curv_wire.ctypes.data_as(ct.POINTER(ct.c_double)),
+                c_vec.ctypes.data_as(ct.POINTER(ct.c_double)),
+                0, 0.0, 0.0,
+                out_s.ctypes.data_as(ct.POINTER(ct.c_double)),
+                out_c.ctypes.data_as(ct.POINTER(ct.c_ulonglong)),
+            )
+            assert rc_abi == -5
+
+    def test_large_scale_1e160_crossing_wires_no_false_separation_gpu(
+        self, _gpu_cache_dir: Path
+    ) -> None:
+        # Blocker 3 regression (live L4 GPU + CPU parity): crossing wires at ~1e160 scale must
+        # return plane_wire_lower <= 0.0 (never +layer) with zero warnings and exact parity.
+        scale = 1.0e160
+        n_cells, n_segs, degree = 16, 1, 2
+        length = 2.0 * scale
+        ds = length / n_cells
+        seg_idx, weights, _ = _build_uniform_legendre_table(n_cells, n_segs, degree, length)
+
+        base0, blocks0 = _line_curve_set(
+            np.array([[-scale, 0.0, -0.01 * scale], [0.0, -scale, 0.0]], dtype=np.float64),
+            np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float64),
+            n_segs=n_segs, degree=degree, total_length=length,
+        )
+        base1, blocks1 = _line_curve_set(
+            np.array([[-scale, 0.0, 0.01 * scale], [0.0, -scale, 0.0]], dtype=np.float64),
+            np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]], dtype=np.float64),
+            n_segs=n_segs, degree=degree, total_length=length,
+        )
+        anchors = np.array([[-1.2 * scale, 0.0, 0.0], [0.0, -1.2 * scale, 0.0]], dtype=np.float64)
+        active = np.array([0, 1], dtype=np.int32)
+        sp = np.full((2, n_cells + 1), 0.03 * scale, dtype=np.float64)
+        acc = np.zeros((2, n_cells + 1), dtype=np.float64)
+        bend = np.zeros(2, dtype=np.float64)
+        curv = np.zeros(2, dtype=np.float64)
+        consts = _default_constants(
+            ds, pad=0.0, diameter=0.001 * scale, layer=0.05 * scale,
+            capsule_half_len=0.0, capsule_radius=0.0, anchor_clearance=0.0,
+        )
+
+        with (
+            SweptPolylineClearanceCpu() as cpu,
+            SweptPolylineClearanceGpu(fmad=False, cache_dir=_gpu_cache_dir) as gpu,
+        ):
+            tid_c = cpu.upload_interpolation_table(seg_idx, weights)
+            tid_g = gpu.upload_interpolation_table(seg_idx, weights)
+            res_c = cpu.evaluate_swept(
+                tid_c, base0, blocks0, base1, blocks1,
+                active_ids=active, anchors=anchors,
+                speed_cover=sp, accel_bound=acc,
+                bend_bound=bend, curvature_bound=curv,
+                constants=consts, enable_planes=True,
+                plane_trigger=0.05 * scale, plane_pad=0.0,
+            )
+            res_g = gpu.evaluate_swept(
+                tid_g, base0, blocks0, base1, blocks1,
+                active_ids=active, anchors=anchors,
+                speed_cover=sp, accel_bound=acc,
+                bend_bound=bend, curvature_bound=curv,
+                constants=consts, enable_planes=True,
+                plane_trigger=0.05 * scale, plane_pad=0.0,
+            )
+
+        assert res_g.evaluated_boxes > 0
+        assert res_g.plane_retried > 0
+        assert res_g.wire_lower <= 0.0
+        assert res_g.plane_wire_lower is not None
+        assert res_g.plane_wire_lower <= 0.0
+        assert res_c.plane_wire_lower is not None
+        assert res_c.plane_wire_lower <= 0.0
+        assert res_g.leaf_pairs == res_c.leaf_pairs
+        assert res_g.evaluated_boxes == res_c.evaluated_boxes
+        assert res_g.plane_retried == res_c.plane_retried
+        assert res_g.plane_layer_boxes == res_c.plane_layer_boxes
+        assert abs(res_g.plane_wire_lower - res_c.plane_wire_lower) <= 1.0e-14 * scale
+        assert abs(res_g.wire_lower - res_c.wire_lower) <= 1.0e-14 * scale
 
     def test_self_folding_hairpin_wire_pair_parity(self, _gpu_cache_dir: Path) -> None:
         # Single polyline (M=1) bent into a U-hairpin so its two arms approach within the

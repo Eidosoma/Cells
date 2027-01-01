@@ -149,22 +149,42 @@ __global__ void k_eval_polyline_pos_fp64(
     dst[2] = p2;
 }
 
+// Overflow- and underflow-safe 3D Euclidean norm.
+// Fast path (1e-100 <= max|v| <= 1e100) uses exact sqrt(x^2 + y^2 + z^2) with
+// zero extra divisions; extreme magnitudes rescale by max|v|.
+__device__ __forceinline__ double norm3_safe(double x, double y, double z) {
+    const double m = fmax(fabs(x), fmax(fabs(y), fabs(z)));
+    if (m == 0.0) return 0.0;
+    if (!isfinite(m)) return CUDART_INF;
+    if (m > 1.0e100 || m < 1.0e-100) {
+        const double sx = x / m;
+        const double sy = y / m;
+        const double sz = z / m;
+        return m * sqrt(sx * sx + sy * sy + sz * sz);
+    }
+    return sqrt(x * x + y * y + z * z);
+}
+
 // ============================================================================
 // Exact 92-Direction Convex-Hull Separating-Plane Support Function
 // ============================================================================
 // Tests all 8 vertices, C(8, 2) = 28 edge closest points, and C(8, 3) = 56
 // face normals (both signs) using the exact downward-rounded unit scale
-// (1 - 64 * DBL_EPS) / norm. Returns a certified lower bound >= 0 on
-// dist(0, conv(p[0..7])).
+// (1 - 64 * DBL_EPS) / norm. Edge vectors and face cross products are rescaled
+// by their max components before squaring/crossing, and any non-finite
+// direction or projection aborts cleanly so the returned lower bound is always
+// finite and >= 0 (never +inf or NaN, even at ~1e160..1e307 scale).
 __device__ __forceinline__ double gpu_support_8corners(const double p[8][3]) {
     double best = 0.0;
     auto test_dir = [&](double vx, double vy, double vz, bool both) {
         const double m = fmax(fabs(vx), fmax(fabs(vy), fabs(vz)));
-        if (m == 0.0) return;
+        if (!(m > 0.0) || !isfinite(m)) return;
         vx /= m;
         vy /= m;
         vz /= m;
-        const double inv_len = (1.0 - 64.0 * DBL_EPS) / sqrt(vx * vx + vy * vy + vz * vz);
+        const double norm = sqrt(vx * vx + vy * vy + vz * vz);
+        if (!(norm > 0.0) || !isfinite(norm)) return;
+        const double inv_len = (1.0 - 64.0 * DBL_EPS) / norm;
         vx *= inv_len;
         vy *= inv_len;
         vz *= inv_len;
@@ -172,11 +192,12 @@ __device__ __forceinline__ double gpu_support_8corners(const double p[8][3]) {
         double hi = -CUDART_INF;
         for (int q = 0; q < 8; ++q) {
             const double h = p[q][0] * vx + p[q][1] * vy + p[q][2] * vz;
+            if (!isfinite(h)) return;
             lo = fmin(lo, h);
             hi = fmax(hi, h);
         }
-        best = fmax(best, lo);
-        if (both) best = fmax(best, -hi);
+        if (isfinite(lo)) best = fmax(best, lo);
+        if (both && isfinite(hi)) best = fmax(best, -hi);
     };
 
     for (int i = 0; i < 8; ++i) {
@@ -185,16 +206,37 @@ __device__ __forceinline__ double gpu_support_8corners(const double p[8][3]) {
             const double ux = p[j][0] - p[i][0];
             const double uy = p[j][1] - p[i][1];
             const double uz = p[j][2] - p[i][2];
-            const double den = ux * ux + uy * uy + uz * uz;
-            if (den == 0.0) continue;
-            double t = -(p[i][0] * ux + p[i][1] * uy + p[i][2] * uz) / den;
-            t = fmin(1.0, fmax(0.0, t));
-            test_dir(p[i][0] + t * ux, p[i][1] + t * uy, p[i][2] + t * uz, false);
+            const double um = fmax(fabs(ux), fmax(fabs(uy), fabs(uz)));
+            if (!(um > 0.0) || !isfinite(um)) continue;
+            const double sux = ux / um;
+            const double suy = uy / um;
+            const double suz = uz / um;
+            const double sden = sux * sux + suy * suy + suz * suz;
+            if (sden > 0.0 && isfinite(sden)) {
+                const double pdot = p[i][0] * sux + p[i][1] * suy + p[i][2] * suz;
+                if (isfinite(pdot)) {
+                    double t = -(pdot / um) / sden;
+                    if (isfinite(t)) {
+                        t = fmin(1.0, fmax(0.0, t));
+                        test_dir(p[i][0] + t * ux, p[i][1] + t * uy, p[i][2] + t * uz, false);
+                    }
+                }
+            }
             for (int k = 0; k < j; ++k) {
                 const double vx = p[k][0] - p[i][0];
                 const double vy = p[k][1] - p[i][1];
                 const double vz = p[k][2] - p[i][2];
-                test_dir(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx, true);
+                const double vm = fmax(fabs(vx), fmax(fabs(vy), fabs(vz)));
+                if (!(vm > 0.0) || !isfinite(vm)) continue;
+                const double svx = vx / vm;
+                const double svy = vy / vm;
+                const double svz = vz / vm;
+                test_dir(
+                    suy * svz - suz * svy,
+                    suz * svx - sux * svz,
+                    sux * svy - suy * svx,
+                    true
+                );
             }
         }
     }
@@ -241,7 +283,7 @@ __global__ void k_swept_capsule_anchor_cells(
         const double pz = f[3u * tid + 2u];
         const double axial = fmax(0.0, fabs(px) - capsule_half_len);
         const double d_capsule =
-            sqrt(axial * axial + py * py + pz * pz) - capsule_radius - 0.5 * diam - cover;
+            norm3_safe(axial, py, pz) - capsule_radius - 0.5 * diam - cover;
         atomicMinDouble(&capsule_out[t], d_capsule);
 
         if (m > 1) {
@@ -251,7 +293,7 @@ __global__ void k_swept_capsule_anchor_cells(
                 const double dx = px - anchors[3 * l + 0];
                 const double dy = py - anchors[3 * l + 1];
                 const double dz = pz - anchors[3 * l + 2];
-                f_min = fmin(f_min, sqrt(dx * dx + dy * dy + dz * dz) - cover);
+                f_min = fmin(f_min, norm3_safe(dx, dy, dz) - cover);
             }
             atomicMinDouble(&anchor_out[t], f_min);
         }
@@ -263,7 +305,12 @@ __global__ void k_swept_capsule_anchor_cells(
         cell_c[3u * cid + 0u] = 0.5 * (x0[3u * prev + 0u] + x0[3u * tid + 0u]);
         cell_c[3u * cid + 1u] = 0.5 * (x0[3u * prev + 1u] + x0[3u * tid + 1u]);
         cell_c[3u * cid + 2u] = 0.5 * (x0[3u * prev + 2u] + x0[3u * tid + 2u]);
-        const double r = 0.5 * ds + sp_ij + curv[i] * (ds * ds) * 0.125 + pad;
+        const double ds2 = ds * ds;
+        const double curv_term =
+            (curv[i] == 0.0)
+                ? 0.0
+                : (isfinite(ds2) ? (curv[i] * ds2 * 0.125) : ((curv[i] * ds) * ds * 0.125));
+        const double r = 0.5 * ds + sp_ij + curv_term + pad;
         cell_r[cid] = r;
         atomicMaxDouble(&wire_max_r[i], r);
     }
@@ -446,15 +493,15 @@ __global__ void k_swept_narrowphase(
         const double dcx = cell_c[3u * cia + 0u] - cell_c[3u * cib + 0u];
         const double dcy = cell_c[3u * cia + 1u] - cell_c[3u * cib + 1u];
         const double dcz = cell_c[3u * cia + 2u] - cell_c[3u * cib + 2u];
-        const double dc = sqrt(dcx * dcx + dcy * dcy + dcz * dcz);
+        const double dc = norm3_safe(dcx, dcy, dcz);
         const double rsum = cell_r[cia] + cell_r[cib] + (diam + layer);
         if (dc <= rsum) {
             calls_t = 1u;
             const size_t stride = static_cast<size_t>(n + 1);
             double pts[8][3];
             double nx = 0.0, ny = 0.0, nz = 0.0;
-            double hi2 = CUDART_INF;
-            double rate2 = 0.0;
+            double hi_d = CUDART_INF;
+            double rate_d = 0.0;
             for (int t = 0; t < 2; ++t) {
                 const double* f = (t == 0) ? x0 : x1;
                 for (int l = 0; l < 4; ++l) {
@@ -471,42 +518,73 @@ __global__ void k_swept_narrowphase(
                     nx += vx * 0.125;
                     ny += vy * 0.125;
                     nz += vz * 0.125;
-                    hi2 = fmin(hi2, vx * vx + vy * vy + vz * vz);
+                    hi_d = fmin(hi_d, norm3_safe(vx, vy, vz));
                     if (t == 1) {
                         const double dx = vx - pts[l][0];
                         const double dy = vy - pts[l][1];
                         const double dz = vz - pts[l][2];
-                        rate2 = fmax(rate2, dx * dx + dy * dy + dz * dz);
+                        rate_d = fmax(rate_d, norm3_safe(dx, dy, dz));
                     }
                 }
             }
-            const double len = fmax(sqrt(nx * nx + ny * ny + nz * nz), 1.0e-100);
-            nx /= len;
-            ny /= len;
-            nz /= len;
-            double proj = CUDART_INF;
-            for (int q = 0; q < 8; ++q) {
-                proj = fmin(proj, pts[q][0] * nx + pts[q][1] * ny + pts[q][2] * nz);
+            const double nm = fmax(fabs(nx), fmax(fabs(ny), fabs(nz)));
+            if (isfinite(nm) && nm > 1.0e100) {
+                nx /= nm;
+                ny /= nm;
+                nz /= nm;
+                const double len = sqrt(nx * nx + ny * ny + nz * nz);
+                nx /= len;
+                ny /= len;
+                nz /= len;
+            } else if (isfinite(nm)) {
+                const double len = fmax(sqrt(nx * nx + ny * ny + nz * nz), 1.0e-100);
+                nx /= len;
+                ny /= len;
+                nz /= len;
+            } else {
+                nx = 0.0;
+                ny = 0.0;
+                nz = 0.0;
             }
-            const double arc = (curv[u] + curv[v]) * (ds * ds);
+            double proj = CUDART_INF;
+            bool proj_ok = true;
+            for (int q = 0; q < 8; ++q) {
+                const double d = pts[q][0] * nx + pts[q][1] * ny + pts[q][2] * nz;
+                if (!isfinite(d)) {
+                    proj_ok = false;
+                    break;
+                }
+                proj = fmin(proj, d);
+            }
+            if (!proj_ok || !isfinite(proj)) proj = -CUDART_INF;
+            const double curv_sum = curv[u] + curv[v];
+            const double ds2 = ds * ds;
+            const double arc =
+                (curv_sum == 0.0)
+                    ? 0.0
+                    : (isfinite(ds2) ? (curv_sum * ds2) : ((curv_sum * ds) * ds));
             const double acc_sum =
                 acc[static_cast<size_t>(u) * stride + static_cast<size_t>(i + 1)]
                 + acc[static_cast<size_t>(v) * stride + static_cast<size_t>(j + 1)];
-            const double h = proj - (arc + acc_sum) * 0.125 - diam - 2.0 * pad;
+            const double slack = (arc + acc_sum) * 0.125 + diam + 2.0 * pad;
+            double h = proj - (arc + acc_sum) * 0.125 - diam - 2.0 * pad;
+            if (isnan(h)) h = -CUDART_INF;
             lo_t = h;
-            hi_t = sqrt(hi2) - diam;
+            hi_t = hi_d - diam;
             if (!same && h < layer) {
-                sp_t = sqrt(rate2) + arc * 0.25 + acc_sum * 0.5 + 4.0 * pad;
+                sp_t = rate_d + arc * 0.25 + acc_sum * 0.5 + 4.0 * pad;
             }
             if (do_planes) {
                 double q_wire = h;
                 if (h <= plane_trigger) {
                     retried_t = 1u;
-                    const double alt = gpu_support_8corners(pts) - plane_pad - (proj - h);
-                    q_wire = fmax(h, alt);
+                    const double diff_ph = proj - h;
+                    const double gap_pad = isfinite(diff_ph) ? diff_ph : slack;
+                    const double alt = gpu_support_8corners(pts) - plane_pad - gap_pad;
+                    if (!isnan(alt)) q_wire = fmax(h, alt);
                 }
                 if (h < layer) layer_t = 1u;
-                pw_t = q_wire;
+                pw_t = isnan(q_wire) ? -CUDART_INF : q_wire;
             }
         }
     }
@@ -895,6 +973,9 @@ int cells_sc_evaluate_swept(
         if (!std::isfinite(constants[k]) || constants[k] < 0.0) {
             return SC_ERR_INVALID_CONSTANTS;
         }
+    }
+    if (!(constants[3] > 0.0)) {
+        return SC_ERR_INVALID_CONSTANTS;
     }
     if (!std::isfinite(plane_trigger) || !std::isfinite(plane_pad) || plane_pad < 0.0) {
         return SC_ERR_INVALID_CONSTANTS;
