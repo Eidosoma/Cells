@@ -1300,19 +1300,19 @@ is served from a container on a machine of the project's own, set up by the owne
 are marked by these tags; the site serves three.js and the fonts itself; and the API's only
 user, for now, is the viewer. A tag marks the code and the record, not a folder that can be
 rebuilt from the repository alone (the run files are made from the frozen evidence, below).
-A site release is made from the same staged folder, which it only reads (section 10 of that
-document):
+A site release is made by one command, in four steps of which none begins the next:
 
-- `node tools/make_site_packages.mjs --out out/site-packages-vNN` makes the replay packages the
-  site's list names (`data/site/packages.json`), and
-  `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json --packages out/site-packages-vNN`
-  writes `SITE/r/vNN/` once: the page wrapped, its `root.html`, the files, three.js and the
-  fonts (`vendor/fonts/`), the replay packages under `packages/` (section 11 of that document),
-  `release.json` and compressed copies; with `--bodies DIR` also the ready-made shapes of organs and bodies
-  (`tools/lib/body_files.mjs`), made into DIR where it does not hold them yet, in under a minute;
-- `node tools/check_site.mjs --site SITE --id vNN` holds that a visit asks no other host;
-- `node tools/stage_site.mjs --site SITE --id vNN --release` moves the pointer;
-- the release is recorded in `artifacts.json` and its commit tagged, then `--retain 3 --remove`.
+- `node tools/release.mjs check vNN-c1` holds a head to everything (every Node test, the files that read the engine on
+  main with the head merged on trial, the browser's release set), stages it as a candidate and runs the site's whole
+  check on it; one page says what was found;
+- `node tools/release.mjs stage vNN` stages main's head as the release, checks it, says what will change, and stops;
+- `node tools/release.mjs publish vNN --agreed DAY --what "one line"`, run only with the owner's word, moves the pointer, asks
+  the public page, tags the release's commit, and writes the record here and a draft of the note;
+- `node tools/release.mjs back` moves the pointer to the release before.
+
+Where things stand on a machine is said in a file outside Git (`tools/release.settings.example.json`). The steps it is
+made of can be run by themselves, `tools/make_site_packages.mjs`, `tools/stage_site.mjs`, `tools/check_site.mjs` and
+`tools/check_public.mjs`; each says its own options at its head, and section 10 of that document the whole way.
 
 Each release's pages carry the site's own head: the About words' title and description,
 `https://cells.eidosoma.ai/` as canonical (the one place `tools/stage_site.mjs` states the

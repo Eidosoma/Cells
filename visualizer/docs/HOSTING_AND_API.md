@@ -981,20 +981,29 @@ certificates or accounts.
   into `/r/v49/`, and its viewer reads no profile (9 of the check's 42 checks). A release staged from a page exported
   with this round's viewer passes all 42.
 
-**A release, step by step:**
+**A release, step by step** (`tools/release.mjs`, since January 2027; its settings are a file outside Git that says where
+things stand on the machine, in the form of `tools/release.settings.example.json`):
 
-1. **Stage.** Run the gate and `npm run stage -- --new out/publish-vNN` as for the artifact. Then make the replay
-   packages the site's list names, `node tools/make_site_packages.mjs --out out/site-packages-vNN` (section 11), and run
-   `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json --packages out/site-packages-vNN`
-   (`--no-packages` for a release that carries none: one of the two is asked for).
-2. **Check.** Run `node tools/check_site.mjs --site SITE --id vNN` (16 to 19 minutes at the end of 2026, on a machine
-   with a graphics card; 45 s at Version 49, before the store, the cover and the replay packages). On the server, read
-   `/r/vNN/` back and check the headers of one file of each kind.
-3. **Pointer.** Run `node tools/stage_site.mjs --site SITE --id vNN --release`, which checks the release against its
-   `release.json` first and says which release it left. A rollback is the same command with an older id.
-4. **Record** a `site` entry in `artifacts.json`: the id, the date, the commit, the engine revision, the staged folder,
-   the check's result and the release the pointer left.
-5. **Tag** the recording commit `viewer-vNN` and push the tag. Then `--retain 3 --remove`.
+1. **Check** a head under a candidate's id, `node tools/release.mjs check vNN-c1`. In a clean tree of that commit: every Node test
+   file by itself; the files that read the engine, on main with the head merged on trial; the browser's release set, which waits
+   for a free graphics card and gives way to another's work on it. When all of it is good, the site is staged from the same tree
+   (the page exported, the packages of the site's list made, `tools/stage_site.mjs` into `SITE/r/vNN-c1/` and the store) and the
+   whole of `tools/check_site.mjs` run on it, and its views are photographed beside the public release's for the eye
+   (`tools/check_pictures.mjs`). One page of results, `results.txt`, names what is at fault, what was run twice and what
+   was passed over. A second call runs only what has no good result yet.
+2. **Stage** the release once the head is merged, `node tools/release.mjs stage vNN`: main's head, made the same way. Where it is the
+   candidate staged again, the site's check is the short one (above); otherwise it is the whole one, and says why. It ends with a page on what
+   will change for a visitor, and nothing is public.
+3. **Publish**, with the owner's word only: `node tools/release.mjs publish vNN --agreed DAY --what "one line"`. It refuses without the
+   day, or with a day before the staging; without a check that this very release passed; and where the pointer names another
+   release than when it was staged. It keeps the root's files, moves the pointer, and asks the public address (`tools/check_public.mjs`:
+   bytes, headers, and each view opened once in a browser). Only when that is good are the release's commit tagged `viewer-vNN`, that one tag
+   pushed, the entry written in `artifacts.json` (to be committed) and a draft of the note made.
+4. **Back**, if it must be: `node tools/release.mjs back` moves the pointer to the release that the last one took the place of, and the
+   record says so. The tag stays.
+
+An id is used once: one that stands in `r/`, has a tag or is on record is refused. The pointer of the unlisted page is no part of a release
+and is held to be as it was. Old releases are taken away by hand, `node tools/stage_site.mjs --site SITE --retain 3 --remove`.
 
 **Still the owner's:** the machine, the container (from `deploy/` or another server, in the form with its own
 certificate: decision 11), pinning the images, DNS, opening the ports, and making the site public. **Still open:** the
