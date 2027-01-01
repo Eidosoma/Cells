@@ -4503,6 +4503,19 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification gate (`/mnt/workspaces/Cells/lean-d605-published-20270101/qualification-v1`):**
   - Lane B `done = 0`: `prelock` `7/7` (`179 s`, `ruff` clean, `12691 == 12691` `+0` IDs), `tiers 1+2` **`566/566`** (`559` ran + `7` reused, `0` changed), exact-tip `lean-ready.sh == GO`, clean trial merge (`23` `lean/` files only), privacy scan `0/0/0/0`.
 
+## D608: Wave-2 test-tier rebalance (`fd5d1cb95`), `PROGRESS.md` refresh (`04bfd7dbf`), and Viewer Head 37 (`ccb4aa0b5`) landed
+
+2027-01-01.
+
+- **Stack 1 — Wave-2 test-tier rebalance + `PROGRESS.md` refresh (`7582bd2eeadf` → `8438d8827`, `17` files):**
+  - **Head 1 (`test-tier-rebalance-wave2-20270101`, `fd5d1cb95`, `14` `tests/unit/*.py` files + folded `tests/test_tiers.json`):** splits the remaining three stale Tier-1 heavyweight suites (`test_species_reactions_refusals.py` → `6.72 s` + 4 Tier-2 siblings; `test_species_reactions_against_references.py` → `10.81 s` + 3 Tier-2 siblings; `test_rapid_binding_kernel.py` → `20.59 s` + 4 Tier-2 siblings) into `14` balanced Tier-1/Tier-2 files (`0` Tier-3 spills, all `<= 77.5 s` cold single-core, `100%` AST assertion/raises/warns parity, exact Lean-cited line ranges and `lean/checks/` exports preserved, `tests/test_tiers.json` folded to `324` Tier-1 / `253` Tier-2 / `114` Tier-3 files).
+  - **Head 2 (`docs-progress-refresh-d606-20270101`, `04bfd7dbf`, `2` files):** archives `PROGRESS.md` `2026-11-26`–`2026-12-25` verbatim to `docs/history/PROGRESS_2026-11-26_TO_2026-12-25.md` and refreshes `PROGRESS.md` through D606 (`27/27` links valid, `46/46` decisions D561–D606 & `145/145` SHAs verified, `25 passed` doc/guard tests).
+  - **Stack gate (`/mnt/workspaces/Cells/stack-d607-rebalance-w2-progress-20270101/out`):** Lane A 2-head stack (`done = 0`, `CHECKS=tiers`, `GATE_JAX_CACHE=shared`): `prelock` `21/21` (`1237 s`, `ruff` `All checks passed!` on `14` `.py` files, `ids` `"additions only"` `12691 → 12700` with `50` additions and `0` missing), `tiers 1+2` **`577/577`** (`556` ran + `21` reused, `0` changed, `0` timeouts, `1454 s`), privacy scan `0/0/0/0`.
+- **Stack 2 — Viewer head 37 (`origin/visualizer` `ccb4aa0b5` → `109847e9f`, `13` `visualizer/` files only, `13` commits):**
+  - Partial redraw of moving regions for `living=1` views while the camera rests (`visualizer/src/core/partly.js` and supporting stage/lens/test updates; `0` watched/lock/engine/law/status file changes; Node `1,321/1,327`, engine rows `449/456`, browser `135/135` `4,215/4,215`, site `278/278`).
+  - **Stack gate (`/mnt/workspaces/Cells/stack-viz-h37-20270101/out`):** Lane B (`done = 0`, `CHECKS=tiers`, `GATE_JAX_CACHE=shared`): `prelock` `7/7` (`108 s`, `12691 == 12691` `+0` IDs), `tiers 1+2` **`566/566`** (`559` ran + `7` reused, `0` changed, `0` timeouts, `1470 s`), privacy scan `0/0/0/0`.
+
+
 
 
 
