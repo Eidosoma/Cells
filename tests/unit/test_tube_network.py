@@ -1,6 +1,7 @@
 """FR-67 host kernels. Analytic cases and invalid trials, no compiled worlds."""
 
 from dataclasses import replace
+from fractions import Fraction
 from itertools import permutations
 from math import exp, fsum, inf, nextafter, pi
 
@@ -179,6 +180,29 @@ def test_signed_heterogeneous_transport_and_receiver_credits():
     assert out.supplied[Pool(2, "mixed", "x")] == approx(0.1)
     assert out.removed[Pool(0, "mixed", "y")] == approx(0.7)
 
+    # A few steps suffice to expose a lost tick at one amol.
+    line = Network(2, (Edge(0, 1, 1.0),))
+    a, b = (Pool(i, "mixed", "x") for i in range(2))
+    v, stock = (3.0, 3.0), {a: 1.0, b: 1.0}
+    for sign in (1, 1, -1, -1):
+        r = carry(
+            line,
+            2**-12,
+            volume=v,
+            amount=stock,
+            layered=(False, False),
+            species=("x",),
+            discharge=(sign / 8,),
+            source=(0.0, 0.0),
+            exact_settlement=True,
+        )
+        moved = sum(map(Fraction, r.faces.values()))
+        assert r.amount == {a: Fraction(stock[a]) - moved, b: Fraction(stock[b]) + moved}
+        assert sum(r.amount.values()) == 2
+        assert r.concentration == {a: 1 / 3, b: 1 / 3}
+        v, stock = r.volume, r.amount
+    assert stock == {a: 1, b: 1}
+
 
 def test_diffusion_and_local_reaction():
     a, b, c = Pool(0, "mixed", "a"), Pool(1, "mixed", "a"), Pool(0, "wall", "b")
@@ -213,6 +237,62 @@ def test_diffusion_and_local_reaction():
     with pytest.raises(ValueError, match="local"):
         redistribute(m, [Transfer(a, b, 1.0)], 1.0)
     assert m == {a: 4.0, b: 2.0, c: 5.0}
+
+    tick = 2**-54
+    hidden = redistribute({a: 1.0, c: 1.0}, [Transfer(a, c, tick)], 1, exact_settlement=True)
+    assert hidden == {a: 1 - Fraction(tick), c: 1 + Fraction(tick)}
+    assert float(hidden[a]) == float(hidden[c]) == 1
+    opts = kw | dict(
+        amount={**hidden, b: 0.0}, axial=(0,), stationary={c: 3.0}, exact_settlement=True
+    )
+
+    def inspect(old, conc):
+        assert type(old[c]) is float and old[c] == 1.0
+        assert conc[c] == nextafter(1 / 3, inf)
+        with pytest.raises(TypeError):
+            old[a] = 0.0
+        return [Transfer(c, a, tick)]
+
+    r = carry(net, 1.0, **opts, reaction=inspect)
+    assert r.amount == {a: 1, b: 0, c: 1}
+    for cap in (0.75, 1.0):
+        # A credit must never mask a debit above the unrounded reserve.
+        with pytest.raises(ValueError, match="gross debit"):
+            carry(
+                net,
+                1.0,
+                **opts,
+                cap=cap,
+                reaction=lambda *_, q=cap: [Transfer(a, c, q), Transfer(c, a, q)],
+            )
+    assert opts["amount"][a] == 1 - Fraction(tick)
+    with pytest.raises(ValueError, match="boolean"):
+        redistribute(m, [], 1.0, exact_settlement=1)
+
+    # Fraction can retain fixed-width numerator/denominator objects.
+    # The reserve comparison and the stock sum need unbounded integers.
+    for integer in (np.int64, np.uint64):
+        big = 2**53 + 1
+        assert redistribute({a: integer(big)}, [], 1, exact_settlement=True)[a] == big
+        with pytest.raises(ValueError, match="gross debit"):
+            redistribute(
+                {a: integer(big + 2), c: 1}, [Transfer(a, c, big + 3)], 1, exact_settlement=True
+            )
+        x = Fraction(integer(5))
+        small = 2**-62
+        saved = redistribute({a: x, c: 1.0}, [Transfer(a, c, small)], 1, exact_settlement=True)
+        assert saved[a] == 5 - Fraction(small) and sum(saved.values()) == 6
+        stock = Fraction(integer(1), integer(683))
+        rate = 0.0013177159590043927
+        assert Fraction(rate) * 683 > Fraction(0.90)
+        for exact in (False, True):
+            with pytest.raises(ValueError, match="gross debit"):
+                carry(
+                    net,
+                    1.0,
+                    **(opts | dict(amount={a: stock, b: 0, c: 1}, exact_settlement=exact)),
+                    reaction=lambda *_, q=rate: [Transfer(a, c, q)],
+                )
 
 
 def test_malformed_and_depleted_trials():
@@ -477,7 +557,10 @@ def test_bad_head_resolution_and_atomic_rejection():
         assert result.volume == expected
         assert (result.amount[left], result.amount[right]) == expected
         assert result.removed[left] == -float(drain)
-    # NumPy float32 inputs pass cleanly through exact boundary checks.
+    # Fractions containing NumPy integers and float32 inputs both work.
+    v = Fraction(np.int64(1), np.int64(3))
+    step = Network(1, ()).step(1.0, {0: Wall(v, 1.0, 1.0, active=0.1)})
+    assert step.volume[0] == 1 / 3 and step.flow.rate == (0.0,)
     f32 = np.float32
     step32 = Network(2, (Edge(0, 1, f32(2.0)),)).step(
         f32(0.5),

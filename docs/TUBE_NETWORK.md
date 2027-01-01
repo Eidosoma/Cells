@@ -130,6 +130,31 @@ accuracy matters.
 Reaction laws must guard their own auxiliary variables and stiffness.
 First-order upwind introduces spreading even with zero physical diffusion.
 
+### Carrying an amount through many steps
+
+By default the new amount in each pool is rounded to binary64 once per
+stage. The same transfer can round differently at its two ends. For example,
+two chambers initially holding 1 amol each in 3 pL gain a total of
+2⁻⁵³ amol per step while 1/8 pL/s moves between them for 4,096 steps of
+2⁻¹² s. Reversing the flow cancels the drift at the end of this example.
+Check intermediate states too.
+
+For a longer history that needs an exact sum of the **accepted packets**,
+pass `exact_settlement=True` to every `carry` and `redistribute` call.
+Initial integer stocks (including NumPy integers), binary64 stocks and
+fractions retain their values. Pass the returned amounts directly to the
+next stage. Each amount in amol is then a Python `fractions.Fraction`.
+Save its integer numerator and denominator for a restart. Converting
+it to a float discards the remainder.
+The gross debit guard uses the unrounded old amount. Concentration is
+rounded after division by the represented volume. The reaction hook still
+receives read-only binary64 views of old amounts and concentrations.
+
+This option costs additional host arithmetic. Volumes, transfer packets
+and reported flux totals remain binary64. Rounding a small liquid change
+away, forming a nearly empty donor or summing already rounded port totals
+can still limit accuracy. Use the default reserve for the example below.
+
 ## Fill a chamber and account for its solute
 
 Run this Python example in the [Cells environment](../README.md#get-started).

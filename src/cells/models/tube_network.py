@@ -41,7 +41,11 @@ def _fsum(values):
 
 
 def _exact(x):
-    return Fraction(x) if isinstance(x, (int, float, Fraction)) else Fraction(float(x))
+    # Fraction(x) can retain NumPy integer components of an existing
+    # fraction. Cross products can then wrap even at a small physical scale.
+    if isinstance(x, Fraction):
+        return Fraction(int(x.numerator), int(x.denominator))
+    return Fraction(x) if isinstance(x, (int, float)) else Fraction(float(x))
 
 
 def _square_over(x, divisor):
