@@ -14,7 +14,8 @@
 //      early-stop when planes are disabled, and optional 92-direction
 //      convex-hull separating-plane audit (8 vertices, 28 edge closest points,
 //      and 56 two-sided face normals with downward-rounded unit normalization
-//      (1 - 64 * DBL_EPS) / norm).
+//      (1 - 64 * DBL_EPS) / norm and certified IEEE-754 dot-product, cost,
+//      and subtraction rounding bounds).
 //
 // Compiled with nvcc -O3 -std=c++17 --fmad=false and libcudart only.
 
@@ -31,6 +32,12 @@
 namespace {
 
 constexpr double DBL_EPS = 2.220446049250313080847263336181640625e-16;
+constexpr double DBL_MIN_VAL = std::numeric_limits<double>::min();
+constexpr double DBL_MAX_VAL = std::numeric_limits<double>::max();
+constexpr double UNIT_SCALE = 1.0 - 64.0 * DBL_EPS;
+constexpr double DOT_ERR_REL = 8.0 * DBL_EPS;
+constexpr double DOT_ERR_ABS = 8.0 * DBL_MIN_VAL;
+constexpr double UPPER_NORM_SCALE = 1.0 + 8.0 * DBL_EPS;
 constexpr double EXTRA_BOX = 1.0e-10;
 constexpr double SELF_PRUNE_RADIUS = 0.20;
 constexpr double SELF_PRUNE_BEND = 0.75;
@@ -149,10 +156,71 @@ __global__ void k_eval_polyline_pos_fp64(
     dst[2] = p2;
 }
 
+// Exact IEEE-754 nextafter(x, +inf) / nextafter(x, -inf) for finite x.
+__device__ __forceinline__ double nextup_finite(double x) {
+    if (x == 0.0) return __longlong_as_double(1LL);
+    unsigned long long bits = static_cast<unsigned long long>(__double_as_longlong(x));
+    bits = (x > 0.0) ? (bits + 1ULL) : (bits - 1ULL);
+    return __longlong_as_double(static_cast<long long>(bits));
+}
+
+__device__ __forceinline__ double nextdown_finite(double x) {
+    if (x == 0.0) return __longlong_as_double(static_cast<long long>(0x8000000000000001ULL));
+    unsigned long long bits = static_cast<unsigned long long>(__double_as_longlong(x));
+    bits = (x > 0.0) ? (bits - 1ULL) : (bits + 1ULL);
+    return __longlong_as_double(static_cast<long long>(bits));
+}
+
+// Conservative upward-rounded addition for non-negative operands (exact on 0.0).
+__device__ __forceinline__ double add_up_nonneg(double a, double b) {
+    if (isnan(a) || isnan(b)) return CUDART_INF;
+    if (a == 0.0) return b;
+    if (b == 0.0) return a;
+    const double s = a + b;
+    return isfinite(s) ? nextup_finite(s) : CUDART_INF;
+}
+
+// Conservative upward-rounded multiplication for non-negative operands (exact on 0.0).
+__device__ __forceinline__ double mul_up_nonneg(double a, double b) {
+    if (isnan(a) || isnan(b)) return CUDART_INF;
+    if (a == 0.0 || b == 0.0) return 0.0;
+    const double p = a * b;
+    return isfinite(p) ? nextup_finite(p) : CUDART_INF;
+}
+
+// Conservative downward-rounded subtraction (<= a - b in exact extended reals).
+__device__ __forceinline__ double sub_down(double a, double b) {
+    if (isnan(a) || isnan(b)) return -CUDART_INF;
+    if (isfinite(a) && isfinite(b)) {
+        if (a == b) return 0.0;
+        const double d = a - b;
+        if (isfinite(d)) return nextdown_finite(d);
+        return (d > 0.0) ? DBL_MAX_VAL : -CUDART_INF;
+    }
+    if (a == CUDART_INF && b != CUDART_INF) return CUDART_INF;
+    return -CUDART_INF;
+}
+
+// Conservative upward-rounded subtraction (>= a - b in exact extended reals).
+__device__ __forceinline__ double sub_up(double a, double b) {
+    if (isnan(a) || isnan(b)) return CUDART_INF;
+    if (isfinite(a) && isfinite(b)) {
+        if (a == b) return 0.0;
+        if (a == 0.0) return -b;
+        if (b == 0.0) return a;
+        const double d = a - b;
+        if (isfinite(d)) return nextup_finite(d);
+        return (d < 0.0) ? -DBL_MAX_VAL : CUDART_INF;
+    }
+    if (a == -CUDART_INF && b != -CUDART_INF) return -CUDART_INF;
+    return CUDART_INF;
+}
+
 // Overflow- and underflow-safe 3D Euclidean norm.
-// Fast path (1e-100 <= max|v| <= 1e100) uses exact sqrt(x^2 + y^2 + z^2) with
+// Fast path (1e-100 <= max|v| <= 1e100) uses exact sqrt((x^2 + y^2) + z^2) with
 // zero extra divisions; extreme magnitudes rescale by max|v|.
 __device__ __forceinline__ double norm3_safe(double x, double y, double z) {
+    if (!isfinite(x) || !isfinite(y) || !isfinite(z)) return CUDART_INF;
     const double m = fmax(fabs(x), fmax(fabs(y), fabs(z)));
     if (m == 0.0) return 0.0;
     if (!isfinite(m)) return CUDART_INF;
@@ -160,9 +228,9 @@ __device__ __forceinline__ double norm3_safe(double x, double y, double z) {
         const double sx = x / m;
         const double sy = y / m;
         const double sz = z / m;
-        return m * sqrt(sx * sx + sy * sy + sz * sz);
+        return m * sqrt((sx * sx + sy * sy) + sz * sz);
     }
-    return sqrt(x * x + y * y + z * z);
+    return sqrt((x * x + y * y) + z * z);
 }
 
 // ============================================================================
@@ -170,34 +238,44 @@ __device__ __forceinline__ double norm3_safe(double x, double y, double z) {
 // ============================================================================
 // Tests all 8 vertices, C(8, 2) = 28 edge closest points, and C(8, 3) = 56
 // face normals (both signs) using the exact downward-rounded unit scale
-// (1 - 64 * DBL_EPS) / norm. Edge vectors and face cross products are rescaled
-// by their max components before squaring/crossing, and any non-finite
-// direction or projection aborts cleanly so the returned lower bound is always
-// finite and >= 0 (never +inf or NaN, even at ~1e160..1e307 scale).
+// (1 - 64 * DBL_EPS) / norm and deducting an unconditional IEEE-754 dot-product
+// and endpoint-difference error bound (8 * DBL_EPS * abs_sum + 8 * DBL_MIN)
+// via downward-rounded subtraction. Edge vectors and face cross products are
+// rescaled by their max components before squaring/crossing, and any non-finite
+// direction, dot product, or error bound aborts cleanly so the returned lower
+// bound is always finite and >= 0 (never +inf or NaN, even at ~1e160..1e307).
 __device__ __forceinline__ double gpu_support_8corners(const double p[8][3]) {
     double best = 0.0;
     auto test_dir = [&](double vx, double vy, double vz, bool both) {
+        if (!isfinite(vx) || !isfinite(vy) || !isfinite(vz)) return;
         const double m = fmax(fabs(vx), fmax(fabs(vy), fabs(vz)));
         if (!(m > 0.0) || !isfinite(m)) return;
         vx /= m;
         vy /= m;
         vz /= m;
-        const double norm = sqrt(vx * vx + vy * vy + vz * vz);
+        const double norm = sqrt((vx * vx + vy * vy) + vz * vz);
         if (!(norm > 0.0) || !isfinite(norm)) return;
-        const double inv_len = (1.0 - 64.0 * DBL_EPS) / norm;
+        const double inv_len = UNIT_SCALE / norm;
         vx *= inv_len;
         vy *= inv_len;
         vz *= inv_len;
         double lo = CUDART_INF;
-        double hi = -CUDART_INF;
+        double lo_neg = CUDART_INF;
         for (int q = 0; q < 8; ++q) {
-            const double h = p[q][0] * vx + p[q][1] * vy + p[q][2] * vz;
-            if (!isfinite(h)) return;
-            lo = fmin(lo, h);
-            hi = fmax(hi, h);
+            const double px = p[q][0] * vx;
+            const double py = p[q][1] * vy;
+            const double pz = p[q][2] * vz;
+            const double d = (px + py) + pz;
+            const double abs_sum = (fabs(px) + fabs(py)) + fabs(pz);
+            const double err = DOT_ERR_REL * abs_sum + DOT_ERR_ABS;
+            if (!isfinite(d) || !isfinite(err)) return;
+            lo = fmin(lo, sub_down(d, err));
+            if (both) {
+                lo_neg = fmin(lo_neg, sub_down(-d, err));
+            }
         }
         if (isfinite(lo)) best = fmax(best, lo);
-        if (both && isfinite(hi)) best = fmax(best, -hi);
+        if (both && isfinite(lo_neg)) best = fmax(best, lo_neg);
     };
 
     for (int i = 0; i < 8; ++i) {
@@ -206,14 +284,15 @@ __device__ __forceinline__ double gpu_support_8corners(const double p[8][3]) {
             const double ux = p[j][0] - p[i][0];
             const double uy = p[j][1] - p[i][1];
             const double uz = p[j][2] - p[i][2];
+            if (!isfinite(ux) || !isfinite(uy) || !isfinite(uz)) continue;
             const double um = fmax(fabs(ux), fmax(fabs(uy), fabs(uz)));
             if (!(um > 0.0) || !isfinite(um)) continue;
             const double sux = ux / um;
             const double suy = uy / um;
             const double suz = uz / um;
-            const double sden = sux * sux + suy * suy + suz * suz;
+            const double sden = (sux * sux + suy * suy) + suz * suz;
             if (sden > 0.0 && isfinite(sden)) {
-                const double pdot = p[i][0] * sux + p[i][1] * suy + p[i][2] * suz;
+                const double pdot = (p[i][0] * sux + p[i][1] * suy) + p[i][2] * suz;
                 if (isfinite(pdot)) {
                     double t = -(pdot / um) / sden;
                     if (isfinite(t)) {
@@ -226,6 +305,7 @@ __device__ __forceinline__ double gpu_support_8corners(const double p[8][3]) {
                 const double vx = p[k][0] - p[i][0];
                 const double vy = p[k][1] - p[i][1];
                 const double vz = p[k][2] - p[i][2];
+                if (!isfinite(vx) || !isfinite(vy) || !isfinite(vz)) continue;
                 const double vm = fmax(fabs(vx), fmax(fabs(vy), fabs(vz)));
                 if (!(vm > 0.0) || !isfinite(vm)) continue;
                 const double svx = vx / vm;
@@ -527,50 +607,61 @@ __global__ void k_swept_narrowphase(
                     }
                 }
             }
-            const double nm = fmax(fabs(nx), fmax(fabs(ny), fabs(nz)));
-            if (isfinite(nm) && nm > 1.0e100) {
-                nx /= nm;
-                ny /= nm;
-                nz /= nm;
-                const double len = sqrt(nx * nx + ny * ny + nz * nz);
-                nx /= len;
-                ny /= len;
-                nz /= len;
-            } else if (isfinite(nm)) {
-                const double len = fmax(sqrt(nx * nx + ny * ny + nz * nz), 1.0e-100);
-                nx /= len;
-                ny /= len;
-                nz /= len;
-            } else {
-                nx = 0.0;
-                ny = 0.0;
-                nz = 0.0;
+            double nx_u = 0.0, ny_u = 0.0, nz_u = 0.0;
+            bool proj_ok = isfinite(nx) && isfinite(ny) && isfinite(nz);
+            if (proj_ok) {
+                const double nm = fmax(fabs(nx), fmax(fabs(ny), fabs(nz)));
+                if (nm > 0.0) {
+                    const double sx = nx / nm;
+                    const double sy = ny / nm;
+                    const double sz = nz / nm;
+                    const double len = sqrt((sx * sx + sy * sy) + sz * sz);
+                    if (len > 0.0 && isfinite(len)) {
+                        const double inv_len = UNIT_SCALE / len;
+                        nx_u = sx * inv_len;
+                        ny_u = sy * inv_len;
+                        nz_u = sz * inv_len;
+                    } else {
+                        proj_ok = false;
+                    }
+                }
             }
             double proj = CUDART_INF;
-            bool proj_ok = true;
-            for (int q = 0; q < 8; ++q) {
-                const double d = pts[q][0] * nx + pts[q][1] * ny + pts[q][2] * nz;
-                if (!isfinite(d)) {
-                    proj_ok = false;
-                    break;
+            if (proj_ok) {
+                for (int q = 0; q < 8; ++q) {
+                    const double px = pts[q][0] * nx_u;
+                    const double py = pts[q][1] * ny_u;
+                    const double pz = pts[q][2] * nz_u;
+                    const double d = (px + py) + pz;
+                    const double abs_sum = (fabs(px) + fabs(py)) + fabs(pz);
+                    const double err = DOT_ERR_REL * abs_sum + DOT_ERR_ABS;
+                    if (!isfinite(d) || !isfinite(err)) {
+                        proj_ok = false;
+                        break;
+                    }
+                    proj = fmin(proj, sub_down(d, err));
                 }
-                proj = fmin(proj, d);
             }
-            if (!proj_ok || !isfinite(proj)) proj = -CUDART_INF;
-            const double curv_sum = curv[u] + curv[v];
-            const double ds2 = ds * ds;
+            if (!proj_ok || isnan(proj) || proj == CUDART_INF) proj = -CUDART_INF;
+            const double curv_sum = add_up_nonneg(curv[u], curv[v]);
+            const double ds2 = mul_up_nonneg(ds, ds);
             const double arc =
                 (curv_sum == 0.0)
                     ? 0.0
-                    : (isfinite(ds2) ? (curv_sum * ds2) : ((curv_sum * ds) * ds));
-            const double acc_sum =
-                acc[static_cast<size_t>(u) * stride + static_cast<size_t>(i + 1)]
-                + acc[static_cast<size_t>(v) * stride + static_cast<size_t>(j + 1)];
-            const double slack = (arc + acc_sum) * 0.125 + diam + 2.0 * pad;
-            double h = proj - (arc + acc_sum) * 0.125 - diam - 2.0 * pad;
-            if (isnan(h)) h = -CUDART_INF;
+                    : (isfinite(ds2)
+                           ? mul_up_nonneg(curv_sum, ds2)
+                           : mul_up_nonneg(mul_up_nonneg(curv_sum, ds), ds));
+            const double acc_sum = add_up_nonneg(
+                acc[static_cast<size_t>(u) * stride + static_cast<size_t>(i + 1)],
+                acc[static_cast<size_t>(v) * stride + static_cast<size_t>(j + 1)]
+            );
+            const double gap_term = mul_up_nonneg(add_up_nonneg(arc, acc_sum), 0.125);
+            const double pad2 = mul_up_nonneg(2.0, pad);
+            const double slack = add_up_nonneg(add_up_nonneg(gap_term, diam), pad2);
+            const double h = sub_down(proj, slack);
             lo_t = h;
-            hi_t = hi_d - diam;
+            const double hi_d_up = mul_up_nonneg(hi_d, UPPER_NORM_SCALE);
+            hi_t = sub_up(hi_d_up, diam);
             if (!same && h < layer) {
                 sp_t = rate_d + arc * 0.25 + acc_sum * 0.5 + 4.0 * pad;
             }
@@ -578,9 +669,9 @@ __global__ void k_swept_narrowphase(
                 double q_wire = h;
                 if (h <= plane_trigger) {
                     retried_t = 1u;
-                    const double diff_ph = proj - h;
-                    const double gap_pad = isfinite(diff_ph) ? diff_ph : slack;
-                    const double alt = gpu_support_8corners(pts) - plane_pad - gap_pad;
+                    const double supp = gpu_support_8corners(pts);
+                    const double plane_cost = add_up_nonneg(slack, plane_pad);
+                    const double alt = sub_down(supp, plane_cost);
                     if (!isnan(alt)) q_wire = fmax(h, alt);
                 }
                 if (h < layer) layer_t = 1u;

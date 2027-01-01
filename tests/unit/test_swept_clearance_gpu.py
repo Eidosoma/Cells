@@ -1,10 +1,11 @@
 """Unit and guarded live-GPU tests for swept piecewise-Legendre polyline clearance.
 
-Cold CPU runtime: ~0.7 s (Tier 1).
+Cold CPU runtime: ~1.0 s (Tier 1).
 Reason: validates fail-closed input & constant guards, exact piecewise-Legendre
 centerline evaluation vs analytic polynomials (< 1e-14), capsule & foreign-anchor
 exclusion margins, canonical (i, j) early-stop reduction on rejected intervals,
 exact 92-direction convex-hull separating-plane tightening & intersection safety,
+certified IEEE-754 rounding bounds (D610 Lean witness suite + adversarial edges),
 active-layer relative speed bounds, and guarded live-GPU compilation, CPU/GPU
 parity (<= 1e-14 floats and exact integer counts), and planted -4 overflow
 refusal (skipped cleanly when CUDA_VISIBLE_DEVICES="" or no CUDA GPU/toolchain).
@@ -15,6 +16,7 @@ from __future__ import annotations
 import ctypes as ct
 import math
 import os
+from fractions import Fraction as F
 from pathlib import Path
 
 import numpy as np
@@ -1196,6 +1198,383 @@ class TestSweptMechanicsAndPlanesCpu:
             )
             assert res_far.max_relative_speed == 0.0
 
+    def test_d610_lean_witness_rounding_safety_cpu(self) -> None:
+        with SweptPolylineClearanceCpu() as cpu:
+            for name, start, end, ds, diam, params in _lean_d609_witness_cases():
+                stop = start if end is None else end
+                square = _exact_witness_squared(start, stop, params)
+                corners = np.array(
+                    [a - b for X in (start, stop) for a in X[0] for b in X[1]],
+                    dtype=np.float64,
+                )
+                supp = support_8corners_cpu(corners)
+                assert _is_admissible(supp, 0.0, square), (name, "support", supp)
+
+                base, retry = _eval_single_segment_pair(
+                    cpu, start, end, ds, diameter=diam, both_modes=True
+                )
+                assert base.evaluated_boxes == 1 and retry.evaluated_boxes == 1
+                assert base.plane_retried == 0 and retry.plane_retried == 1
+                assert min(base.capsule_margin, base.anchor_margin) > 0.0
+                assert base.wire_lower == retry.wire_lower
+                assert retry.plane_wire_lower is not None
+
+                assert _is_admissible(base.wire_lower, diam, square), (name, "centroid", base)
+                assert _is_admissible(retry.plane_wire_lower, diam, square), (name, "retry", retry)
+                upper = F(base.wire_upper) + F(diam)
+                assert upper >= 0 and upper**2 >= square, (name, "upper", base.wire_upper)
+                if square > F(diam) ** 2:
+                    assert retry.plane_wire_lower > 0.0, (name, "separates", retry)
+
+    def test_d610_adversarial_rounding_edge_cases_cpu(self) -> None:
+        with SweptPolylineClearanceCpu() as cpu:
+            # 1. sqrt(3) corner distance (where fl(sqrt(3))^2 < 3) and exact hi_d == 0.0 (-diam).
+            # Closest corner difference is (1, 1, 1) -> exact squared distance = 3.
+            seg_sqrt3 = np.array(
+                [
+                    [[10.0, 0.0, 0.0], [10.0, 0.0, -2.0]],
+                    [[11.0, 1.0, 1.0], [11.0, 1.0, 3.0]],
+                ],
+                dtype=np.float64,
+            )
+            sq3 = _exact_witness_squared(seg_sqrt3, seg_sqrt3, (F(0), F(0), F(0)))
+            assert sq3 == F(3)
+            for diam in (0.0, 0.5):
+                _, res3 = _eval_single_segment_pair(
+                    cpu, seg_sqrt3, None, 2.0, diameter=diam, layer=4.0, plane_trigger=4.0
+                )
+                assert res3.evaluated_boxes == 1
+                upper3 = F(res3.wire_upper) + F(diam)
+                assert upper3 >= 0 and upper3**2 >= sq3
+                assert abs(res3.wire_upper - (math.sqrt(3.0) - diam)) < 1.0e-14
+
+            # Exact touching endpoint -> hi_d == 0.0 -> wire_upper == -diam exactly.
+            seg_touch = np.array(
+                [
+                    [[10.0, 0.0, 0.0], [11.0, 0.0, 0.0]],
+                    [[10.0, 0.0, 0.0], [10.0, 1.0, 0.0]],
+                ],
+                dtype=np.float64,
+            )
+            diam_touch = 0.125
+            _, res_touch = _eval_single_segment_pair(
+                cpu, seg_touch, None, 1.0, diameter=diam_touch, layer=2.0, plane_trigger=2.0
+            )
+            assert res_touch.evaluated_boxes == 1
+            assert res_touch.wire_upper == -diam_touch
+            assert res_touch.wire_lower <= 0.0
+            assert res_touch.plane_wire_lower is not None and res_touch.plane_wire_lower <= 0.0
+
+            # 2. Non-zero curv/acc/pad/plane_pad sub-ULP rounding-up cost check.
+            # Distance between segments is exactly 1.0; diam = 1.0 plus sub-ULP costs
+            # would be swallowed by RN float64 addition if not rounded upward.
+            seg_unit = np.array(
+                [
+                    [[10.0, 0.0, 0.0], [11.0, 0.0, 0.0]],
+                    [[10.0, 0.0, 1.0], [11.0, 0.0, 1.0]],
+                ],
+                dtype=np.float64,
+            )
+            ds_u = 1.0
+            diam_u = 1.0
+            pad_u = 2.0**-54
+            ppad_u = 2.0**-53
+            curv_u = (2.0**-53, 2.0**-53)
+            acc_u = (2.0**-53, 2.0**-53)
+            base_u, retry_u = _eval_single_segment_pair(
+                cpu,
+                seg_unit,
+                None,
+                ds_u,
+                diameter=diam_u,
+                pad=pad_u,
+                plane_pad=ppad_u,
+                curvature=curv_u,
+                accel=acc_u,
+                layer=2.0,
+                plane_trigger=2.0,
+                both_modes=True,
+            )
+            slack_exact = (
+                (F(curv_u[0]) + F(curv_u[1])) * F(ds_u) ** 2 * F(1, 8)
+                + (F(acc_u[0]) + F(acc_u[1])) * F(1, 8)
+                + F(diam_u)
+                + 2 * F(pad_u)
+            )
+            plane_cost_exact = slack_exact + F(ppad_u)
+            assert base_u.wire_lower < 0.0
+            assert retry_u.plane_wire_lower is not None and retry_u.plane_wire_lower < 0.0
+            assert _is_admissible(base_u.wire_lower, slack_exact, F(1))
+            assert _is_admissible(retry_u.plane_wire_lower, plane_cost_exact, F(1))
+
+            # 3. Cancelled large-offset crossing segments (1e8 offset & span, 1e-3 z-gap).
+            off = 1.0e8
+            gap = 1.0e-3
+            seg_big = np.array(
+                [
+                    [[off - 1.0e8, off, 0.0], [off + 1.0e8, off, 0.0]],
+                    [[off, off - 1.0e8, gap], [off, off + 1.0e8, gap]],
+                ],
+                dtype=np.float64,
+            )
+            sq_big = _exact_witness_squared(seg_big, seg_big, (F(1, 2), F(1, 2), F(0)))
+            assert sq_big == F(gap) ** 2
+            diam_over = math.nextafter(gap, math.inf)
+            base_bo, retry_bo = _eval_single_segment_pair(
+                cpu, seg_big, None, 2.0e8, diameter=diam_over, layer=1.0, plane_trigger=1.0,
+                both_modes=True,
+            )
+            assert base_bo.evaluated_boxes == 1 and retry_bo.plane_retried == 1
+            assert retry_bo.plane_wire_lower is not None and retry_bo.plane_wire_lower <= 0.0
+            assert _is_admissible(base_bo.wire_lower, diam_over, sq_big)
+            assert _is_admissible(retry_bo.plane_wire_lower, diam_over, sq_big)
+
+            diam_sep = 5.0e-4
+            _, retry_bs = _eval_single_segment_pair(
+                cpu, seg_big, None, 2.0e8, diameter=diam_sep, layer=1.0, plane_trigger=1.0
+            )
+            assert retry_bs.plane_wire_lower is not None and retry_bs.plane_wire_lower > 0.0
+            assert _is_admissible(retry_bs.plane_wire_lower, diam_sep, sq_big)
+
+            # 4. Tiny subnormal scale (~1e-315): sound, finite, zero warnings.
+            sub = 1.0e-315
+            seg_sub = np.array(
+                [
+                    [[-sub, 0.0, 0.0], [sub, 0.0, 0.0]],
+                    [[0.0, -sub, sub], [0.0, sub, sub]],
+                ],
+                dtype=np.float64,
+            )
+            sq_sub = _exact_witness_squared(seg_sub, seg_sub, (F(1, 2), F(1, 2), F(0)))
+            assert sq_sub == F(sub) ** 2
+            diam_sub = 2.0 * sub
+            base_sub, retry_sub = _eval_single_segment_pair(
+                cpu,
+                seg_sub,
+                None,
+                2.0 * sub,
+                diameter=diam_sub,
+                layer=1.0,
+                plane_trigger=1.0,
+                capsule_half_len=0.0,
+                capsule_radius=0.0,
+                both_modes=True,
+            )
+            assert base_sub.evaluated_boxes == 1 and retry_sub.plane_retried == 1
+            assert math.isfinite(base_sub.wire_lower) and math.isfinite(base_sub.wire_upper)
+            assert retry_sub.plane_wire_lower is not None
+            assert math.isfinite(retry_sub.plane_wire_lower)
+            assert base_sub.wire_lower <= 0.0 and retry_sub.plane_wire_lower <= 0.0
+            assert _is_admissible(base_sub.wire_lower, diam_sub, sq_sub)
+            assert _is_admissible(retry_sub.plane_wire_lower, diam_sub, sq_sub)
+            upper_sub = F(base_sub.wire_upper) + F(diam_sub)
+            assert upper_sub >= 0 and upper_sub**2 >= sq_sub
+
+            # 5. Extreme 1e160 and 1e307 crossing scales (+ 1e308 overflowing support_8corners).
+            for s_ext in (1.0e160, 1.0e307):
+                seg_ext_0 = np.array(
+                    [
+                        [[-s_ext, 0.0, -0.01 * s_ext], [s_ext, 0.0, -0.01 * s_ext]],
+                        [[0.0, -s_ext, 0.0], [0.0, s_ext, 0.0]],
+                    ],
+                    dtype=np.float64,
+                )
+                seg_ext_1 = np.array(
+                    [
+                        [[-s_ext, 0.0, 0.01 * s_ext], [s_ext, 0.0, 0.01 * s_ext]],
+                        [[0.0, -s_ext, 0.0], [0.0, s_ext, 0.0]],
+                    ],
+                    dtype=np.float64,
+                )
+                _, retry_ext = _eval_single_segment_pair(
+                    cpu,
+                    seg_ext_0,
+                    seg_ext_1,
+                    2.0 * s_ext,
+                    diameter=0.001 * s_ext,
+                    layer=0.05 * s_ext,
+                    plane_trigger=0.05 * s_ext,
+                    capsule_half_len=0.0,
+                    capsule_radius=0.0,
+                )
+                assert retry_ext.evaluated_boxes == 1 and retry_ext.plane_retried == 1
+                assert retry_ext.wire_lower <= 0.0
+                assert retry_ext.plane_wire_lower is not None
+                assert retry_ext.plane_wire_lower <= 0.0
+
+            cross_308 = np.array(
+                [
+                    [a * 1.0e308, b * 1.0e308, c * 1.0e308]
+                    for a in (-1.0, 1.0)
+                    for b in (-1.0, 1.0)
+                    for c in (-1.0, 1.0)
+                ],
+                dtype=np.float64,
+            )
+            assert support_8corners_cpu(cross_308) == 0.0
+
+
+def _lean_d609_witness_cases() -> list[
+    tuple[str, np.ndarray, np.ndarray | None, float, float, tuple[F, F, F]]
+]:
+    """Exact 9 static/moving witness geometries from lean/checks/swept_clearance.py."""
+
+    def _crossing(d: float) -> np.ndarray:
+        return np.array(
+            [[[61.0, 0.0, 0.0], [65.0, 0.0, 0.0]], [[64.0, -3.0, d], [64.0, 1.0, d]]],
+            dtype=np.float64,
+        )
+
+    out: list[tuple[str, np.ndarray, np.ndarray | None, float, float, tuple[F, F, F]]] = []
+    z = 0.001
+    for name, start_z, end_z, diam, time in (
+        ("apart", 1.0, None, 1.0 / 8.0, F(0)),
+        ("moving_apart", 1.0, 3.0 / 4.0, 1.0 / 8.0, F(1)),
+        ("moving_hit", 1.0 / 8.0, -1.0 / 8.0, 1.0 / 8.0, F(1, 2)),
+        ("overlap", 1.0 / 8.0, None, 1.0 / 4.0, F(0)),
+        ("slack", z, None, math.nextafter(z, math.inf), F(0)),
+        ("slack_dyadic", 2.0**-12 + 2.0**-54, None, 2.0**-12 + 3.0 * 2.0**-55, F(0)),
+    ):
+        out.append(
+            (
+                name,
+                _crossing(start_z),
+                None if end_z is None else _crossing(end_z),
+                4.0,
+                diam,
+                (F(3, 4), F(3, 4), time),
+            )
+        )
+
+    for k in (4, 8):
+        h = k * math.sqrt(2.0)
+        base = np.array(
+            [[[0.0, 0.0, -h], [0.0, 0.0, h]], [[1.0 - k, 1.0 + k, 0.0], [1.0 + k, 1.0 - k, 0.0]]],
+            dtype=np.float64,
+        )
+        base[:, :, 0] += 64.0
+        out.append(
+            (
+                f"midpoint_{k}",
+                base,
+                None,
+                2.0 * h,
+                math.nextafter(math.sqrt(2.0), math.inf),
+                (F(1, 2), F(1, 2), F(0)),
+            )
+        )
+
+    a = np.array([2.0, 6.0, -3.0], dtype=np.float64)
+    b = np.array([-2.0, -3.0, -6.0], dtype=np.float64)
+    base_int = np.array([[9.0 * a, -3.0 * a], [8.0 * b, -4.0 * b]], dtype=np.float64)
+    base_int += np.array([256.0, 0.0, 0.0], dtype=np.float64)
+    out.append(("intersection", base_int, None, 84.0, 2.0**-54, (F(3, 4), F(2, 3), F(0))))
+    return out
+
+
+def _exact_witness_squared(
+    start: np.ndarray,
+    stop: np.ndarray,
+    params: tuple[F, F, F],
+) -> F:
+    """Certify exact rational minimum squared distance via the 8-corner witness lemma."""
+    s, u, t = params
+
+    def _on_line(x_arr: np.ndarray, i: int, j: int, v: F) -> F:
+        return (1 - v) * F(float(x_arr[i, 0, j])) + v * F(float(x_arr[i, 1, j]))
+
+    def _diff(x_arr: np.ndarray, j: int) -> F:
+        return _on_line(x_arr, 0, j, s) - _on_line(x_arr, 1, j, u)
+
+    assert all(0 <= r <= 1 for r in params)
+    w = tuple((1 - t) * _diff(start, j) + t * _diff(stop, j) for j in range(3))
+    square = sum((r * r for r in w), F(0))
+    for x_arr in (start, stop):
+        for a in x_arr[0]:
+            for b in x_arr[1]:
+                proj = sum(((F(float(a[j])) - F(float(b[j]))) * w[j] for j in range(3)), F(0))
+                assert proj >= square
+    return square
+
+
+def _is_admissible(lower: float, cost: float | F, square: F) -> bool:
+    if not math.isfinite(lower):
+        return lower == -math.inf
+    val = F(lower) + (cost if isinstance(cost, F) else F(cost))
+    return val <= 0 or val**2 <= square
+
+
+def _eval_single_segment_pair(
+    ev: SweptPolylineClearanceCpu | SweptPolylineClearanceGpu,
+    start: np.ndarray,
+    end: np.ndarray | None,
+    ds: float,
+    *,
+    diameter: float,
+    pad: float = 0.0,
+    plane_pad: float = 0.0,
+    curvature: tuple[float, float] = (0.0, 0.0),
+    accel: tuple[float, float] = (0.0, 0.0),
+    layer: float = 1.0,
+    plane_trigger: float = 1.0,
+    capsule_half_len: float = 1.0,
+    capsule_radius: float = 0.1,
+    both_modes: bool = False,
+) -> tuple[SweptClearanceResult, SweptClearanceResult]:
+    """Evaluate a 2-wire 1-cell straight segment pair on CPU or GPU."""
+    idx = np.zeros(2, dtype=np.int32)
+    weights = np.array([[0.0], [ds]], dtype=np.float64)
+    tid = ev.upload_interpolation_table(idx, weights)
+
+    def _pack(x_arr: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+        tangent = ((x_arr[:, 1] - x_arr[:, 0]) / ds)[:, None, None, :]
+        return x_arr, tangent
+
+    b0, k0 = _pack(start)
+    if end is None:
+        b1, k1 = None, None
+        stop = start
+    else:
+        b1, k1 = _pack(end)
+        stop = end
+
+    diff = stop - start
+    sp = np.array(
+        [
+            [math.hypot(float(diff[w, p, 0]), float(diff[w, p, 1]), float(diff[w, p, 2]))
+             for p in range(2)]
+            for w in range(2)
+        ],
+        dtype=np.float64,
+    )
+    acc_arr = np.array([[0.0, accel[0]], [0.0, accel[1]]], dtype=np.float64)
+    curv_arr = np.array([curvature[0], curvature[1]], dtype=np.float64)
+    consts = {
+        "ds": ds,
+        "pad": pad,
+        "diameter": diameter,
+        "layer": layer,
+        "capsule_half_len": capsule_half_len,
+        "capsule_radius": capsule_radius,
+        "anchor_clearance": 0.0,
+    }
+    kwargs: dict[str, object] = dict(
+        active_ids=np.arange(2, dtype=np.int32),
+        anchors=start[:, 0],
+        speed_cover=sp,
+        accel_bound=acc_arr,
+        bend_bound=np.zeros(2, dtype=np.float64),
+        curvature_bound=curv_arr,
+        constants=consts,
+        plane_trigger=plane_trigger,
+        plane_pad=plane_pad,
+    )
+    retry = ev.evaluate_swept(tid, b0, k0, b1, k1, enable_planes=True, **kwargs)  # type: ignore[arg-type]
+    if not both_modes:
+        return retry, retry
+    base = ev.evaluate_swept(tid, b0, k0, b1, k1, enable_planes=False, **kwargs)  # type: ignore[arg-type]
+    return base, retry
+
 
 # ===========================================================================
 # 4. Guarded Live-GPU Compilation, Parity & Planted-Fault Tests
@@ -1215,6 +1594,9 @@ class TestSweptPolylineClearanceGpu:
         assert diag is not None
         assert len(diag.kernels) >= 5
         assert diag.max_registers > 0
+        assert all(
+            k.spill_stores_bytes == 0 and k.spill_loads_bytes == 0 for k in diag.kernels
+        ), diag.raw_log
         assert "warning" not in diag.raw_log.lower(), diag.raw_log
 
         # Second invocation hits cache cleanly without recompilation
@@ -1922,3 +2304,175 @@ class TestSweptPolylineClearanceGpu:
         gpu.close()
         with pytest.raises(SweptClearanceError, match="closed"):
             gpu.upload_interpolation_table(seg_a, w_a)
+
+    def test_d610_lean_witnesses_and_adversarial_edge_cases_gpu(
+        self, _gpu_cache_dir: Path
+    ) -> None:
+        with (
+            SweptPolylineClearanceCpu() as cpu,
+            SweptPolylineClearanceGpu(fmad=False, cache_dir=_gpu_cache_dir) as gpu,
+        ):
+            # 1. All 9 Lean D609 exact-rational witness cases on live GPU + exact CPU/GPU parity
+            for name, start, end, ds, diam, params in _lean_d609_witness_cases():
+                stop = start if end is None else end
+                square = _exact_witness_squared(start, stop, params)
+                corners = np.array(
+                    [a - b for X in (start, stop) for a in X[0] for b in X[1]],
+                    dtype=np.float64,
+                )
+                assert _is_admissible(support_8corners_cpu(corners), 0.0, square), name
+
+                base_c, retry_c = _eval_single_segment_pair(
+                    cpu, start, end, ds, diameter=diam, both_modes=True
+                )
+                base_g, retry_g = _eval_single_segment_pair(
+                    gpu, start, end, ds, diameter=diam, both_modes=True
+                )
+                assert base_g.wire_lower == retry_g.wire_lower
+                assert retry_g.plane_wire_lower is not None
+                assert _is_admissible(base_g.wire_lower, diam, square), (name, "centroid")
+                assert _is_admissible(retry_g.plane_wire_lower, diam, square), (name, "retry")
+                upper_g = F(base_g.wire_upper) + F(diam)
+                assert upper_g >= 0 and upper_g**2 >= square, (name, "upper")
+                if square > F(diam) ** 2:
+                    assert retry_g.plane_wire_lower > 0.0, (name, "separates")
+                _assert_results_parity(base_g, base_c, atol=0.0)
+                _assert_results_parity(retry_g, retry_c, atol=0.0)
+
+            # 2. sqrt(3) wire_upper & exact hi_d == 0.0 (-diam) on GPU + parity
+            seg_sqrt3 = np.array(
+                [
+                    [[10.0, 0.0, 0.0], [10.0, 0.0, -2.0]],
+                    [[11.0, 1.0, 1.0], [11.0, 1.0, 3.0]],
+                ],
+                dtype=np.float64,
+            )
+            _, rc3 = _eval_single_segment_pair(
+                cpu, seg_sqrt3, None, 2.0, diameter=0.0, layer=4.0, plane_trigger=4.0
+            )
+            _, rg3 = _eval_single_segment_pair(
+                gpu, seg_sqrt3, None, 2.0, diameter=0.0, layer=4.0, plane_trigger=4.0
+            )
+            assert F(rg3.wire_upper) ** 2 >= F(3)
+            _assert_results_parity(rg3, rc3, atol=0.0)
+
+            seg_touch = np.array(
+                [
+                    [[10.0, 0.0, 0.0], [11.0, 0.0, 0.0]],
+                    [[10.0, 0.0, 0.0], [10.0, 1.0, 0.0]],
+                ],
+                dtype=np.float64,
+            )
+            _, rct = _eval_single_segment_pair(
+                cpu, seg_touch, None, 1.0, diameter=0.125, layer=2.0, plane_trigger=2.0
+            )
+            _, rgt = _eval_single_segment_pair(
+                gpu, seg_touch, None, 1.0, diameter=0.125, layer=2.0, plane_trigger=2.0
+            )
+            assert rgt.wire_upper == -0.125
+            _assert_results_parity(rgt, rct, atol=0.0)
+
+            # 3. Non-zero sub-ULP curv/acc/pad/plane_pad on GPU + parity
+            seg_unit = np.array(
+                [
+                    [[10.0, 0.0, 0.0], [11.0, 0.0, 0.0]],
+                    [[10.0, 0.0, 1.0], [11.0, 0.0, 1.0]],
+                ],
+                dtype=np.float64,
+            )
+            curv_u = (2.0**-53, 2.0**-53)
+            acc_u = (2.0**-53, 2.0**-53)
+            pad_u = 2.0**-54
+            ppad_u = 2.0**-53
+            _, rcu = _eval_single_segment_pair(
+                cpu, seg_unit, None, 1.0, diameter=1.0, pad=pad_u, plane_pad=ppad_u,
+                curvature=curv_u, accel=acc_u, layer=2.0, plane_trigger=2.0,
+            )
+            _, rgu = _eval_single_segment_pair(
+                gpu, seg_unit, None, 1.0, diameter=1.0, pad=pad_u, plane_pad=ppad_u,
+                curvature=curv_u, accel=acc_u, layer=2.0, plane_trigger=2.0,
+            )
+            slack_exact = (
+                (F(curv_u[0]) + F(curv_u[1])) * F(1, 8)
+                + (F(acc_u[0]) + F(acc_u[1])) * F(1, 8)
+                + F(1)
+                + 2 * F(pad_u)
+            )
+            assert rgu.wire_lower < 0.0
+            assert rgu.plane_wire_lower is not None and rgu.plane_wire_lower < 0.0
+            assert _is_admissible(rgu.wire_lower, slack_exact, F(1))
+            assert _is_admissible(rgu.plane_wire_lower, slack_exact + F(ppad_u), F(1))
+            _assert_results_parity(rgu, rcu, atol=0.0)
+
+            # 4. Cancelled large-offset crossing segments (1e8 offset & span, 1e-3 gap) on GPU
+            off = 1.0e8
+            gap = 1.0e-3
+            seg_big = np.array(
+                [
+                    [[off - 1.0e8, off, 0.0], [off + 1.0e8, off, 0.0]],
+                    [[off, off - 1.0e8, gap], [off, off + 1.0e8, gap]],
+                ],
+                dtype=np.float64,
+            )
+            diam_over = math.nextafter(gap, math.inf)
+            _, rcb = _eval_single_segment_pair(
+                cpu, seg_big, None, 2.0e8, diameter=diam_over, layer=1.0, plane_trigger=1.0
+            )
+            _, rgb = _eval_single_segment_pair(
+                gpu, seg_big, None, 2.0e8, diameter=diam_over, layer=1.0, plane_trigger=1.0
+            )
+            assert rgb.plane_wire_lower is not None and rgb.plane_wire_lower <= 0.0
+            assert _is_admissible(rgb.plane_wire_lower, diam_over, F(gap) ** 2)
+            _assert_results_parity(rgb, rcb, atol=0.0)
+
+            # 5. Tiny subnormal scale (~1e-315) & extreme 1e307 crossing scale on GPU + parity
+            sub = 1.0e-315
+            seg_sub = np.array(
+                [
+                    [[-sub, 0.0, 0.0], [sub, 0.0, 0.0]],
+                    [[0.0, -sub, sub], [0.0, sub, sub]],
+                ],
+                dtype=np.float64,
+            )
+            _, rcs = _eval_single_segment_pair(
+                cpu, seg_sub, None, 2.0 * sub, diameter=2.0 * sub, layer=1.0, plane_trigger=1.0,
+                capsule_half_len=0.0, capsule_radius=0.0,
+            )
+            _, rgs = _eval_single_segment_pair(
+                gpu, seg_sub, None, 2.0 * sub, diameter=2.0 * sub, layer=1.0, plane_trigger=1.0,
+                capsule_half_len=0.0, capsule_radius=0.0,
+            )
+            assert rgs.wire_lower <= 0.0
+            assert rgs.plane_wire_lower is not None and rgs.plane_wire_lower <= 0.0
+            assert _is_admissible(rgs.plane_wire_lower, 2.0 * sub, F(sub) ** 2)
+            _assert_results_parity(rgs, rcs, atol=0.0)
+
+            s307 = 1.0e307
+            seg_307_0 = np.array(
+                [
+                    [[-s307, 0.0, -0.01 * s307], [s307, 0.0, -0.01 * s307]],
+                    [[0.0, -s307, 0.0], [0.0, s307, 0.0]],
+                ],
+                dtype=np.float64,
+            )
+            seg_307_1 = np.array(
+                [
+                    [[-s307, 0.0, 0.01 * s307], [s307, 0.0, 0.01 * s307]],
+                    [[0.0, -s307, 0.0], [0.0, s307, 0.0]],
+                ],
+                dtype=np.float64,
+            )
+            _, rc307 = _eval_single_segment_pair(
+                cpu, seg_307_0, seg_307_1, 2.0 * s307, diameter=0.001 * s307,
+                layer=0.05 * s307, plane_trigger=0.05 * s307,
+                capsule_half_len=0.0, capsule_radius=0.0,
+            )
+            _, rg307 = _eval_single_segment_pair(
+                gpu, seg_307_0, seg_307_1, 2.0 * s307, diameter=0.001 * s307,
+                layer=0.05 * s307, plane_trigger=0.05 * s307,
+                capsule_half_len=0.0, capsule_radius=0.0,
+            )
+            assert rg307.evaluated_boxes == 1 and rg307.plane_retried == 1
+            assert rg307.wire_lower <= 0.0
+            assert rg307.plane_wire_lower is not None and rg307.plane_wire_lower <= 0.0
+            _assert_results_parity(rg307, rc307, atol=0.0)

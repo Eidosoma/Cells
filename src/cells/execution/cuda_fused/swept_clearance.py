@@ -23,7 +23,8 @@ time interval:
 - **Optional 92-direction convex-hull separating-plane audit:** Retries boxes
   with ``h <= plane_trigger`` over all 8 vertices, ``C(8, 2) = 28`` edge
   closest points, and ``C(8, 3) = 56`` two-sided face normals using the
-  downward-rounded unit scale ``(1 - 64 * DBL_EPS) / norm``.
+  downward-rounded unit scale ``(1 - 64 * DBL_EPS) / norm`` and certified
+  IEEE-754 dot-product, cost, and subtraction rounding bounds.
 """
 
 from __future__ import annotations
@@ -53,6 +54,12 @@ KERNELS_DIR = Path(__file__).resolve().parent / "kernels"
 _SC_KERNEL_SOURCE = KERNELS_DIR / "swept_clearance.cu"
 
 _DBL_EPS = float(np.finfo(np.float64).eps)
+_DBL_MIN = float(np.finfo(np.float64).tiny)
+_DBL_MAX = float(np.finfo(np.float64).max)
+_UNIT_SCALE = 1.0 - 64.0 * _DBL_EPS
+_DOT_ERR_REL = 8.0 * _DBL_EPS
+_DOT_ERR_ABS = 8.0 * _DBL_MIN
+_UPPER_NORM_SCALE = 1.0 + 8.0 * _DBL_EPS
 _EXTRA_BOX = 1.0e-10
 _SELF_PRUNE_RADIUS = 0.20
 _SELF_PRUNE_BEND = 0.75
@@ -530,6 +537,107 @@ def _eval_polyline_pos_cpu(
     return out
 
 
+def _add_up_nonneg_scalar(a: float, b: float) -> float:
+    """Conservative upward-rounded addition for non-negative scalars (exact on 0.0)."""
+    if math.isnan(a) or math.isnan(b):
+        return math.inf
+    if a == 0.0:
+        return b
+    if b == 0.0:
+        return a
+    s = a + b
+    return math.nextafter(s, math.inf) if math.isfinite(s) else math.inf
+
+
+def _mul_up_nonneg_scalar(a: float, b: float) -> float:
+    """Conservative upward-rounded multiplication for non-negative scalars (exact on 0.0)."""
+    if math.isnan(a) or math.isnan(b):
+        return math.inf
+    if a == 0.0 or b == 0.0:
+        return 0.0
+    p = a * b
+    return math.nextafter(p, math.inf) if math.isfinite(p) else math.inf
+
+
+def _add_up_nonneg_arr(a: np.ndarray | float, b: np.ndarray | float) -> np.ndarray:
+    """Vectorized upward-rounded addition for non-negative operands (exact on 0.0)."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        aa, bb = np.broadcast_arrays(
+            np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+        )
+        s = aa + bb
+        fin_s = np.isfinite(s)
+        bumped = np.where(fin_s, np.nextafter(np.where(fin_s, s, 0.0), math.inf), math.inf)
+        out = np.where(bb == 0.0, aa, bumped)
+        out = np.where(aa == 0.0, bb, out)
+        return np.where(np.isnan(aa) | np.isnan(bb), math.inf, out)
+
+
+def _mul_up_nonneg_arr(a: np.ndarray | float, b: np.ndarray | float) -> np.ndarray:
+    """Vectorized upward-rounded multiplication for non-negative operands (exact on 0.0)."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        aa, bb = np.broadcast_arrays(
+            np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+        )
+        p = aa * bb
+        fin_p = np.isfinite(p)
+        bumped = np.where(fin_p, np.nextafter(np.where(fin_p, p, 0.0), math.inf), math.inf)
+        out = np.where((aa == 0.0) | (bb == 0.0), 0.0, bumped)
+        return np.where(np.isnan(aa) | np.isnan(bb), math.inf, out)
+
+
+def _sub_down_arr(a: np.ndarray | float, b: np.ndarray | float) -> np.ndarray:
+    """Vectorized downward-rounded subtraction (<= a - b in exact extended reals)."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        aa, bb = np.broadcast_arrays(
+            np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+        )
+        both_fin = np.isfinite(aa) & np.isfinite(bb)
+        safe_a = np.where(both_fin, aa, 0.0)
+        safe_b = np.where(both_fin, bb, 0.0)
+        d = safe_a - safe_b
+        fin_d = np.isfinite(d)
+        fin_res = np.where(
+            fin_d,
+            np.nextafter(np.where(fin_d, d, 0.0), -math.inf),
+            np.where(d > 0.0, _DBL_MAX, -math.inf),
+        )
+        fin_res = np.where(safe_a == safe_b, 0.0, fin_res)
+        nonfin_res = np.where(
+            (~np.isnan(aa)) & (~np.isnan(bb)) & (aa == math.inf) & (bb != math.inf),
+            math.inf,
+            -math.inf,
+        )
+        return np.where(both_fin, fin_res, nonfin_res)
+
+
+def _sub_up_arr(a: np.ndarray | float, b: np.ndarray | float) -> np.ndarray:
+    """Vectorized upward-rounded subtraction (>= a - b in exact extended reals)."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        aa, bb = np.broadcast_arrays(
+            np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+        )
+        both_fin = np.isfinite(aa) & np.isfinite(bb)
+        safe_a = np.where(both_fin, aa, 0.0)
+        safe_b = np.where(both_fin, bb, 0.0)
+        d = safe_a - safe_b
+        fin_d = np.isfinite(d)
+        fin_res = np.where(
+            fin_d,
+            np.nextafter(np.where(fin_d, d, 0.0), math.inf),
+            np.where(d < 0.0, -_DBL_MAX, math.inf),
+        )
+        fin_res = np.where(safe_b == 0.0, safe_a, fin_res)
+        fin_res = np.where(safe_a == 0.0, -safe_b, fin_res)
+        fin_res = np.where(safe_a == safe_b, 0.0, fin_res)
+        nonfin_res = np.where(
+            (~np.isnan(aa)) & (~np.isnan(bb)) & (aa == -math.inf) & (bb != -math.inf),
+            -math.inf,
+            math.inf,
+        )
+        return np.where(both_fin, fin_res, nonfin_res)
+
+
 def _norm3_safe_cpu(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
     """Overflow- and underflow-safe Euclidean norm matching CUDA ``norm3_safe``."""
     with np.errstate(over="ignore", invalid="ignore"):
@@ -543,13 +651,13 @@ def _norm3_safe_cpu(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
             xf = np.where(fast_mask, x, 0.0)
             yf = np.where(fast_mask, y, 0.0)
             zf = np.where(fast_mask, z, 0.0)
-            out = np.where(fast_mask, np.sqrt(xf * xf + yf * yf + zf * zf), out)
+            out = np.where(fast_mask, np.sqrt((xf * xf + yf * yf) + zf * zf), out)
         if bool(np.any(need_scale)):
             safe_m = np.where(need_scale, m, 1.0)
             sx = np.where(need_scale, x, 0.0) / safe_m
             sy = np.where(need_scale, y, 0.0) / safe_m
             sz = np.where(need_scale, z, 0.0) / safe_m
-            out = np.where(need_scale, safe_m * np.sqrt(sx * sx + sy * sy + sz * sz), out)
+            out = np.where(need_scale, safe_m * np.sqrt((sx * sx + sy * sy) + sz * sz), out)
         return out
 
 
@@ -558,17 +666,17 @@ def _support_8corners_batch_cpu(pts: np.ndarray) -> np.ndarray:
 
     Tests all 8 vertices, C(8, 2) = 28 edge closest points, and C(8, 3) = 56
     two-sided face normals using the downward-rounded unit normalization
-    ``(1.0 - 64.0 * DBL_EPS) / norm``. Edge vectors and face cross products are
-    max-component rescaled before squaring/crossing, and any non-finite
-    direction or corner projection is skipped cleanly so the result is always
-    finite and >= 0 (never +inf or NaN).
+    ``(1.0 - 64.0 * DBL_EPS) / norm`` and deducting an unconditional IEEE-754
+    dot-product and endpoint-difference error bound ``8 * DBL_EPS * abs_sum +
+    8 * DBL_MIN`` via downward-rounded subtraction. Edge vectors and face cross
+    products are max-component rescaled before squaring/crossing, and any
+    non-finite direction, dot product, or error bound is skipped cleanly so the
+    result is always finite and >= 0 (never +inf or NaN).
     """
     n_boxes = pts.shape[0]
     best = np.zeros(n_boxes, dtype=np.float64)
     if n_boxes == 0:
         return best
-
-    scale_num = 1.0 - 64.0 * _DBL_EPS
 
     def _apply_dirs(dirs: np.ndarray, both: bool) -> None:
         nonlocal best
@@ -581,25 +689,29 @@ def _support_8corners_batch_cpu(pts: np.ndarray) -> np.ndarray:
         vx = np.where(nz, dx, 0.0) / safe_m
         vy = np.where(nz, dy, 0.0) / safe_m
         vz = np.where(nz, dz, 0.0) / safe_m
-        norm = np.sqrt(vx * vx + vy * vy + vz * vz)
+        norm = np.sqrt((vx * vx + vy * vy) + vz * vz)
         nz = nz & np.isfinite(norm) & (norm > 0.0)
-        inv_len = np.where(nz, scale_num, 0.0) / np.where(nz, norm, 1.0)
+        inv_len = np.where(nz, _UNIT_SCALE, 0.0) / np.where(nz, norm, 1.0)
         vx = vx * inv_len
         vy = vy * inv_len
         vz = vz * inv_len
 
-        dots = (
-            pts[:, None, :, 0] * vx[:, :, None]
-            + pts[:, None, :, 1] * vy[:, :, None]
-            + pts[:, None, :, 2] * vz[:, :, None]
-        )
-        dir_ok = nz & np.all(np.isfinite(dots), axis=2)
-        safe_dots = np.where(dir_ok[:, :, None], dots, 0.0)
-        lo = np.where(dir_ok, np.min(safe_dots, axis=2), 0.0)
+        px = pts[:, None, :, 0] * vx[:, :, None]
+        py = pts[:, None, :, 1] * vy[:, :, None]
+        pz = pts[:, None, :, 2] * vz[:, :, None]
+        dots = (px + py) + pz
+        abs_sum = (np.abs(px) + np.abs(py)) + np.abs(pz)
+        err = _DOT_ERR_REL * abs_sum + _DOT_ERR_ABS
+        dir_ok = nz & np.all(np.isfinite(dots) & np.isfinite(err), axis=2)
+        safe_d = np.where(dir_ok[:, :, None], dots, 0.0)
+        safe_e = np.where(dir_ok[:, :, None], err, 0.0)
+        d_lo = _sub_down_arr(safe_d, safe_e)
+        lo = np.where(dir_ok, np.min(d_lo, axis=2), 0.0)
         best = np.maximum(best, np.max(lo, axis=1))
         if both:
-            hi = np.where(dir_ok, -np.max(safe_dots, axis=2), 0.0)
-            best = np.maximum(best, np.max(hi, axis=1))
+            d_neg_lo = _sub_down_arr(-safe_d, safe_e)
+            lo_neg = np.where(dir_ok, np.min(d_neg_lo, axis=2), 0.0)
+            best = np.maximum(best, np.max(lo_neg, axis=1))
 
     with np.errstate(over="ignore", invalid="ignore"):
         # 1. 8 vertex directions (one-sided)
@@ -615,8 +727,10 @@ def _support_8corners_batch_cpu(pts: np.ndarray) -> np.ndarray:
         ok_u = np.isfinite(um_e) & (um_e > 0.0)
         safe_um = np.where(ok_u, um_e, 1.0)
         su = np.where(ok_u[..., None], u_e, 0.0) / safe_um[..., None]
-        sden = su[..., 0] * su[..., 0] + su[..., 1] * su[..., 1] + su[..., 2] * su[..., 2]
-        pdot = pi_e[..., 0] * su[..., 0] + pi_e[..., 1] * su[..., 1] + pi_e[..., 2] * su[..., 2]
+        sden = (su[..., 0] * su[..., 0] + su[..., 1] * su[..., 1]) + su[..., 2] * su[..., 2]
+        pdot = (
+            pi_e[..., 0] * su[..., 0] + pi_e[..., 1] * su[..., 1]
+        ) + pi_e[..., 2] * su[..., 2]
         ok_e = ok_u & np.isfinite(sden) & (sden > 0.0) & np.isfinite(pdot)
         t_raw = -(np.where(ok_e, pdot, 0.0) / safe_um) / np.where(ok_e, sden, 1.0)
         ok_e = ok_e & np.isfinite(t_raw)
@@ -986,45 +1100,39 @@ class SweptPolylineClearanceCpu:
                                 nm = np.maximum(
                                     np.abs(nx), np.maximum(np.abs(ny), np.abs(nz))
                                 )
-                                nm_fin = np.isfinite(nm)
-                                nm_big = nm_fin & (nm > 1.0e100)
-                                nm_small = nm_fin & (~nm_big)
+                                proj_ok = np.isfinite(nm)
+                                nm_pos = proj_ok & (nm > 0.0)
                                 nx_u = np.zeros(pair_calls, dtype=np.float64)
                                 ny_u = np.zeros(pair_calls, dtype=np.float64)
                                 nz_u = np.zeros(pair_calls, dtype=np.float64)
-                                if bool(np.any(nm_small)):
-                                    s_nx = np.where(nm_small, nx, 0.0)
-                                    s_ny = np.where(nm_small, ny, 0.0)
-                                    s_nz = np.where(nm_small, nz, 0.0)
-                                    n_len = np.maximum(
-                                        np.sqrt(s_nx * s_nx + s_ny * s_ny + s_nz * s_nz),
-                                        1.0e-100,
+                                if bool(np.any(nm_pos)):
+                                    safe_nm = np.where(nm_pos, nm, 1.0)
+                                    sx = np.where(nm_pos, nx, 0.0) / safe_nm
+                                    sy = np.where(nm_pos, ny, 0.0) / safe_nm
+                                    sz = np.where(nm_pos, nz, 0.0) / safe_nm
+                                    n_len = np.sqrt((sx * sx + sy * sy) + sz * sz)
+                                    len_ok = nm_pos & np.isfinite(n_len) & (n_len > 0.0)
+                                    proj_ok = proj_ok & ((~nm_pos) | len_ok)
+                                    inv_len = np.where(len_ok, _UNIT_SCALE, 0.0) / np.where(
+                                        len_ok, n_len, 1.0
                                     )
-                                    nx_u = np.where(nm_small, s_nx / n_len, nx_u)
-                                    ny_u = np.where(nm_small, s_ny / n_len, ny_u)
-                                    nz_u = np.where(nm_small, s_nz / n_len, nz_u)
-                                if bool(np.any(nm_big)):
-                                    safe_nm = np.where(nm_big, nm, 1.0)
-                                    b_nx = np.where(nm_big, nx, 0.0) / safe_nm
-                                    b_ny = np.where(nm_big, ny, 0.0) / safe_nm
-                                    b_nz = np.where(nm_big, nz, 0.0) / safe_nm
-                                    b_len = np.sqrt(b_nx * b_nx + b_ny * b_ny + b_nz * b_nz)
-                                    safe_bl = np.where(nm_big, b_len, 1.0)
-                                    nx_u = np.where(nm_big, b_nx / safe_bl, nx_u)
-                                    ny_u = np.where(nm_big, b_ny / safe_bl, ny_u)
-                                    nz_u = np.where(nm_big, b_nz / safe_bl, nz_u)
+                                    nx_u = np.where(len_ok, sx * inv_len, nx_u)
+                                    ny_u = np.where(len_ok, sy * inv_len, ny_u)
+                                    nz_u = np.where(len_ok, sz * inv_len, nz_u)
 
-                                proj_all = (
-                                    pts[:, :, 0] * nx_u[:, None]
-                                    + pts[:, :, 1] * ny_u[:, None]
-                                    + pts[:, :, 2] * nz_u[:, None]
+                                px = pts[:, :, 0] * nx_u[:, None]
+                                py = pts[:, :, 1] * ny_u[:, None]
+                                pz = pts[:, :, 2] * nz_u[:, None]
+                                dots = (px + py) + pz
+                                abs_sum = (np.abs(px) + np.abs(py)) + np.abs(pz)
+                                err = _DOT_ERR_REL * abs_sum + _DOT_ERR_ABS
+                                proj_ok = proj_ok & np.all(
+                                    np.isfinite(dots) & np.isfinite(err), axis=1
                                 )
-                                proj_ok = np.all(np.isfinite(proj_all), axis=1)
-                                proj = np.where(
-                                    proj_ok,
-                                    np.min(np.where(proj_ok[:, None], proj_all, 0.0), axis=1),
-                                    -math.inf,
-                                )
+                                safe_d = np.where(proj_ok[:, None], dots, 0.0)
+                                safe_e = np.where(proj_ok[:, None], err, 0.0)
+                                proj_lo = np.min(_sub_down_arr(safe_d, safe_e), axis=1)
+                                proj = np.where(proj_ok, proj_lo, -math.inf)
 
                                 norms_all = _norm3_safe_cpu(
                                     pts[:, :, 0], pts[:, :, 1], pts[:, :, 2]
@@ -1039,20 +1147,35 @@ class SweptPolylineClearanceCpu:
                                     axis=1,
                                 )
 
-                                curv_sum = float(inp.curvature_bound[u] + inp.curvature_bound[v])
+                                curv_sum = _add_up_nonneg_scalar(
+                                    float(inp.curvature_bound[u]),
+                                    float(inp.curvature_bound[v]),
+                                )
+                                ds2_up = _mul_up_nonneg_scalar(ds, ds)
                                 if curv_sum == 0.0:
                                     arc = 0.0
-                                elif math.isfinite(ds2):
-                                    arc = curv_sum * ds2
+                                elif math.isfinite(ds2_up):
+                                    arc = _mul_up_nonneg_scalar(curv_sum, ds2_up)
                                 else:
-                                    arc = (curv_sum * ds) * ds
-                                acc_sum = inp.accel_bound[u, ic + 1] + inp.accel_bound[v, jc + 1]
-                                slack = (arc + acc_sum) * 0.125 + diam + 2.0 * pad
-                                h_vals = proj - (arc + acc_sum) * 0.125 - diam - 2.0 * pad
-                                h_vals = np.where(np.isnan(h_vals), -math.inf, h_vals)
+                                    arc = _mul_up_nonneg_scalar(
+                                        _mul_up_nonneg_scalar(curv_sum, ds), ds
+                                    )
+                                acc_sum = _add_up_nonneg_arr(
+                                    inp.accel_bound[u, ic + 1],
+                                    inp.accel_bound[v, jc + 1],
+                                )
+                                gap_term = _mul_up_nonneg_arr(
+                                    _add_up_nonneg_arr(arc, acc_sum), 0.125
+                                )
+                                pad2 = _mul_up_nonneg_scalar(2.0, pad)
+                                slack = _add_up_nonneg_arr(
+                                    _add_up_nonneg_arr(gap_term, diam), pad2
+                                )
+                                h_vals = _sub_down_arr(proj, slack)
 
                                 pair_lo = min(layer, float(np.min(h_vals)))
-                                pair_hi = float(np.min(hi_d - diam))
+                                hi_d_up = _mul_up_nonneg_arr(hi_d, _UPPER_NORM_SCALE)
+                                pair_hi = float(np.min(_sub_up_arr(hi_d_up, diam)))
                                 if not same:
                                     in_layer = h_vals < layer
                                     if bool(np.any(in_layer)):
@@ -1071,11 +1194,10 @@ class SweptPolylineClearanceCpu:
                                     q_wire = h_vals.copy()
                                     if pair_retried > 0:
                                         supp = _support_8corners_batch_cpu(pts[retry_mask])
-                                        diff_ph = proj[retry_mask] - h_vals[retry_mask]
-                                        gap_pad = np.where(
-                                            np.isfinite(diff_ph), diff_ph, slack[retry_mask]
+                                        plane_cost = _add_up_nonneg_arr(
+                                            slack[retry_mask], inp.plane_pad
                                         )
-                                        alt = supp - inp.plane_pad - gap_pad
+                                        alt = _sub_down_arr(supp, plane_cost)
                                         q_wire[retry_mask] = np.where(
                                             np.isnan(alt),
                                             h_vals[retry_mask],
