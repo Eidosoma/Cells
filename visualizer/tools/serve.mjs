@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Local preview. Rebuilds the page on every request and serves it under a policy
-// close to the artifact frame's, so what works here works when published.
+// close to the artifact frame's, so what works here works when published. In a run of the
+// browser check the page's script alone is made once (lib/build_page.mjs, keepScript).
 //
 //   node tools/serve.mjs [--port 4173] [--scene PATH] [--runs DIR] [--packages DIR] [--offline] [--no-proteins]
 //

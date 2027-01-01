@@ -3,13 +3,14 @@
 // within their bounds beside others passes there and is not run again; one with a measure over its bound beside others
 // is run again alone, after the others, and passes or fails by what it measures alone; a scenario that fails a check
 // beside others stays failed and is not run again; one of the `alone` class is judged on its first run, alone. Each
-// made-up scenario is a small node script; about two seconds in all.
+// made-up scenario is a small node script; about two seconds in all. And the script the runner makes once for all the pages
+// of a run (tools/lib/build_page.mjs, keepScript), which enters no page it was not made for.
 //
 //   node --test tests/check_all_measures.test.mjs
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
@@ -107,6 +108,43 @@ test("a scenario of the alone class is judged on its first run, alone, as before
   assert.ok(!ok(result("alone-class-over")));
   assert.deepEqual(summary.alone.filter((name) => name === "alone-class-over"), ["alone-class-over"]);
   assert.ok(!summary.sent_alone.some((sent) => sent.name === "alone-class-over"));
+});
+
+// On a small tree of its own, with what the page's script is made of. About five seconds: each page that does not take the
+// kept script bundles its own.
+test("a run's kept script gives the same page byte for byte, and one of other sources, or for another page, enters none", async () => {
+  const tree = path.join(HOME, "tree"), main = path.join(tree, "src", "main.js"), file = path.join(HOME, "kept.json"), MARK = "\n// the kept one";
+  const was = [process.env.CELLS_PAGE_KEPT, process.env.CELLS_PAGE_SCRIPT];
+  const set = (kept, as) => [["CELLS_PAGE_KEPT", kept], ["CELLS_PAGE_SCRIPT", as]].forEach(([name, value]) => (value === undefined ? delete process.env[name] : (process.env[name] = value)));
+  for (const part of ["src", "tools/lib", "data/parts", "data/species", "data/layers", "data/origin", "package.json"]) cpSync(path.join(ROOT, part), path.join(tree, part), { recursive: true });
+  symlinkSync(path.join(ROOT, "node_modules"), path.join(tree, "node_modules"));
+  const { buildPage, keepScript, THREE_CDN, THREE_LOCAL } = await import(pathToFileURL(path.join(tree, "tools", "lib", "build_page.mjs")).href);
+  const page = (three = THREE_LOCAL) => buildPage({ three, preparedScene: { scene: {}, files: [] }, runsDir: HOME, cardsPath: HOME, lawsPath: null, lawPortPath: null, cataloguePath: null, aboutPath: null });
+  try {
+    set();
+    const plain = await page(), source = readFileSync(main, "utf8");
+    assert.equal(await keepScript(file), true);
+    set(file);
+    assert.equal(await page(), plain, "the same page, byte for byte");
+    const kept = JSON.parse(readFileSync(file, "utf8"));
+    writeFileSync(file, JSON.stringify({ ...kept, script: kept.script + MARK }));
+    assert.ok((await page()).includes(MARK), "and the kept script is what stands in it");
+    assert.ok(!(await page(THREE_CDN)).includes(MARK), "planted: a page that asks for another three.js");
+    set(file, "served");
+    assert.ok(!(await page()).includes(MARK), "planted: a page with its script as the site's visitors get it");
+    set(file);
+    const making = keepScript(path.join(HOME, "late.json"));
+    appendFileSync(main, "\nglobalThis.otherSource = true;\n");
+    assert.equal(await making, false, "planted: a source changed while the script was made: none is kept");
+    const changed = await page();
+    assert.ok(!changed.includes(MARK) && changed.includes("otherSource"), "planted: a source changed since the script was kept");
+    assert.equal(await keepScript(file), true);
+    assert.ok((await page()).includes("otherSource"));
+    writeFileSync(main, source);
+    assert.equal(await page(), plain, "planted: a script kept from other sources than the tree's own");
+  } finally {
+    set(...was);
+  }
 });
 
 // The browser check's spatial scenario in parts (tools/lib/spatial_parts.mjs; tools/check_spatial.mjs; 12 December 2026):
