@@ -4492,5 +4492,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Landing gate (`/mnt/workspaces/Cells/stack-d606-cuda-mechanics-20270101/out`):**
   - Lane A 3-head full `src/` stack (`done = 0`, `GATE_JAX_CACHE=shared`): `prelock` `9/9` (`155 s`, `ruff` `All checks passed!`, `ids` `"additions only"` `12607 → 12691` `+84` tests, `0` missing), `crossrev` **`11/11` sets identical** (`155 s`), `tiers 1+2` **`566/566`** (`557` ran + `9` reused, `0` changed, `0` timeouts, `1290 s`), `G1` **`113/113` worlds equal** (`0` problems, `180 s`), privacy scan `0/0/0/0`.
 
+## D607: Lean D605/D606 field and binding replay refresh closing four numerical failures (`a7cba8c05`) landed
+
+2027-01-01.
+
+- **Lean branch (`lean-d605-published-20270101`, `a7cba8c058ee95ad04cc63fb5fffd312642f592b` fast-forwarded on D606 `1e8646121`, `23` `lean/` files only, `3` commits, `+0` pytest IDs):**
+  - Independently replays and verifies both D605 engine fixes on published D606 (`1e8646121`), closing all four actionable numerical failures in `lean/claims.json` (`overlapping-field-exchange`, `continuum-field-exchange`, `binding-free-pool`, `binding-equal-drive`) and bringing the Lean register to **`223/226`** passing numerical checks across `75/75` laws and `40/40` operators (retaining only the three known items: optional `cap = 1` tube withdrawal, binary64 stored dense binding matrix response, and version-1 GARD pair heat):
+    - **Field (`SplitReturns`):** `80/80` eight-port debits, `24/24` grouping cases, `9/9` moving histories, and `16/16` endpoint-loss refusals passing (retaining the prior one-word debit diagnostics separately).
+    - **Binding (strong-binding free-ligand):** `116/116` free-ligand readings and `28/28` equal-drive voxel-lag decisions passing (`6/21` stored dense matrix projections remain zero as proved).
+- **Qualification gate (`/mnt/workspaces/Cells/lean-d605-published-20270101/qualification-v1`):**
+  - Lane B `done = 0`: `prelock` `7/7` (`179 s`, `ruff` clean, `12691 == 12691` `+0` IDs), `tiers 1+2` **`566/566`** (`559` ran + `7` reused, `0` changed), exact-tip `lean-ready.sh == GO`, clean trial merge (`23` `lean/` files only), privacy scan `0/0/0/0`.
+
+
 
 
