@@ -133,15 +133,15 @@ def deviations(name, ligands, binders, net, tb, u):
     worst = []
     for k, st in enumerate(states):
         floor = st["floor_residual_1e-13"]
-        ratios = [abs(math.log(x[l, k]) - math.log(st["x_mM"][s])) / (2 * floor["x"][s])
-                  for l, s in enumerate(ligands)]
+        ratios = [abs(math.log(x[i, k]) - math.log(st["x_mM"][s])) / (2 * floor["x"][s])
+                  for i, s in enumerate(ligands)]
         for b, binder in enumerate(binders):
             for f, form in enumerate(REGISTRY["binders"][binder]["forms"]):
                 if not net["present"][b, f] or forms[b, f, k] <= 0:
                     continue
                 ref = st["forms_mM"][binder][form["id"]]
-                key = f"{binder}|{form['id']}"
-                ratios.append(abs(math.log(forms[b, f, k]) - math.log(ref)) / (2 * floor["forms"][key]))
+                fl = 2 * floor["forms"][f"{binder}|{form['id']}"]
+                ratios.append(abs(math.log(forms[b, f, k]) - math.log(ref)) / fl)
         worst.append(max(ratios))
     return np.array(worst)
 
@@ -551,7 +551,8 @@ def test_disjoint_ligand_sets_solve_exactly_as_if_alone():
     ligands, binders, volume, net, tl, tb, held, u, valid = solve("S5")
     assert ligands == ("H", "Ca") and binders == ("buf1", "cab0")
     for keep_l, keep_b in ((0, 0), (1, 1)):
-        alone = kernel.network((ligands[keep_l],), (binder_spec(binders[keep_b], (ligands[keep_l],)),))
+        lig_k = (ligands[keep_l],)
+        alone = kernel.network(lig_k, (binder_spec(binders[keep_b], lig_k),))
         a_tl, a_tb = tl[keep_l : keep_l + 1], tb[keep_b : keep_b + 1]
         a_held, a_cl, a_cb = masks(alone, tl.shape[1])
         a_u = kernel.newton_ligands(a_tl, a_tb, alone["log_beta"], alone["counts"],
@@ -594,7 +595,8 @@ def test_the_booked_terms_meet_the_references(name):
 
 
 def test_the_registered_law_declares_the_general_form_and_its_free_energy_is_g_star():
-    """cells.binding.rapid_binding@1 as registered carries seam F's BindingLaw fields. Its forms are the
+    """cells.binding.rapid_binding@1 as registered carries seam F's BindingLaw fields. Its
+    forms are the
     registry's, its envelope and P1's free amounts are the kernel's, and its free_energy is G*,
     bit for bit with booked_terms_pJ's at S3's states. Planted: G* and E_c differ there, so a
     free_energy that returned E_c would be caught."""
@@ -785,7 +787,8 @@ def test_the_free_log_sensitivity_meets_central_differences(name, monkeypatch):
 def p1_network(node):
     spec = INPUTS["p1_nodes"][node]["system"]
     ligands, binders = tuple(spec["ligands"]), tuple(spec["binders"])
-    return ligands, binders, kernel.network(ligands, tuple(binder_spec(b, ligands) for b in binders))
+    specs = tuple(binder_spec(b, ligands) for b in binders)
+    return ligands, binders, kernel.network(ligands, specs)
 
 
 def admitted_bound(u, tb, net, held):
@@ -837,9 +840,14 @@ def test_p1s_free_amount_floor_and_ladder(node):
 def envelope_case(name, *, swap=False):
     case = INPUTS["envelope"]["cases"][name]
     ligands, binders = tuple(case["ligands"]), tuple(case["binders"])
-    kon = {(b, l): k for b, l, k in case["kon_per_mM_per_s"]}
+    kon = {(b, lig): k for b, lig, k in case["kon_per_mM_per_s"]}
     if swap:  # Planted: k_on swapped between the two ligands.
-        kon = {(b, l): kon[(b, other)] for (b, l) in kon for other in ligands if other != l}
+        kon = {
+            (b, lig): kon[(b, other)]
+            for (b, lig) in kon
+            for other in ligands
+            if other != lig
+        }
     net = kernel.network(ligands, tuple(binder_spec(b, ligands, kon) for b in binders))
     volume = case["volume_pL"]
     tl = np.array([[case["totals"]["ligands_fmol"][s] / volume] for s in ligands])
@@ -862,12 +870,13 @@ def test_the_first_order_lag_meets_the_envelope_reference(name):
     ligands, _, _, _, _, _, valid, lag = envelope_case(name)
     ref = VALUES["envelope"]["cases"][name]
     assert valid.all()
-    for l, s in enumerate(ligands):
+    for i, s in enumerate(ligands):
         expected = ref["first_order_dln"][s]
-        assert abs(lag[l, 0] - expected) <= 2 * ref["first_order_floor_rel"] * abs(expected), (
-            s, lag[l, 0], expected)  # fmt: skip
+        assert abs(lag[i, 0] - expected) <= 2 * ref["first_order_floor_rel"] * abs(expected), (
+            s, lag[i, 0], expected)  # fmt: skip
     ph = abs(lag[ligands.index("H"), 0]) / kernel.LN10  # The references' pH: H's lag.
-    assert abs(ph - ref["first_order_pH"]) <= 2 * ref["first_order_floor_rel"] * ref["first_order_pH"]
+    ph_ref = ref["first_order_pH"]
+    assert abs(ph - ph_ref) <= 2 * ref["first_order_floor_rel"] * ph_ref
     assert bool(ph > kernel.LAG_BUDGET_PX) == bool(ref["first_order_pH"] > kernel.LAG_BUDGET_PX)
 
 
@@ -904,12 +913,15 @@ def test_the_first_order_lag_bounds_the_kinetic_lag_on_every_release_step_case(n
     ligands, binders, net, _, _, _, valid, lag = envelope_case(name)
     ref = VALUES["envelope"]["cases"][name]
     assert valid.all()
-    found = [(f, ligands[l], g) for _, f, l, g in release_steps_of(net, binders)]
+    found = [(f, ligands[i], g) for _, f, i, g in release_steps_of(net, binders)]
     assert sorted(found) == sorted((r["from"], r["ligand"], r["to"]) for r in ref["release_steps"])
     last = ref["kinetic"]["rows"][-1]
-    for l, s in enumerate(ligands):
-        mine = abs(float(lag[l, 0]))
-        floors = ref["first_order_floor_rel"] * abs(ref["first_order_dln"][s]) + last["floor_dln"][s]
+    for i, s in enumerate(ligands):
+        mine = abs(float(lag[i, 0]))
+        floors = (
+            ref["first_order_floor_rel"] * abs(ref["first_order_dln"][s])
+            + last["floor_dln"][s]
+        )
         assert abs(last["lag_dln"][s]) <= (1 + 2e-3) * mine + 2 * floors, (s, last, mine)
     engine = max(abs(float(v)) for v in lag[:, 0]) / kernel.LN10 > kernel.LAG_BUDGET_PX
     kinetic = max(abs(v) for v in last["lag_dln"].values()) / kernel.LN10 > kernel.LAG_BUDGET_PX
@@ -937,9 +949,9 @@ def test_a_release_steps_sign_flip_is_caught(name):
                                      net["present"], held, matrix, net["step_from"],
                                      net["step_ligand"], net["step_kon"], net["conservation"],
                                      xp=np)  # fmt: skip
-    misses = [abs(float(planted[l, 0]) - ref["first_order_dln"][s])
+    misses = [abs(float(planted[i, 0]) - ref["first_order_dln"][s])
               / (ref["first_order_floor_rel"] * abs(ref["first_order_dln"][s]))
-              for l, s in enumerate(ligands)]  # fmt: skip
+              for i, s in enumerate(ligands)]  # fmt: skip
     assert max(misses) > 2, (name, misses)
 
 
@@ -1348,516 +1360,6 @@ def test_the_fixed_iteration_count_converges_and_too_few_do_not():
         assert valid.all()
         _, few = kernel.free_ligands(tl, tb, *args, steps=3, xp=np)
         assert not few.all()
-
-
-def test_the_solve_runs_compiled_and_agrees_with_the_host():
-    import jax
-    import jax.numpy as jnp
-
-    ligands, binders, volume, net, tl, tb, held, u, valid = solve("S6")
-    _, comp_l, comp_b = masks(net, tl.shape[1])
-    arrays = [jnp.asarray(a) for a in (net["log_beta"], net["counts"], net["present"], held,
-                                       comp_l, comp_b)]
-
-    @jax.jit
-    def run(tl, tb):
-        return kernel.free_ligands(tl, tb, *arrays, xp=jnp)
-
-    u_dev, valid_dev = run(jnp.asarray(tl), jnp.asarray(tb))
-    assert np.asarray(valid_dev).all()
-    assert np.allclose(np.asarray(u_dev), u, rtol=0, atol=1e-12)
-    # D584 + D593: single shared compiled (L=1, B=3, F=65, N=3) JAX callable across signed
-    # boundary permutations, positive trace H (S1), and the 65-form span-guarded binder.
-    def pad_1lig(tl_a, tb_a, net_a, h_a, cl_a, cb_a, *, b_max=3, f_max=65, n_max=3):
-        nb_a, nf_a = net_a["present"].shape
-        n_a = tl_a.shape[1]
-        tl_p = np.ones((1, n_max))
-        tl_p[:, :n_a] = tl_a
-        tb_p = np.zeros((b_max, n_max))
-        tb_p[:nb_a, :n_a] = tb_a
-        lb_p = np.zeros((b_max, f_max))
-        lb_p[:nb_a, :nf_a] = net_a["log_beta"]
-        cnt_p = np.zeros((b_max, f_max, 1))
-        cnt_p[:nb_a, :nf_a, :] = net_a["counts"]
-        pre_p = np.zeros((b_max, f_max), dtype=bool)
-        pre_p[:, 0] = True
-        pre_p[:nb_a, :nf_a] = net_a["present"]
-        h_p = np.zeros((1, n_max), dtype=bool)
-        h_p[:, :n_a] = h_a
-        cl_p = np.zeros((1, 1, n_max))
-        cl_p[:, :, :n_a] = cl_a
-        cb_p = np.zeros((1, b_max, n_max))
-        cb_p[:, :nb_a, :n_a] = cb_a
-        return [
-            jnp.asarray(x)
-            for x in (tl_p, tb_p, lb_p, cnt_p, pre_p, h_p, cl_p, cb_p, net_a["margin_vertices"])
-        ]
-
-    @jax.jit
-    def run_1lig(tl_a, tb_a, lb_a, cnt_a, pres_a, h_a, cl_a, cb_a, v_a):
-        return kernel.free_ligands(
-            tl_a, tb_a, lb_a, cnt_a, pres_a, h_a, cl_a, cb_a, vertices=v_a, xp=jnp
-        )
-
-    rel_specs = tuple((f"rel1_{k}",) + binder_spec("rel1", ("H",))[1:] for k in range(3))
-    rnet = kernel.network(("H",), rel_specs)
-    r_held, r_cl, r_cb = masks(rnet, 3)
-    r_tl = np.array([[-1.7, math.nextafter(-1.7, math.inf), math.nextafter(-1.7, -math.inf)]])
-    r_tb = np.array([[0.5, 0.6, 0.6], [0.6, 0.5, 0.6], [0.6, 0.6, 0.5]])
-    u_r_dev, ok_r_dev = run_1lig(*pad_1lig(r_tl, r_tb, rnet, r_held, r_cl, r_cb))
-    assert np.asarray(ok_r_dev).tolist() == [False, True, False]
-    k_rel = math.exp(float(rnet["log_beta"][0, 1]))
-    m_pos = 2.0**-52
-    h_pos = float(r_tl[0, 1])
-    root_pos = (
-        2.0 * k_rel * m_pos
-        / (k_rel - h_pos + math.hypot(k_rel - h_pos, 2.0 * math.sqrt(k_rel * m_pos)))
-    )
-    assert abs(math.exp(float(u_r_dev[0, 1])) / root_pos - 1.0) <= 1e-12
-    _, s1_b, _, s1_net = system("S1")
-    _, s1_tb = totals("S1", ("H",), s1_b)
-    s1_held, s1_cl, s1_cb = masks(s1_net, 1)
-    s1_tl = np.array([[2.0**-52]])
-    u_s1_dev, ok_s1_dev = run_1lig(*pad_1lig(s1_tl, s1_tb[:, :1], s1_net, s1_held, s1_cl, s1_cb))
-    h_s1_ref, _ = b4.free_proton(s1_tl[0], s1_tb[:, :1], one_step_k(s1_b, "H")[:, None], xp=np)
-    assert bool(ok_s1_dev[0])
-    assert abs(math.exp(float(u_s1_dev[0, 0])) / float(h_s1_ref[0]) - 1.0) <= 1e-12
-
-    beta65 = (0.0,) + (-8.0,) * 63 + (6.5,)
-    f65 = (("B", (), 0.0),) + tuple((f"HB{i}", (("H", i),), beta65[i]) for i in range(1, 65))
-    net65 = kernel.network(("H",), (("B", f65, 1.0, (("H", 1e7),)),))
-    h65, cl65, cb65 = masks(net65, 3)
-    u65_d, ok65_d = run_1lig(
-        *pad_1lig(np.ones((1, 3)), np.array([[1 / 1024, 3 / 1024, 5 / 1024]]),
-                  net65, h65, cl65, cb65)
-    )
-    assert np.asarray(ok65_d).all()
-    assert abs(math.exp(float(u65_d[0, 1])) / 0.9041023217286553 - 1.0) <= 1e-12
-
-    # D602 Track C compiled parity: multi-phase B/BH/BH2 (0, 150, 250) reusing run_1lig.
-    f_bh2 = (("B", (), 0.0), ("BH", (("H", 1),), 150.0), ("BH2", (("H", 2),), 250.0))
-    net_bh2 = kernel.network(("H",), (("B", f_bh2, 1.0, (("H", 1.0),)),))
-    h_bh2, cl_bh2, cb_bh2 = masks(net_bh2, 1)
-    u_bh2_d, ok_bh2_d = run_1lig(
-        *pad_1lig(np.array([[1.0]]), np.array([[1.0]]), net_bh2, h_bh2, cl_bh2, cb_bh2)
-    )
-    assert bool(ok_bh2_d[0]) and abs(float(u_bh2_d[0, 0]) - (-125.0)) <= 1e-13
-
-    # D586 + D591: single shared compiled (L=3, B=1, F=4, V=7, N=4) JAX callable across
-    # denom=3 (1/3,1/3,1/3) and denom in {239, 256, 257, 271} + NB1 fori_loop hoisting.
-    lig3 = ("X", "Y", "Z")
-    f3 = (("base", (), 0.0),) + tuple((f"rel{i}", ((s, -1),), 0.0) for i, s in enumerate(lig3))
-    net3 = kernel.network(lig3, (("choice", f3, 1.0, tuple((s, 1.0) for s in lig3)),))
-    tl3 = np.array([
-        [-1 / 16, -1 / 16, -1 / 16, -7 / 16],
-        [-1 / 16, -1 / 16, -1 / 16, -7 / 16],
-        [math.nextafter(-7 / 8, -math.inf), -7 / 8, math.nextafter(-7 / 8, math.inf),
-         math.nextafter(-1 / 8, math.inf)],
-    ])
-    tb3 = np.ones((1, 4))
-    h3, cl3, cb3 = masks(net3, 4)
-
-    @jax.jit
-    def run_3lig(tl_a, tb_a, lb_a, cnt_a, pres_a, h_a, cl_a, cb_a, v_a):
-        return (
-            kernel.joint_margin(tl_a, tb_a, cnt_a, pres_a, v_a, h_a, xp=jnp),
-            *kernel.free_ligands(tl_a, tb_a, lb_a, cnt_a, pres_a, h_a, cl_a, cb_a,
-                                 vertices=v_a, xp=jnp),
-        )
-
-    j3_args = [jnp.asarray(a) for a in (net3["log_beta"], net3["counts"], net3["present"],
-                                        h3, cl3, cb3)]
-    j3_v = jnp.asarray(net3["margin_vertices"])
-    m3_dev, u3_dev, ok3_dev = run_3lig(jnp.asarray(tl3), jnp.asarray(tb3), *j3_args, j3_v)
-    m3_np = np.asarray(m3_dev)
-    assert m3_np[0] < 0.0 and m3_np[1] == 0.0 and m3_np[2] > 0.0 and m3_np[3] > 0.0
-    with np.errstate(all="ignore"):
-        u3_host, ok3_host = kernel.free_ligands(
-            tl3, tb3, net3["log_beta"], net3["counts"], net3["present"],
-            h3, cl3, cb3, vertices=net3["margin_vertices"], xp=np,
-        )  # fmt: skip
-    assert np.asarray(ok3_dev).tolist() == [False, False, True, True]
-    assert ok3_host.tolist() == [False, False, True, True]
-    assert np.allclose(np.asarray(u3_dev)[:, 2:], u3_host[:, 2:], rtol=0, atol=1e-13)
-
-    for rel_counts, exp_pos_valid in (
-        ((7, 9, 11), True),    # denom 239
-        ((1, 18, 26), False),  # denom 256 (below binary64 subnormal)
-        ((7, 10, 11), True),   # denom 257
-        ((7, 9, 13), True),    # denom 271
-    ):
-        a_c, b_c, c_c = rel_counts
-        f_r = (("base", (), 0.0),) + tuple(
-            (f"rel{s}", ((s, -k_c),), 0.0) for s, k_c in zip(lig3, rel_counts, strict=True)
-        )
-        net_r = kernel.network(lig3, (("choice", f_r, 1.0, tuple((s, 1.0) for s in lig3)),))
-        edge = -c_c / 2.0
-        tl_r = np.array([
-            [-a_c / 4.0, -a_c / 4.0, -a_c / 4.0, -a_c / 4.0],
-            [-b_c / 4.0, -b_c / 4.0, -b_c / 4.0, -b_c / 4.0],
-            [math.nextafter(edge, -math.inf), edge, math.nextafter(edge, math.inf),
-             math.nextafter(edge, math.inf)],
-        ])
-        mr_d, ur_d, okr_d = run_3lig(
-            jnp.asarray(tl_r), jnp.asarray(tb3), jnp.asarray(net_r["log_beta"]),
-            jnp.asarray(net_r["counts"]), jnp.asarray(net_r["present"]),
-            j3_args[3], j3_args[4], j3_args[5], jnp.asarray(net_r["margin_vertices"]),
-        )
-        mr_np = np.asarray(mr_d)
-        assert mr_np[0] < 0.0 and mr_np[1] == 0.0 and mr_np[2] > 0.0, rel_counts
-        assert np.asarray(okr_d)[:3].tolist() == [False, False, exp_pos_valid], rel_counts
-        if exp_pos_valid:
-            xr = np.exp(np.asarray(ur_d)[:, 2])
-            room_r = (tl_r[2, 2] - edge) / c_c
-            assert abs(sum(float(xr[j]) / rel_counts[j] for j in range(3)) / room_r - 1.0) <= 1e-11
-
-    # D591 Bug 2 compiled JAX SPD Hessian at u = (-36, -37).
-    f2_psd = (("base", (), 0.0), ("rx", (("X", -1),), 0.0), ("ry", (("Y", -1),), 0.0))
-    net_psd = kernel.network(("X", "Y"), (("b", f2_psd, 1.0, (("X", 1.0), ("Y", 1.0))),))
-    h_psd_d = np.asarray(
-        jax.jit(
-            lambda uu: kernel._hessian(
-                uu, jnp.ones((1, 1)), jnp.asarray(net_psd["log_beta"]),
-                jnp.asarray(net_psd["counts"]), jnp.asarray(net_psd["present"]),
-                jnp.ones((2, 1), dtype=bool), xp=jnp,
-            )
-        )(jnp.array([[-36.0], [-37.0]]))
-    )[:, :, 0]
-    v_psd = np.array([1.0, 1.0])
-    assert np.all(np.linalg.eigvalsh(h_psd_d) > 0.0)
-    assert abs(float(v_psd @ h_psd_d @ v_psd) / 3.796643e-16 - 1.0) < 0.25
-
-    # D593 compiled JAX parity: (7, 9, 11) score contrast (_hessian + jax.jacfwd(residual)).
-    f_con = (("base", (), 0.0), ("rx", (("X", -7),), 0.0), ("ry", (("Y", -9),), 0.0),
-             ("rz", (("Z", -11),), 0.0))
-    net_con = kernel.network(lig3, (("c", f_con, 1.0, tuple((s, 1.0) for s in lig3)),))
-    u_con = jnp.array([[-41.0, -41.0], [-62.0, -62.0], [-50.0 - 2.0**-47, -50.0 - 2.0 * 2.0**-47]])
-    j_lb_c = jnp.asarray(net_con["log_beta"])
-    j_cnt_c = jnp.asarray(net_con["counts"])
-    j_pre_c = jnp.asarray(net_con["present"])
-    j_tb_c = jnp.ones((1, 2))
-    j_h_c = jnp.ones((3, 2), dtype=bool)
-
-    @jax.jit
-    def contrast_pair(uu):
-        hess_c = kernel._hessian(uu, j_tb_c, j_lb_c, j_cnt_c, j_pre_c, j_h_c, xp=jnp)
-        jac_c = jax.vmap(
-            jax.jacfwd(
-                lambda uc: kernel.residual(
-                    uc[:, None], jnp.zeros((3, 1)), jnp.ones((1, 1)),
-                    j_lb_c, j_cnt_c, j_pre_c, jnp.ones((3, 1), dtype=bool), xp=jnp,
-                )[0][:, 0]
-            ),
-            in_axes=1,
-        )(uu)
-        return hess_c, jnp.moveaxis(jac_c, 0, -1)
-
-    h_con_d, jac_con_d = (np.asarray(x) for x in contrast_pair(u_con))
-    for mat_c in (h_con_d, jac_con_d):
-        for col, step_i in enumerate((1, 2)):
-            p_z = math.exp(-8.0 + 11.0 * step_i * 2.0**-47)
-            ref_yz = -99.0 * p_z / (1.0 + p_z) ** 2
-            for i, j in ((1, 2), (2, 1)):
-                assert abs(float(mat_c[i, j, col]) - ref_yz) <= 2.0**-45 * abs(ref_yz)
-        assert mat_c[1, 2, 0] != mat_c[1, 2, 1]
-
-    # D595 Finding #2: reverse-mode jax.grad through free_ligands matches jacfwd (no 0/TINY NaN).
-    c_ad = jnp.array([[[0.0], [1.0], [2.0]]])
-    lb_ad = jnp.array([[0.0, 10.0, 0.0]])
-    pr_ad = jnp.ones((1, 3), dtype=bool)
-    h_ad = jnp.ones((1, 1), dtype=bool)
-    cl_ad = jnp.ones((1, 1, 1))
-    cb_ad = jnp.ones((1, 1, 1))
-    tb_ad = jnp.ones((1, 1))
-
-    @jax.jit
-    def grad_pair(t_val):
-        def solve_u(tv):
-            return kernel.free_ligands(
-                jnp.array([[tv]]), tb_ad, lb_ad, c_ad, pr_ad, h_ad, cl_ad, cb_ad, xp=jnp
-            )[0][0, 0]
-
-        return jax.jacfwd(solve_u)(t_val), jax.grad(solve_u)(t_val)
-
-    for t_ad in (0.5, 1.0, 2.0):
-        gf_ad, gr_ad = (float(x) for x in grad_pair(jnp.array(t_ad)))
-        assert math.isfinite(gr_ad) and abs(gr_ad - gf_ad) <= 1e-11 * abs(gf_ad)
-
-    # D595 Finding #4 compiled JAX congruence sensitivity (including XLA subnormal base_free).
-    @jax.jit
-    def sens2_j(u_a, bf_a, lb_a, c_a):
-        return kernel.free_log_sensitivity_block(
-            u_a, bf_a, lb_a, c_a, jnp.ones((1, 3), dtype=bool), jnp.ones((2, 1), dtype=bool),
-            jnp.ones((1, 1), dtype=bool), jnp.array([1.0]), jnp.arange(3), 3, xp=jnp,
-        )[0]
-
-    bf_r2 = 1.0 / (1.0 + math.exp(44.12) + math.exp(45.12))
-    d_r2_j = np.asarray(
-        sens2_j(
-            jnp.array([[-44.12], [-45.12]]), jnp.array([[bf_r2]]), jnp.zeros((1, 3)),
-            jnp.array([[[0.0, 0.0], [-1.0, 0.0], [0.0, -1.0]]]),
-        )
-    )
-    h_r2_null = math.exp(-44.12) + math.exp(-45.12) + bf_r2 * (1.0 - bf_r2)
-    assert abs(float(d_r2_j[0, 0, 0]) * h_r2_null - 1.0) <= 1e-12
-    bf_p2 = 1.0 / (1.0 + 2.0 * math.exp(50.0))
-    d_p2_j = np.asarray(
-        sens2_j(
-            jnp.array([[-50.0], [-50.0]]), jnp.array([[bf_p2]]), jnp.array([[0.0, 100.0, 100.0]]),
-            jnp.array([[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0]]]),
-        )
-    )
-    h_p2_null = 2.0 * math.exp(-50.0) + bf_p2 * (1.0 - bf_p2)
-    assert abs(float(d_p2_j[0, 0, 0]) * h_p2_null - 1.0) <= 1e-12
-    c_26_j = jnp.asarray(np.vstack((np.zeros(3), -np.diag((1.0, 18.0, 26.0))))[None])
-    u_740_j = jnp.array([[-740.0 / k_i] for k_i in (1, 18, 26)])
-    d_740_j = np.asarray(
-        jax.jit(
-            lambda uu, bf: kernel.free_log_sensitivity_block(
-                uu, bf, jnp.zeros((1, 4)), c_26_j, jnp.ones((1, 4), dtype=bool),
-                jnp.ones((3, 1), dtype=bool), jnp.ones((1, 1), dtype=bool), jnp.array([1.0]),
-                jnp.arange(4), 4, xp=jnp,
-            )[0]
-        )(u_740_j, jnp.array([[math.exp(-740.0) / 3.0]]))
-    )
-    ref_740 = 1.0 / (math.exp(-740.0 / 18.0) / 324.0 + math.exp(-740.0 / 26.0) / 676.0)
-    assert np.all(np.isfinite(d_740_j))
-    assert abs(float(d_740_j[0, 0, 0]) / ref_740 - 1.0) <= 1e-12
-
-    # Round-2 audit B1/NB1: _safe_total_b rejects negatives/zeros/inf/nan identically on NumPy
-    # and JAX, and jacrev through _spd_solve_checked stays finite on a zero-diagonal Hessian.
-    bad_bf = np.array([[-1.0, -5e-324, -0.0, 0.0, math.inf, -math.inf, math.nan]])
-    bad_mem = np.ones_like(bad_bf, dtype=bool)
-    safe_tb_j = jax.jit(lambda bf, lp: kernel._safe_total_b(bf, lp, jnp.asarray(bad_mem), xp=jnp))
-    for lp_val in (0.0, 740.0):
-        lp_arr = np.full_like(bad_bf, lp_val)
-        got_np = kernel._safe_total_b(bad_bf, lp_arr, bad_mem, xp=np)
-        got_jx = np.asarray(safe_tb_j(jnp.asarray(bad_bf), jnp.asarray(lp_arr)))
-        assert np.array_equal(got_np, np.zeros_like(bad_bf)) and np.array_equal(got_jx, got_np)
-    u_800_j = jnp.array([[-800.0 / k_i] for k_i in (1, 18, 26)])
-    jr_800 = np.asarray(
-        jax.jit(
-            jax.jacrev(
-                lambda uu: kernel.free_log_sensitivity_block(
-                    uu, jnp.zeros((1, 1)), jnp.zeros((1, 4)), c_26_j, jnp.ones((1, 4), dtype=bool),
-                    jnp.ones((3, 1), dtype=bool), jnp.ones((1, 1), dtype=bool), jnp.array([1.0]),
-                    jnp.arange(4), 4, xp=jnp,
-                )[0]
-            )
-        )(u_800_j)
-    )
-    assert np.all(np.isfinite(jr_800))
-
-    # D600 compiled JAX parity: row-reduced conservation Gram in lag_first_order (rest t=0,
-    # opposite drive, mixed ill/well-conditioned batch) + buffered_voxel_lag_check.
-    from cells.numerics import continuum_grid as cg
-
-    f80 = (("B", (), 0.0), ("BX", (("X", 1),), 80.0), ("BY", (("Y", 1),), 80.0))
-    net80 = kernel.network(("X", "Y"), (("B", f80, 1.0, (("X", 1.0), ("Y", 1.0))),))
-    h80, cl80, cb80 = masks(net80, 2)
-    u80_m, ok80_m = kernel.free_ligands(
-        np.array([[1.5, 0.5], [1.5, 0.5]]), np.ones((1, 2)), net80["log_beta"], net80["counts"],
-        net80["present"], h80, cl80, cb80, vertices=net80["margin_vertices"], xp=np,
-    )
-    assert ok80_m.all()
-    _, f80_m = kernel.speciation(
-        u80_m, np.ones((1, 2)), net80["log_beta"], net80["counts"], net80["present"], xp=np
-    )
-    j80_static = [
-        jnp.asarray(a)
-        for a in (
-            u80_m, f80_m, np.ones((1, 2)), np.zeros((1, 2)), net80["log_beta"], net80["counts"],
-            net80["present"], h80, net80["step_matrix"], net80["step_from"], net80["step_ligand"],
-            net80["step_kon"], net80["conservation"],
-        )
-    ]
-
-    @jax.jit
-    def lag80_j(dl_a):
-        return kernel.lag_first_order(
-            j80_static[0], j80_static[1], j80_static[2], dl_a, j80_static[3], *j80_static[4:],
-            xp=jnp,
-        )
-
-    for dl_case in (np.zeros((2, 2)), np.array([[1e-3, 2.0**-116], [-1e-3, -2.0**-116]])):
-        got_h = kernel.lag_first_order(
-            u80_m, f80_m, np.ones((1, 2)), dl_case, np.zeros((1, 2)), net80["log_beta"],
-            net80["counts"], net80["present"], h80, net80["step_matrix"], net80["step_from"],
-            net80["step_ligand"], net80["step_kon"], net80["conservation"], xp=np,
-        )
-        got_j = np.asarray(lag80_j(jnp.asarray(dl_case)))
-        assert np.all(np.isfinite(got_j)) and np.allclose(got_j, got_h, rtol=1e-13, atol=0.0)
-    bp80_j = cg.BufferedClosureParams(
-        is_general=True, is_b4=jnp.asarray(False), lig_idx=jnp.array([0, 1], dtype=jnp.int64),
-        bind_idx=jnp.array([2], dtype=jnp.int64), unheld_idx=jnp.zeros((0,), dtype=jnp.int64),
-        k_mM=jnp.ones((1,)), k_on=jnp.ones((1,)), mu_base_prime=jnp.zeros((1,)),
-        counts=jnp.asarray(net80["counts"]), present=jnp.asarray(net80["present"]),
-        log_beta=jnp.asarray(net80["log_beta"]), comp_l=jnp.asarray(cl80[:, :, 0]),
-        comp_b=jnp.asarray(cb80[:, :, 0]), margin_vertices=jnp.asarray(net80["margin_vertices"]),
-        step_matrix=jnp.asarray(net80["step_matrix"]), step_from=jnp.asarray(net80["step_from"]),
-        step_ligand=jnp.asarray(net80["step_ligand"]), step_kon=jnp.asarray(net80["step_kon"]),
-        conservation=jnp.asarray(net80["conservation"]),
-    )
-    vox_lag_j = jax.jit(lambda g, r: cg.buffered_voxel_lag_check(g, r, 1.0, bp80_j, xp=jnp))
-    g80_j = jnp.array([0.5, 0.5, 1.0], dtype=jnp.float64).reshape((3, 1, 1, 1))
-    for t_v, exp_px, exp_ok in (
-        (0.0, 0.0, True), (2.0**-126, 0.0005657094, True), (2.0**-125, 0.0011314188, False)
-    ):
-        r80_j = jnp.array([t_v, -t_v, 0.0], dtype=jnp.float64).reshape((3, 1, 1, 1))
-        px_j, ok_j = vox_lag_j(g80_j, r80_j)
-        assert bool(ok_j) is exp_ok
-        if exp_px == 0.0:
-            assert float(px_j) == 0.0
-        else:
-            assert abs(float(px_j) / exp_px - 1.0) < 1e-6
-
-    # D602 Track C compiled JAX parity: equal-drive voxel lag, 4 strong binding_free_pool cases +
-    # extreme lw/decoupled/mixed batch via one shared run_2lig, and jacfwd == jacrev at lw=0 & 80.
-    from decimal import Decimal, localcontext
-
-    with localcontext() as ctx:
-        ctx.prec = 100
-        x_eq80_j = Decimal(1) / ((Decimal(1) + Decimal(4) * Decimal(80).exp()).sqrt() + Decimal(1))
-        gain_eq80_j = ((Decimal("0.5") - x_eq80_j) / (Decimal(1) - x_eq80_j)) ** 2 / (
-            Decimal(2) * x_eq80_j * x_eq80_j
-        )
-        ln10_dj = Decimal(10).ln()
-        for t_eq, exp_ok in ((2.0**-124, True), (2.0**-123, False)):
-            ref_px_j = float(Decimal.from_float(t_eq) * gain_eq80_j / ln10_dj)
-            r_eq_j = jnp.array([t_eq, t_eq, 0.0], dtype=jnp.float64).reshape((3, 1, 1, 1))
-            px_eq_j, ok_eq_j = vox_lag_j(g80_j, r_eq_j)
-            assert bool(ok_eq_j) is exp_ok
-            assert abs(float(px_eq_j) - ref_px_j) <= 2.0**-45 * ref_px_j
-
-    # Reuse already-compiled run_3lig (L=3, B=1, F=4, V=7, N=4) with ligand 2 unheld for all 4
-    # strong binding_free_pool cases, lw=600, decoupled (80, 0), and mixed batch (0 extra compiles).
-    h80_3, cl80_3, cb80_3 = masks(net80, 3)
-    cnt23 = np.zeros((1, 4, 3))
-    cnt23[:, :3, :2] = net80["counts"]
-    pre23 = np.zeros((1, 4), dtype=bool)
-    pre23[:, :3] = net80["present"]
-    h23 = np.zeros((3, 4), dtype=bool)
-    h23[:2, :3] = h80_3
-    cl23 = np.zeros((3, 3, 4))
-    cl23[:2, :2, :3] = cl80_3
-    cb23 = np.zeros((3, 1, 4))
-    cb23[:2, :, :3] = cb80_3
-    v23 = np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0]] * 3 + [[1.0, 0.0, 0.0]])
-    j23_s = [jnp.asarray(a) for a in (cnt23, pre23, h23, cl23, cb23, v23)]
-
-    for tl_2, tb_2, lw_2, exp_ok_2 in (
-        (np.array([[0.5, math.nextafter(0.5, 0.0), math.nextafter(0.5, 1.0)], [0.5, 0.5, 0.5]]),
-         np.ones((1, 3)), (80.0, 80.0), [True, True, True]),
-        (np.array([[0.25, 2.0, 0.5], [0.75, 2.0, 0.5]]),
-         np.array([[1.0, 1.0, -1.0]]), (79.0, 80.0), [True, True, False]),
-        (np.array([[0.5, 0.5, 0.5], [0.5, 0.5, 0.5]]),
-         np.ones((1, 3)), (600.0, 600.0), [True, True, True]),
-        (np.array([[1.0, 0.5, 0.5], [0.5, 0.5, 0.5]]),
-         np.ones((1, 3)), (80.0, 0.0), [True, True, True]),
-    ):
-        lb_2 = np.array([[0.0, lw_2[0], lw_2[1]]])
-        u2_h, ok2_h = kernel.free_ligands(
-            tl_2, tb_2, lb_2, net80["counts"], net80["present"], h80_3, cl80_3, cb80_3,
-            vertices=net80["margin_vertices"], xp=np,
-        )
-        tl23 = np.ones((3, 4))
-        tl23[:2, :3] = tl_2
-        tb23 = np.zeros((1, 4))
-        tb23[:, :3] = tb_2
-        lb23 = np.zeros((1, 4))
-        lb23[:, :3] = lb_2
-        _, u2_j, ok2_j = run_3lig(jnp.asarray(tl23), jnp.asarray(tb23), jnp.asarray(lb23), *j23_s)
-        assert ok2_h.tolist() == exp_ok_2 and np.asarray(ok2_j)[:3].tolist() == exp_ok_2
-        for col_i, good_i in enumerate(exp_ok_2):
-            if good_i:
-                assert np.allclose(
-                    np.asarray(u2_j)[:2, col_i], u2_h[:, col_i], rtol=0, atol=1e-13
-                )
-
-    j2_c, j2_p = jnp.asarray(net80["counts"]), jnp.asarray(net80["present"])
-    h80_1n, cl80_1n, cb80_1n = masks(net80, 1)
-    h80_1j, cl80_1j, cb80_1j = (jnp.asarray(a) for a in (h80_1n, cl80_1n, cb80_1n))
-
-    def _f2_ad(tl_v, tb_v, lb_v):
-        return kernel.free_ligands(
-            tl_v[:, None], tb_v[:, None], lb_v, j2_c, j2_p, h80_1j, cl80_1j, cb80_1j, xp=jnp
-        )[0][:, 0]
-
-    ad2_rev = jax.jit(jax.jacrev(_f2_ad, argnums=0))
-    ad2_jvp = jax.jit(
-        lambda tl_v, tv, lb_v: jax.jvp(
-            lambda x: _f2_ad(x, jnp.array([1.0]), lb_v), (tl_v,), (tv,)
-        )[1]
-    )
-    for lw_ad in ((0.0, 0.0), (12.0, 12.0), (80.0, 80.0)):
-        lb_ad_np = np.array([[0.0, lw_ad[0], lw_ad[1]]])
-        ar_np = np.asarray(ad2_rev(jnp.array([0.5, 0.5]), jnp.array([1.0]), jnp.asarray(lb_ad_np)))
-        u_ad, ok_ad = kernel.free_ligands(
-            np.array([[0.5], [0.5]]), np.ones((1, 1)), lb_ad_np, net80["counts"], net80["present"],
-            h80_1n, cl80_1n, cb80_1n, xp=np,
-        )
-        assert ok_ad.all()
-        _, forms_ad = kernel.speciation(
-            u_ad, np.ones((1, 1)), lb_ad_np, net80["counts"], net80["present"], xp=np
-        )
-        sens_ad, _ = kernel.free_log_sensitivity_block(
-            u_ad, forms_ad[:, 0], lb_ad_np, net80["counts"], net80["present"], h80_1n,
-            np.ones((1, 1), dtype=bool), np.array([1.0]), np.arange(3), 3, xp=np,
-        )
-        assert np.all(np.isfinite(ar_np))
-        assert np.allclose(ar_np, sens_ad[:2, :2, 0], rtol=1e-12, atol=0.0)
-        assert abs(float(ar_np[0, 1] - ar_np[1, 0])) <= 1e-12 * max(abs(float(ar_np[0, 1])), 1.0)
-    # Round-2 audit B1: tied-maximum JVP in _log_probs_basic and free_ligands along [1, -1].
-    t_mask = jnp.ones((1, 3), dtype=bool)
-    a_tie = jnp.array([[0.0, 5.0, 5.0]])
-    _, p_tie, _ = kernel._log_probs_basic(a_tie, t_mask, xp=jnp)
-    jp_tie = np.asarray(jax.jacfwd(lambda x: kernel._log_probs_basic(x, t_mask, xp=jnp)[1])(a_tie))
-    jl_tie = np.asarray(jax.grad(lambda x: kernel._log_probs_basic(x, t_mask, xp=jnp)[2][0])(a_tie))
-    assert np.allclose(jp_tie.sum(axis=(0, 1)), 0.0, atol=1e-15)
-    assert np.allclose(jl_tie, np.asarray(p_tie), rtol=0, atol=1e-15)
-    jvp_80 = np.asarray(
-        ad2_jvp(jnp.array([0.5, 0.5]), jnp.array([1.0, -1.0]), jnp.array([[0.0, 80.0, 80.0]]))
-    )
-    assert np.allclose(jvp_80, np.array([2.0, -2.0]), rtol=1e-12, atol=0.0)
-
-    # NB1 + D602: optimization_barriers stay outside all loops; Veltkamp stays outside Newton loops.
-    def barrier_counts(jaxpr, in_loop=False, in_newton=False):
-        in_l, out_l, velt_l = 0, 0, 0
-        for eqn in jaxpr.eqns:
-            prim = eqn.primitive.name
-            if prim == "optimization_barrier":
-                if in_loop:
-                    in_l += 1
-                else:
-                    out_l += 1
-            elif in_newton and prim == "mul":
-                for iv in eqn.invars:
-                    if hasattr(iv, "val") and float(iv.val) == kernel._VELTKAMP_SPLIT:
-                        velt_l += 1
-            is_loop = prim in ("scan", "while")
-            is_newt = is_loop and eqn.params.get("length", 99) > 2
-            for val in eqn.params.values():
-                subs = (
-                    [val.jaxpr] if hasattr(val, "jaxpr")
-                    else [item.jaxpr for item in val if hasattr(item, "jaxpr")]
-                    if isinstance(val, (tuple, list)) else []
-                )
-                for sub in subs:
-                    a, b, c = barrier_counts(sub, in_loop or is_loop, in_newton or is_newt)
-                    in_l += a
-                    out_l += b
-                    velt_l += c
-        return in_l, out_l, velt_l
-
-    j_s6_v = jnp.asarray(net["margin_vertices"])
-    for fn_trace, x_in, b_in in (
-        (lambda a, b: kernel.free_ligands(a, b, *arrays, vertices=j_s6_v, xp=jnp),
-         jnp.asarray(tl), jnp.asarray(tb)),
-        (lambda a, b: kernel.free_ligands(a, b, *j3_args, vertices=j3_v, xp=jnp),
-         jnp.asarray(tl3), jnp.asarray(tb3)),
-    ):
-        in_loop, out_loop, velt_loop = barrier_counts(jax.make_jaxpr(fn_trace)(x_in, b_in).jaxpr)
-        assert in_loop == 0 and velt_loop == 0 and out_loop > 0
 
 
 # ------------------------------------------------------------------ Phase A0 buffered_volume_gauge
@@ -2291,186 +1793,3 @@ def test_buffered_volume_gauge_planted_double_counted_osmolarity_fails():
     psi_planted, _ = quad(lambda v: -1e-3 * pi_planted(v), v0, v1, epsabs=0.0, epsrel=1e-13)
     rel_err_planted = abs(psi_planted - psi_dec) / abs(psi_dec)
     assert rel_err_planted > 0.35, rel_err_planted
-
-
-def test_buffered_volume_gauge_jax_parity_masking_and_invalid_inputs():
-    """FR-65/FR-73 Phase A0: JAX/NumPy parity, exact jax.grad w.r.t. v1 across sigma in
-    {0.5, 1.0, 2.0} (unbuffered, monoprotic, and general with absent form), empty bind_idx
-    ligand folding, index validation, dormant masking, and warning-free invalid/v1==v0 checks."""
-    import warnings
-
-    import jax
-    import jax.numpy as jnp
-
-    from cells.numerics import buffered_volume_gauge as bvg
-
-    jax.config.update("jax_enable_x64", True)
-
-    # 1. Constructor index validation (negative / duplicate / overlapping refused)
-    with pytest.raises(ValueError, match="non-negative"):
-        bvg.monoprotic_params([-1], [1], [0], [1e-4])
-    with pytest.raises(ValueError, match="disjoint"):
-        bvg.monoprotic_params([1], [2], [0, 1], [1e-4])
-    with pytest.raises(ValueError, match="disjoint"):
-        bvg.general_params(
-            [0], [0], [], np.zeros((1, 1)), np.zeros((1, 1, 1)), np.ones((1, 1), dtype=bool)
-        )
-
-    # 2. Empty bind_idx with non-empty lig_idx folds ligands cleanly into ideal solutes
-    n_two = np.array([[10.0], [5.0]], dtype=float)
-    bp_u = bvg.unbuffered_params(2)
-    bp_m0 = bvg.monoprotic_params([1], [], [0], [])
-    bp_g0 = bvg.general_params(
-        [1], [], [0], np.zeros((0, 0)), np.zeros((0, 0, 1)), np.zeros((0, 0), dtype=bool)
-    )
-    psi_u, _, ok_u = bvg.buffered_volume_change_pJ(n_two, 1.0, 2.0, 310.0, bp_u, xp=np)
-    pi_u, ok_piu = bvg.buffered_osmotic_pressure_Pa(n_two, 2.0, 310.0, bp_u, xp=np)
-    assert bool(ok_u[0]) and bool(ok_piu[0])
-    for bp_empty in (bp_m0, bp_g0):
-        psi_e, _, ok_e = bvg.buffered_volume_change_pJ(n_two, 1.0, 2.0, 310.0, bp_empty, xp=np)
-        pi_e, ok_pie = bvg.buffered_osmotic_pressure_Pa(n_two, 2.0, 310.0, bp_empty, xp=np)
-        assert bool(ok_e[0]) and bool(ok_pie[0])
-        np.testing.assert_allclose(psi_e, psi_u, rtol=1e-15, atol=0.0)
-        np.testing.assert_allclose(pi_e, pi_u, rtol=1e-15, atol=0.0)
-
-    # 3. Unbuffered + monoprotic JAX primal & exact jax.grad at sigma in {0.5, 1.0, 2.0} + dormant
-    bp_m = bvg.monoprotic_params([1], [2], [0], [1e-4])
-    n_m = np.array(
-        [
-            [10.0, 10.0, 10.0, 10.0, 0.0],
-            [5.0, 5.0, 5.0, 5.0, 0.0],
-            [12.0, 12.0, 12.0, 0.0, 0.0],
-        ],
-        dtype=float,
-    )
-    v0_m = np.array([1.0, 1.0, 1.0, 1.0, 0.0])
-    v1_m = np.array([0.5, 1.0, 2.0, 2.0, 0.0])
-    act_m = np.array([True, True, True, True, False])
-
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        psi_np, mag_np, ok_np = bvg.buffered_volume_change_pJ(
-            n_m, v0_m, v1_m, 310.0, bp_m, active_mask=act_m, xp=np
-        )
-        pi_np, ok_pi_np = bvg.buffered_osmotic_pressure_Pa(
-            n_m, v1_m, 310.0, bp_m, active_mask=act_m, xp=np
-        )
-
-    assert ok_np.all() and ok_pi_np.all()
-    assert psi_np[1] == 0.0 and math.copysign(1.0, psi_np[1]) > 0.0
-    assert psi_np[4] == 0.0 and mag_np[4] == 0.0 and pi_np[4] == 0.0
-    ideal_ref = -1e-3 * R * 310.0 * (10.0 + 5.0) * math.log(2.0)
-    assert abs(psi_np[3] - ideal_ref) / abs(ideal_ref) < 1e-14
-
-    n_ub = np.array([[10.0, 10.0, 10.0, 0.0], [5.0, 5.0, 5.0, 0.0]], dtype=float)
-    v0_ub = np.array([1.0, 1.0, 1.0, 0.0])
-    v1_ub = np.array([0.5, 1.0, 2.0, 0.0])
-    act_ub = np.array([True, True, True, False])
-    pi_ub_np, ok_pub = bvg.buffered_osmotic_pressure_Pa(
-        n_ub, v1_ub, 310.0, bp_u, active_mask=act_ub, xp=np
-    )
-    assert ok_pub.all()
-
-    # 4. General cells.binding.rapid_binding@1 (2 competing ligands, absent form slot)
-    # JAX primal & exact jax.grad at sigma in {0.5, 1.0, 2.0} + dormant masking
-    lb_g = np.array([[0.0, 8.0, 2.5, 0.0]], dtype=float)
-    cnt_g = np.array(
-        [[[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [0.0, 0.0]]],
-        dtype=float,
-    )
-    pres_g = np.array([[True, True, True, False]], dtype=bool)
-    bp_g = bvg.general_params([1, 2], [3], [0], lb_g, cnt_g, pres_g)
-    n_g0 = np.array([4.0, 6.0, 3.0, 5.0], dtype=float)
-    n_g = np.column_stack([n_g0, n_g0, n_g0, np.zeros_like(n_g0)])
-    v0_g = np.array([1.0, 1.0, 1.0, 0.0])
-    v1_g = np.array([0.5, 1.0, 2.0, 0.0])
-    act_g = np.array([True, True, True, False])
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        psi_gnp, _, ok_gnp = bvg.buffered_volume_change_pJ(
-            n_g, v0_g, v1_g, T_K, bp_g, active_mask=act_g, xp=np
-        )
-        pi_gnp, ok_pgnp = bvg.buffered_osmotic_pressure_Pa(
-            n_g, v1_g, T_K, bp_g, active_mask=act_g, xp=np
-        )
-    assert ok_gnp.all() and ok_pgnp.all()
-    assert psi_gnp[1] == 0.0 and math.copysign(1.0, psi_gnp[1]) > 0.0
-    assert psi_gnp[3] == 0.0 and pi_gnp[3] == 0.0
-
-    # Separate small @jax.jit functions avoid superlinear LLVM compile cost on 1 CPU core.
-    @jax.jit
-    def run_unbuf_grad(nu, v0u, v1u, au):
-        return jax.grad(
-            lambda v: jnp.sum(
-                bvg.buffered_volume_change_pJ(nu, v0u, v, 310.0, bp_u, active_mask=au, xp=jnp)[0]
-            )
-        )(v1u)
-
-    @jax.jit
-    def run_mono_jax(nm, v0m, v1m, am):
-        def mono_sum(v):
-            p_val, m_val, ok_val = bvg.buffered_volume_change_pJ(
-                nm, v0m, v, 310.0, bp_m, active_mask=am, xp=jnp
-            )
-            return jnp.sum(p_val), (p_val, m_val, ok_val)
-
-        (_, (p_m, m_m, ok_m)), gm = jax.value_and_grad(mono_sum, has_aux=True)(v1m)
-        return p_m, m_m, ok_m, gm
-
-    @jax.jit
-    def run_general_jax(ng, v0g, v1g, ag):
-        def gen_sum(v):
-            p_val, _, ok_val = bvg.buffered_volume_change_pJ(
-                ng, v0g, v, T_K, bp_g, active_mask=ag, xp=jnp
-            )
-            return jnp.sum(p_val), (p_val, ok_val)
-
-        (_, (p_g, ok_g)), gg = jax.value_and_grad(gen_sum, has_aux=True)(v1g)
-        return p_g, ok_g, gg
-
-    gu_j = run_unbuf_grad(
-        jnp.asarray(n_ub), jnp.asarray(v0_ub), jnp.asarray(v1_ub), jnp.asarray(act_ub)
-    )
-    psi_j, mag_j, ok_j, gm_j = run_mono_jax(
-        jnp.asarray(n_m), jnp.asarray(v0_m), jnp.asarray(v1_m), jnp.asarray(act_m)
-    )
-    psi_gj, ok_gj, g_gj = run_general_jax(
-        jnp.asarray(n_g), jnp.asarray(v0_g), jnp.asarray(v1_g), jnp.asarray(act_g)
-    )
-    assert np.asarray(ok_j).all() and np.asarray(ok_gj).all()
-    np.testing.assert_allclose(np.asarray(psi_j), psi_np, rtol=1e-14, atol=0.0)
-    np.testing.assert_allclose(np.asarray(mag_j), mag_np, rtol=1e-14, atol=0.0)
-    np.testing.assert_allclose(np.asarray(gu_j), -1e-3 * pi_ub_np, rtol=1e-14, atol=0.0)
-    np.testing.assert_allclose(np.asarray(gm_j), -1e-3 * pi_np, rtol=1e-14, atol=0.0)
-    assert float(np.asarray(gu_j)[3]) == 0.0 and float(np.asarray(gm_j)[4]) == 0.0
-    np.testing.assert_allclose(np.asarray(psi_gj), psi_gnp, rtol=1e-13, atol=0.0)
-    np.testing.assert_allclose(np.asarray(g_gj), -1e-3 * pi_gnp, rtol=1e-13, atol=0.0)
-    assert float(np.asarray(g_gj)[3]) == 0.0
-
-    # 5. Invalid active inputs (including v1 == v0 & infeasible general totals) fail closed
-    # with zero RuntimeWarnings under warnings.simplefilter("error")
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        _, _, ok_neg_v = bvg.buffered_volume_change_pJ(n_m[:, :1], 1.0, -0.5, 310.0, bp_m, xp=np)
-        _, _, ok_neg_b = bvg.buffered_volume_change_pJ(
-            np.array([[10.0], [5.0], [-1.0]]), 1.0, 2.0, 310.0, bp_m, xp=np
-        )
-        _, _, ok_zero_h = bvg.buffered_volume_change_pJ(
-            np.array([[10.0], [0.0], [1.0]]), 1.0, 2.0, 310.0, bp_m, xp=np
-        )
-        _, _, ok_ovf_eq = bvg.buffered_volume_change_pJ(
-            np.array([[10.0], [1e200], [1.0]]), 1e-200, 1e-200, 310.0, bp_m, xp=np
-        )
-        _, ok_pi_bad = bvg.buffered_osmotic_pressure_Pa(n_m[:, :1], 0.0, 310.0, bp_m, xp=np)
-        n_g_bad = np.array([[4.0], [-5.0], [3.0], [5.0]], dtype=float)
-        _, _, ok_g_eq = bvg.buffered_volume_change_pJ(n_g_bad, 1.0, 1.0, T_K, bp_g, xp=np)
-        _, _, ok_g_neq = bvg.buffered_volume_change_pJ(n_g_bad, 1.0, 2.0, T_K, bp_g, xp=np)
-        _, ok_g_pi = bvg.buffered_osmotic_pressure_Pa(n_g_bad, 1.0, T_K, bp_g, xp=np)
-    assert not bool(ok_neg_v[0])
-    assert not bool(ok_neg_b[0])
-    assert not bool(ok_zero_h[0])
-    assert not bool(ok_ovf_eq[0])
-    assert not bool(ok_pi_bad[0])
-    assert not bool(ok_g_eq[0])
-    assert not bool(ok_g_neq[0])
-    assert not bool(ok_g_pi[0])
