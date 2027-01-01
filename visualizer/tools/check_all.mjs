@@ -296,10 +296,15 @@ const KEPT = path.join(out, `.page-script.${process.pid}.json`);
 process.once("exit", () => rmSync(KEPT, { force: true }));
 if (!MADE) await proteinFiles(JSON.parse(await readFile(DEFAULT_SCENE, "utf8")));
 const keeping = !MADE && (await keepScript(KEPT));
+const slots = places().length;
+const jobs = Math.max(1, Math.min(Number(value("--jobs", slots)) || slots, slots));
+const results = new Map();
+// Those that hold a time bound, for after the others (the head of this file says why).
+const apart = chosen.filter((item) => item.alone);
 // Asked to stop, the run stops what it started, each scenario with its browser, writes the results it has (summary.json,
 // `stopped`) and then ends; a scenario it stopped has no result, and is run by the next call (tools/release.mjs).
 const running = new Set();
-let stopping = false;
+let stopping = false, began = Date.now();
 for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
   stopping = true;
   const under = [...running];
@@ -314,25 +319,24 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
 // browser and its servers alone. The fixtures are written and packed here, one process at a time.
 if (chosen.some((item) => item.env?.SPATIAL_PACKAGES)) {
   const making = spawn(process.execPath, [path.join(ROOT, "tools", "check_spatial.mjs"), "--packages", SPATIAL_PACKAGES], { cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+  const stop = (signal) => making.kill(signal);
+  running.add(stop);
   let said = "";
   making.stdout.on("data", (chunk) => (said += chunk));
   making.stderr.on("data", (chunk) => (said += chunk));
   const code = await new Promise((resolve) => making.on("close", resolve));
+  running.delete(stop);
+  if (stopping) await new Promise(() => {}); // the command ends in a moment (above)
   if (code !== 0) {
     console.error(`the spatial check's packages could not be made:\n${said.slice(-2000)}`);
     process.exit(2);
   }
 }
-const slots = places().length;
-const jobs = Math.max(1, Math.min(Number(value("--jobs", slots)) || slots, slots));
 console.log(`${chosen.length} scenarios on ${revision ?? "an unknown revision"}${dirty ? " (with uncommitted changes)" : ""}, ${jobs} at a time, the ${RELEASE ? "release" : "routine"} set; logs in ${path.relative(process.cwd(), out) || "."}`);
 
 // ---------------------------------------------------------------- the scenarios, a few at a time
-const began = Date.now();
-const results = new Map();
+began = Date.now();
 const waiting = chosen.filter((item) => !item.alone).sort((a, b) => (b.minutes || 1) - (a.minutes || 1));
-// Those that hold a time bound, for after the others (the head of this file says why).
-const apart = chosen.filter((item) => item.alone);
 // Beside others: while more than one scenario runs at once. A measure over its bound there sends its scenario to the alone
 // phase (the head of this file says why); alone, after the others, or with one scenario at a time, every bound is held.
 const BESIDE = jobs > 1 && waiting.length > 1;
