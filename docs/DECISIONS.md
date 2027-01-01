@@ -4445,3 +4445,19 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
     - `TubeTransport.lean` and `lean/checks/tube_network.py` split-transfer control: traces the FR-67 `cap = 1.0` near-empty mixed-transfer concentration drift (`14/36` uniform vs `36/36` when retaining both layer-volume and amount-product remainders at each endpoint, excluded under the default `0.90` cap), while reproducing all `1,014/1,014` established FR-67 host cases byte for byte.
 - **Qualification gate (`/mnt/workspaces/Cells/lean-binding-certificates-20261231/qualification-retry2`):**
   - Lane A `done = 0`: `prelock` `7/7` (`117 s`, `ruff` clean, `12593 == 12593` `+0` IDs), `tiers 1+2` `538/538` (`531` ran + `7` reused, `0` changed, `1534 s`, `test_cycle_kind.py` `222 passed` in `241.66 s`), exact-tip `lean-ready.sh == GO`, clean trial merge (`30` `lean/` files only), privacy scan `0/0/0/0`.
+
+## D604: Five-suite test-tier rebalance (`2292e3842`), viewer head 36 (`8ab4f8d2a`), and Lean FR-67 outlet-splits proofs (`96112035f`) landed
+
+2027-01-01.
+
+- **Head 1 — Five-suite test-tier rebalance (`test-tier-rebalance-20261231`, `0bfa9437d` → `2292e3842`, `33` `tests/unit/*.py` files + folded `tests/test_tiers.json`):**
+  - Splits the five oversized suites that drove `nightly` `600 s` timeouts (`test_species_reactions.py`) and recurring `300 s` gate timeouts (`test_species_reactions_halfstep.py`, `test_species_exchange.py`, `test_pump_composite_writers.py`, `test_cycle_kind.py`) into balanced Tier-1/Tier-2 files (`5` slimmed originals + `28` new siblings, `tests/test_tiers.json` folded to `323` Tier-1 / `241` Tier-2 / `114` Tier-3 files) with `100%` AST assertion/raises/warns parity, preserved cross-file imports and law citations, and `2` irreducible single-JIT Tier-3 files (`test_species_reactions_halfstep_modifiers_jax.py`, `test_species_reactions_subnormal_supply_jax.py`).
+  - Every split Tier-1/Tier-2 file measures cold single-core well below `90 s` (`test_pump_composite_writers*.py` `7.88–39.86 s`, `test_cycle_kind*.py` `35.75–51.64 s` solo cold).
+- **Head 2 — Viewer head 36 (`origin/visualizer` `f2e106c2c` → `8ab4f8d2a`, `15` `visualizer/` files only, `6` commits):**
+  - Living cell travels with five selectable speeds (`20,000×` to `40×` slowed) and clickable single-molecule following; no engine, law, status, or watched-file changes.
+- **Stack gate (`/mnt/workspaces/Cells/stack-d604-rebalance-viz-h36-20270101/out`):**
+  - Lane B 2-head stack (`done = 0`, `CHECKS=tiers`, `GATE_JAX_CACHE=shared`): `prelock` `27/27` (`632 s`, `ruff` clean on all `33` `.py` files, `ids` `"additions only"` `12593 → 12607` with `98` additions and `0` missing), `tiers 1+2` **`564/564`** (`537` ran + `27` reused, `0` changed, `0` timeouts, `1549 s`), privacy scan `0/0/0/0`.
+- **Lean FR-67 outlet-splits branch (`lean-fr67-outlet-splits-20270101`, `e3e7770d3` → `96112035f`, `11` `lean/` files only, `4` commits):**
+  - Adds `TubeDrain.lean`, `TubeOutlets.lean`, `lean/checks/tube_drain.py`, and `lean/checks/tube_outlets.py` (`18` new Lean theorems, `54/54` default-cap `0.90` FR-67 cases passing, `18` near-empty `cap = 1` split-transfer cases documented with retained-fraction control `45/45`).
+  - Qualified on D603 `31c630f7b` (`/mnt/workspaces/Cells/lean-fr67-outlet-splits-20270101/qualification-v2`): Lane B `done = 0`, `538/538` `0` changed, exact-tip `lean-ready.sh == GO`, privacy scan `0/0/0/0`.
+
