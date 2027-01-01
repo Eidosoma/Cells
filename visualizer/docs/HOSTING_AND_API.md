@@ -936,7 +936,11 @@ certificates or accounts.
   opens the root page and `/r/<id>/` at three addresses each in headless Chrome, and holds five things: no request to
   another host, no missing file, no console error, the host profile read, and a tab press that keeps the address. It
   records bytes as sent beside raw. Where a release carries replay packages, it holds them too, with faults planted
-  (section 11).
+  (section 11). A release is staged twice: as a candidate before the merge on main, and under its own name after it. With
+  `--passed RECORD`, the candidate's own `site-check.json`, the second is checked only in what is new (its own files, its
+  pages' words and headers, one opening each of the root page and its own), where it is the candidate again: the same
+  objects of the store, the same pages but for the name and the date, and the same files of the viewer, each read from the
+  site's folder and not from the record (`tools/lib/site_passed.mjs`). Otherwise it runs every row, and says why.
 - **What the site says of itself** (20 November 2026, for Version 53). Each release's `index.html` and `root.html` carry,
   from the About words the staged page carries (`data/site/about.json`, which the staging holds equal to the tracked file),
   a title and a description; `https://cells.eidosoma.ai/` as canonical (`SITE` in `tools/stage_site.mjs`, the one place the

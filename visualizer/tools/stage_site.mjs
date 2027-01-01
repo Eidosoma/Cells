@@ -119,7 +119,7 @@ import { promisify } from "node:util";
 import zlib from "node:zlib";
 import { ROOT, SHAPE_PACK, FINE_SHAPES, BUNDLER, THREE_FILES, fineShapeFiles, minified, threeBeside, threeFiles, wrap } from "./lib/build_page.mjs";
 import { bodyFiles } from "./lib/body_files.mjs";
-import { changedLines } from "./lib/git_state.mjs";
+import { changedLines, treeOf } from "./lib/git_state.mjs";
 import { PACKAGES_FOLDER, PACKAGE_CAP_BYTES, PACKAGE_LIST, RELEASE_PACKAGES_CAP_BYTES, readPackageList, sitePackages } from "./lib/site_packages.mjs";
 import { listPackages } from "./serve.mjs";
 import { aboutOf, licenceUrl, pageFacts, NEW_TAB, TEXT_ELEMENT, COVER_ELEMENT } from "../src/ui/about.js";
@@ -1143,6 +1143,7 @@ export async function stageRelease({ staged, site, id, fineShapes = null, bodies
   if (viewerCommit !== null && !/^[0-9a-f]{40}$/.test(viewerCommit)) fail(`--viewer-commit is a commit's 40 figures, not ${JSON.stringify(viewerCommit)}`);
   if (viewerCommit && viewerHere.commit && viewerHere.commit !== viewerCommit) fail(`--viewer-commit names ${viewerCommit.slice(0, 12)}, and the staging runs in a checkout at ${viewerHere.commit.slice(0, 12)}`);
   const viewer = viewerCommit && !viewerHere.commit ? { commit: viewerCommit, clean: true, tree: "a clean tree made from the commit (git archive), with no repository of its own" } : viewerHere;
+  viewer.tree = await treeOf(ROOT); // Git's id of the viewer's files: by it, and never by the commit, a later check knows that they are the same
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) fail(`--date is a day (YYYY-MM-DD), not ${date}`);
   const releases = path.join(site, "r");
   const target = path.join(releases, id);

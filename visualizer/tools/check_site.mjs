@@ -2,8 +2,13 @@
 // The site's acceptance check (docs/HOSTING_AND_API.md, sections 10 to 12): a visit to a release asks no host but the
 // site's own, and every file it fetches from the store the releases share.
 //
-//   node tools/check_site.mjs --site SITE [--id v49] [--twin v49b] [--out DIR] [--no-pictures]
+//   node tools/check_site.mjs --site SITE [--id v49] [--twin v49b] [--passed RECORD] [--out DIR] [--no-pictures]
 //
+// --passed RECORD: the site-check.json of a candidate that passed this check. Where the release is that candidate staged
+// again (the same objects of the store, the same pages but for the name and the date, the same files of the viewer, each
+// read from the site's folder: tools/lib/site_passed.mjs), only what is new is checked: everything that needs no browser, and one
+// opening each of the root page and the release's page. Otherwise every row is run, as without it. The check says which
+// of the two it is, and why.
 // SITE is a site folder as tools/stage_site.mjs writes it (SITE/r/<id>/, the store SITE/r/store/, and SITE/index.html, the
 // pointer, once one is moved). A release staged before the store (its release.json names no store objects) is refused in
 // words: it is checked by the check of the commit it was staged at. The check comes before the pointer moves: the root
@@ -129,6 +134,8 @@ import http from "node:http";
 import path from "node:path";
 import zlib from "node:zlib";
 import { acquireBrowser } from "./lib/browser_lock.mjs";
+import { treeOf } from "./lib/git_state.mjs";
+import { CHECK_FORMAT, sha256Of, wholeCheckNeeded } from "./lib/site_passed.mjs";
 import { launchPage } from "./lib/browser_page.mjs";
 import { ROOT, THREE_FILES } from "./lib/build_page.mjs";
 import { COMPRESSIBLE, TEXTUAL, COVER_WAIT, PLAUSIBLE_SCRIPT, ROOT_FILES, SHARE, SHARE_SIZE, SITE, UNLISTED_PAGE, UNLISTED_ROBOTS, contentType, jpegSize, packageAddress, pageColours, sitePolicy, verifyRelease } from "./stage_site.mjs";
@@ -152,6 +159,12 @@ if (ROWS !== null && ROWS !== "cover" && ROWS !== "scene") {
   process.exit(2);
 }
 const everyRow = ROWS === null;
+// --passed RECORD: a candidate's record, by which a release that is the same is checked only in what is new.
+const PASSED = value("--passed", null);
+if (PASSED !== null && !everyRow) {
+  console.error("--passed and --rows say two things: give one");
+  process.exit(2);
+}
 const SITE_DIR = value("--site") ? path.resolve(value("--site")) : null;
 if (!SITE_DIR || !existsSync(path.join(SITE_DIR, "r"))) {
   console.error("usage: node tools/check_site.mjs --site SITE [--id ID] [--out DIR]  (SITE holds r/<id>/, and index.html once a pointer is moved)");
@@ -260,12 +273,20 @@ const QUIET_MS = 3000, LEAST_MS = 4000; // as tools/check_fetches.mjs: settled w
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const results = [];
 const check = (name, ok, detail = "") => {
-  results.push(Boolean(ok));
+  results.push({ name, ok: Boolean(ok) });
   console.log(`${ok ? "pass" : "FAIL"}  ${name}${detail ? `  (${detail})` : ""}`);
 };
 const note = (text) => console.log(`note  ${text}`);
 const kb = (bytes) => `${(bytes / 1e3).toFixed(1)} kB`;
 const began = Date.now();
+
+// ---------------------------------------------------------------- the whole check, or only what is new
+const TREE = await treeOf(ROOT);
+const passed = PASSED === null ? null : await readFile(PASSED, "utf8").then(JSON.parse).catch(() => null);
+const reason = PASSED === null ? "no candidate's record was given (--passed)" : await wholeCheckNeeded({ site: SITE_DIR, id: ID, record: passed, tree: TREE });
+/** Whether every row is run: of everyRow, those that only a release that is no candidate staged again must have anew. */
+const whole = everyRow && reason !== null;
+if (everyRow) note(whole ? `the whole check, every row: ${reason}` : `the short check, what is new alone: ${ID} is ${passed.release}, which passed the whole check, staged again (the same objects of the store, the same pages but for the name and the date, the same files of the viewer)`);
 
 // ---------------------------------------------------------------- the site, served as a plain file server serves it
 const asked = [];
@@ -410,6 +431,21 @@ const storeRecord = { objects: OBJECTS.length, block: null, shell: null, twin: n
 await mkdir(OUT, { recursive: true });
 let plants = await mkdtemp(path.join(OUT, "plants-"));
 if (everyRow) {
+  // The release's own files: what its release.json says of it, each file with its bytes and SHA-256, and each compressed
+  // copy unpacking to its file (a server sends the copy in the file's place).
+  const notItself = await verifyRelease(path.join(SITE_DIR, "r", ID));
+  for (const file of releaseFiles.files) {
+    const bytes = await readFile(path.join(SITE_DIR, "r", ID, file.path)).catch(() => null);
+    for (const [kind, unpack] of [["br", zlib.brotliDecompressSync], ["gz", zlib.gunzipSync]]) {
+      if (!file[kind] || !bytes) continue;
+      try {
+        if (!unpack(await readFile(path.join(SITE_DIR, "r", ID, `${file.path}.${kind}`))).equals(bytes)) notItself.push(`${file.path}.${kind} unpacks to another file`);
+      } catch {
+        notItself.push(`${file.path}.${kind} does not unpack`);
+      }
+    }
+  }
+  check("the release's own files: release.json gives its name, its day and its commit, a tree with no change in it; every file and every object of the store has its bytes and SHA-256, and each compressed copy unpacks to its file", releaseFiles.release === ID && /^\d{4}-\d{2}-\d{2}$/.test(releaseFiles.date) && /^[0-9a-f]{40}$/.test(releaseFiles.viewer?.commit ?? "") && releaseFiles.viewer.clean === true && !notItself.length, notItself.slice(0, 3).join("; ") || `${releaseFiles.date}, ${releaseFiles.viewer?.commit?.slice(0, 12)}, clean ${releaseFiles.viewer?.clean}; ${releaseFiles.files.length} files, ${OBJECTS.length} objects`);
   // Each key of the files block, as the pages serve it: at its address in the store it answers, as every file under /r/
   // (a year, immutable), and at the release's folder it answers as missing: the release no longer holds it. A folder key
   // (a package) is asked by its manifest. The root page's block is the release page's, and the unlisted page's the same
@@ -679,7 +715,7 @@ if (carried.length && everyRow) {
 
 // ---------------------------------------------------------------- the browser
 const release = await acquireBrowser({ wait: Number(process.env.WAIT_MINUTES || 30) * 60 * 1000 });
-const record = { format: "cells.visualizer.site_check@1", site: path.basename(SITE_DIR), release: ID, pictures: savePictures, policy: sitePolicy(), said, store: storeRecord, visits: [], text: [], packages: packagesRecord };
+const record = { format: CHECK_FORMAT, site: path.basename(SITE_DIR), release: ID, release_sha256: sha256Of(await readFile(path.join(SITE_DIR, "r", ID, "release.json"))), viewer_tree: TREE, whole, why: reason, ended: false, pictures: savePictures, policy: sitePolicy(), said, store: storeRecord, visits: [], text: [], packages: packagesRecord };
 // Every request the page made in the browser while the site was served as staged (no fault planted): the rows of where
 // each file was asked for are held over all of them.
 const browserRows = [];
@@ -805,7 +841,7 @@ try {
   await open(`/r/${ID}/?lens=laws`);
   await sleep(6000);
   const pages = [["the root page", "/"], ["the release's page", `/r/${ID}/`]];
-  const queries = ["", "?lens=machines&species=human", "?lens=experiments"];
+  const queries = whole ? ["", "?lens=machines&species=human", "?lens=experiments"] : [""];
   for (const [which, at] of everyRow ? pages : []) {
     for (const query of queries) {
       const address = `${at}${query}`;
@@ -848,7 +884,7 @@ try {
     }
   }
   // Old shared links could carry both routes. Refreshing and moving the same element must keep the chosen tab.
-  if (everyRow) {
+  if (whole) {
   await open("/?lens=machines&species=human#engine");
   check("the fragment wins on a conflicting shared link", await evaluate(`${V}.state.lens === "engine"`));
   await tab("Page.reload");
@@ -1008,7 +1044,8 @@ try {
     await sleep(1500);
     return ready;
   };
-  const coverRuns = [
+  const coverRows = whole || ROWS !== null;
+  const coverRuns = !coverRows ? [] : [
     ["the root page", "/", "root", "wide", false, false],
     ["the root page", "/", "root", "wide", true, false],
     ["the root page", "/", "root", "phone", false, false],
@@ -1075,7 +1112,7 @@ try {
   }
   // Planted: the cover taken away as soon as it stands, in the root page's first document: the looks the page takes
   // itself find no cover, and the rule above fails them, in either window.
-  {
+  if (coverRows) {
     await setMedia(false);
     const plant = `new MutationObserver(() => { const c = document.getElementById("cells-cover"); if (c && !c.hidden) c.hidden = true; }).observe(document, { childList: true, subtree: true });`;
     const looks = await coverRun("/", null, plant);
@@ -1086,7 +1123,7 @@ try {
   }
   // Never a spinner for ever: on a line too slow for the page to draw in COVER_WAIT seconds, the cover lets the words
   // through at that time, by the sheet alone; then the line is fast again, the page draws, and both are put away.
-  {
+  if (coverRows) {
     const label = `the root page, on a line too slow to draw in ${COVER_WAIT} s`;
     await setMedia(false);
     // The wait is counted from the cover's first style (its animation's start, on the page's clock): the page takes its
@@ -1123,7 +1160,7 @@ try {
   await setMedia(false);
 
   // The text a reader with no script gets: whole, as HTML, with nothing fetched from another host; and with script, put away once the page has drawn.
-  for (const [which, at] of everyRow ? pages : []) {
+  for (const [which, at] of whole ? pages : []) {
     await tab("Emulation.setScriptExecutionDisabled", { value: true });
     await tab("Page.navigate", { url: "about:blank" });
     await sleep(300);
@@ -1157,7 +1194,7 @@ try {
   // ---------------------------------------------------------------- the page's data file, not arrived
   // The page's data file, its scene, that did not arrive: the page asks again by itself; dropped at every try, it says so
   // and offers “Try again”, which opens it. An ordinary opening asks for it once.
-  if (everyRow || ROWS === "scene") {
+  if (whole || ROWS === "scene") {
     const asksFrom = (from) => paused.slice(from).filter((row) => row.path.endsWith("/scene.json")).length;
     // The asks of the page's own, over the browser's (the head's preload is the first, handed to the page as it ended).
     const tried = () => evaluate(`[...${V}.sceneWaits.asked.values()].join()`).catch(() => null);
@@ -1189,7 +1226,7 @@ try {
     }
   }
   // ---------------------------------------------------------------- the play packages, in the browser
-  if (carried.length && everyRow) {
+  if (carried.length && whole) {
     const LENS = `${V}.current`;
     const listed = carried.filter((pack) => pack.listed !== false).map((pack) => pack.id).sort(), notListed = carried.filter((pack) => pack.listed === false).map((pack) => pack.id);
     const sumOf = (rows, key) => rows.reduce((total, row) => total + (row[key] ?? 0), 0);
@@ -1830,13 +1867,13 @@ try {
   // The planted copies (links to the release's files, and the few files planted): the check's own, removed.
   if (plants) await rm(plants, { recursive: true, force: true });
 }
-record.seconds = Math.round((Date.now() - began) / 1000);
-await mkdir(OUT, { recursive: true });
-await writeFile(path.join(OUT, "site-check.json"), JSON.stringify(record, null, 1) + "\n");
-note(`wrote ${path.relative(ROOT, path.join(OUT, "site-check.json"))}; ${record.seconds} s`);
 if (failed) {
   console.error(failed.stack || String(failed));
   check("the checks ran to their end", false, String(failed.message || failed).slice(0, 200));
 }
-console.log(`${results.filter(Boolean).length} of ${results.length} checks passed`);
-process.exit(results.every(Boolean) ? 0 : 1);
+Object.assign(record, { ended: !failed, rows: results, seconds: Math.round((Date.now() - began) / 1000) });
+await mkdir(OUT, { recursive: true });
+await writeFile(path.join(OUT, "site-check.json"), JSON.stringify(record, null, 1) + "\n");
+note(`wrote ${path.relative(ROOT, path.join(OUT, "site-check.json"))}; ${record.seconds} s`);
+console.log(`${results.filter((row) => row.ok).length} of ${results.length} checks passed`);
+process.exit(results.every((row) => row.ok) ? 0 : 1);
