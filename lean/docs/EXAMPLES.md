@@ -16,6 +16,16 @@ Use a claim page to see exactly what Lean proves. Each replay below concerns the
 
 ## Fluid flow and periodic fields
 
+<a id="tube-history"></a>
+
+**Can a round trip hide a concentration error?** Start two chambers at 1 amol in 3 pL each. Move ⅛ pL from left to right over one second, then reverse for one second. In exact arithmetic both stay at ⅓ µM. With 4,096 steps per leg, the amount on the left decreases in ticks of 2⁻⁵³ amol and the amount on the right increases in ticks twice that size.
+
+Every forward packet lies between 91,625,968,981 and 91,625,968,981.5 small ticks. The nearest debit is 91,625,968,981 ticks. The nearest credit on the coarser grid is 91,625,968,982. The extra tick per step gives a total excess of 2⁻⁴¹ amol just before reversal. The [return leg](../PROGRESS.md#d607-history) removes it. A limit on the fraction withdrawn protects the donor from depletion but cannot bound this accumulated drift by itself.
+
+For several feeders, let wᵢ be the pL contributions of old pools to one new pool of volume V, including what stayed in place. If wᵢ ≥ 0 and Σwᵢ ≤ rV, previous concentration errors bounded by E contribute at most rE. A local error δ raises the bound to rE + δ. Repeating with r = 1 gives the initial error plus the sum of local errors. With fresh replacement, δ ≤ (1 − r)E suffices to keep the bound at E.
+
+The [reader](../checks/tube_history.py) applies the same rational row to the old reported concentrations and the exact concentrations. The difference between the first prediction and the new reading measures local error. Rounding its maximum up to the next multiple of 2⁻⁶⁴ µM gives a bound **after** the step. The [proof](../claims/tube-passive-history.md) allows donors and weights to change each step. It assumes these local bounds and positive endpoint volumes.
+
 <a id="tube-certificate"></a>
 
 **Why can a sealed wall fail the rate test?** Consider a component whose prescribed pressures are exact. Recompute the residual of each free row at the reported pressures using the original wall loads. Let P and N be the sums of the positive and negative residual parts, both as magnitudes. Sum the error equations over the nodes with positive pressure error. Internal flows cancel and every cut flow is outward. The [total positive rate correction](../CellsProofs/Tissue/TubeCertificate.lean#L38) is at most P. Negating the errors gives the bound N. Thus each trial rate t encloses the exact rate in [t−N, t+P].
@@ -227,6 +237,20 @@ In isolated rat liver mitochondria the intermembrane space was up to 0.5 pH unit
 
 ## Motors and motion
 
+<a id="two-site-mobility"></a>
+
+**When does moving a pair dissipate power?** Resolve the forces along the line of centers and the two perpendicular axes. For radii a ≥ b > 0 at positive separation, the translational Rotne–Prager–Yamakawa coupling k in each mode satisfies 0 < k ≤ 1/a and k < 1/b after removing the common factor 1/(6πη). This includes overlap and one sphere inside the other. For scalar forces x and y the mode power, in the same normalization, is
+
+`k(x + y)² + (1/a − k)x² + (1/b − k)y²`.
+
+At least one term is positive unless both forces vanish. For a larger system the [projection proof](../claims/two-site-mobility.md) **assumes** a positive-definite mobility M. Generalized velocity v gives site velocity Jv. The power from JᵀM⁻¹J vanishes exactly when Jv = 0. The [CPU check](../PROGRESS.md#d607-mobility) inverts three scalar two-by-two systems independently, rotates them into the simulation frame and swaps the site order.
+
+<a id="swept-segments"></a>
+
+**How can a reported gap be positive at contact?** For two moving straight segments choose one point on each at the same time. Their difference w gives an attainable distance. Take all four endpoint differences at the start and again at the end. If every such corner c satisfies w · c ≥ w · w, interpolation preserves that inequality. Cauchy–Schwarz then gives a lower bound of ‖w‖ on every separation. This certifies the minimum, including w = 0.
+
+The [reader](../checks/swept_clearance.py) checks the eight inequalities as rational numbers. For a claimed clearance L and diameter D it tests L + D ≤ 0 or (L + D)² ≤ w · w. In the [intersection case](../PROGRESS.md#d607-clearance) the two points agree exactly, yet the computed support is 2⁻⁵². Shortening the projection direction cannot remove an additive dot-product error at zero. The [retry proof](../claims/swept-segment-clearance.md) allows separate errors on both candidates before taking their maximum. The full geometric allowance and diameter must still be deducted.
+
 **Does returning to the same site counts mean the motor used no fuel?** Two [cooperative ring paths](../PROGRESS.md#d582-ring) restored all three counts. One kept the subunit and the other released and replaced it. Each used one ligand and one water. Cooperative heat was zero on both paths, while total heat was about 2.371 kBT. The [motor fluorescence studies](../PROGRESS.md#d582-ring-observations) provide occupancy estimates and leave the heat unmeasured.
 
 [D567 CPU replays](../PROGRESS.md#d567-switch) passed all 112 four-state motor cycles, all 56 rate decisions and all six discrete copy checks. Checking integer totals in each connected group caught the two impossible records that passed the [D564 energy check](../PROGRESS.md#d564-copy-audit). [Run the checks](CPU_REPLAYS.md#replaying-the-d567-checks)
@@ -288,6 +312,20 @@ In a purified *E. coli* experiment, polymerase remained on DNA after RNA release
 In a matched Cells control, a donor loses the same amount of labelled protein under transfer and degradation. A receiver gain or a clearance record distinguishes the mechanisms. Imaging of PSD-95 shows label spreading from one spine to two neighbors. The fate of the original label across the whole neuron over 48 hours remains open. Representing a neutral tracer by separate species rows can also change the heat attributed to mixing. [Matched donors](../claims/transfer-or-degradation.md) · [Whole-cell balance](../claims/regional-pulse-balance.md) · [Neutral label diffusion](../claims/neutral-label-diffusion.md) · [Effect on booked heat](../claims/label-mixing-power.md)
 
 ## Reactions and assembly
+
+<a id="binding-tilt"></a>
+
+**Does a positive binding response have the right size?** With two exclusive releases, a 1 mM binder and equal free concentrations x = exp(−40) in mM, set p = 1/(2 + x). In direction (1 + s, 1 − s) the exact quadratic response in mM is
+
+`2x(1 + p²) + 2(x + p)s²`.
+
+Rounding each matrix entry to its nearest binary64 value leaves ¼ on the diagonal and −¼ elsewhere. Even exact multiplication then gives just s². [Lean proves](../CellsProofs/Chemistry/BindingTilt.lean) that for |s| ≤ 2⁻³⁰ this retains less than one tenth of the response. At s = 2⁻³⁰ the [stored projection](../PROGRESS.md#d607-binding) is positive and retains about 7.55%. A scalar variance calculation avoids subtracting the large entries.
+
+<a id="gard-grid"></a>
+
+**Why can a catalyst change the sign of the heat error?** In a single balanced addition the stationary catalyst contributes b on each side. The arriving molecule adds its diagonal coefficient d to the cache. A reverse lookup subtracts d from the stored sum S. The resulting heat in units of kBT is `log(1 + b) − log(1 + S − d)`. It is positive for an underestimate of d + b and negative for an overestimate. [Sign proof](../CellsProofs/Chemistry/GardRounding.lean)
+
+At d = 2⁵⁴ the upward spacing is 4. In one word, b = 1 or 2 leaves S = d, including the tie to even. For b = 3, S rounds up to d + 4. The three [v1 readings](../PROGRESS.md#d607-heat) are log 2, log 3 and log(4/5) to rounding precision. The ledger rejects all three. The [v2 cache](../claims/gard-cache-reversibility.md) preserves b on all three and gives zero heat.
 
 <a id="potential-scaling"></a>
 
