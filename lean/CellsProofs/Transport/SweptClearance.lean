@@ -95,4 +95,46 @@ theorem dot_error {x y z a b c p q e₁ e₂ e₃ e₄ e₅ : ℝ}
   rw [abs_le] at *
   constructor <;> linarith
 
+/-- A physical gap uses the diameter once. The witness in the projection
+certificate must itself come from the two segments at a common time. -/
+theorem minimum_gap {A₀ A₁ B₀ B₁ : E × E} {w : E} {s u t : ℝ} (diam : ℝ)
+    (hs : s ∈ Set.Icc (0:ℝ) 1) (hu : u ∈ Set.Icc (0:ℝ) 1)
+    (ht : t ∈ Set.Icc (0:ℝ) 1)
+    (attained : w = sweep A₀ A₁ s t - sweep B₀ B₁ u t)
+    (h₀ : corners A₀ B₀ w (‖w‖^2)) (h₁ : corners A₁ B₁ w (‖w‖^2)) :
+    IsLeast {g : ℝ | ∃ i ∈ Set.Icc (0:ℝ) 1, ∃ j ∈ Set.Icc (0:ℝ) 1,
+      ∃ k ∈ Set.Icc (0:ℝ) 1, g = ‖sweep A₀ A₁ i k - sweep B₀ B₁ j k‖ - diam}
+      (‖w‖ - diam) := by
+  refine ⟨⟨s, hs, u, hu, t, ht, by rw [attained]⟩, ?_⟩
+  rintro _ ⟨i, hi, j, hj, k, hk, rfl⟩
+  exact sub_le_sub_right (witness h₀ h₁ hi hj hk) diam
+
+omit [InnerProductSpace ℝ E] in
+/-- The lower test may charge extra padding. A negative upper radius
+cannot be rescued by squaring it. The tests avoid rounding a square root. -/
+theorem bound_tests (w : E) (lo hi diam pad : ℝ) :
+    (lo ≤ ‖w‖ - (diam + 2*pad) ∧ ‖w‖ - diam ≤ hi) ↔
+    ((lo + (diam + 2*pad) ≤ 0 ∨ (lo + (diam + 2*pad))^2 ≤ ‖w‖^2) ∧
+      0 ≤ hi + diam ∧ ‖w‖^2 ≤ (hi + diam)^2) := by
+  rw [le_sub_iff_add_le, sub_le_iff_le_add]
+  have hn := norm_nonneg w
+  constructor
+  · rintro ⟨a, b⟩
+    refine ⟨?_, hn.trans b, (sq_le_sq₀ hn (hn.trans b)).mpr b⟩
+    rcases le_total (lo + (diam + 2*pad)) 0 with h | h
+    · exact Or.inl h
+    · exact Or.inr ((sq_le_sq₀ h hn).mpr a)
+  · rintro ⟨a, h, b⟩
+    exact ⟨a.elim (fun x => x.trans hn) (fun x => le_of_sq_le_sq x hn),
+      le_of_sq_le_sq b h⟩
+
+omit [InnerProductSpace ℝ E] in
+/-- A corner norm rounded upward only covers the represented difference.
+Include endpoint subtraction, the norm and the final subtraction separately. -/
+theorem corner_upper {truth represented : E} {n hi diam δ ε η : ℝ}
+    (difference : ‖truth - represented‖ ≤ δ) (length : ‖represented‖ ≤ n + ε)
+    (subtract : n - diam ≤ hi + η) :
+    ‖truth‖ - diam ≤ hi + (δ + ε + η) := by
+  linarith only [norm_sub_norm_le truth represented, difference, length, subtract]
+
 end CellsProofs.Transport.SweptClearance

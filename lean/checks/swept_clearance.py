@@ -1,10 +1,11 @@
-"""D606 CPU lower bounds against points on actual straight segments.
+"""CPU clearance bounds against points on actual straight segments.
 
 A single witnessed distance is an upper bound on the minimum. Square
 using the exact binary inputs to decide the sign, even at tangency.
 The static and moving controls use one straight cell per wire.
 """
 
+import argparse
 import json
 import math
 from fractions import Fraction as F
@@ -66,6 +67,52 @@ def cases():
     yield "intersection", base, None, 84.0, 2**-54, (F(3, 4), F(2, 3), 0)
 
 
+def bounds():
+    """Endpoint minima, a doubled pad, exact touch, motion and a positive control."""
+    # The near ends have squared separation 3. Binary64 sqrt(3) rounds down.
+    corner = np.array([[[60.0, 0, 0], [64.0, 0, 0]], [[65.0, 5, 1], [65.0, 1, 1]]])
+    # Differences in both transverse coordinates lose 2^-53 at subtraction.
+    e, z = 2**-53, 43 / 32
+    opposed = np.array([[[60.0, -e, -e], [64.0, -e, -e]], [[68.0, 1, z], [64.0, 1, z]]])
+    d = math.nextafter(math.sqrt(1 + z * z), math.inf)
+    for power in (-8, 0, 8):
+        scale = 2.0**power
+
+        def rescale(x, factor=scale):
+            points = x * factor
+            points[:, :, 0] += 64 * max(0, 1 - factor)
+            return points
+
+        for name, begin, end, diameter, pad, at, positive in (
+            ("norm", corner, None, math.sqrt(3), 0.0, 1, False),
+            ("sub_norm", opposed, None, d, 0.0, 1, False),
+            ("touch", crossing(0.25), None, 0.25, 0.0, F(3, 4), False),
+            ("pad", crossing(0.25), None, math.nextafter(0.25, 0.0), 2**-55, F(3, 4), False),
+            ("moving", crossing(0.5), crossing(0.25), 0.25, 0.0, F(3, 4), False),
+            ("apart", crossing(0.5), crossing(0.375), 0.25, 2**-10, F(3, 4), True),
+        ):
+            for order in (1, -1):
+                yield (
+                    f"{name}_{power}_{order}",
+                    rescale(begin[::order]),
+                    None if end is None else rescale(end[::order]),
+                    4 * scale,
+                    diameter * scale,
+                    (at, at, int(end is not None)),
+                    pad * scale,
+                    scale,
+                    positive,
+                )
+
+
+def rounded_square(corners, params):
+    # The standalone support routine receives rounded differences. Use a
+    # point of that actual input hull, independently of the wire certificate.
+    s, u, t = params
+    weights = [a * b * c for a in (1 - t, t) for b in (1 - s, s) for c in (1 - u, u)]
+    return sum(sum(w * F(x) for w, x in zip(weights, axis, strict=True)) ** 2 for axis in corners.T)
+
+
 def witness(start, end, params):
     s, u, t = params
 
@@ -95,7 +142,7 @@ def admissible(lower, cost, square):
     return value <= 0 or value**2 <= square
 
 
-def evaluate(cpu, name, start, end, ds, diameter, params):
+def evaluate(cpu, name, start, end, ds, diameter, params, pad=0.0, layer=1.0, positive=None):
     idx = np.zeros(2, np.int32)
     weights = np.array([[0.0], [ds]])
     table = cpu.upload_interpolation_table(idx, weights)
@@ -126,15 +173,15 @@ def evaluate(cpu, name, start, end, ds, diameter, params):
             curvature_bound=np.zeros(2),
             constants=dict(
                 ds=ds,
-                pad=0.0,
+                pad=pad,
                 diameter=diameter,
-                layer=1.0,
+                layer=layer,
                 capsule_half_len=1.0,
                 capsule_radius=0.1,
                 anchor_clearance=0.0,
             ),
             enable_planes=planes,
-            plane_trigger=1.0,
+            plane_trigger=layer,
             plane_pad=0.0,
         )
         if (
@@ -145,24 +192,26 @@ def evaluate(cpu, name, start, end, ds, diameter, params):
             raise ArithmeticError("wire check was not isolated")
         results.append(result)
     base, retry = results
-    if base.wire_lower != retry.wire_lower:
-        raise ArithmeticError("inconsistent centroid result")
+    if base.wire_lower != retry.wire_lower or base.wire_upper != retry.wire_upper:
+        raise ArithmeticError("inconsistent primary bounds")
     lower = retry.plane_wire_lower
+    cost = F(diameter) + 2 * F(pad)
     upper = F(base.wire_upper) + F(diameter)
     checks = dict(
-        support=admissible(support, 0.0, square),
-        centroid=admissible(base.wire_lower, diameter, square),
-        retry=admissible(lower, diameter, square),
+        support=admissible(support, 0.0, rounded_square(corners, params)),
+        centroid=admissible(base.wire_lower, cost, square),
+        retry=admissible(lower, cost, square),
         upper=(upper >= 0 and upper**2 >= square),
     )
-    # The two well-separated controls should still certify clearance.
-    if square > F(diameter) ** 2:
+    # A conservative lower bound can be inconclusive at a tiny positive gap.
+    if positive is True or (positive is None and square > cost**2):
         checks["separates"] = lower > 0
     return dict(
         name=name,
         witness_squared=str(square),
         diameter=diameter,
         overlap=bool(square < F(diameter) ** 2),
+        **({"pad": pad, "below_padded_cost": square < cost**2} if positive is not None else {}),
         support=support,
         centroid=base.wire_lower,
         upper=base.wire_upper,
@@ -173,7 +222,12 @@ def evaluate(cpu, name, start, end, ds, diameter, params):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--bounds", action="store_true", help="run the separate endpoint and pad series"
+    )
+    args = parser.parse_args()
     with SweptPolylineClearanceCpu() as cpu:
-        rows = [evaluate(cpu, *case) for case in cases()]
+        rows = [evaluate(cpu, *case) for case in (bounds() if args.bounds else cases())]
     print(json.dumps(rows, sort_keys=True, allow_nan=False))
     raise SystemExit(int(not all(row["ok"] for row in rows)))
