@@ -392,6 +392,210 @@ def test_physical_contact_box_competition_and_unstaging_closure():
             assert abs(df_g_hr - float(df_hr1[0]) + float(q_hr1[0])) < 1e-12
             assert np.isclose(float(q_hri[0]), float(q_hr1[0]), rtol=1e-12, atol=1e-15)
 
+    # 6. SplitReturns 3d(vii): K = 2 non-power-of-two 100%-covered deep depletion across all 5
+    #    unstage_ports* kernels (XLA FMA-safe TwoSum/pair_add & alpha barrier: 0-ULP NumPy ==
+    #    compiled CPU JAX) plus -0.0 untouched-voxel signbit parity.
+    v_sr = 1.0
+    t_sr = 310.0
+    bp_sr = cg.BufferedClosureParams(
+        is_general=False,
+        is_b4=np.asarray(True),
+        lig_idx=np.array([0], dtype=np.int64),
+        bind_idx=np.array([1], dtype=np.int64),
+        unheld_idx=np.zeros((0,), dtype=np.int64),
+        k_mM=np.array([1e-4], dtype=np.float64),
+        k_on=np.array([1e8], dtype=np.float64),
+        mu_base_prime=np.zeros((1,), dtype=np.float64),
+        counts=np.zeros((1, 2, 1), dtype=np.float64),
+        present=np.ones((1, 2), dtype=bool),
+        log_beta=np.zeros((1, 2), dtype=np.float64),
+        comp_l=np.ones((1, 1), dtype=np.float64),
+        comp_b=np.ones((1, 1), dtype=np.float64),
+        margin_vertices=np.zeros((0, 1), dtype=np.float64),
+        step_matrix=np.zeros((0, 0), dtype=np.float64),
+        step_from=np.zeros((0,), dtype=np.int64),
+        step_ligand=np.zeros((0,), dtype=np.int64),
+        step_kon=np.zeros((0,), dtype=np.float64),
+        conservation=np.zeros((2, 0), dtype=np.float64),
+    )
+    jbp_sr = bp_sr._replace(
+        **{f: jnp.asarray(getattr(bp_sr, f)) for f in bp_sr._fields if f != "is_general"}
+    )
+    jit_p1_k2 = jax.jit(
+        lambda g, i, wt, ni, no, r: cg.unstage_ports(
+            g, i, wt, ni, no, v_sr, t_sr, volume_ratios=r, xp=jnp
+        )
+    )
+    jit_ov_k2 = jax.jit(
+        lambda g, i, wt, s, ni, no: cg.unstage_ports_overlapping(
+            g, i, wt, s, ni, no, v_sr, t_sr, xp=jnp
+        )
+    )
+    jit_buf_k2 = jax.jit(
+        lambda g, i, wt, s, ni, no: cg.unstage_ports_buffered(
+            g, i, wt, s, ni, no, v_sr, t_sr, jbp_sr, xp=jnp
+        )
+    )
+    jit_ovi_k2 = jax.jit(
+        lambda d, nb, i, wt, s, ni, ds: cg.unstage_ports_overlapping_increment(
+            d, nb, i, wt, s, ni, ds, v_sr, t_sr, xp=jnp
+        )
+    )
+    jit_bufi_k2 = jax.jit(
+        lambda d, nb, i, wt, s, ni, ds: cg.unstage_ports_buffered_increment(
+            d, nb, i, wt, s, ni, ds, v_sr, t_sr, jbp_sr, xp=jnp
+        )
+    )
+    idx_k2_1p = np.array([[0, 1]], dtype=np.int64)
+    idx_np2_2p = np.array([[0, 1], [0, 1]], dtype=np.int64)
+    sig_np2_2p = np.array([1.0, 1.0], dtype=np.float64)
+    nb1_z = np.zeros(1, dtype=np.float64)
+    nb2_z = np.zeros(2, dtype=np.float64)
+    for a_np2, n0_pair in ((0.3, (1.1, 1.7)), (0.37, (0.7, 2.3)), (0.73, (1.9, 0.9))):
+        g_np2 = np.array([[[[n0_pair[0], n0_pair[1]]]]], dtype=np.float64)
+        a_p1 = max(a_np2, 1.0 - a_np2)
+        w_p1_np2 = np.array([[a_p1, 1.0 - a_p1]], dtype=np.float64)
+        rho_p1_np2 = np.array([1.0 / a_p1], dtype=np.float64)
+        nin_p1_np2 = cg.sample_ports(g_np2, idx_k2_1p, w_p1_np2, volume_ratios=rho_p1_np2, xp=np)
+        nout_p1_np2 = nin_p1_np2 * 2.0**-54
+        gp1_np, *_, okp1_np = cg.unstage_ports(
+            g_np2,
+            idx_k2_1p,
+            w_p1_np2,
+            nin_p1_np2,
+            nout_p1_np2,
+            v_sr,
+            t_sr,
+            volume_ratios=rho_p1_np2,
+            xp=np,
+        )
+        gp1_jx, *_, okp1_jx = map(
+            np.asarray,
+            jit_p1_k2(
+                jnp.asarray(g_np2),
+                jnp.asarray(idx_k2_1p),
+                jnp.asarray(w_p1_np2),
+                jnp.asarray(nin_p1_np2),
+                jnp.asarray(nout_p1_np2),
+                jnp.asarray(rho_p1_np2),
+            ),
+        )
+        assert bool(okp1_np) == bool(okp1_jx) and np.array_equal(gp1_np, gp1_jx)
+
+        w_np2 = np.array([[a_np2, 1.0 - a_np2], [1.0 - a_np2, a_np2]], dtype=np.float64)
+        nin_np2 = cg.sample_ports_partitioned(g_np2, idx_np2_2p, w_np2, sig_np2_2p, xp=np)
+        nout_np2 = nin_np2 * 2.0**-54
+        go_np, *_, oko_np = cg.unstage_ports_overlapping(
+            g_np2, idx_np2_2p, w_np2, sig_np2_2p, nin_np2, nout_np2, v_sr, t_sr, xp=np
+        )
+        go_jx, *_, oko_jx = map(
+            np.asarray,
+            jit_ov_k2(
+                jnp.asarray(g_np2),
+                jnp.asarray(idx_np2_2p),
+                jnp.asarray(w_np2),
+                jnp.asarray(sig_np2_2p),
+                jnp.asarray(nin_np2),
+                jnp.asarray(nout_np2),
+            ),
+        )
+        assert bool(oko_np) == bool(oko_jx) and np.array_equal(go_np, go_jx)
+
+        g_np2_b = np.concatenate((g_np2, np.ones_like(g_np2)), axis=0)
+        nin_np2_b = cg.sample_ports_partitioned(g_np2_b, idx_np2_2p, w_np2, sig_np2_2p, xp=np)
+        nout_np2_b = nin_np2_b.copy()
+        nout_np2_b[0] = nin_np2_b[0] * 2.0**-54
+        gb_np, *_, okb_np = cg.unstage_ports_buffered(
+            g_np2_b,
+            idx_np2_2p,
+            w_np2,
+            sig_np2_2p,
+            nin_np2_b,
+            nout_np2_b,
+            v_sr,
+            t_sr,
+            bp_sr,
+            xp=np,
+        )
+        gb_jx, *_, okb_jx = map(
+            np.asarray,
+            jit_buf_k2(
+                jnp.asarray(g_np2_b),
+                jnp.asarray(idx_np2_2p),
+                jnp.asarray(w_np2),
+                jnp.asarray(sig_np2_2p),
+                jnp.asarray(nin_np2_b),
+                jnp.asarray(nout_np2_b),
+            ),
+        )
+        assert bool(okb_np) == bool(okb_jx) and np.array_equal(gb_np, gb_jx)
+
+        ds_np2 = nin_np2 - nin_np2 * 2.0**-50
+        gi_np, *_, oki_np = cg.unstage_ports_overlapping_increment(
+            g_np2, nb1_z, idx_np2_2p, w_np2, sig_np2_2p, nin_np2, ds_np2, v_sr, t_sr, xp=np
+        )
+        gi_jx, *_, oki_jx = map(
+            np.asarray,
+            jit_ovi_k2(
+                jnp.asarray(g_np2),
+                jnp.asarray(nb1_z),
+                jnp.asarray(idx_np2_2p),
+                jnp.asarray(w_np2),
+                jnp.asarray(sig_np2_2p),
+                jnp.asarray(nin_np2),
+                jnp.asarray(ds_np2),
+            ),
+        )
+        assert bool(oki_np) == bool(oki_jx) and np.array_equal(gi_np, gi_jx)
+
+        ds_np2_b = np.zeros_like(nin_np2_b)
+        ds_np2_b[0] = nin_np2_b[0] - nin_np2_b[0] * 2.0**-50
+        gbi_np, *_, okbi_np = cg.unstage_ports_buffered_increment(
+            g_np2_b,
+            nb2_z,
+            idx_np2_2p,
+            w_np2,
+            sig_np2_2p,
+            nin_np2_b,
+            ds_np2_b,
+            v_sr,
+            t_sr,
+            bp_sr,
+            xp=np,
+        )
+        gbi_jx, *_, okbi_jx = map(
+            np.asarray,
+            jit_bufi_k2(
+                jnp.asarray(g_np2_b),
+                jnp.asarray(nb2_z),
+                jnp.asarray(idx_np2_2p),
+                jnp.asarray(w_np2),
+                jnp.asarray(sig_np2_2p),
+                jnp.asarray(nin_np2_b),
+                jnp.asarray(ds_np2_b),
+            ),
+        )
+        assert bool(okbi_np) == bool(okbi_jx) and np.array_equal(gbi_np, gbi_jx)
+
+    base_neg0 = np.array([[-0.0, 1.0, -0.0]], dtype=np.float64)
+    idx_neg0 = np.array([1], dtype=np.int64)
+    val_neg0 = np.array([[-0.0]], dtype=np.float64)
+    jscatter_neg0 = jax.jit(
+        lambda b, i, v: cg._canonical_pair_scatter_add_batched(b, i, v, xp=jnp)
+    )
+    h_n0_np, l_n0_np = cg._canonical_pair_scatter_add_batched(
+        base_neg0, idx_neg0, val_neg0, xp=np
+    )
+    h_n0_jx, l_n0_jx = map(
+        np.asarray,
+        jscatter_neg0(
+            jnp.asarray(base_neg0), jnp.asarray(idx_neg0), jnp.asarray(val_neg0)
+        ),
+    )
+    assert h_n0_np.tobytes() == h_n0_jx.tobytes()
+    assert l_n0_np.tobytes() == l_n0_jx.tobytes()
+    assert not np.any(np.signbit(h_n0_np)) and not np.any(np.signbit(l_n0_np))
+
 
 def test_continuum_compensated_restage_repeated_contact_stationary_ports_and_checkpoints(tmp_path):
     """Fast Tier-1 checks for Change 2 compensated restage low-part accounting (~9 s cold on

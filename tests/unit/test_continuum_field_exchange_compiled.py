@@ -95,16 +95,24 @@ def test_continuum_field_extreme_depletion_and_nonfinite_guards(monkeypatch):
             )
             assert abs(df_g53 - float(np.asarray(df53)[0]) + float(np.asarray(q53)[0])) < 1e-14
 
-            # Nearest 1.0 -> 2^-54: refused fail-closed, original voxel 1.0 preserved, finite
-            # df_stage/mag_stage
-            g54, q54, df54, mag54, ok54 = unstage_fn(
-                g_one, idx_one, w_one, n_in, xp.asarray([[tiny_54]], dtype=xp.float64)
-            )
-            assert not bool(ok54) and float(np.asarray(g54).ravel()[0]) == 1.0
-            assert np.isfinite(float(np.asarray(q54)[0]))
-            assert np.isfinite(float(np.asarray(df54)[0])) and np.isfinite(
-                float(np.asarray(mag54)[0])
-            )
+            # Nearest 1.0 -> 2^-54 & 2^-55: accepted with exact two-word recovery, Q == 0
+            for tiny_end in (tiny_54, 2.0**-55):
+                g_sub, q_sub, df_sub, mag_sub, ok_sub = unstage_fn(
+                    g_one, idx_one, w_one, n_in, xp.asarray([[tiny_end]], dtype=xp.float64)
+                )
+                assert bool(ok_sub) and float(np.asarray(g_sub).ravel()[0]) == tiny_end
+                assert float(np.asarray(q_sub)[0]) == 0.0
+                assert np.isfinite(float(np.asarray(df_sub)[0]))
+                assert np.isfinite(float(np.asarray(mag_sub)[0]))
+                df_g_sub = float(
+                    np.sum(
+                        cg.ideal_dF_endpoints_pJ(
+                            np.asarray(g_one), np.asarray(g_sub), v_vox, t_K, xp=np
+                        )
+                    )
+                )
+                res_sub = df_g_sub - float(np.asarray(df_sub)[0]) + float(np.asarray(q_sub)[0])
+                assert abs(res_sub) < 1e-14
 
             # Multi-voxel w = [0.5, 0.5] at 1.0 -> 2^-54: accepted, finite, exact energy closure
             g_two = xp.asarray([[[[1.0, 1.0]]]], dtype=xp.float64)
@@ -257,8 +265,7 @@ def test_continuum_field_extreme_depletion_and_nonfinite_guards(monkeypatch):
             abs(float(op_near.own_ledgers(st_post53, p_near0, xp=np)["field_grid_energy"])) < 1e-14
         )
 
-        # Deplete staging node to 2^-54 (ref=2^-54, inc=0.0 -> n_now=2^-54): refused, voxel 1.0
-        # preserved
+        # Deplete staging node to 2^-54 (ref=2^-54, inc=0.0 -> n_now=2^-54): exact recovery
         inc_54 = st_h1.extracellular_amount_increment.copy()
         inc_54[s_row, p_slot] = 0.0
         st_post54, ok_post54 = op_near.half_step(
@@ -268,7 +275,9 @@ def test_continuum_field_extreme_depletion_and_nonfinite_guards(monkeypatch):
             p_near0,
             xp=np,
         )
-        assert not bool(ok_post54) and float(st_post54.field_amount_fmol[0, 0, 0, 1]) == 1.0
+        assert bool(ok_post54) and float(st_post54.field_amount_fmol[0, 0, 0, 1]) == tiny_54
+        grid_e54 = float(op_near.own_ledgers(st_post54, p_near0, xp=np)["field_grid_energy"])
+        assert abs(grid_e54) < 1e-14
 
         # apply_event restaging 1.0 -> 2^-54 back onto voxel 0 (ref=2^-54, inc=1.0 -> n_after=2^-54)
         st_restage, ok_restage = op_near.event(st_ev, ctrl_near0, p_near0, xp=np)
@@ -671,7 +680,8 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
 
         # 3b. Order-invariance IEEE-754 boundary controls (NumPy & compiled CPU JAX):
         #     (a) 3-port allocation across all 6 permutations: exact W[0] == 1 + 2^-52 on all 6/6;
-        # (b) 2-port return (2^-55, 2^-54) on shared 1.0 fmol voxel: both orders refuse & roll back.
+        #     (b) 2-port return (2^-55, 2^-54) on shared 1.0 fmol voxel: both orders accept with
+        #         exact 3*2^-55 recovery, 0-ULP order & NumPy==JAX parity, Q >= 0, closure.
         import itertools
 
         w_ctrl = np.array(
@@ -702,6 +712,8 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
                 g, i, wt, s, ni, no, v_vox, t_K, xp=jnp
             )
         )
+        exact_2p = 3.0 * 2.0**-55
+        ref_2p_cross = None
         for xp_b, ufn in (
             (
                 np,
@@ -711,8 +723,12 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
             ),
             (jnp, unstage_2p_jnp),
         ):
-            for order_ab in ((2.0**-55, 2.0**-54), (2.0**-54, 2.0**-55)):
-                g_c, q_c, _, _, sd_c, ok_c = ufn(
+            ref_2p_backend = None
+            for order_idx, order_ab in (
+                ([0, 1], (2.0**-55, 2.0**-54)),
+                ([1, 0], (2.0**-54, 2.0**-55)),
+            ):
+                g_c, q_c, df_c, _, sd_c, ok_c = ufn(
                     xp_b.asarray([[[[1.0]]]], dtype=xp_b.float64),
                     xp_b.asarray([[0], [0]], dtype=xp_b.int64),
                     xp_b.asarray([[1.0], [1.0]], dtype=xp_b.float64),
@@ -720,10 +736,37 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
                     xp_b.asarray([[0.5, 0.5]], dtype=xp_b.float64),
                     xp_b.asarray([list(order_ab)], dtype=xp_b.float64),
                 )
-                assert not bool(ok_c)
-                assert float(np.asarray(g_c).ravel()[0]) == 1.0
-                assert np.all(np.asarray(sd_c) == 0.0)
-                assert np.all(np.isfinite(np.asarray(q_c)))
+                g_np = np.asarray(g_c, dtype=np.float64)
+                q_np = np.asarray(q_c, dtype=np.float64)
+                df_np = np.asarray(df_c, dtype=np.float64)
+                sd_np = np.asarray(sd_c, dtype=np.float64)
+                assert bool(ok_c)
+                assert float(g_np.ravel()[0]) == exact_2p
+                assert np.all(np.isfinite(q_np)) and np.all(q_np >= 0.0)
+                df_g_2p = float(
+                    np.sum(
+                        cg.ideal_dF_endpoints_pJ(
+                            np.array([[[[1.0]]]], dtype=np.float64), g_np, v_vox, t_K, xp=np
+                        )
+                    )
+                )
+                scale_2p = max(1.0, abs(float(np.sum(df_np))), abs(df_g_2p))
+                assert abs(float(np.sum(df_np)) - df_g_2p - float(np.sum(q_np))) < 1e-14 * scale_2p
+                inv2 = np.argsort(order_idx)
+                named_2p = (g_np, q_np[inv2], sd_np[:, inv2, :])
+                if ref_2p_backend is None:
+                    ref_2p_backend = named_2p
+                else:
+                    assert all(
+                        a.tobytes() == b.tobytes()
+                        for a, b in zip(named_2p, ref_2p_backend, strict=True)
+                    )
+                if ref_2p_cross is None:
+                    ref_2p_cross = named_2p
+                else:
+                    assert g_np.tobytes() == ref_2p_cross[0].tobytes()
+                    assert sd_np[:, inv2, :].tobytes() == ref_2p_cross[2].tobytes()
+                    assert np.allclose(q_np[inv2], ref_2p_cross[1], rtol=1e-14, atol=0.0)
 
         # 3c. Extreme secretion (1e-300 -> 1e+10), extreme uptake (1e200 -> 1e-200), and sub-ULP
         #     uptake (1 -> 2^-54) under RuntimeWarning=error in both NumPy and compiled CPU JAX
@@ -785,7 +828,7 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
                 True,
                 q_nu_dec,
             ),
-            ([[[[1e200]]]], [[0]], [[1.0]], [1.0], [[1e200]], [[1e-200]], False, None),
+            ([[[[1e200]]]], [[0]], [[1.0]], [1.0], [[1e200]], [[1e-200]], True, 0.0),
             (
                 [[[[1e200, 1e200]]]],
                 [[0, 1], [0, 1]],
@@ -796,7 +839,7 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
                 True,
                 None,
             ),
-            ([[[[1.0]]]], [[0]], [[1.0]], [1.0], [[1.0]], [[2.0**-54]], False, None),
+            ([[[[1.0]]]], [[0]], [[1.0]], [1.0], [[1.0]], [[2.0**-54]], True, 0.0),
             (
                 [[[[1.0]]]],
                 [[0], [0]],
@@ -834,6 +877,8 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
                     assert np.array_equal(np.asarray(ge_out), np.asarray(g_e, dtype=np.float64))
                     assert np.all(np.asarray(sde_out) == 0.0)
                 else:
+                    if len(i_e) == 1 and len(i_e[0]) == 1 and float(ni_e[0][0]) > float(no_e[0][0]):
+                        assert float(np.asarray(ge_out).ravel()[0]) == float(no_e[0][0])
                     df_ge = float(
                         np.sum(
                             cg.ideal_dF_endpoints_pJ(
@@ -883,6 +928,396 @@ def test_continuum_grid_law_a_star_overlap_32_ports_permutation_and_faults():
                 df_s_u0 = float(np.sum(tag_df))
                 scale_u0 = max(1.0, abs(df_s_u0), abs(df_g_u0), abs(q_s_u0))
                 assert abs(df_s_u0 - df_g_u0 - q_s_u0) <= 1e-13 * scale_u0
+
+        # 3d. SplitReturns two-word withdrawal-first stock recovery & compensated w_rem_vox
+        #     across all 5 unstage_ports* kernels (NumPy & compiled CPU JAX, 0-ULP parity).
+        tick_sr = 2.0**-56
+        bp_sr = cg.BufferedClosureParams(
+            is_general=False,
+            is_b4=np.asarray(True),
+            lig_idx=np.array([0], dtype=np.int64),
+            bind_idx=np.array([1], dtype=np.int64),
+            unheld_idx=np.zeros((0,), dtype=np.int64),
+            k_mM=np.array([1e-4], dtype=np.float64),
+            k_on=np.array([1e8], dtype=np.float64),
+            mu_base_prime=np.zeros((1,), dtype=np.float64),
+            counts=np.zeros((1, 2, 1), dtype=np.float64),
+            present=np.ones((1, 2), dtype=bool),
+            log_beta=np.zeros((1, 2), dtype=np.float64),
+            comp_l=np.ones((1, 1), dtype=np.float64),
+            comp_b=np.ones((1, 1), dtype=np.float64),
+            margin_vertices=np.zeros((0, 1), dtype=np.float64),
+            step_matrix=np.zeros((0, 0), dtype=np.float64),
+            step_from=np.zeros((0,), dtype=np.int64),
+            step_ligand=np.zeros((0,), dtype=np.int64),
+            step_kon=np.zeros((0,), dtype=np.float64),
+            conservation=np.zeros((2, 0), dtype=np.float64),
+        )
+        jbp_sr = bp_sr._replace(
+            **{f: jnp.asarray(getattr(bp_sr, f)) for f in bp_sr._fields if f != "is_general"}
+        )
+
+        # (i) EIGHTHS (80/80) & PAIRING (24/24) exact across all 4 overlapping/buffered kernels
+        eighths_sr = (
+            (32, 24, 16, 8, 8, 8, 8, 8),
+            (25, 1, 1, 1, 1, 1, 1, 1),
+            (2, 1, 1, 1, 1, 1, 1, 1),
+            (11, 5, 5, 5, 3, 1, 1, 1),
+            (9, 5, 5, 5, 5, 5, 5, 1),
+        )
+        pairing_sr = (
+            (3,) * 8,
+            (5,) * 8,
+            (8, 4, 4, 3, 2, 1, 1, 1),
+        )
+        sr_kernels = [
+            ("total_neutral", False, False, cg.unstage_ports_overlapping),
+            ("total_buffered", True, False, cg.unstage_ports_buffered),
+            ("inc_neutral", False, True, cg.unstage_ports_overlapping_increment),
+            ("inc_buffered", True, True, cg.unstage_ports_buffered_increment),
+        ]
+        def _pad_p13_v9(p_n, sig_p, nin_p, nout_p):
+            idx13 = np.zeros((13, 1), dtype=np.int64)
+            idx13[:p_n, 0] = 1
+            w13 = np.zeros((13, 1), dtype=np.float64)
+            w13[:p_n, 0] = 1.0
+            sig13 = np.ones(13, dtype=np.float64)
+            sig13[:p_n] = sig_p
+            nin13 = np.ones((1, 13), dtype=np.float64)
+            nin13[:, :p_n] = nin_p
+            nout13 = np.ones((1, 13), dtype=np.float64)
+            nout13[:, :p_n] = nout_p
+            return (
+                jnp.ones((1, 1, 1, 9), dtype=jnp.float64),
+                jnp.asarray(idx13),
+                jnp.asarray(w13),
+                jnp.asarray(sig13),
+                jnp.asarray(nin13),
+                jnp.asarray(nout13),
+            )
+
+        sr_eval_specs = [(t, True) for t in eighths_sr] + [(t, False) for t in pairing_sr]
+        eighths_exact = 0
+        pairing_exact = 0
+        jit_buf_p8 = None
+        for kname, is_buf, is_inc, kfn in sr_kernels:
+            def _sr_call(*args, xp_k, kfn=kfn, is_buf=is_buf):
+                extra = (bp_sr if xp_k is np else jbp_sr,) if is_buf else ()
+                return kfn(*args, v_vox, t_K, *extra, xp=xp_k)
+
+            jit_sr = None if kname == "total_neutral" else jax.jit(
+                lambda *args, fn=_sr_call: fn(*args, xp_k=jnp)
+            )
+            if kname == "total_buffered":
+                jit_buf_p8 = jit_sr
+            for idx_case, (ticks, do_rev) in enumerate(sr_eval_specs):
+                p_n = len(ticks)
+                want_sr = float(sum(ticks) * tick_sr)
+                orders_sr = [list(range(p_n))]
+                if do_rev:
+                    orders_sr.append(list(reversed(range(p_n))))
+                ref_stored_sr = None
+                for order_sr in orders_sr:
+                    ends_sr = np.array(ticks, dtype=np.float64)[order_sr] * tick_sr
+                    final_sr = ends_sr[None, :]
+                    if is_buf:
+                        final_sr = np.vstack((final_sr, np.full(p_n, 1.0 / p_n, dtype=np.float64)))
+                    starts_sr = np.full_like(final_sr, 1.0 / p_n)
+                    stock_sr = np.ones((len(starts_sr), 1, 1, p_n + 1), dtype=np.float64)
+                    base_sr = (np.zeros(len(starts_sr), dtype=np.float64),) if is_inc else ()
+                    idx_sr = np.ones((p_n, 1), dtype=np.int64)
+                    w_sr = np.ones((p_n, 1), dtype=np.float64)
+                    sig_sr = np.full(p_n, 1.0 / p_n, dtype=np.float64)
+                    chg_sr = starts_sr - final_sr
+                    call_args = (
+                        stock_sr,
+                        *base_sr,
+                        idx_sr,
+                        w_sr,
+                        sig_sr,
+                        starts_sr,
+                        chg_sr if is_inc else final_sr,
+                    )
+                    if kname == "total_neutral":
+                        jx_out = unstage_2p_jnp(*_pad_p13_v9(p_n, sig_sr, starts_sr, final_sr))
+                        jx_out = (
+                            jx_out[0],
+                            jx_out[1][:p_n],
+                            jx_out[2][:p_n],
+                            jx_out[3],
+                            jx_out[4][:, :p_n, :],
+                            jx_out[5],
+                        )
+                    else:
+                        jx_out = jit_sr(*call_args)
+                    for out_tup in (_sr_call(*call_args, xp_k=np), jx_out):
+                        g_sr, q_sr, _, _, sd_sr, ok_sr = map(np.asarray, out_tup)
+                        assert bool(ok_sr)
+                        stored_sr = float(g_sr.ravel()[1])
+                        assert stored_sr == want_sr
+                        assert np.array_equal(sd_sr[:, :, 0], chg_sr)
+                        assert np.all(np.isfinite(q_sr)) and np.all(q_sr >= 0.0)
+                        if ref_stored_sr is None:
+                            ref_stored_sr = stored_sr
+                        else:
+                            assert stored_sr == ref_stored_sr
+                        if idx_case < len(eighths_sr):
+                            eighths_exact += 1
+                        else:
+                            pairing_exact += 1
+
+            # (ii) four_ties (1,1,1,1)*2^-56: total kernels recover 2^-54; increment fails closed.
+            #      Reuse compiled (P=13/P=8, K=1, V=9) jits via zero-weight/zero-transfer pad slots
+            #      on voxel 0, plus direct unpadded (P=4, K=1, V=5) NumPy check.
+            ends_4t = np.full((1, 4), tick_sr, dtype=np.float64)
+            if is_buf:
+                ends_4t = np.vstack((ends_4t, np.full(4, 0.25, dtype=np.float64)))
+            starts_4t = np.full_like(ends_4t, 0.25)
+            stock_4t = np.ones((len(starts_4t), 1, 1, 5), dtype=np.float64)
+            base_4t = (np.zeros(len(starts_4t), dtype=np.float64),) if is_inc else ()
+            chg_4t = starts_4t - ends_4t
+            args_4t = (
+                stock_4t,
+                *base_4t,
+                np.ones((4, 1), dtype=np.int64),
+                np.ones((4, 1), dtype=np.float64),
+                np.full(4, 0.25, dtype=np.float64),
+                starts_4t,
+                chg_4t if is_inc else ends_4t,
+            )
+            pad_s = np.full_like(starts_4t, 0.25)
+            starts_4t_p8 = np.concatenate((starts_4t, pad_s), axis=1)
+            ends_4t_p8 = np.concatenate((ends_4t, pad_s), axis=1)
+            chg_4t_p8 = starts_4t_p8 - ends_4t_p8
+            stock_4t_p8 = np.ones((len(starts_4t), 1, 1, 9), dtype=np.float64)
+            idx_4t_p8 = np.array([[1], [1], [1], [1], [0], [0], [0], [0]], dtype=np.int64)
+            w_4t_p8 = np.array([[1.0], [1.0], [1.0], [1.0], [0.0], [0.0], [0.0], [0.0]])
+            args_4t_p8 = (
+                stock_4t_p8,
+                *base_4t,
+                idx_4t_p8,
+                w_4t_p8,
+                np.full(8, 0.25, dtype=np.float64),
+                starts_4t_p8,
+                chg_4t_p8 if is_inc else ends_4t_p8,
+            )
+            if kname == "total_neutral":
+                jx_4t = unstage_2p_jnp(
+                    *_pad_p13_v9(4, np.full(4, 0.25, dtype=np.float64), starts_4t, ends_4t)
+                )
+                jx_4t = (
+                    jx_4t[0],
+                    jx_4t[1][:4],
+                    jx_4t[2][:4],
+                    jx_4t[3],
+                    jx_4t[4][:, :4, :],
+                    jx_4t[5],
+                )
+                jx_4t_chg = chg_4t
+            else:
+                jx_4t = jit_sr(*args_4t_p8)
+                jx_4t_chg = chg_4t_p8
+            for out_4t, exp_stock, exp_chg in (
+                (_sr_call(*args_4t, xp_k=np), stock_4t, chg_4t),
+                (_sr_call(*args_4t_p8, xp_k=np), stock_4t_p8, chg_4t_p8),
+                (jx_4t, stock_4t_p8, jx_4t_chg),
+            ):
+                g_4t, q_4t, _, _, sd_4t, ok_4t = map(np.asarray, out_4t)
+                if is_inc:
+                    assert not bool(ok_4t)
+                    assert np.array_equal(g_4t, exp_stock) and np.all(sd_4t == 0.0)
+                else:
+                    assert bool(ok_4t) and float(g_4t.ravel()[1]) == 4.0 * tick_sr
+                    assert np.array_equal(sd_4t[:, :, 0], exp_chg)
+                    assert np.all(np.isfinite(q_4t)) and np.all(q_4t >= 0.0)
+
+        assert eighths_exact == 80 and pairing_exact == 24
+
+        # (iii) P = 5, 10 (r = 1 - P*fl(1/P) = -2^-54): exact accepted & fail-closed depleted, and
+        # (iv)  P = 3, 7, 13 (r > 0): compensated w_rem_vox closes First Law < 1e-14.
+        #       Reuse the single (P=13, K=1, V=9) unstage_2p_jnp compile above.
+        for p_neg in (5, 10):
+            idx_pn = np.zeros((p_neg, 1), dtype=np.int64)
+            w_pn = np.ones((p_neg, 1), dtype=np.float64)
+            sig_pn, _ = cg.compute_overlap_partitions(idx_pn, w_pn, 1, xp=np)
+            g_pn0 = np.ones((1, 1, 1, 1), dtype=np.float64)
+            nin_pn = cg.sample_ports_partitioned(g_pn0, idx_pn, w_pn, sig_pn, xp=np)
+            # Accepted: each port returns 2^-54 -> exact 1 - P*fl(1/P) + P*2^-54 = (P - 1)*2^-54
+            nout_acc = np.full((1, p_neg), 2.0**-54, dtype=np.float64)
+            want_acc = float((p_neg - 1) * 2.0**-54)
+            # Fail-closed depleted: each port returns 2^-58 -> -2^-54 + P*2^-58 < 0
+            nout_dep = np.full((1, p_neg), 2.0**-58, dtype=np.float64)
+            for out_a, out_d, v_i in (
+                (
+                    cg.unstage_ports_overlapping(
+                        g_pn0, idx_pn, w_pn, sig_pn, nin_pn, nout_acc, v_vox, t_K, xp=np
+                    ),
+                    cg.unstage_ports_overlapping(
+                        g_pn0, idx_pn, w_pn, sig_pn, nin_pn, nout_dep, v_vox, t_K, xp=np
+                    ),
+                    0,
+                ),
+                (
+                    unstage_2p_jnp(*_pad_p13_v9(p_neg, sig_pn, nin_pn, nout_acc)),
+                    unstage_2p_jnp(*_pad_p13_v9(p_neg, sig_pn, nin_pn, nout_dep)),
+                    1,
+                ),
+            ):
+                ga, qa, _, _, _, oka = map(np.asarray, out_a)
+                gd, _, _, _, sdd, okd = map(np.asarray, out_d)
+                assert bool(oka) and float(ga.ravel()[v_i]) == want_acc
+                assert np.all(np.isfinite(qa)) and np.all(qa >= 0.0)
+                assert not bool(okd) and float(gd.ravel()[v_i]) == 1.0 and np.all(sdd == 0.0)
+
+        for p_pos in (3, 7, 13):
+            idx_pp = np.zeros((p_pos, 1), dtype=np.int64)
+            w_pp = np.ones((p_pos, 1), dtype=np.float64)
+            sig_pp, _ = cg.compute_overlap_partitions(idx_pp, w_pp, 1, xp=np)
+            g_pp0 = np.ones((1, 1, 1, 1), dtype=np.float64)
+            nin_pp = cg.sample_ports_partitioned(g_pp0, idx_pp, w_pp, sig_pp, xp=np)
+            nout_pp = np.full((1, p_pos), 2.0**-40, dtype=np.float64)
+            for out_pp, v_i in (
+                (
+                    cg.unstage_ports_overlapping(
+                        g_pp0, idx_pp, w_pp, sig_pp, nin_pp, nout_pp, v_vox, t_K, xp=np
+                    ),
+                    0,
+                ),
+                (unstage_2p_jnp(*_pad_p13_v9(p_pos, sig_pp, nin_pp, nout_pp)), 1),
+            ):
+                gpp, qpp, dfpp, _, _, okpp = map(np.asarray, out_pp)
+                assert bool(okpp) and np.all(qpp[:p_pos] > 0.0)
+                df_g_pp = float(
+                    cg.ideal_dF_endpoints_pJ(
+                        np.array(1.0), np.array(float(gpp.ravel()[v_i])), v_vox, t_K, xp=np
+                    )
+                )
+                q_s_pp = float(np.sum(qpp[:p_pos]))
+                df_s_pp = float(np.sum(dfpp[:p_pos]))
+                scale_pp = max(1.0, abs(df_s_pp), abs(df_g_pp))
+                assert abs(df_s_pp - df_g_pp - q_s_pp) < 1e-14 * scale_pp
+
+        # (v) K = 2 100%-covered deep depletion (rho=2, w=[0.5, 0.5]): exact 3*2^-56 on both voxels
+        g_k2 = np.ones((1, 1, 1, 2), dtype=np.float64)
+        idx_k2 = np.array([[0, 1]], dtype=np.int64)
+        w_k2 = np.array([[0.5, 0.5]], dtype=np.float64)
+        rho_k2 = np.array([2.0], dtype=np.float64)
+        sig_k2, _ = cg.compute_overlap_partitions(idx_k2, w_k2, 2, volume_ratios=rho_k2, xp=np)
+        nin_k2 = np.array([[2.0]], dtype=np.float64)
+        nout_k2 = np.array([[6.0 * tick_sr]], dtype=np.float64)
+        want_k2 = np.array([3.0 * tick_sr, 3.0 * tick_sr], dtype=np.float64)
+        jit_p1_k2 = jax.jit(
+            lambda g, i, wt, ni, no, r: cg.unstage_ports(
+                g, i, wt, ni, no, v_vox, t_K, volume_ratios=r, xp=jnp
+            )
+        )
+        jit_ov_k2 = jax.jit(
+            lambda g, i, wt, s, ni, no, r: cg.unstage_ports_overlapping(
+                g, i, wt, s, ni, no, v_vox, t_K, volume_ratios=r, xp=jnp
+            )
+        )
+        for g_out_k2, q_k2, df_k2, ok_k2 in (
+            (lambda res: (res[0], res[1], res[2], res[4]))(
+                cg.unstage_ports(
+                    g_k2, idx_k2, w_k2, nin_k2, nout_k2, v_vox, t_K, volume_ratios=rho_k2, xp=np
+                )
+            ),
+            (lambda res: (res[0], res[1], res[2], res[4]))(
+                jit_p1_k2(
+                    jnp.asarray(g_k2), jnp.asarray(idx_k2), jnp.asarray(w_k2),
+                    jnp.asarray(nin_k2), jnp.asarray(nout_k2), jnp.asarray(rho_k2),
+                )
+            ),
+            (lambda res: (res[0], res[1], res[2], res[5]))(
+                cg.unstage_ports_overlapping(
+                    g_k2,
+                    idx_k2,
+                    w_k2,
+                    sig_k2,
+                    nin_k2,
+                    nout_k2,
+                    v_vox,
+                    t_K,
+                    volume_ratios=rho_k2,
+                    xp=np,
+                )
+            ),
+            (lambda res: (res[0], res[1], res[2], res[5]))(
+                jit_ov_k2(
+                    jnp.asarray(g_k2), jnp.asarray(idx_k2), jnp.asarray(w_k2), jnp.asarray(sig_k2),
+                    jnp.asarray(nin_k2), jnp.asarray(nout_k2), jnp.asarray(rho_k2),
+                )
+            ),
+        ):
+            g_k2_np = np.asarray(g_out_k2, dtype=np.float64)
+            q_k2_np = np.asarray(q_k2, dtype=np.float64)
+            df_k2_np = np.asarray(df_k2, dtype=np.float64)
+            assert bool(np.asarray(ok_k2))
+            assert np.array_equal(g_k2_np.ravel(), want_k2)
+            assert float(q_k2_np[0]) == 0.0
+            df_g_k2 = float(np.sum(cg.ideal_dF_endpoints_pJ(g_k2, g_k2_np, v_vox, t_K, xp=np)))
+            assert abs(float(df_k2_np[0]) - df_g_k2) < 1e-14 * max(1.0, abs(float(df_k2_np[0])))
+
+        # (vi) unstage_ports_buffered [-55, -54]: exact 3*2^-55 H recovery in both orders.
+        #      Reuse compiled (P=8, K=1, V=9) total_buffered jit via 6 zero-weight pad slots.
+        g_b2 = np.ones((2, 1, 1, 1), dtype=np.float64)
+        idx_b2 = np.zeros((2, 1), dtype=np.int64)
+        w_b2 = np.ones((2, 1), dtype=np.float64)
+        sig_b2 = np.array([0.5, 0.5], dtype=np.float64)
+        nin_b2 = np.full((2, 2), 0.5, dtype=np.float64)
+        g_b2_p8 = np.ones((2, 1, 1, 9), dtype=np.float64)
+        idx_b2_p8 = np.array([[1], [1], [0], [0], [0], [0], [0], [0]], dtype=np.int64)
+        w_b2_p8 = np.array([[1.0], [1.0], [0.0], [0.0], [0.0], [0.0], [0.0], [0.0]])
+        sig_b2_p8 = np.full(8, 0.5, dtype=np.float64)
+        nin_b2_p8 = np.full((2, 8), 0.5, dtype=np.float64)
+        assert jit_buf_p8 is not None
+
+        def _call_b2_jx(no):
+            no_p8 = np.full((2, 8), 0.5, dtype=np.float64)
+            no_p8[:, :2] = no
+            gb, qb, dfb, magb, sdb, okb = jit_buf_p8(
+                jnp.asarray(g_b2_p8),
+                jnp.asarray(idx_b2_p8),
+                jnp.asarray(w_b2_p8),
+                jnp.asarray(sig_b2_p8),
+                jnp.asarray(nin_b2_p8),
+                jnp.asarray(no_p8),
+            )
+            return gb[:, :, :, 1:2], qb[:2], dfb[:2], magb, sdb[:, :2, :], okb
+
+        ref_b2_cross = None
+        for call_b2 in (
+            lambda no: cg.unstage_ports_buffered(
+                g_b2, idx_b2, w_b2, sig_b2, nin_b2, no, v_vox, t_K, bp_sr, xp=np
+            ),
+            _call_b2_jx,
+        ):
+            ref_b2_backend = None
+            for order_b2, ends_h in (
+                ([0, 1], (2.0**-55, 2.0**-54)),
+                ([1, 0], (2.0**-54, 2.0**-55)),
+            ):
+                nout_b2 = np.array([list(ends_h), [0.5, 0.5]], dtype=np.float64)
+                gb2, qb2, _, _, sdb2, okb2 = map(np.asarray, call_b2(nout_b2))
+                assert bool(okb2)
+                assert float(gb2[0, 0, 0, 0]) == 3.0 * 2.0**-55
+                assert float(gb2[1, 0, 0, 0]) == 1.0
+                assert np.all(np.isfinite(qb2)) and np.all(qb2 >= 0.0)
+                inv_b2 = np.argsort(order_b2)
+                named_b2 = (gb2, qb2[inv_b2], sdb2[:, inv_b2, :])
+                if ref_b2_backend is None:
+                    ref_b2_backend = named_b2
+                else:
+                    assert all(
+                        a.tobytes() == b.tobytes()
+                        for a, b in zip(named_b2, ref_b2_backend, strict=True)
+                    )
+                if ref_b2_cross is None:
+                    ref_b2_cross = named_b2
+                else:
+                    assert gb2.tobytes() == ref_b2_cross[0].tobytes()
+                    assert sdb2[:, inv_b2, :].tobytes() == ref_b2_cross[2].tobytes()
+                    assert np.allclose(qb2[inv_b2], ref_b2_cross[1], rtol=1e-13, atol=0.0)
 
         # 4. Disjoint reduction (sigma == 1.0) matches Phase 1 unstage_ports
         idx_disj = np.array([[0, 1], [2, 3]], dtype=np.int64)
@@ -1395,18 +1830,40 @@ def test_continuum_field_exchange_phase2a_host_sigma_switching_multi_gauge_and_r
         return op_c, st_h1._replace(extracellular_amount_increment=inc), ctrl_v1, p_c0
 
     jit_half = jax.jit(lambda s, c, pp: cfe.OVERLAP_OPERATOR.half_step(s, 0.005, c, pp, xp=jnp))
-    for order_ab in ((2.0**-55, 2.0**-54), (2.0**-54, 2.0**-55)):
+    exact_pub_2p = 3.0 * 2.0**-55
+    ref_pub_2p = None
+    for order_idx, order_ab in (([0, 1], (2.0**-55, 2.0**-54)), ([1, 0], (2.0**-54, 2.0**-55))):
         op_c, st_in, ctrl_v1, p_c0 = _public_2p_control_spec(order_ab)
         assert op_c is cfe.OVERLAP_OPERATOR
         out_np, ok_np = op_c.half_step(st_in, 0.005, ctrl_v1, p_c0, xp=np)
-        assert not bool(ok_np)
-        assert float(out_np.field_amount_fmol[0, 0, 0, 1]) == 1.0
+        assert bool(ok_np)
+        assert float(out_np.field_amount_fmol[0, 0, 0, 1]) == exact_pub_2p
+        assert abs(float(op_c.own_ledgers(out_np, p_c0, xp=np)["field_grid_energy"])) < 1e-14
         st_j = type(st_in)(*(jnp.asarray(v) for v in st_in))
         ctrl_j = type(ctrl_v1)(*(jnp.asarray(v) for v in ctrl_v1))
         p_j = type(p_c0)(*(jnp.asarray(v) if isinstance(v, np.ndarray) else v for v in p_c0))
         out_j, ok_j = jit_half(st_j, ctrl_j, p_j)
-        assert not bool(ok_j)
-        assert float(np.asarray(out_j.field_amount_fmol)[0, 0, 0, 1]) == 1.0
+        assert bool(ok_j)
+        g_j_pub = np.asarray(out_j.field_amount_fmol, dtype=np.float64)
+        assert float(g_j_pub[0, 0, 0, 1]) == exact_pub_2p
+        inv_pub = np.argsort(order_idx)
+        for cur_g, cur_sd in (
+            (
+                np.asarray(out_np.field_amount_fmol, dtype=np.float64),
+                np.asarray(out_np.field_last_interval_slot_debit_fmol, dtype=np.float64),
+            ),
+            (
+                g_j_pub,
+                np.asarray(out_j.field_last_interval_slot_debit_fmol, dtype=np.float64),
+            ),
+        ):
+            named_pub = (cur_g, cur_sd[:, inv_pub, :])
+            if ref_pub_2p is None:
+                ref_pub_2p = named_pub
+            else:
+                assert all(
+                    a.tobytes() == b.tobytes() for a, b in zip(named_pub, ref_pub_2p, strict=True)
+                )
 
     # 4. Multi-gauge cells.operator.cell_owned_compartments@1 refusal & representatives parity
     from cells.operators import compartments
