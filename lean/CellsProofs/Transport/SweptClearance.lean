@@ -173,6 +173,32 @@ theorem keep_pair {a b ca cb : E} {ra rb cutoff estimate ε : ℝ}
   exact error.trans (add_le_add_right
     ((dist_triangle4_right ca cb a b).trans (add_le_add (add_le_add ha hb) near)) _)
 
+/-- A block containing the stored sphere must also pass each directed
+axis test. Apply once per axis and exchange the two blocks for the
+opposite direction. Include any overestimate of the box gap. -/
+theorem keep_axis {a b ca cb d : E} {ra rb cutoff lo hi gap ε : ℝ}
+    (ha : dist a ca ≤ ra) (hb : dist b cb ≤ rb) (near : dist a b ≤ cutoff)
+    (axis : ‖d‖ ≤ 1)
+    (left : lo ≤ ⟪d, ca⟫ - ra) (right : ⟪d, cb⟫ + rb ≤ hi)
+    (error : gap ≤ lo - hi + ε) :
+    gap ≤ cutoff + ε := by
+  have h : ⟪d, ca - cb⟫ ≤ dist ca cb := by
+    rw [dist_eq_norm]
+    exact (real_inner_le_norm _ _).trans (mul_le_of_le_one_left (norm_nonneg _) axis)
+  have centers := keep_pair ha hb near (estimate := dist ca cb) (ε := 0) (by simp)
+  rw [inner_sub_right] at h
+  linarith only [h, centers, left, right, error]
+
+omit [InnerProductSpace ℝ E] in
+/-- Each difference may already have lost information before its norm
+is computed. Use this for either pair of relative positions or pair
+of endpoint travels over a unit interval. -/
+theorem motion_allowance {a b a' b' : E} {δ₁ δ₂ bound η : ℝ}
+    (first : dist a a' ≤ δ₁) (second : dist b b' ≤ δ₂)
+    (rounded : dist a' b' ≤ bound + η) :
+    dist a b ≤ bound + (δ₁ + δ₂ + η) := by
+  linarith only [dist_triangle4_right a b a' b', first, second, rounded]
+
 private theorem sub_point (a b : E × E) (s : ℝ) :
     point a s - point b s = point (a.1 - b.1, a.2 - b.2) s := by
   simp only [point, smul_sub]
