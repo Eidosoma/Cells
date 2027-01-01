@@ -6,7 +6,7 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
-[D603 outlets](#tube-outlets) · [D603 withdrawal](#tube-drain) · [D602 binding](#d602-binding) · [FR-67 mixed edge](#tube-split) · [D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
+[D606 field returns](#d606-field) · [D606 binding](#d606-binding) · [D603 outlets](#tube-outlets) · [D603 withdrawal](#tube-drain) · [D602 binding](#d602-binding) · [FR-67 mixed edge](#tube-split) · [D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
 - [Finite fields and moving contacts](#finite-fields-and-moving-contacts)
@@ -37,6 +37,26 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+<a id="d606-field"></a>
+
+### D605 field returns on published D606
+
+Use the [CPU environment](#environment) with [D606](https://github.com/Eidosoma/Cells/tree/1e8646121953a2eb1f7d1b7c62b48598cec0b284) and the [revised field readers and fixtures](https://github.com/Eidosoma/Cells/tree/79d01c741655f5ebee4fbbc726e90187d5a5c3d5/lean/checks). Keep each reader with its data. Run the [eight field commands](#replaying-the-d596-checks) with these revisions, followed by the three default checks below. All eleven current comparisons exit 0.
+
+```bash
+"$cells_python" -B checks/continuum_field_exchange.py
+"$cells_python" -B checks/overlapping_field_exchange.py
+"$cells_python" -B checks/buffered_field_mixing.py
+```
+
+[Results](../PROGRESS.md#d606-field) · In the default and moving tests, `matched` counts correct endpoints and required rollbacks. For the two eight-port checks use `exact_matches`. In these reports `rounded_matches` counts agreement with the previous sorted one-word sum. The explicit `--fp64-boundary` option tests the previous single-port arithmetic and exits 1 on D606. In the buffered controls the expected stock follows directly from the supplied positive amounts. For an earlier verdict use the linked reader at its original revision.
+
+<a id="d606-binding"></a>
+
+### D605 binding on published D606
+
+Use the [D606 binding readers](https://github.com/Eidosoma/Cells/tree/1e8646121953a2eb1f7d1b7c62b48598cec0b284/lean/checks) and that same engine. Follow the [D602 sequence](#d602-binding) with two new output directories. The free and equal-drive commands now exit 0. Run the residual and scalar correction commands on the new reports. Repeat the [D600 controls](#binding-free-pool) including the stored matrix and direction tests. Of the 24 distinct commands, only `binding_response.py --curvature` exits 1. Its JSON is input to the resolution check. [Results](../PROGRESS.md#d606-binding)
 
 <a id="d602-binding"></a>
 
@@ -1096,14 +1116,14 @@ Run the connected-assembly traversal or replay CaV1.2 peak currents through each
 
 ## Finite fields and moving contacts
 
-Replay the seven finite-field exchange cases and nine nearest-voxel depletion controls. The default exact-endpoint check exits 1. The float64 admission and rollback check exits 0 on the landed engine. [Endpoint details](../PROGRESS.md#d502-total-depletion)
+Replay seven finite-field exchanges and nine nearest-voxel depletion controls. On [D606](#d606-field), the default checks positive endpoints and energy and exits 0. The optional historical comparison exits 1. On D502 the two verdicts were reversed. [Endpoint details](../PROGRESS.md#d502-total-depletion)
 
 ```bash
 "$cells_python" -B checks/continuum_field_exchange.py
 "$cells_python" -B checks/continuum_field_exchange.py --fp64-boundary
 ```
 
-The shared-voxel driver runs six exact reference cases. On the published Phase 2a engine, `--port-order` checks the public admission decision, grid, named debits and three-port allocation and exits 0. The default also scores exact endpoint recovery and exits 1. Both orders refuse the deep-depletion control. The mixed-exchange result differs by one ULP across backends. [Total-storage results](../PROGRESS.md#d502-total-depletion) Both engine modes exit 2 on revisions predating multi-port exchange.
+The shared-voxel driver runs six exact reference cases. All three commands below pass on [D606](#d606-field). On the original Phase 2a engine, `--port-order` checked the public admission decision, grid, named debits and three-port allocation and exited 0. The default also scored exact endpoint recovery and exited 1. Both orders refused the deep-depletion control. The mixed-exchange result differed by one ULP across backends. [Total-storage results](../PROGRESS.md#d502-total-depletion) Both engine modes exit 2 on revisions predating multi-port exchange.
 
 ```bash
 "$cells_python" -B checks/overlapping_field_exchange.py --reference-only

@@ -2,6 +2,39 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="d606-field"></a>
+
+## D605 returns the positive stock left in a voxel
+
+[Published D606 engine](https://github.com/Eidosoma/Cells/tree/1e8646121953a2eb1f7d1b7c62b48598cec0b284) · [CPU commands](docs/CPU_REPLAYS.md#d606-field) · [Earlier arithmetic](#d596-field)
+
+The CPU files for field exchange and binding are unchanged since [D605](https://github.com/Eidosoma/Cells/tree/aa2eff056da0ce0d0e23ccf9e3e067d8cc94b832). The [field reader](checks/field_depletion.py) sums the final port amounts as exact fractions and rounds once to binary64. With eight ports each returning three ticks of 2⁻⁵⁶ fmol, the voxel now holds **24 ticks**. Subtracting the old sorted debit sum would leave 16.
+
+| CPU test | D606 result |
+| --- | --- |
+| [Two or four ports](claims/overlapping-field-exchange.md), both orders, total and increment storage | 64 exact returns and 16 correct refusals. In each refusal an individual endpoint had vanished when forming a debit. The stock was restored and no debit posted. |
+| Eight ports | **80/80** exact returns and **24/24** grouping cases. The old one-word sum agrees in 32 and eight respectively. |
+| [Moving contacts](claims/continuum-field-exchange.md) with one, two or four ports | **9/9** sums of observed endpoints recovered on NumPy, compiled CPU JAX and the window runner. The one-word sum disagrees in all nine. |
+| Single nearest voxel | **9/9** positive endpoints, zero mixing heat and correct stage energy. Seven finite exchange controls passed. |
+| Shared voxel | **6/6** order comparisons passed, including 3 × 2⁻⁵⁵ fmol. The three-port allocation was invariant under reordering. |
+| [Buffered returns](claims/buffered-field-mixing-heat.md) | **8/8** endpoints, including the four smallest formerly refused. All 22 heat observations across eight cases passed. Maximum absolute energy residual was below 2 × 10⁻¹⁵ pJ. |
+
+Eight original field commands exited 1. Seven required the previous debit arithmetic as part of their verdict and one expected a refusal for a recoverable buffered endpoint. The [revised readers](https://github.com/Eidosoma/Cells/tree/79d01c741655f5ebee4fbbc726e90187d5a5c3d5/lean/checks) retain the old arithmetic as a diagnostic. All comparable raw observations agreed across both runs. Perturbing each admitted amount by one binary64 step failed the endpoint test in all 186 backend observations. All 16 refusal controls detected a missing rollback.
+
+<a id="d606-binding"></a>
+
+## Free concentrations and lag decisions on D606
+
+[CPU commands](docs/CPU_REPLAYS.md#d606-binding) · [Earlier D602 results](#d602-binding)
+
+Both backends now return **2.12417712764579 × 10⁻¹⁸ mM** free ligand for each 0.5 mM input at log weight 80 with 1 mM binder. The [equal-drive replay](claims/binding-equal-drive.md) at 2⁻¹²⁴ fmol/s per ligand accepts 0.000565709 pX. Doubling the rate gives 0.001131419 pX and a refusal. The budget is 0.001 pX. All six previously wrong decisions are corrected.
+
+- [Free concentrations](claims/binding-free-pool.md) passed **18/18** synthetic cases. The residual certificate covered **116/116** readings across 28 synthetic and mixture cases. A separate high-precision bisection put the largest relative error below 5.33 × 10⁻¹⁵ against a 10⁻¹³ limit.
+- Equal and [opposite drives](claims/binding-lag-conservation.md) each passed **28/28** voxel layouts and **12/12** direct controls. The scalar correction control also passed 28 concentration and 28 decision cases.
+- [Feasibility](claims/binding-equilibrium-feasibility.md) reproduced 216 permutation checks, 80 margin readings, 30 unequal-count signs, eight certified joint roots and 14 correct refusals. All four inverse entry cases and ten inverse sums passed.
+
+The [stored response matrix](claims/binding-ligand-response.md) still loses six positive responses. Every entry met its tolerance, but only **15/21** projections were positive. Computing the projection from the individual forms gave **21/21**. The strict matrix command still exits 1.
+
 <a id="fr67-outlets"></a>
 
 ## FR-67 · Two receivers and a nearly empty donor

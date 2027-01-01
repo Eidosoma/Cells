@@ -38,7 +38,7 @@ The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates
 
 #### How a small free pool can change a decision
 
-In the [D602 binding replay](PROGRESS.md#d602-binding), all 18 reconstructed ligand totals met the tolerance. Only ten cases met it for the free concentrations. When both ligands rose together, the engine made **six wrong decisions in 28 checks**. [Opposite drives](claims/binding-lag-conservation.md) passed all 28. A [single residual](docs/EXAMPLES.md#binding-residual) bounds the free concentrations, and a separate [correction control](PROGRESS.md#d602-binding-controls) recovered all six decisions at the lag kernel. The end-to-end [equal-drive check](claims/binding-equal-drive.md) remains open.
+On [D602](PROGRESS.md#d602-binding), all 18 reconstructed ligand totals met the tolerance, but eight cases missed it for free concentrations. This led to six wrong decisions when both ligands rose together. The [D605 repair replayed on D606](PROGRESS.md#d606-binding) passed all 18 cases and all 28 [equal-drive decisions](claims/binding-equal-drive.md). A [single residual](docs/EXAMPLES.md#binding-residual) confirmed 116/116 free readings. The separate [stored response matrix](claims/binding-ligand-response.md) still loses six small positive projections.
 
 #### Pressure, volume and transport in one step
 
@@ -54,7 +54,7 @@ The [two-receiver check](PROGRESS.md#fr67-outlets) holds both receivers’ liqui
 <summary>Other comparisons against independent references</summary>
 
 - [Mixed reaction derivatives](PROGRESS.md#d597-mixed) reveal a cancellation error. The two log inputs contribute separately to the rate J. Squaring J couples them. At a log difference of 350, D596 lost one of the two mixed derivatives of J². D597 recovered both across all 13 inputs and four differentiation modes.
-- [Eight exact debits](docs/EXAMPLES.md#one-word-return) can leave 24 ticks when 32 should remain. On [D596](PROGRESS.md#d596-field), all 80 eight-port cases in the debit check followed the specified rounding order. Only 32 recovered the exact amount. A [separate control](docs/EXAMPLES.md#split-returns) retained each subtraction error and posted withdrawals first, recovering 22/22 stocks per CPU mode.
+- [Eight exact debits](docs/EXAMPLES.md#one-word-return) can leave 24 ticks when 32 should remain. On [D596](PROGRESS.md#d596-field), all 80 eight-port cases in the debit check followed the specified rounding order. Only 32 recovered the exact amount. With [withdrawals first and two-word arithmetic](docs/EXAMPLES.md#split-returns), the [D606 replay](PROGRESS.md#d606-field) recovered 80/80 amounts and all nine moving histories.
 - [Moving contacts](PROGRESS.md#d580-contact) agreed across a periodic boundary on three revisions. Against the independent integral, correct decisions rose from 72/96 to 90/96 to 96/96. [D583](PROGRESS.md#d583-gap) exposed a different problem. At a 0.025 µm gap the CPU admitted a negative reference offer. [D585](PROGRESS.md#d585-gap) refused it and accepted the positive neighbor at both quadrature orders.
 - [At equilibrium](PROGRESS.md#d580-flux), a reaction can have zero net flux and a nonzero slope. D580 recovered that slope in both standalone functions while preserving the [coupled operator’s two relaxation rates](PROGRESS.md#d577-relaxation). [D583](PROGRESS.md#d583-curvature) missed the curvature of the squared flux at equilibrium. For the [mean chemical potential](docs/EXAMPLES.md#joint-curvature), varying two amounts together exposed a sign reversal. In one direction at zero change, [D588](PROGRESS.md#d588-curvature) gave +0.5 where the normalized curvature must be −1. [D589](PROGRESS.md#d589-derivatives) recovered both curvatures.
 - [Two reaction derivatives](docs/EXAMPLES.md#common-shift-resolution) can each round to the nearest binary64 value and still cancel to zero. [On D588](PROGRESS.md#d588-resolution) this happened for a nonzero rate. [D589](PROGRESS.md#d589-derivatives) resolves all six small shifts in forward mode. Even exact addition of the separately stored partials loses more than 1% in each case.
@@ -180,7 +180,8 @@ python3 -B checks/tube_bench.py reference
 <details>
 <summary>Replay shortcuts by revision</summary>
 
-- [D603 withdrawal from a 3 pL chamber](docs/CPU_REPLAYS.md#tube-drain)
+- [D606 field returns](docs/CPU_REPLAYS.md#d606-field) · [Binding and lag](docs/CPU_REPLAYS.md#d606-binding)
+- [D603 two receivers](docs/CPU_REPLAYS.md#tube-outlets) · [Withdrawal from a 3 pL chamber](docs/CPU_REPLAYS.md#tube-drain)
 - [D602 binding, error bounds and diagnostic correction](docs/CPU_REPLAYS.md#d602-binding) · [FR-67 mixed edge](docs/CPU_REPLAYS.md#tube-split)
 - [D600 free concentrations, inverse sums, lag and earlier binding controls](docs/CPU_REPLAYS.md#binding-free-pool)
 - [D597 reaction derivatives and the D596 comparison](docs/CPU_REPLAYS.md#replaying-the-d597-checks)
