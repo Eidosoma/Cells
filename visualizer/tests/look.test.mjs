@@ -1030,6 +1030,18 @@ test("one look before seventeen: a lamp's patches are known only while its shado
   }
   assert.deepEqual([update(), draws(), PATCHES.width, PATCHES.height], ["true,true", 4, 128 * PATCHES_ACROSS, 128], "two passes for each");
   assert.deepEqual([update(), draws()], ["true,true", 0], "and nothing more while they stand");
+  // three.js made each with four bytes of colour that nobody reads. One byte stands in their place, as soon as it makes one (for a new kind of shadow too), and the depth belongs to that; the kind that is read from its colour keeps it.
+  const pictured = ({ map: { texture, depthTexture, width } }) => [texture.format, texture.type, width, Boolean(depthTexture)];
+  const thin = [THREE.RedFormat, THREE.UnsignedByteType, 2048, true];
+  for (const [format, type, is] of [[THREE.RGBAFormat, THREE.UnsignedByteType, thin], [THREE.RGFormat, THREE.HalfFloatType, [THREE.RGFormat, THREE.HalfFloatType, 2048, true]], [THREE.RGBAFormat, THREE.UnsignedByteType, thin]]) {
+    const { shadow } = lamps[0], depth = new THREE.DepthTexture(2048, 2048);
+    assert.deepEqual(pictured(lamps[1].shadow), thin);
+    shadow.map = new THREE.WebGLRenderTarget(2048, 2048, { depthTexture: depth, format, type });
+    shadow.updateMatrices(lamps[0]);
+    assert.deepEqual(pictured(shadow), is);
+    assert.ok(shadow.map.depthTexture === depth && depth.renderTarget === shadow.map, "its own depth, which goes with it");
+  }
+  assert.deepEqual([update(), draws()], ["true,true", 2]);
   lamps[1].shadow.updateMatrices(lamps[1]); // drawn anew since, as three.js does it
   assert.deepEqual([update(), draws()], ["true,true", 2]);
   renderer.shadowMap.needsUpdate = true;
