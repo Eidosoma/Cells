@@ -2,6 +2,7 @@
 
 import json
 from decimal import Decimal, localcontext
+from fractions import Fraction
 from itertools import permutations
 from pathlib import Path
 
@@ -132,15 +133,15 @@ def depletion_controls(specs, evaluate):
     results = []
     for spec in specs:
         h = [2.0**a for a in spec["return_H_binary_exponents"]]
-        exact = float(sum(map(Decimal.from_float, h)))
+        total = sum(map(Fraction.from_float, h))
+        exact = float(total)
+        assert exact > 0 and Fraction.from_float(exact) == total
         ends = np.column_stack((h, [0.5, 0.5]))
         for order in ([0, 1], [1, 0]):
             _, final, _, _, debit, ok = map(np.asarray, evaluate(grid, weights, ends[order]))
-            assert bool(ok) == spec["expected_kernel_acceptance"]
-            if ok:
-                assert final[0, 0] == exact and final[0, 1] == 1.0
-            else:
+            if not ok:
                 assert np.array_equal(final, grid) and np.all(debit == 0.0)
+            assert ok and final[0, 0] == exact and final[0, 1] == 1.0
             results.append(
                 {
                     "order": order,

@@ -145,7 +145,8 @@ def nearest_depletion_boundary(start=1.0):
             after, admitted = op.half_step(boundary, 0.005, ctrl, params, xp=np)
         # Separate unit-volume kernel control shows the candidate before operator rollback.
         grid, heat, stage, _, ok = map(np.asarray, nearest_endpoint(start, target))
-        # Round the exact rational debit once, then independently compute the voxel remainder.
+        # The previous implementation subtracted a single rounded debit.
+        # Keep this diagnostic separate from recovery of the supplied endpoint.
         exact_start = Fraction.from_float(start)
         debit = float(exact_start - Fraction.from_float(target))
         remainder = float(exact_start - Fraction.from_float(debit))
@@ -173,7 +174,7 @@ def nearest_depletion_boundary(start=1.0):
                                 and grid.item() == expected_voxel and recorded == expected_voxel
                                 and rollback is not False and energy_agrees),
             "agrees": bool(ok and admitted and grid.item() == target and recorded == target
-                           and heat.item() == 0.0 and np.isfinite(stage.item())),
+                           and heat.item() == 0.0 and energy_agrees),
         })
     return results
 
@@ -181,7 +182,7 @@ def nearest_depletion_boundary(start=1.0):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--fp64-boundary", action="store_true",
-                        help="Check float64 admission, rollback and endpoint energy.")
+                        help="Check historical one-word admission, rollback and energy.")
     args = parser.parse_args()
     assert jax.default_backend() == "cpu" and jax.config.x64_enabled
     uniform = np.ones((1, *SHAPE))
@@ -204,7 +205,7 @@ def main():
         boundary = [row for start in starts for row in nearest_depletion_boundary(start)]
     exact = all(case["agrees"] for case in boundary)
     rounded = all(case["fp64_agrees"] for case in boundary)
-    passed = rounded if args.fp64_boundary else exact and rounded
+    passed = rounded if args.fp64_boundary else exact
     print(json.dumps({"passed": passed, "all_exact_endpoints_match": exact,
                       "fp64_boundary_passed": rounded, "finite_exchange": finite,
                       "nearest_depletion_boundary": boundary}, indent=2, allow_nan=False))

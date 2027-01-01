@@ -116,8 +116,8 @@
     }
   ],
   "depletion_controls": [
-    {"return_H_binary_exponents": [-55, -54], "expected_kernel_acceptance": false},
-    {"return_H_binary_exponents": [-51, -50], "expected_kernel_acceptance": true}
+    {"return_H_binary_exponents": [-55, -54]},
+    {"return_H_binary_exponents": [-51, -50]}
   ],
   "studies": [
     {

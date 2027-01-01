@@ -9,7 +9,7 @@
     "cells.assembly_mechanics.pore_episode@1": "src/cells/models/assembly_lineages_v2/pore_episode.py#L266",
     "cells.assembly_observable.root_component_has_cycle@1": "src/cells/assembly_pool/observables.py#L88",
     "cells.assembly_representation.rate_equations@1": "src/cells/models/assembly_lineages_v2/rate_equations.py#L294",
-    "cells.binding.rapid_binding@1": "src/cells/laws/reactions/rapid_binding.py#L1747",
+    "cells.binding.rapid_binding@1": "src/cells/laws/reactions/rapid_binding.py#L2306",
     "cells.channel.cav1p2_m2h@1": "src/cells/laws/channels/cav1p2_m2h.py#L69",
     "cells.channel.clleak_always_open@1": "src/cells/laws/channels/clleak_always_open.py#L21",
     "cells.channel.kir2p1_mh2@1": "src/cells/laws/channels/kir2p1_mh2.py#L47",
@@ -119,5 +119,5 @@
     "cells.operator.tension_hold@1": "src/cells/models/assembly_lineages_v2/tension_hold.py#L172",
     "cells.operator.volume_surface_exchange@1": "src/cells/operators/volume_surface_exchange.py#L1898"
   },
-  "revision": "d4864f5df8b96d951b44bfe92ceb71ae05906585"
+  "revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284"
 }

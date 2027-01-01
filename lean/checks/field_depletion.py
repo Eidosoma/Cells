@@ -1,11 +1,11 @@
 """Stress the FR-84 return from positive endpoints, with and without a passive history.
 
-The default compares the material actually posted with a correctly rounded, sorted
-zero-buffer reduction. --trajectory N uses the public window runner with N moving
+The target is the sum of the supplied endpoints, rounded once. The old sorted
+one-word debit sum remains a diagnostic. --trajectory N uses the public runner with N moving
 nearest ports. No checkpoint edits are made. A deep residual is a numerical probe,
 not a molecular concentration claim. --recovery tests the existing compensated
 addition primitive with synthetic shares, independently of either runner.
---debits requires exact final stock as well as rounded agreement for eight ports.
+--debits requires exact final stock for eight ports.
 --compensated applies the existing two-word primitive directly to those postings.
 --pairing distinguishes regrouping from changing the order of equal postings.
 --split keeps the error of each subtraction and posts withdrawals before credits.
@@ -120,7 +120,15 @@ def kernel_cases(cases=CASES, *, reverse=True):
                 # With a debit-only input a vanished individual stage endpoint
                 # is already outside the kernel domain before any scatter.
                 eligible = not inc or bool(np.all(starts - change > 0))
-                expected = ref["zero_buffer_fmol"] if eligible else 0.0
+                if inc and eligible:
+                    # Only compare with the original endpoint if it survives
+                    # conversion to the increment kernel's debit-only input.
+                    assert all(
+                        Fraction(1, n) - Fraction(float(delta)) == Fraction(float(end))
+                        for delta, end in zip(change[0], ends, strict=True)
+                    )
+                expected = ref["target_fmol"] if eligible else 0.0
+                historical = ref["zero_buffer_fmol"] if eligible else 0.0
                 for backend, values in (
                     ("numpy", evaluate(*args, xp=np)),
                     ("jax_cpu", compiled(*args)),
@@ -149,7 +157,8 @@ def kernel_cases(cases=CASES, *, reverse=True):
                         "individual_stages_positive": eligible,
                         **ref,
                         **result,
-                        "matches_zero_buffer": matches(result, expected),
+                        "matches_endpoint_or_rollback": matches(result, expected),
+                        "matches_zero_buffer": matches(result, historical),
                     }
 
 
@@ -354,7 +363,10 @@ def trajectory(rates, bath, compiled):
         not public["accepted"]
         or (public["stored_fmol"] == device["stored_fmol"] and public["endpoints_fmol"] == ends)
     )
-    expected = ref["zero_buffer_fmol"]
+
+    def both_match(expected):
+        return same and matches(host, expected) and matches(device, expected)
+
     return {
         "rate_dt": rates,
         "bath_mM": bath,
@@ -365,7 +377,8 @@ def trajectory(rates, bath, compiled):
         "jax_cpu": device,
         "checked_run": public,
         "run_agrees_with_boundary": same,
-        "matches_zero_buffer": same and matches(host, expected) and matches(device, expected),
+        "matches_endpoint_or_rollback": both_match(ref["target_fmol"]),
+        "matches_zero_buffer": both_match(ref["zero_buffer_fmol"]),
     }
 
 
@@ -679,7 +692,7 @@ def measured_debits(cases, refs, *, pairing):
         rounded_matches=sum(row["matches_zero_buffer"] for row in rows),
         exact_matches=sum(row["recovered"] for row in rows),
         rows=rows,
-        passed=all(row["matches_zero_buffer"] and row["recovered"] for row in rows),
+        passed=all(row["matches_endpoint_or_rollback"] and row["recovered"] for row in rows),
     )
 
 
@@ -899,7 +912,7 @@ def main():
         return int(not report["passed"])
     n = args.trajectory
     rows = list(histories(n) if n else kernel_cases())
-    matched = sum(row["matches_zero_buffer"] for row in rows)
+    matched = sum(row["matches_endpoint_or_rollback"] for row in rows)
     print(
         json.dumps(
             {
@@ -908,6 +921,7 @@ def main():
                 "ports": n,
                 "count": len(rows),
                 "matched": matched,
+                "rounded_matches": sum(row["matches_zero_buffer"] for row in rows),
                 "rows": rows,
             },
             indent=2,
