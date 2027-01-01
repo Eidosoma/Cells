@@ -4435,31 +4435,13 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Independent acceptance (`REPORT.md`, `ENGINE_ACCEPTANCE.md`, `independent-signed/REVIEW.md`): **`APPROVE`** (`1,014/1,014` CPU host cases, `165` focused tests, `48/48` signed & `14/16` conditioning limit checks, `58/58` targeted numerical/type guards, `24/24` planted failures caught).
   - All three gates passed **`done = 0`** with `538/538` tier files unchanged (`0` changed outcomes) and privacy **`0/0/0/0`**: engine Lane B stack (`11/11` `crossrev`, `538/538` tiers, `113/113` bitwise G1), Lean exact-tip `lean-ready.sh == GO` (`469004bbc`), and guide gate (`898e394fd`, `300 s` cap).
 
+## D603: Lean binding certificates, free-ligand residual bounds, and FR-67 split-transfer control (`5c5d5d92f`) landed
 
+2027-01-01.
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+- **Lean branch (`lean-binding-certificates-20261231`, `5c5d5d92f8f151496513f3dd3871a72facdaa476` fast-forwarded on D602 `8071067f5`, `30` `lean/` files, `10` commits, `+0` pytest IDs):**
+  - Joins and supersedes both earlier binding tips (`lean-free-ligand-20261231` `d6a61d96d` and `lean-binding-residual-20261231` `6f98bc246`) cleanly onto D602 (`8071067f5`), adding `45` new public Lean theorems (`226` proved claims total across `75/75` laws and `40/40` operators; `219` numerically checked, `7` published numerical failures retained visibly against D602):
+    - `BindingFreePool.lean`, `BindingEqualDrive.lean`, `BindingCommonMode.lean`, `BindingResidual.lean`, and checks `binding_free_pool.py`, `binding_voxel_lag.py`, `binding_common_mode.py`, `binding_residual.py`, `binding_refinement.py` (certifying competitive free-ligand bounds, equal-drive voxel-lag decision flips on D602, and signed-residual error certificates without a second solve).
+    - `TubeTransport.lean` and `lean/checks/tube_network.py` split-transfer control: traces the FR-67 `cap = 1.0` near-empty mixed-transfer concentration drift (`14/36` uniform vs `36/36` when retaining both layer-volume and amount-product remainders at each endpoint, excluded under the default `0.90` cap), while reproducing all `1,014/1,014` established FR-67 host cases byte for byte.
+- **Qualification gate (`/mnt/workspaces/Cells/lean-binding-certificates-20261231/qualification-retry2`):**
+  - Lane A `done = 0`: `prelock` `7/7` (`117 s`, `ruff` clean, `12593 == 12593` `+0` IDs), `tiers 1+2` `538/538` (`531` ran + `7` reused, `0` changed, `1534 s`, `test_cycle_kind.py` `222 passed` in `241.66 s`), exact-tip `lean-ready.sh == GO`, clean trial merge (`30` `lean/` files only), privacy scan `0/0/0/0`.
