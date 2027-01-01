@@ -40,6 +40,23 @@ For an engine in a different clean checkout or frozen snapshot, point `PYTHONPAT
 
 ## By engine revision
 
+<a id="d609"></a>
+
+### D609 selection, clearance and transport
+
+Use the [environment](#environment), [D609 engine](https://github.com/Eidosoma/Cells/tree/aaadb9fa568e1e4b9940510782acf62ff94c61fd) and [readers](https://github.com/Eidosoma/Cells/tree/bfc1d70e287cd84a00963cf6d7a24c2674de953e/lean/checks). Each command on D609 prints a complete JSON report and exits 1 on the documented discrepancy. Run separately and keep the failing reports for comparison.
+
+```bash
+"$cells_python" -B checks/swept_clearance.py             # 5/9
+"$cells_python" -B checks/swept_clearance.py --bounds    # 24/36
+"$cells_python" -B checks/swept_clearance.py --filters   # 12/22
+"$cells_python" -B checks/tube_history.py                # 5,553/8,192 at 4,096 steps per leg
+```
+
+- [Bounds](../PROGRESS.md#d609-clearance) include both wire orders at three scales, contact, motion, padding and well-separated controls. The lower test charges diameter and twice the padding. The upper test charges diameter only. All comparisons use exact squares of the represented inputs.
+- [Filters](EXAMPLES.md#swept-filters) use pairs strictly inside the active layer. Expect one evaluated box with and without planes and one retry when planes are enabled. A skipped pair has no finite upper witness (`upper` is null). Inspect `leaf_pairs`, `evaluated_boxes` and `checks.speed`. The squared speed ceiling must cover the largest exact relative endpoint displacement squared over the unit interval.
+- [Transport](../PROGRESS.md#d609-history) uses the default settlement rule. For an engine supporting `exact_settlement=True`, run `"$cells_python" -B checks/tube_history.py --exact-settlement` separately. Check `certified_turn_steps` against `steps` for each round trip. Every 31 steps the reader restores exact numerator and denominator pairs and hexadecimal volumes. The junction uses its own transport table.
+
 <a id="d607"></a>
 
 ### D607 flow, mechanics, binding and heat
