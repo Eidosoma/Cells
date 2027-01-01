@@ -4,7 +4,7 @@
     "site": {
       "title": "Cells",
       "url": "https://cells.eidosoma.ai/",
-      "note": "Newest first. v61 to v77 were written here on 1 January 2027 from their tags: the day, the commit, what each was, and the engine revision its map states. What a tag does not say is left out, a check's result among it. v62 and v65 carry no tag and are not listed.",
+      "note": "Newest first. v61 to v77 were written here on 1 January 2027 from their tags: the day, the commit, what each was, and the engine revision its map states. What a tag does not say is left out, a check's result among it.",
       "versions": [
         {
           "id": "v77",
