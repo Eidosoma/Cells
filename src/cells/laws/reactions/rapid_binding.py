@@ -94,7 +94,7 @@ _NORM_DRIFT_TOL = 8.0 * _EPS64  # Past this |sum(p) - 1| drift, switch to w/z an
 _SCORE_COMP_SCALE = 64.0  # Above this max form-score magnitude, ULP >= 2^-45: compensate scores.
 _CHOL_ILL_COND = 1e-8  # Below this Schur pivot / |H_ii|, switch sensitivity/lag to congruence.
 _SOLVE_ILL_COND = 1e-2  # Below this Schur pivot / max(|H_ii|, scale), refine in congruence frame.
-CONGRUENT_STEPS = 16  # Fixed cancellation-free congruent Newton steps per macro-pass.
+CONGRUENT_STEPS = 24  # Fixed cancellation-free congruent Newton steps per macro-pass.
 _VELTKAMP_SPLIT = float((1 << 27) + 1)
 _CF_STEPS = 34  # Guarantees all continued-fraction convergents with q <= 2^20 (F_31 > 2^20).
 _CF_MAX_Q = float(1 << 20)
@@ -452,12 +452,12 @@ def _forms_dd_log(u, lb, counts, mask, *, xp):
     shape = (1,) * len(tail)
     a_hi = xp.broadcast_to(lb, (nb, nf) + tail)
     a_lo = xp.zeros((nb, nf) + tail, dtype=u.dtype)
+    c_all = counts.reshape((nb, nf, nl) + shape)
+    u_all = xp.where(c_all != 0.0, u[None, None], 0.0)
+    p_all, e_all = _two_prod_fast(c_all, u_all, xp=xp)
     for lig in range(nl):
-        c_l = counts[:, :, lig].reshape((nb, nf) + shape)
-        u_eff = xp.where(c_l != 0.0, u[lig][None, None], 0.0)
-        p_l, e_l = _two_prod_fast(c_l, u_eff, xp=xp)
-        a_hi, s_err = _two_sum_fast(a_hi, p_l, xp=xp)
-        a_lo = a_lo + (s_err + e_l)
+        a_hi, s_err = _two_sum_fast(a_hi, p_all[:, :, lig], xp=xp)
+        a_lo = a_lo + (s_err + e_all[:, :, lig])
     a_hi_m = xp.where(mask, a_hi, -xp.inf)
     keep = mask & ~xp.isneginf(a_hi)
     a_lo_m = xp.where(mask & xp.isfinite(a_hi), a_lo, 0.0)
@@ -465,48 +465,22 @@ def _forms_dd_log(u, lb, counts, mask, *, xp):
     anchor = xp.arange(nf).reshape((1, nf) + shape) == idx[:, None]
     anc_f = anchor.astype(u.dtype)
     safe_hi = xp.where(keep, a_hi, 0.0)
-    top_hi = xp.einsum("bf...,bf...->b...", anc_f, safe_hi)
-    top_lo = xp.einsum("bf...,bf...->b...", anc_f, a_lo_m)
+    top_hi = xp.sum(anc_f * safe_hi, axis=1)
+    top_lo = xp.sum(anc_f * a_lo_m, axis=1)
     d_hi, d_err = _two_sum_fast(safe_hi, -top_hi[:, None], xp=xp)
     delta = xp.where(keep, d_hi + (d_err + (a_lo_m - top_lo[:, None])), -xp.inf)
     top2 = _stop_grad(xp.maximum(xp.max(delta, axis=1), 0.0), xp)
-    other_keep = keep & ~anchor
-    rest = xp.sum(
-        xp.where(
-            other_keep,
-            xp.exp(xp.where(other_keep, xp.where(keep, delta, 0.0) - top2[:, None], 0.0)),
-            0.0,
-        ),
-        axis=1,
-    )
-    small = (top2 == 0.0) & (rest < SMALL_FORM_TAIL)
-    log_offset = xp.log1p(xp.where(small, rest, 0.0))
-    shifted_all = xp.where(keep, xp.where(keep, delta, 0.0) - top2[:, None], -xp.inf)
-    w = xp.where(keep, xp.exp(xp.where(keep, shifted_all, 0.0)), 0.0)
-    z = xp.sum(w, axis=1)
-    pos_z = ~small & (z > 0.0)
-    log_z = xp.log(xp.where(pos_z, z, 1.0))
-    log_p_std = top_hi + (top_lo + top2 + log_z)
-    log_p = xp.where(small, top_hi + (top_lo + log_offset), log_p_std)
-    delta_off = xp.where(keep, delta, 0.0) - log_offset[:, None]
-    d_log = xp.where(
-        keep,
-        xp.where(
-            small[:, None],
-            delta_off,
-            xp.where(keep, shifted_all, 0.0) - log_z[:, None],
-        ),
-        -xp.inf,
-    )
-    p = xp.where(
-        keep,
-        xp.where(
-            small[:, None],
-            xp.exp(xp.where(keep & small[:, None], delta_off, 0.0)),
-            w / xp.where(pos_z, z, 1.0)[:, None],
-        ),
-        0.0,
-    )
+    shifted = xp.where(keep, xp.where(keep, delta, 0.0) - top2[:, None], 0.0)
+    w = xp.where(keep, xp.exp(shifted), 0.0)
+    rest = xp.sum(xp.where(keep & ~anchor, w, 0.0), axis=1)
+    w_anc = xp.sum(anc_f * w, axis=1)
+    zero_t2 = top2 == 0.0
+    z = xp.where(zero_t2, 1.0 + rest, w_anc + rest)
+    safe_z = xp.where(z > 0.0, z, 1.0)
+    log_z = xp.where(zero_t2, xp.log1p(rest), xp.log(safe_z))
+    log_p = top_hi + (top_lo + top2 + log_z)
+    d_log = xp.where(keep, shifted - log_z[:, None], -xp.inf)
+    p = xp.where(keep, w / safe_z[:, None], 0.0)
     return a_hi_m, log_p, p, d_log
 
 
@@ -518,8 +492,8 @@ def _forms_dd(u, lb, counts, mask, *, xp):
 
 
 def _log_probs_basic(a, mask, *, xp):
-    """Branchless (ln p [B, F, ...], p [B, F, ...]) from masked form log weights a [B, F, ...].
-    Zero lax.cond, zero barriers and zero Veltkamp splits (compile-lean inside fori_loop)."""
+    """Branchless (ln p [B, F, ...], p [B, F, ...], ln P [B, ...]) from masked form log weights
+    a [B, F, ...]. Single exp + log1p; zero lax.cond, barriers, or Veltkamp splits."""
     a_m = xp.where(mask, a, -xp.inf)
     top = xp.max(a_m, axis=1)
     top_fin = xp.isfinite(top)
@@ -528,35 +502,15 @@ def _log_probs_basic(a, mask, *, xp):
     shape = (1,) * (a.ndim - 2)
     anchor = xp.arange(a.shape[1]).reshape((1, a.shape[1]) + shape) == idx[:, None]
     keep = mask & top_fin[:, None] & ~xp.isneginf(a_m)
-    shifted = xp.where(keep, xp.where(keep, a_m, 0.0) - safe_top[:, None], -xp.inf)
-    other = keep & ~anchor
-    rest = xp.sum(xp.where(other, xp.exp(xp.where(other, shifted, 0.0)), 0.0), axis=1)
-    small = rest < SMALL_FORM_TAIL
-    log_offset = xp.log1p(xp.where(small, rest, 0.0))
-    w = xp.where(keep, xp.exp(xp.where(keep, shifted, 0.0)), 0.0)
-    z = xp.sum(w, axis=1)
-    pos_z = ~small & (z > 0.0)
-    log_z = xp.log(xp.where(pos_z, z, 1.0))
-    shift_off = xp.where(keep, shifted, 0.0) - log_offset[:, None]
-    d_log = xp.where(
-        keep,
-        xp.where(
-            small[:, None],
-            shift_off,
-            xp.where(keep, shifted, 0.0) - log_z[:, None],
-        ),
-        -xp.inf,
-    )
-    p = xp.where(
-        keep,
-        xp.where(
-            small[:, None],
-            xp.exp(xp.where(keep & small[:, None], shift_off, 0.0)),
-            w / xp.where(pos_z, z, 1.0)[:, None],
-        ),
-        0.0,
-    )
-    return d_log, p
+    shifted = xp.where(keep, xp.where(keep, a_m, 0.0) - safe_top[:, None], 0.0)
+    w = xp.where(keep, xp.exp(shifted), 0.0)
+    rest = xp.sum(xp.where(keep & ~anchor, w, 0.0), axis=1)
+    log_z = xp.log1p(rest)
+    z = 1.0 + rest
+    d_log = xp.where(keep, shifted - log_z[:, None], -xp.inf)
+    p = xp.where(keep, w / z[:, None], 0.0)
+    log_p = xp.where(top_fin, safe_top + log_z, -xp.inf)
+    return d_log, p, log_p
 
 
 def _forms(u, log_beta, counts, present, *, compensated=False, xp):
@@ -939,37 +893,52 @@ def _congruence_basis(x_held, total_b, p, counts, present, held, *, xp):
     weights = xp.concatenate((x_held, w_b), axis=0)
     nm = nl + nb * nf
 
-    cols = [xp.broadcast_to(eye[:, j], (nl,) + tail) for j in range(nl)]
+    cols = xp.broadcast_to(eye, (nl, nl) + tail)
     for step in range(nl - 1):
         rem = nl - step
-        r_list = [xp.einsum("lm...,l...->m...", vecs, cols[step + off]) for off in range(rem)]
-        rem_sq = sum(r * r for r in r_list)
+        active_cols = cols[:, step:]
+        r_mat = xp.einsum("lm...,lk...->km...", vecs, active_cols)  # [rem, M, ...]
+        rem_sq = xp.sum(r_mat * r_mat, axis=0)
         energy = weights * rem_sq
         best = xp.argmax(energy, axis=0)
         pick = (xp.arange(nm).reshape((nm,) + shape) == best[None]).astype(p.dtype)
-        best_e = xp.einsum("m...,m...->...", pick, energy)
-        row = [xp.einsum("m...,m...->...", pick, r) for r in r_list]
-        piv_off = xp.argmax(xp.stack([xp.abs(v) for v in row], axis=0), axis=0)
-        piv_col = sum(xp.where((piv_off == off)[None], cols[step + off], 0.0) for off in range(rem))
-        piv_val = sum(xp.where(piv_off == off, row[off], 0.0) for off in range(rem))
+        best_e = xp.sum(pick * energy, axis=0)
+        row = xp.sum(pick[None] * r_mat, axis=1)  # [rem, ...]
+        piv_off = xp.argmax(xp.abs(row), axis=0)
+        piv_mask = (xp.arange(rem).reshape((rem,) + shape) == piv_off[None]).astype(p.dtype)
+        piv_col = xp.sum(active_cols * piv_mask[None], axis=1)
+        piv_val = xp.sum(row * piv_mask, axis=0)
         active = (best_e > 0.0) & (xp.abs(piv_val) > 0.0)
-        new_cols = list(cols)
-        new_cols[step] = xp.where(active[None], piv_col, cols[step])
-        for off in range(1, rem):
-            col_o = xp.where((piv_off == off)[None], cols[step], cols[step + off])
-            val_o = xp.where(piv_off == off, row[0], row[off])
-            cand = piv_val[None] * col_o - val_o[None] * piv_col
-            cmax = xp.max(xp.abs(cand), axis=0)
-            need_s = (cmax > 1.0) & xp.isfinite(cmax)
-            exp_s = -xp.floor(xp.log2(xp.where(need_s, cmax, 1.0))).astype(xp.int32)
-            pow2 = xp.ldexp(xp.ones_like(cmax), exp_s)
-            cand = xp.where(need_s[None], cand * pow2[None], cand)
-            do_el = active & (val_o != 0.0) & (cmax > 0.0) & xp.all(xp.isfinite(cand), axis=0)
-            new_cols[step + off] = xp.where(
-                active[None], xp.where(do_el[None], cand, col_o), cols[step + off]
+        head_col = xp.where(active[None], piv_col, active_cols[:, 0])
+        swap_k = piv_off[None] == xp.arange(1, rem).reshape((rem - 1,) + shape)
+        col_o = xp.where(swap_k[None], active_cols[:, 0:1], active_cols[:, 1:])
+        val_o = xp.where(swap_k, row[0:1], row[1:])
+        cand = piv_val[None, None] * col_o - val_o[None] * piv_col[:, None]
+        cmax = xp.max(xp.abs(cand), axis=0)
+        need_s = (cmax > 1.0) & xp.isfinite(cmax)
+        if xp is np:
+            exp_s = np.clip(
+                -np.floor(np.log2(np.where(need_s, cmax, 1.0))).astype(np.int32), -1022, 0
             )
-        cols = new_cols
-    return xp.stack(cols, axis=1)  # [L, L, ...]
+            pow2 = np.ldexp(1.0, exp_s)
+        else:
+            import jax
+
+            bits = jax.lax.bitcast_convert_type(xp.where(need_s, cmax, 1.0), xp.uint64)
+            eb = xp.minimum((bits >> xp.uint64(52)) & xp.uint64(0x7FF), xp.uint64(2045))
+            pow2 = jax.lax.bitcast_convert_type(
+                (xp.uint64(2046) - eb) << xp.uint64(52), cmax.dtype
+            )
+        cand = xp.where(need_s[None], cand * pow2[None], cand)
+        do_el = active[None] & (val_o != 0.0) & (cmax > 0.0) & xp.all(xp.isfinite(cand), axis=0)
+        rest_cols = xp.where(
+            active[None, None], xp.where(do_el[None], cand, col_o), active_cols[:, 1:]
+        )
+        if step == 0:
+            cols = xp.concatenate((head_col[:, None], rest_cols), axis=1)
+        else:
+            cols = xp.concatenate((cols[:, :step], head_col[:, None], rest_cols), axis=1)
+    return cols  # [L, L, ...]
 
 
 def _spd_solve(hess, rhs, *, xp):
@@ -1282,11 +1251,12 @@ def _projected_converged(x, p, total_binder, present, held, vm, *, xp):
     return xp.all(xp.where(allowed, ok, True), axis=0)
 
 
-def _dot_sum3(a, b, *, xp):
-    """3-fold accurate dot product sum_m a[m] * b[m] (Ogita-Rump-Oishi Dot2/Sum3).
+def _dot_sum2(a, b, *, xp):
+    """2-fold accurate dot product sum_m a[m] * b[m] (Ogita-Rump-Oishi Algorithm 5.3, Dot2).
 
-    Uses Dekker TwoProd + 2 passes of Knuth VecSum in O(M) operations (159-bit intermediate
-    precision, exact sign up to ~1e31 cancellation) without O(M^2) unrolling or XLA barriers."""
+    Uses barrier-free Dekker TwoProd and single-pass Knuth TwoSum in O(M) operations (106-bit /
+    double-double intermediate precision; plain-summed product-error fold) without O(M^2)
+    unrolling or XLA optimization barriers."""
     m = a.shape[0]
     if m == 0:
         return xp.zeros(a.shape[1:], dtype=a.dtype)
@@ -1296,17 +1266,12 @@ def _dot_sum3(a, b, *, xp):
     all_fin = xp.all(xp.isfinite(p), axis=0)
     safe_p = xp.where(all_fin[None], p, 0.0)
     safe_e = xp.where(all_fin[None], e, 0.0)
-    vals = [safe_p[k] for k in range(m)]
-    vals.append(xp.sum(safe_e, axis=0))
-    n = len(vals)
-    for _ in range(2):
-        for i in range(n - 1):
-            s, r = _two_sum_fast(vals[i + 1], vals[i], xp=xp)
-            vals[i + 1] = s
-            vals[i] = r
-    res = vals[0]
-    for i in range(1, n):
-        res = res + vals[i]
+    s = safe_p[0]
+    c = safe_e[0]
+    for k in range(1, m):
+        s, q = _two_sum_fast(s, safe_p[k], xp=xp)
+        c = c + (q + safe_e[k])
+    res = s + c
     if xp is np:
         with np.errstate(invalid="ignore", over="ignore"):
             fallback = xp.sum(p, axis=0)
@@ -1315,17 +1280,50 @@ def _dot_sum3(a, b, *, xp):
     return xp.where(all_fin & xp.isfinite(res), res, fallback)
 
 
+@functools.lru_cache(maxsize=1)
+def _jax_exact_offset_fn():
+    """Barrier-free custom_jvp stoichiometric offset E_j = sum_b T_b c_bj - sum_l a_lj T_l:
+    exact 106-bit Dot2 primal with linear tangent/adjoint through (T_b, T_l)."""
+    import jax
+    import jax.numpy as jnp
+
+    @jax.custom_jvp
+    def exact_offset(tb, tl, c_bj, a_held):
+        nb, nl = c_bj.shape[:2]
+        tail = tb.shape[1:]
+        coeffs = jnp.concatenate((c_bj, -a_held), axis=0)
+        totals = jnp.concatenate(
+            (
+                jnp.broadcast_to(tb[:, None], (nb, nl) + tail),
+                jnp.broadcast_to(tl[:, None], (nl, nl) + tail),
+            ),
+            axis=0,
+        )
+        return _dot_sum2(coeffs, totals, xp=jnp)
+
+    @exact_offset.defjvp
+    def _exact_offset_jvp(primals, tangents):
+        tb, tl, c_bj, a_held = primals
+        dtb, dtl, _, _ = tangents
+        val = exact_offset(tb, tl, c_bj, a_held)
+        dval = jnp.sum(dtb[:, None] * c_bj, axis=0) - jnp.sum(a_held * dtl[:, None], axis=0)
+        return val, dval
+
+    return exact_offset
+
+
 def _congruent_frame_impl(u, total_ligand, total_binder, log_beta, counts, present, held, comp_l,
                           *, xp):
-    """Build the anchor-congruence frame (A_held, dn_tilde, E, comp_z, col_held, p, d_log) once
-    outside fori_loop using compensated form scores and exact dyadic stoichiometric offsets."""
+    """Build the anchor-congruence frame (A_held, dn_tilde, E, comp_z, col_held, p, d_log)
+    with exact dyadic basis alignment and 106-bit Dot2 stoichiometric offsets."""
     nb, nf, nl = counts.shape
     tail = u.shape[1:]
     shape = (1,) * len(tail)
     lb = log_beta.reshape((nb, nf) + shape)
     mask = present.reshape((nb, nf) + shape)
     u_fin = xp.where(held & xp.isfinite(u), u, 0.0)
-    _, _, p, d_log = _forms_dd_log(u_fin, lb, counts, mask, xp=xp)
+    a_score = xp.where(mask, lb + xp.einsum("bfl,l...->bf...", counts, u_fin), -xp.inf)
+    d_log, p, _ = _log_probs_basic(a_score, mask, xp=xp)
     x_held = xp.where(held & xp.isfinite(u), xp.exp(u_fin), 0.0)
     basis = _stop_grad(
         _congruence_basis(x_held, total_binder, p, counts, present, held, xp=xp), xp
@@ -1344,24 +1342,18 @@ def _congruent_frame_impl(u, total_ligand, total_binder, log_beta, counts, prese
         xp.where(mask[:, :, None], xp.sum(dn_raw[:, :, :, None] * a_held[None, None], axis=2), 0.0),
         xp,
     )
-    coeffs = xp.concatenate((c_bj, -a_held), axis=0)
-    totals = xp.concatenate(
-        (
-            xp.broadcast_to(total_binder[:, None], (nb, nl) + tail),
-            xp.broadcast_to(total_ligand[:, None], (nl, nl) + tail),
-        ),
-        axis=0,
-    )
-    e_exact = _dot_sum3(coeffs, totals, xp=xp)
     if xp is np:
-        offset = e_exact
+        coeffs = np.concatenate((c_bj, -a_held), axis=0)
+        totals = np.concatenate(
+            (
+                np.broadcast_to(total_binder[:, None], (nb, nl) + tail),
+                np.broadcast_to(total_ligand[:, None], (nl, nl) + tail),
+            ),
+            axis=0,
+        )
+        offset = _dot_sum2(coeffs, totals, xp=np)
     else:
-        e_lin = xp.sum(total_binder[:, None] * c_bj, axis=0) - xp.sum(
-            a_held * total_ligand[:, None], axis=0
-        )
-        offset = _barrier(
-            _stop_grad(e_exact, xp) + _barrier(e_lin - _stop_grad(e_lin, xp), xp), xp
-        )
+        offset = _jax_exact_offset_fn()(total_binder, total_ligand, c_bj, a_held)
     return dict(
         a_held=a_held,
         dn_tilde=dn_tilde,
@@ -1375,221 +1367,122 @@ def _congruent_frame_impl(u, total_ligand, total_binder, log_beta, counts, prese
 
 
 def _congruent_frame(u, total_ligand, total_binder, log_beta, counts, present, held, comp_l, *, xp):
-    """Build the anchor-congruence frame (A_held, dn_tilde, E, comp_z, col_held, p, d_log) once
-    outside fori_loop using compensated form scores and exact dyadic stoichiometric offsets."""
+    """Build the anchor-congruence frame (A_held, dn_tilde, E, comp_z, col_held, p, d_log)
+    using compensated form scores and 106-bit Dot2 stoichiometric offsets."""
     return _congruent_frame_impl(
         u, total_ligand, total_binder, log_beta, counts, present, held, comp_l, xp=xp
     )
 
 
-def _delta_log_p_batch(p, d_log, mask, r_unit, scale_b, *, xp):
-    """Cancellation-free Delta ln P [K, B, ...] for K step scales `scale_b [K, B, ...]` along
-    per-form log shift `r_unit [B, F, ...]`, using double-where AD-safe log1p/logsumexp."""
-    shape = (1,) * (p.ndim - 2)
-    cur = xp.argmax(p, axis=1)
-    anc_cur = xp.arange(p.shape[1]).reshape((1, p.shape[1]) + shape) == cur[:, None]
-    r_cur_u = xp.sum(anc_cur.astype(p.dtype) * r_unit, axis=1)
-    other = mask & ~anc_cur
-    r_rel_u = xp.where(other, r_unit - r_cur_u[:, None], 0.0)
-    q_keep = mask & ~xp.isneginf(d_log)
-    d_log_s = xp.where(q_keep, d_log, 0.0)
-    sb_k = scale_b[:, :, None]
-    r_k = sb_k * r_unit[None]
-    r_cur_k = scale_b * r_cur_u[None]
-    r_rel_k = sb_k * r_rel_u[None]
-    r_max = xp.max(xp.where(mask[None], r_rel_k, -xp.inf), axis=2)
-    small_r = r_max <= 50.0
-    safe_r = xp.where(other[None] & small_r[:, :, None], r_rel_k, 0.0)
-    s_val = xp.sum(xp.where(other[None], p[None] * xp.expm1(safe_r), 0.0), axis=2)
-    use_log1p = small_r & (s_val > -1.0 + 1e-12)
-    delta_small = r_cur_k + xp.log1p(xp.where(use_log1p, s_val, 0.0))
-    q_k = xp.where(q_keep[None], d_log_s[None] + r_k, -xp.inf)
-    q_max = xp.max(q_k, axis=2)
-    q_fin = xp.isfinite(q_max)
-    safe_qmax = xp.where(q_fin, q_max, 0.0)
-    big_keep = q_keep[None] & ~use_log1p[:, :, None] & q_fin[:, :, None]
-    q_shift = xp.where(big_keep, xp.where(q_keep[None], q_k, 0.0) - safe_qmax[:, :, None], 0.0)
-    sum_big = xp.sum(xp.where(big_keep, xp.exp(q_shift), 0.0), axis=2)
-    pos_big = ~use_log1p & q_fin & (sum_big > 0.0)
-    delta_big = safe_qmax + xp.log(xp.where(pos_big, sum_big, 1.0))
-    return xp.where(use_log1p, delta_small, xp.where(pos_big, delta_big, xp.inf))
-
-
-def _delta_phi_congruent_batch(x_held, p, d_log, mask, dn_tilde, offset, total_binder, held,
-                               comp_l, comp_z, comp_b, dz_unit, du_unit, trials_c, *, xp):
-    """Cancellation-free Phi(u + scale * du_unit) - Phi(u) [K, C, ...] for Newton steps
-    (|du_k| <= STEP_CAP), evaluated in one vectorized batch with zero _forms calls."""
-    r_unit = xp.where(mask, xp.sum(dn_tilde * dz_unit[None, None], axis=2), 0.0)
-    off_dz = xp.sum(comp_z * (offset * dz_unit)[None], axis=1)
-    scale_l = xp.sum(trials_c[:, :, None] * comp_l[None], axis=1)
-    scale_b = xp.sum(trials_c[:, :, None] * comp_b[None], axis=1)
-    du_k = scale_l * du_unit[None]
-    lig_free = xp.where(held[None], x_held[None] * xp.expm1(xp.where(held[None], du_k, 0.0)), 0.0)
-    delta_log_p = _delta_log_p_batch(p, d_log, mask, r_unit, scale_b, xp=xp)
-    binder = xp.where(total_binder[None] > 0.0, total_binder[None] * delta_log_p, 0.0)
-    return (
-        xp.sum(comp_l[None] * lig_free[:, None], axis=2)
-        + trials_c * off_dz[None]
-        + xp.sum(comp_b[None] * binder[:, None], axis=2)
-    )
-
-
-def _log_sum_dom(logs, qs, *, xp):
-    """(logsumexp, softmax-dominant exponent, valid) along axis 0 for positive-weight log terms."""
-    m = xp.max(logs, axis=0)
+def _log_sum_dom(logs, qs, *, axis=0, xp):
+    """(logsumexp, softmax-dominant exponent, valid) along `axis` for positive-weight log terms."""
+    m = xp.max(logs, axis=axis)
     ok = xp.isfinite(m)
     sm = xp.where(ok, m, 0.0)
-    valid = ok[None] & xp.isfinite(logs)
-    w = xp.where(valid, xp.exp(xp.where(valid, logs - sm[None], 0.0)), 0.0)
-    ws = xp.sum(w, axis=0)
+    m_exp = xp.expand_dims(sm, axis=axis)
+    ok_exp = xp.expand_dims(ok, axis=axis)
+    valid = ok_exp & xp.isfinite(logs)
+    w = xp.where(valid, xp.exp(xp.where(valid, logs - m_exp, 0.0)), 0.0)
+    ws = xp.sum(w, axis=axis)
     has = ok & (ws > 0.0)
     l_sum = xp.where(has, sm + xp.log(xp.where(has, ws, 1.0)), -xp.inf)
-    q_dom = xp.where(has, xp.sum(w * qs, axis=0) / xp.where(has, ws, 1.0), 0.0)
+    q_dom = xp.where(has, xp.sum(w * qs, axis=axis) / xp.where(has, ws, 1.0), 0.0)
     return l_sum, q_dom, has & (q_dom > 0.0)
 
 
 def _congruent_log_jump_impl(u_in, total_binder, held, frame, *, xp):
-    """Guarded column-wise 1D log-asymptotic jump outside fori_loop, wrapped in _stop_grad.
-    Returns (u_jumped, d_log_jumped) with d_log shifted consistently along the exact dyadic rays."""
+    """Guarded vectorized 1-shot log-asymptotic jump across all congruence columns (zero loops),
+    wrapped in _stop_grad. Returns (u_jumped, d_log_jumped)."""
     a_held = frame["a_held"]
     dn_tilde = frame["dn_tilde"]
     col_held = frame["col_held"]
     mask = frame["mask"]
     nb, nf, nl = dn_tilde.shape[:3]
     tail = u_in.shape[1:]
-    shape = (1,) * len(tail)
-    u = _stop_grad(u_in, xp)
-    d_log = _stop_grad(frame["d_log"], xp)
-    p = _stop_grad(frame["p"], xp)
+    u0 = _stop_grad(u_in, xp)
+    d_log0 = _stop_grad(frame["d_log"], xp)
     tb = _stop_grad(total_binder, xp)
     off_s = _stop_grad(frame["offset"], xp)
     tb_pos = (tb > 0.0)[:, None]
     log_tb = xp.log(xp.where(tb > 0.0, tb, 1.0))[:, None]
-    jump_t = xp.asarray((1.0, 0.5, 0.25, 0.125), dtype=u.dtype)
-    jump_t_node = jump_t.reshape((4,) + shape)
-    jump_t_b = xp.broadcast_to(jump_t.reshape((4, 1) + shape), (4, nb) + tail)
-    jump_idx = xp.arange(4).reshape((4,) + shape)
 
-    for j in reversed(range(nl)):
-        a_col = a_held[:, j]
-        dn_col = dn_tilde[:, :, j]
-        e_j = off_s[j]
-        u_fin = xp.isfinite(u)
-        f_pos = held & u_fin & (a_col > 0.0)
-        f_neg = held & u_fin & (a_col < 0.0)
-        f_pos_log = xp.where(
-            f_pos, xp.log(xp.where(f_pos, a_col, 1.0)) + xp.where(f_pos, u, 0.0), -xp.inf
-        )
-        f_neg_log = xp.where(
-            f_neg, xp.log(xp.where(f_neg, -a_col, 1.0)) + xp.where(f_neg, u, 0.0), -xp.inf
-        )
-        d_fin = mask & tb_pos & xp.isfinite(d_log)
-        b_pos = d_fin & (dn_col > 0.0)
-        b_neg = d_fin & (dn_col < 0.0)
-        b_pos_log = xp.where(
-            b_pos,
-            log_tb + xp.where(b_pos, d_log, 0.0) + xp.log(xp.where(b_pos, dn_col, 1.0)),
-            -xp.inf,
-        )
-        b_neg_log = xp.where(
-            b_neg,
-            log_tb + xp.where(b_neg, d_log, 0.0) + xp.log(xp.where(b_neg, -dn_col, 1.0)),
-            -xp.inf,
-        )
-        pos_logs = xp.concatenate((f_pos_log, b_pos_log.reshape((nb * nf,) + tail)), axis=0)
-        pos_qs = xp.concatenate(
-            (xp.where(f_pos, a_col, 0.0), xp.where(b_pos, dn_col, 0.0).reshape((nb * nf,) + tail)),
-            axis=0,
-        )
-        neg_logs = xp.concatenate((f_neg_log, b_neg_log.reshape((nb * nf,) + tail)), axis=0)
-        neg_qs = xp.concatenate(
-            (
-                xp.where(f_neg, -a_col, 0.0),
-                xp.where(b_neg, -dn_col, 0.0).reshape((nb * nf,) + tail),
-            ),
-            axis=0,
-        )
-        l_p, q_p, has_p = _log_sum_dom(pos_logs, pos_qs, xp=xp)
-        l_n, q_n, has_n = _log_sum_dom(neg_logs, neg_qs, xp=xp)
-        has_both = has_p & has_n
-        sl_p = xp.where(has_p, l_p, 0.0)
-        sl_n = xp.where(has_n, l_n, 0.0)
-        d_bal = xp.where(has_both, (sl_n - sl_p) / xp.where(has_both, q_p + q_n, 1.0), 0.0)
-        e_pos = e_j > 0.0
-        e_neg = e_j < 0.0
-        d_ep = xp.where(
-            has_n & e_pos,
-            (sl_n - xp.log(xp.where(e_pos, e_j, 1.0))) / xp.where(has_n, q_n, 1.0),
-            0.0,
-        )
-        d_en = xp.where(
-            has_p & e_neg,
-            (xp.log(xp.where(e_neg, -e_j, 1.0)) - sl_p) / xp.where(has_p, q_p, 1.0),
-            0.0,
-        )
-        cand_pos = xp.where(has_both, xp.minimum(d_bal, d_ep), xp.where(has_n, d_ep, 0.0))
-        cand_neg = xp.where(has_both, xp.maximum(d_bal, d_en), xp.where(has_p, d_en, 0.0))
-        cand_zero = xp.where(has_both, d_bal, 0.0)
-        delta = xp.where(e_pos, cand_pos, xp.where(e_neg, cand_neg, cand_zero))
-        use_jump = col_held[j] & xp.isfinite(delta) & (xp.abs(delta) > 1.0)
-        a_max = xp.max(xp.abs(a_col), axis=0)
-        d_cap = 500.0 / xp.maximum(a_max, TINY_mM)
-        delta = xp.where(use_jump, xp.clip(delta, -d_cap, d_cap), 0.0)
-        x_held = xp.where(held & u_fin, xp.exp(xp.where(held & u_fin, u, 0.0)), 0.0)
-        du_k = jump_t_node[:, None] * (delta[None] * a_col)[None]
-        big_du = held[None] & (du_k > 50.0)
-        lig_free = xp.where(
-            big_du,
-            xp.exp(xp.where(big_du, u[None] + du_k, 0.0)) - x_held[None],
-            xp.where(
-                held[None], x_held[None] * xp.expm1(xp.where(held[None] & ~big_du, du_k, 0.0)), 0.0
-            ),
-        )
-        r_unit = xp.where(mask, dn_col * delta[None, None], 0.0)
-        delta_lp = _delta_log_p_batch(p, d_log, mask, r_unit, jump_t_b, xp=xp)
-        binder = xp.where(tb[None] > 0.0, tb[None] * delta_lp, 0.0)
-        dphi_sum = (
-            xp.sum(lig_free, axis=1) + jump_t_node * (e_j * delta)[None] + xp.sum(binder, axis=1)
-        )
-        ok_k = xp.isfinite(dphi_sum) & (dphi_sum < 0.0)
-        any_ok = use_jump & xp.any(ok_k, axis=0)
-        first_idx = xp.argmax(ok_k, axis=0)
-        pick = (jump_idx == first_idx[None]).astype(u.dtype)
-        chosen = xp.where(any_ok, xp.sum(pick * jump_t_node, axis=0) * delta, 0.0)
-        u = u + chosen[None] * a_col
-        d_log, p = _log_probs_basic(
-            xp.where(
-                mask,
-                xp.where(mask & xp.isfinite(d_log), d_log, 0.0) + dn_col * chosen[None, None],
-                -xp.inf,
-            ),
-            mask,
-            xp=xp,
-        )
-    du_jump = _stop_grad(u - _stop_grad(u_in, xp), xp)
-    return u_in + du_jump, _stop_grad(d_log, xp)
+    u_fin = xp.isfinite(u0)
+    d_fin = mask & tb_pos & xp.isfinite(d_log0)
+    w_all = xp.concatenate((a_held, dn_tilde.reshape((nb * nf, nl) + tail)), axis=0)
+    v_all = xp.concatenate((held & u_fin, d_fin.reshape((nb * nf,) + tail)), axis=0)[:, None]
+    b_log = xp.concatenate(
+        (
+            xp.where(held & u_fin, u0, 0.0),
+            (log_tb + xp.where(d_fin, d_log0, 0.0)).reshape((nb * nf,) + tail),
+        ),
+        axis=0,
+    )[:, None]
+    abs_w = xp.abs(w_all)
+    nz = v_all & (abs_w > 0.0)
+    log_t = b_log + xp.log(xp.where(nz, abs_w, 1.0))
+    pn_mask = xp.stack((nz & (w_all > 0.0), nz & (w_all < 0.0)), axis=0)
+    l_pn, q_pn, has_pn = _log_sum_dom(
+        xp.where(pn_mask, log_t[None], -xp.inf), xp.where(pn_mask, abs_w[None], 0.0), axis=1, xp=xp
+    )
+    l_p, l_n = l_pn[0], l_pn[1]
+    q_p, q_n = q_pn[0], q_pn[1]
+    has_p, has_n = has_pn[0], has_pn[1]
+    has_both = has_p & has_n
+    sl_p = xp.where(has_p, l_p, 0.0)
+    sl_n = xp.where(has_n, l_n, 0.0)
+    d_bal = xp.where(has_both, (sl_n - sl_p) / xp.where(has_both, q_p + q_n, 1.0), 0.0)
+    e_pos = off_s > 0.0
+    e_neg = off_s < 0.0
+    log_e = xp.log(xp.where(e_pos | e_neg, xp.abs(off_s), 1.0))
+    d_ep = xp.where(has_n & e_pos, (sl_n - log_e) / xp.where(has_n, q_n, 1.0), 0.0)
+    d_en = xp.where(has_p & e_neg, (log_e - sl_p) / xp.where(has_p, q_p, 1.0), 0.0)
+    cand_pos = xp.where(has_both, xp.minimum(d_bal, d_ep), xp.where(has_n, d_ep, 0.0))
+    cand_neg = xp.where(has_both, xp.maximum(d_bal, d_en), xp.where(has_p, d_en, 0.0))
+    delta = xp.where(e_pos, cand_pos, xp.where(e_neg, cand_neg, xp.where(has_both, d_bal, 0.0)))
+    use_jump = col_held & xp.isfinite(delta) & (xp.abs(delta) > 1.0)
+    d_cap = 500.0 / xp.maximum(xp.max(xp.abs(a_held), axis=0), TINY_mM)
+    delta = xp.where(use_jump, xp.clip(delta, -d_cap, d_cap), 0.0)
+
+    x_held = xp.where(held & u_fin, xp.exp(xp.where(held & u_fin, u0, 0.0)), 0.0)
+    du = xp.sum(a_held * delta[None], axis=1)
+    big_du = held & (du > 50.0)
+    lig_free = xp.where(
+        big_du,
+        xp.exp(xp.where(big_du, u0 + du, 0.0)) - x_held,
+        xp.where(held, x_held * xp.expm1(xp.where(held & ~big_du, du, 0.0)), 0.0),
+    )
+    d_keep = mask & xp.isfinite(d_log0)
+    r_all = xp.sum(dn_tilde * delta[None, None], axis=2)
+    score_cand = xp.where(d_keep, xp.where(d_keep, d_log0, 0.0) + r_all, -xp.inf)
+    d_log_cand, _, delta_lp = _log_probs_basic(score_cand, mask, xp=xp)
+    binder = xp.where(tb > 0.0, tb * delta_lp, 0.0)
+    dphi_sum = xp.sum(lig_free, axis=0) + xp.sum(off_s * delta, axis=0) + xp.sum(binder, axis=0)
+    ok = xp.any(use_jump, axis=0) & xp.isfinite(dphi_sum) & (dphi_sum < 0.0)
+    return (
+        _stop_grad(xp.where(ok[None], u0 + du, u0), xp),
+        _stop_grad(xp.where(ok[None, None], d_log_cand, d_log0), xp),
+        ok,
+    )
 
 
 def _congruent_newton_impl(u_base, d_log_base, mask, a_held, dn_tilde, offset, comp_z, col_held,
-                           total_binder, held, comp_l, comp_b, *, xp):
-    """16 branchless cancellation-free congruent Newton steps (0 conds, 0 barriers, 0 Veltkamp)."""
+                           total_binder, held, comp_l, comp_b, step_mask, *, xp):
+    """24 branchless cancellation-free congruent Newton steps with step/form-span trust cap
+    plus a final check iteration (k == CONGRUENT_STEPS) returning (u_final, p_final, ok_z)."""
     nl = u_base.shape[0]
+    nb, nf = mask.shape[:2]
     tail = u_base.shape[1:]
     shape = (1,) * len(tail)
     eye = xp.eye(nl, dtype=u_base.dtype).reshape((nl, nl) + shape)
     both_z = col_held[:, None] & col_held[None, :]
-    c_shape = (1,) * (1 + len(tail))
-    ladder_arr = xp.asarray([0.5**k for k in range(LINE_STEPS)], dtype=u_base.dtype).reshape(
-        (LINE_STEPS,) + c_shape
-    )
-    ladder_idx = xp.arange(LINE_STEPS).reshape((LINE_STEPS,) + c_shape)
     d_log_fin = mask & xp.isfinite(d_log_base)
     d_log_safe = xp.where(d_log_fin, d_log_base, 0.0)
 
-    def step_congruent(_, z):
+    def step_congruent(k, state):
+        z, _, _ = state
         u = u_base + xp.sum(a_held * z[None], axis=1)
         score = xp.where(d_log_fin, d_log_safe + xp.sum(dn_tilde * z[None, None], axis=2), -xp.inf)
-        d_log, p = _log_probs_basic(score, mask, xp=xp)
+        _, p, _ = _log_probs_basic(score, mask, xp=xp)
         x_held = xp.where(held, xp.exp(xp.where(held, u, 0.0)), 0.0)
         mean_z, cov_z, _ = _moments_general(p, dn_tilde, xp=xp)
         g_z = xp.where(
@@ -1602,132 +1495,137 @@ def _congruent_newton_impl(u_base, d_log_base, mask, a_held, dn_tilde, offset, c
         x_hess = xp.sum(a_held[:, :, None] * x_held[:, None, None] * a_held[:, None, :], axis=0)
         b_hess = xp.sum(total_binder[:, None, None] * cov_z, axis=0)
         h_z = _stop_grad(xp.where(both_z, x_hess + b_hess, eye), xp)
-        dz = xp.where(col_held, -_spd_solve_checked(h_z, g_z, xp=xp)[0], 0.0)
+        dz_raw, ill_hz = _spd_solve_checked(h_z, g_z, xp=xp)
+        dz = xp.where(col_held, -dz_raw, 0.0)
         dz_s = _stop_grad(dz, xp)
         du_s = xp.sum(a_held * dz_s[None], axis=1)
-        size = xp.max(comp_l * xp.abs(du_s)[None], axis=1)
-        cap = STEP_CAP / xp.maximum(size, STEP_CAP)
-        slope = xp.sum(comp_z * (_stop_grad(g_z, xp) * dz_s)[None], axis=1)
-        trials_c = cap[None] * ladder_arr
-        dphi_k = _delta_phi_congruent_batch(
-            _stop_grad(x_held, xp), _stop_grad(p, xp), _stop_grad(d_log, xp), mask, dn_tilde,
-            _stop_grad(offset, xp), _stop_grad(total_binder, xp), held, comp_l, comp_z,
-            comp_b, dz_s, du_s, trials_c, xp=xp,
+        u_s = _stop_grad(u, xp)
+        x_s = _stop_grad(x_held, xp)
+        p_s = _stop_grad(p, xp)
+        g_s = _stop_grad(g_z, xp)
+        off_s = _stop_grad(offset, xp)
+        tb_s = _stop_grad(total_binder, xp)
+        s_z = xp.where(
+            col_held,
+            xp.sum(xp.abs(a_held) * x_s[:, None], axis=0)
+            + xp.sum(tb_s[:, None] * xp.sum(p_s[:, :, None] * xp.abs(dn_tilde), axis=1), axis=0)
+            + xp.abs(off_s),
+            0.0,
         )
-        ok_k = dphi_k <= ARMIJO * trials_c * slope[None]
-        any_ok = xp.any(ok_k, axis=0)
-        first_idx = xp.argmax(ok_k, axis=0)
-        pick = (ladder_idx == first_idx[None]).astype(cap.dtype)
-        chosen = xp.where(any_ok, xp.sum(pick * trials_c, axis=0), 0.0)
-        span = _form_span(
-            xp.sum(dn_tilde * dz_s[None, None], axis=2), mask, comp_b, _stop_grad(total_binder, xp),
-            xp=xp,
+        good_u = xp.all(
+            xp.where(
+                held,
+                xp.isfinite(u_s)
+                & (x_s > 0.0)
+                & xp.isfinite(du_s)
+                & (xp.abs(du_s) <= RESIDUAL_RTOL),
+                True,
+            ),
+            axis=0,
         )
-        chosen = _stop_grad(
-            xp.where((size <= FULL_STEP) & (span <= FULL_STEP_FORM_SPAN), 1.0, chosen), xp
+        good_z = xp.all(
+            xp.where(col_held, xp.isfinite(g_s) & (xp.abs(g_s) <= RESIDUAL_RTOL * s_z), True),
+            axis=0,
         )
-        return z + xp.sum(comp_z * chosen[:, None], axis=0) * dz
+        ok_z_cur = ~ill_hz & good_u & good_z
 
-    z0 = xp.zeros_like(u_base)
+        r_unit = xp.where(mask, xp.sum(dn_tilde * dz_s[None, None], axis=2), 0.0)
+        size = xp.max(comp_l * xp.abs(du_s)[None], axis=1)
+        span = _form_span(r_unit, mask, comp_b, tb_s, xp=xp)
+        cap = xp.minimum(
+            STEP_CAP / xp.maximum(size, STEP_CAP), STEP_CAP / xp.maximum(span, STEP_CAP)
+        )
+        can_step = (k < CONGRUENT_STEPS) & step_mask
+        chosen = _stop_grad(xp.where(xp.isfinite(cap), cap, 0.0), xp)
+        z_next = xp.where(can_step[None], z + xp.sum(comp_z * chosen[:, None], axis=0) * dz, z)
+        return z_next, p_s, ok_z_cur
+
+    init_state = (
+        xp.zeros_like(u_base),
+        xp.zeros((nb, nf) + tail, dtype=u_base.dtype),
+        xp.zeros(tail, dtype=bool),
+    )
     loop = _jax_loop(xp)
     if loop is None:
-        z = z0
-        for i in range(CONGRUENT_STEPS):
-            z = step_congruent(i, z)
+        state = init_state
+        for i in range(CONGRUENT_STEPS + 1):
+            state = step_congruent(i, state)
     else:
-        z = loop(0, CONGRUENT_STEPS, step_congruent, z0)
-    return u_base + xp.sum(a_held * z[None], axis=1)
+        state = loop(0, CONGRUENT_STEPS + 1, step_congruent, init_state)
+    z_fin, p_fin, ok_z_fin = state
+    return u_base + xp.sum(a_held * z_fin[None], axis=1), p_fin, ok_z_fin
 
 
-@functools.lru_cache(maxsize=1)
-def _jax_congruent_kernels():
-    """Lazily compiled shared JAX subcomputations so multi-pass refinement and multi-stage worlds
-    compile congruent Newton and the gated refinement branch once per shape instead of duplicating
-    HLO across passes or RK stages."""
-    import jax
-    import jax.numpy as jnp
-
-    newton_j = jax.jit(lambda *a: _congruent_newton_impl(*a, xp=jnp))
-    refine_full_j = jax.jit(lambda *a: _congruent_refine_impl(*a, do_refine=True, xp=jnp))
-    refine_check_j = jax.jit(lambda *a: _congruent_refine_impl(*a, do_refine=False, xp=jnp))
-    return newton_j, refine_full_j, refine_check_j
-
-
-def _congruent_log_jump(u_in, total_binder, held, frame, *, xp):
-    """Guarded column-wise 1D log-asymptotic jump outside fori_loop, wrapped in _stop_grad."""
-    return _congruent_log_jump_impl(u_in, total_binder, held, frame, xp=xp)
-
-
-def _congruent_pass(u_in, total_ligand, total_binder, log_beta, counts, present, held, comp_l,
-                    comp_b, *, with_jump=True, xp):
-    """One anchor-congruence macro-pass: build frame, optional guarded log-domain jump, then 16
-    branchless cancellation-free congruent Newton steps (0 conds, 0 barriers, 0 Veltkamp)."""
-    u_anc = _stop_grad(u_in, xp)
-    frame = _congruent_frame(
-        u_anc, total_ligand, total_binder, log_beta, counts, present, held, comp_l, xp=xp
-    )
-    if with_jump:
-        u_jumped, d_log_base = _congruent_log_jump(u_anc, total_binder, held, frame, xp=xp)
-        u_base = _stop_grad(u_jumped, xp)
-    else:
-        u_base = u_anc
-        d_log_base = frame["d_log"]
-    if xp is np:
-        return _congruent_newton_impl(
-            u_base, d_log_base, frame["mask"], frame["a_held"], frame["dn_tilde"], frame["offset"],
-            frame["comp_z"], frame["col_held"], total_binder, held, comp_l, comp_b, xp=np,
-        )
-    return _jax_congruent_kernels()[0](
-        u_base, d_log_base, frame["mask"], frame["a_held"], frame["dn_tilde"], frame["offset"],
-        frame["comp_z"], frame["col_held"], total_binder, held, comp_l, comp_b,
-    )
-
-
-def _congruent_refine_impl(u_in, sl_in, sb_in, ok_in, log_beta, counts, present, held, comp_l,
-                           comp_b, floor_pre, vm, finite, need_check, need_refine, *, do_refine,
-                           xp):
-    """Gated post-loop anchor-congruence refinement (2 unrolled macro-passes) and stopping test."""
+def _congruent_refine_impl(u_in, p_in, sl_in, sb_in, log_beta, counts, present, held, comp_l,
+                           comp_b, floor_pre, vm, need_check, need_refine, *, do_refine, xp):
+    """Gated post-loop anchor-congruence refinement (2 looped macro-passes); returns
+    (u_out, p_out, ok_z_out) so residual and projected checks run once outside jax.lax.cond."""
     if do_refine:
-        u_masked = _stop_grad(xp.where(need_refine[None] & xp.isfinite(u_in), u_in, 0.0), xp)
-        sl_masked = xp.where(need_refine[None], sl_in, 1.0)
-        sb_masked = xp.where(need_refine[None], sb_in, 0.0)
-        u_1 = _congruent_pass(
-            u_masked, _stop_grad(sl_masked, xp), _stop_grad(sb_masked, xp),
-            _stop_grad(log_beta, xp), counts, present, held, comp_l, comp_b,
-            with_jump=True, xp=xp,
+        nb, nf = counts.shape[:2]
+        tail = u_in.shape[1:]
+        u_init = _stop_grad(xp.where(need_check[None] & xp.isfinite(u_in), u_in, 0.0), xp)
+        sl_m = xp.where(need_check[None], sl_in, 1.0)
+        sb_m = xp.where(need_check[None], sb_in, 0.0)
+
+        def macro_pass(_, state):
+            u_cur = state[0]
+            u_anc = _stop_grad(u_cur, xp)
+            frame = _congruent_frame_impl(
+                u_anc, sl_m, sb_m, log_beta, counts, present, held, comp_l, xp=xp
+            )
+            u_j, d_log_j, jumped = _congruent_log_jump_impl(u_anc, sb_m, held, frame, xp=xp)
+            do_jump = jumped & need_refine
+            u_base = xp.where(do_jump[None], u_j, u_anc)
+            d_log_base = xp.where(do_jump[None, None], d_log_j, frame["d_log"])
+            u_n, p_n, ok_z_n = _congruent_newton_impl(
+                u_base, d_log_base, frame["mask"], frame["a_held"], frame["dn_tilde"],
+                frame["offset"], frame["comp_z"], frame["col_held"], sb_m, held, comp_l, comp_b,
+                need_refine, xp=xp,
+            )
+            u_next = xp.where(need_refine[None], u_n, u_cur)
+            return u_next, _stop_grad(p_n, xp), ok_z_n
+
+        init_state = (
+            u_init,
+            xp.zeros((nb, nf) + tail, dtype=u_in.dtype),
+            xp.zeros(tail, dtype=bool),
         )
-        u_2 = _congruent_pass(
-            u_1, sl_masked, sb_masked, log_beta, counts, present, held, comp_l, comp_b,
-            with_jump=False, xp=xp,
-        )
+        loop = _jax_loop(xp)
+        if loop is None:
+            state = init_state
+            for p_idx in range(2):
+                state = macro_pass(p_idx, state)
+        else:
+            state = loop(0, 2, macro_pass, init_state)
+        u_2, p_2, ok_z_2 = state
         u_out = xp.where(need_refine[None], u_2, u_in)
-    else:
-        u_out = u_in
+        p_out = xp.where(need_refine[None, None], p_2, p_in)
+        return u_out, p_out, ok_z_2
     ok_c = _congruent_converged(
-        _stop_grad(u_out, xp), _stop_grad(sl_in, xp), _stop_grad(sb_in, xp),
+        _stop_grad(u_in, xp), _stop_grad(sl_in, xp), _stop_grad(sb_in, xp),
         _stop_grad(log_beta, xp), counts, present, held, comp_l,
         floor_pre=floor_pre, vm=vm, xp=xp,
     )
-    ok_out = xp.where(need_check, finite & ok_c, ok_in)
-    return u_out, ok_out
+    return u_in, p_in, ok_c
 
 
 def _congruent_converged(u, total_ligand, total_binder, log_beta, counts, present, held, comp_l, *,
-                         floor_pre=None, vm=None, xp):
+                         floor_pre=None, vm=None, frame=None, xp):
     """Cancellation-free congruent stopping test for ill-conditioned/strong-binding solves.
 
-    Rebuilds the congruence frame at u and requires standard residual + projected-balance checks
-    alongside well-conditioned congruent Hessian H_z, finite positive x > 0, |du_f| <= rtol, and
-    |g_z| <= rtol * S_z in every held congruence coordinate."""
+    Uses `frame` when provided (or builds it at u) and requires standard residual + projected-
+    balance checks alongside well-conditioned congruent Hessian H_z, finite positive x > 0,
+    |du_f| <= rtol, and |g_z| <= rtol * S_z in every held congruence coordinate."""
     if floor_pre is None:
         floor_pre = _floor_precomp(
             total_ligand, total_binder, log_beta, counts, present, held, xp=xp
         )
     nl = u.shape[0]
     shape = (1,) * (u.ndim - 1)
-    frame = _congruent_frame(
-        u, total_ligand, total_binder, log_beta, counts, present, held, comp_l, xp=xp
-    )
+    if frame is None:
+        frame = _congruent_frame(
+            u, total_ligand, total_binder, log_beta, counts, present, held, comp_l, xp=xp
+        )
     a_held = frame["a_held"]
     dn_tilde = frame["dn_tilde"]
     offset = frame["offset"]
@@ -1812,33 +1710,30 @@ def free_ligands(total_ligand, total_binder, log_beta, counts, present, held, co
         safe_l, safe_b, log_beta, counts, present, held, comp_l, comp_b,
         floor_pre=floor_pre, vm=vm, steps=steps, xp=xp,
     )
-    x = xp.exp(u)
-    _, _, p = _forms(u, log_beta, counts, present, xp=xp)
-    g, scale = _residual_from_state(x, p, safe_l, safe_b, counts, held, floor_pre, xp=xp)
-    good = xp.isfinite(u) & (xp.abs(g) <= RESIDUAL_RTOL * scale)
-    converged = xp.all(xp.where(held, good, True), axis=0)
+    x_0 = xp.exp(u)
+    _, _, p_0 = _forms(u, log_beta, counts, present, xp=xp)
     any_held = xp.any(held, axis=0)
     if vm is None:
-        ok_0 = finite & converged
+        jointly = xp.ones(u.shape[1:], dtype=bool)
         domain_ok = xp.all(xp.where(held, floor_pre["room"] > 0.0, True), axis=0)
     else:
         margin = xp.min(xp.where(vm["allowed"], vm["norm_margins"], xp.inf), axis=0)
         jointly = xp.where(any_held, margin > 0, True)
-        proj_ok = _projected_converged(x, p, safe_b, present, held, vm, xp=xp)
-        ok_0 = finite & converged & jointly & proj_ok
         domain_ok = jointly
 
-    sh_mean = xp.einsum("bf...,bfl->bl...", p, floor_pre["res_shifted"])
+    mean_0 = xp.einsum("bf...,bfl->bl...", p_0, counts)
+    abs_0 = xp.einsum("bf...,bfl->bl...", p_0, xp.abs(counts))
+    scale_0 = xp.where(held, x_0 + xp.einsum("b...,bl...->l...", safe_b, abs_0), 0.0)
+    sh_mean = xp.einsum("bf...,bfl->bl...", p_0, floor_pre["res_shifted"])
     sh_bound = xp.einsum("b...,bl...->l...", safe_b, sh_mean)
-    eff_scale = xp.where(floor_pre["use_floor"], x + sh_bound, scale)
-    mean_0 = xp.einsum("bf...,bfl->bl...", p, counts)
-    second_0 = xp.einsum("bf...,bfl,bfm->blm...", p, counts, counts)
+    eff_scale = xp.where(floor_pre["use_floor"], x_0 + sh_bound, scale_0)
+    second_0 = xp.einsum("bf...,bfl,bfm->blm...", p_0, counts, counts)
     cov_0 = second_0 - mean_0[:, :, None] * mean_0[:, None, :]
     nl = u.shape[0]
     shape = (1,) * (u.ndim - 1)
     eye = xp.eye(nl, dtype=u.dtype).reshape((nl, nl) + shape)
     both = held[:, None] & held[None, :]
-    h_raw = xp.where(both, xp.einsum("b...,blm...->lm...", safe_b, cov_0) + eye * x[:, None], eye)
+    h_raw = xp.where(both, xp.einsum("b...,blm...->lm...", safe_b, cov_0) + eye * x_0[:, None], eye)
     lb = log_beta.reshape(log_beta.shape + shape)
     mask = present.reshape(present.shape + shape)
     u_abs = xp.where(held & xp.isfinite(u), xp.abs(u), 0.0)
@@ -1854,25 +1749,41 @@ def free_ligands(total_ligand, total_binder, log_beta, counts, present, held, co
     need_refine = finite & domain_ok & ill_solve & step_ok
 
     if xp is np:
-        if not bool(np.any(need_check)):
-            return u, ok_0
-        return _congruent_refine_impl(
-            u, safe_l, safe_b, ok_0, log_beta, counts, present, held, comp_l, comp_b,
-            floor_pre, vm, finite, need_check, need_refine, do_refine=not static_skip, xp=np,
-        )
-    import jax
+        if bool(np.any(need_check)):
+            u_out, p_out, ok_z = _congruent_refine_impl(
+                u, p_0, safe_l, safe_b, log_beta, counts, present, held, comp_l, comp_b,
+                floor_pre, vm, need_check, need_refine, do_refine=not static_skip, xp=np,
+            )
+            x_out = np.where(need_refine[None], np.exp(u_out), x_0)
+        else:
+            u_out, p_out, x_out = u, p_0, x_0
+            ok_z = np.ones(u.shape[1:], dtype=bool)
+    else:
+        import jax
 
-    _, refine_full_j, refine_check_j = _jax_congruent_kernels()
-    refine_j = refine_check_j if static_skip else refine_full_j
-    return jax.lax.cond(
-        xp.any(need_check),
-        lambda args: refine_j(
-            args[0], args[1], args[2], args[3], log_beta, counts, present, held,
-            comp_l, comp_b, floor_pre, vm, finite, need_check, need_refine,
-        ),
-        lambda args: (args[0], args[3]),
-        (u, safe_l, safe_b, ok_0),
-    )
+        u_out, p_out, ok_z = jax.lax.cond(
+            xp.any(need_check),
+            lambda args: _congruent_refine_impl(
+                args[0], args[1], args[2], args[3], log_beta, counts, present, held,
+                comp_l, comp_b, floor_pre, vm, need_check, need_refine,
+                do_refine=not static_skip, xp=xp,
+            ),
+            lambda args: (args[0], args[1], xp.ones(u.shape[1:], dtype=bool)),
+            (u, p_0, safe_l, safe_b),
+        )
+        u_fin = xp.isfinite(u_out)
+        x_out = xp.where(
+            need_refine[None],
+            xp.where(u_fin, xp.exp(xp.where(u_fin, u_out, 0.0)), xp.nan),
+            x_0,
+        )
+    g, scale = _residual_from_state(x_out, p_out, safe_l, safe_b, counts, held, floor_pre, xp=xp)
+    good = xp.isfinite(u_out) & (xp.abs(g) <= RESIDUAL_RTOL * scale)
+    converged = xp.all(xp.where(held, good, True), axis=0)
+    ok = finite & converged & jointly & xp.where(need_check, ok_z, True)
+    if vm is not None:
+        ok = ok & _projected_converged(x_out, p_out, safe_b, present, held, vm, xp=xp)
+    return u_out, ok
 
 
 def joint_margin(total_ligand, total_binder, counts, present, vertices, held, *, xp):

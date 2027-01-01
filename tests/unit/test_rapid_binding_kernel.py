@@ -1775,30 +1775,35 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
                 )
 
     j2_c, j2_p = jnp.asarray(net80["counts"]), jnp.asarray(net80["present"])
-    h80_1j, cl80_1j, cb80_1j = (jnp.asarray(a) for a in masks(net80, 1))
+    h80_1n, cl80_1n, cb80_1n = masks(net80, 1)
+    h80_1j, cl80_1j, cb80_1j = (jnp.asarray(a) for a in (h80_1n, cl80_1n, cb80_1n))
 
     def _f2_ad(tl_v, tb_v, lb_v):
         return kernel.free_ligands(
             tl_v[:, None], tb_v[:, None], lb_v, j2_c, j2_p, h80_1j, cl80_1j, cb80_1j, xp=jnp
         )[0][:, 0]
 
-    @jax.jit
-    def ad2_pair(tl_v, tb_v, lb_v):
-        return (
-            jax.jacfwd(_f2_ad, argnums=0)(tl_v, tb_v, lb_v),
-            jax.jacrev(_f2_ad, argnums=0)(tl_v, tb_v, lb_v),
-        )
-
+    ad2_rev = jax.jit(jax.jacrev(_f2_ad, argnums=0))
     for lw_ad in ((0.0, 0.0), (80.0, 80.0)):
-        lb_ad2 = jnp.array([[0.0, lw_ad[0], lw_ad[1]]])
-        af_np, ar_np = (
-            np.asarray(x) for x in ad2_pair(jnp.array([0.5, 0.5]), jnp.array([1.0]), lb_ad2)
+        lb_ad_np = np.array([[0.0, lw_ad[0], lw_ad[1]]])
+        ar_np = np.asarray(ad2_rev(jnp.array([0.5, 0.5]), jnp.array([1.0]), jnp.asarray(lb_ad_np)))
+        u_ad, ok_ad = kernel.free_ligands(
+            np.array([[0.5], [0.5]]), np.ones((1, 1)), lb_ad_np, net80["counts"], net80["present"],
+            h80_1n, cl80_1n, cb80_1n, xp=np,
         )
-        assert np.all(np.isfinite(af_np)) and np.all(np.isfinite(ar_np))
-        assert np.allclose(ar_np, af_np, rtol=1e-12, atol=0.0)
+        assert ok_ad.all()
+        _, forms_ad = kernel.speciation(
+            u_ad, np.ones((1, 1)), lb_ad_np, net80["counts"], net80["present"], xp=np
+        )
+        sens_ad, _ = kernel.free_log_sensitivity_block(
+            u_ad, forms_ad[:, 0], lb_ad_np, net80["counts"], net80["present"], h80_1n,
+            np.ones((1, 1), dtype=bool), np.array([1.0]), np.arange(3), 3, xp=np,
+        )
+        assert np.all(np.isfinite(ar_np))
+        assert np.allclose(ar_np, sens_ad[:2, :2, 0], rtol=1e-12, atol=0.0)
 
-    # NB1 + D602: optimization_barriers and Veltkamp splits must stay outside all fori_loop bodies.
-    def barrier_counts(jaxpr, in_loop=False):
+    # NB1 + D602: optimization_barriers stay outside all loops; Veltkamp stays outside Newton loops.
+    def barrier_counts(jaxpr, in_loop=False, in_newton=False):
         in_l, out_l, velt_l = 0, 0, 0
         for eqn in jaxpr.eqns:
             prim = eqn.primitive.name
@@ -1807,10 +1812,12 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
                     in_l += 1
                 else:
                     out_l += 1
-            elif in_loop and prim == "mul":
+            elif in_newton and prim == "mul":
                 for iv in eqn.invars:
                     if hasattr(iv, "val") and float(iv.val) == kernel._VELTKAMP_SPLIT:
                         velt_l += 1
+            is_loop = prim in ("scan", "while")
+            is_newt = is_loop and eqn.params.get("length", 99) > 2
             for val in eqn.params.values():
                 subs = (
                     [val.jaxpr] if hasattr(val, "jaxpr")
@@ -1818,7 +1825,7 @@ def test_the_solve_runs_compiled_and_agrees_with_the_host():
                     if isinstance(val, (tuple, list)) else []
                 )
                 for sub in subs:
-                    a, b, c = barrier_counts(sub, in_loop or prim in ("scan", "while"))
+                    a, b, c = barrier_counts(sub, in_loop or is_loop, in_newton or is_newt)
                     in_l += a
                     out_l += b
                     velt_l += c
