@@ -10,6 +10,7 @@
 // The readout carries its own few rules of style, so that it adds nothing to the page's.
 
 import { EFFECTS, STEPS } from "./look.js";
+import { PHONE_PAGE } from "./border.js";
 
 const STYLE = `
 .look-trial { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: 64px; z-index: 5; width: 280px; max-width: calc(100% - 32px);
@@ -23,7 +24,7 @@ const STYLE = `
 .look-trial label { display: flex; align-items: center; gap: 7px; padding: 2px 0; cursor: pointer; }
 .look-trial input { margin: 0; accent-color: var(--accent); }
 .look-trial .says { margin: 6px 0 0; color: var(--muted); }
-@media (max-width: 760px) { .look-trial, .has-panel .look-trial { top: auto; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(200px + env(safe-area-inset-bottom, 0px)); } }
+@media ${PHONE_PAGE} { .look-trial, .has-panel .look-trial { top: auto; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(200px + env(safe-area-inset-bottom, 0px)); } }
 `;
 
 const el = (name, props = {}, ...children) => {

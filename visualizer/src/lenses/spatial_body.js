@@ -29,6 +29,7 @@
 // itself, but the lens reads no angle of its parts for their sharpness and nothing it sweeps is shown or placed.
 
 import * as T from "../three.js";
+import { isPhone } from "../core/border.js";
 import { focalOf } from "../core/focal.js";
 import { bindRun, placeNamed, placeOf } from "../bodies/binding.js";
 import { MOST_BEADS, PLACE_DISPLAYS, signedOf } from "../bodies/body_model.js";
@@ -62,10 +63,10 @@ const PINNED_AT = 150;
  * them inside the window), and are held lower by that much more, so that the upper line stays clear of the page's controls.
  */
 const WRAPS_UNDER = 664, WRAPPED_LOWER = 29;
-/** On a window narrower than this the page's controls take a second row, which ends this far under the bar (viewer.js, styles.js). */
-const TWO_ROWS_UNDER = 760, SECOND_ROW = 56;
+/** On a phone's page the controls take a second row, which ends this far under the bar (viewer.js, styles.js). */
+const SECOND_ROW = 56;
 /** How far down the picture its own words are to start, in pixels, to stand clear of the bar and of the controls under it. */
-export const clearAtHead = (labels, stage) => (labels?.keepClear?.top || 0) + (stage.width < TWO_ROWS_UNDER ? SECOND_ROW : 0);
+export const clearAtHead = (labels, stage) => (labels?.keepClear?.top || 0) + (isPhone(stage.width) ? SECOND_ROW : 0);
 /** What the picture, the legend and a panel all say of a model drawn (rule 11). */
 export const ILLUSTRATION = "An illustration, not recorded by the run";
 /**

@@ -22,6 +22,7 @@ import { seeded } from "./parts/geometry.js";
 import { barLength, h } from "../ui/dom.js";
 import { SHEET } from "./protein_parts.js";
 import { matter, painted, stands } from "./proteins_levels.js";
+import { PHONE_PAGE, isPhone } from "../core/border.js";
 
 const HALF = SHEET / 2;
 const COMING = 460, GOING = 300, TRADING = 420; // milliseconds: out of its place, back into it, and one of the family for another
@@ -29,7 +30,6 @@ const VIEW = { azimuth: 0.42, polar: 1.22 }; // how it stands when it has come: 
 const UNDER = 1.62; //                          or from as low as its membrane where it hangs beneath one
 const NEARER = 0.3; // how near the family stands, as a share of the body's own distance: in front of it, whatever the zoom
 const FAMILY = 8, PLACE = 84; // how many of its family stand beside it at most, and how many of the page's pixels each needs
-const NARROW = 760; // (the page's own bound: ui/styles.js)
 const OPENED = globalThis.location?.search ?? ""; // the address the page was opened with; it writes others as it goes
 const ease = (t) => (t >= 1 ? 1 : 1 - (1 - Math.max(0, t)) ** 3);
 const mix = (a, b, t) => a + (b - a) * t;
@@ -412,7 +412,7 @@ export class ProteinStage {
 
   /** Where its room begins and ends across the page: between the cards and the panel. */
   get sides() {
-    const { width, insets, cardsLeft } = this.stage, narrow = width < NARROW;
+    const { width, insets, cardsLeft } = this.stage, narrow = isPhone(width);
     return { left: narrow ? 12 : (width < 1100 ? 0 : cardsLeft || 0) + 20, right: width - (insets?.right || 0) - (narrow ? 12 : 20) };
   }
 
@@ -717,7 +717,7 @@ export class ProteinStage {
 
   /** The room the page leaves for the body, and the places of its family: read from the page when either may have changed. */
   measure() {
-    const { stage, box } = this, narrow = stage.width < NARROW, host = stage.canvas.getBoundingClientRect(), root = this.frame;
+    const { stage, box } = this, narrow = isPhone(stage.width), host = stage.canvas.getBoundingClientRect(), root = this.frame;
     const edge = (selector, side) => {
       const element = root?.querySelector(selector), rect = element && !element.hidden ? element.getBoundingClientRect() : null;
       return rect?.width ? rect[side] - host[side === "bottom" || side === "top" ? "top" : "left"] : null;
@@ -864,7 +864,7 @@ const CLOSEUP_CSS = `
 .has-closeup > :is(.caveat, .hint, .atlas-map, .atlas-say) { visibility: hidden; }
 .has-closeup .labels > * { visibility: hidden !important; pointer-events: none !important; }
 @media (max-width: 1099px) { .has-closeup .cards-left { visibility: hidden; } }
-@media (max-width: 759px) {
+@media ${PHONE_PAGE} {
   .has-closeup > :is(.view-toggle, .scalebar) { visibility: hidden; }
   .has-closeup cells-panel { max-height: 40%; }
   .closeup { gap: 2px; }

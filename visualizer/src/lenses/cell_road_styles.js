@@ -1,6 +1,8 @@
 // What the Scale card wears beside its own (ui/styles.js) where a living cell has one road through all the scales (cell_road.js): the line with its knob, and the
 // switch of the motion. For a finger the line has a column of its own, 44 px wide, beside the names.
 
+import { PHONE_PAGE, WIDE_PAGE } from "../core/border.js";
+
 export const ROAD_STYLES = `
 .rail.has-road { --road: 28px; }
 .rail.has-road button[data-stop] { grid-template-columns: calc(var(--road) - 16px) auto; }
@@ -31,14 +33,14 @@ export const ROAD_STYLES = `
 .trail-said .rail-speed span { min-width: 7.4em; }
 /* At the molecules a sentence keeps a plate behind it on the plain ground too: proteins go past under it. */
 .frame:not([data-ground]):has(.rail.has-road button[data-stop="molecule"][aria-pressed="true"]) .label-note { --plate: color-mix(in srgb, var(--bg) 78%, transparent); color: var(--fg); background: var(--plate); box-shadow: 0 0 0 3px var(--plate); border-radius: 5px; }
-@media (max-width: 760px), (max-height: 500px), (pointer: coarse) {
+@media ${PHONE_PAGE}, (max-height: 500px), (pointer: coarse) {
   .rail.has-road { --road: 44px; }
   .rail.has-road .rail-motion button, .rail-speed input { min-height: 44px; }
   .rail-speed { gap: 0; padding-bottom: 0; }
   .trail-said button { min-height: 44px; }
   .trail-said { row-gap: 2px; padding-bottom: 0; }
 }
-@media (max-width: 760px) { .rail-speed { font-size: 12.5px; } }
+@media ${PHONE_PAGE} { .rail-speed { font-size: 12.5px; } }
 /* In a low window (a phone on its side) the switch and the speed stand beside the levels, not under them, where the card would be taller than the window. */
 @media (max-height: 500px) {
   .trail-said { margin-bottom: 8px; padding-top: 4px; }
@@ -47,7 +49,7 @@ export const ROAD_STYLES = `
   .frame .rail.has-road > .rail-motion { position: static; grid-column: 2; grid-row: 1 / span 12; align-content: start; margin: 0; padding: 0 0 0 6px; border-top: 0; border-left: 1px solid var(--line); }
 }
 /* A wide window too low for the card (a phone on its side): folded behind its button, as on a phone upright, which stands in the page's own row beside the Graphics'. */
-@media (min-width: 761px) and (max-height: 500px) {
+@media ${WIDE_PAGE} and (max-height: 500px) {
   .frame:has(.rail.has-road) .rail-toggle { display: flex; flex: none; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; font-weight: 500; white-space: nowrap; pointer-events: auto; }
   .frame:has(.rail.has-road) .rail-toggle .seg-label { display: none; }
   .frame:has(.rail.has-road) .rail-toggle .chevron { transform: rotate(45deg); margin-top: -4px; }

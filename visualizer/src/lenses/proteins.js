@@ -29,6 +29,7 @@ import { NM, ProteinFinery, matter, painted, stands } from "./proteins_levels.js
 import { UnitShapes, layoutUnits } from "./protein_units.js";
 import { fitView } from "./laws_marks.js";
 import { ORDERED_MARKS, ShelvesView, columnsFor, freeOf, opensFor, shapeFor } from "./shelves_view.js";
+import { isPhone } from "../core/border.js";
 import { ProteinStage } from "./protein_stage.js"; // the close-up
 
 // The legend's row for the whole stack of a species with several shelves, beside its shelves' rows.
@@ -1196,7 +1197,7 @@ export class ProteinLens {
     if (this.mounted) return this.mounted.home();
     // The whole picture from the front and a little above, in what the page's own furniture leaves of the window: on a narrow one the
     // card is closed, and only its button stands above.
-    const { stage } = this, { fov, aspect } = stage.camera, free = stage.width < 760 ? { left: 0.02, right: 0.02, top: 124 / stage.height, bottom: 96 / stage.height } : freeOf(stage, { trail: false });
+    const { stage } = this, { fov, aspect } = stage.camera, free = isPhone(stage.width) ? { left: 0.02, right: 0.02, top: 124 / stage.height, bottom: 96 / stage.height } : freeOf(stage, { trail: false });
     const across = 1 - free.left - free.right, tall = 1 - free.top - free.bottom;
     const view = fitView(new THREE.Box3().setFromPoints(this.corners), { fov, aspect: (aspect * across) / tall, azimuth: 0.1, polar: 1.2, margin: 0, points: this.corners });
     // Drawn into a part of the window: the camera stands so much farther out, and looks so much to one side.

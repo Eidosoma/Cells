@@ -21,6 +21,7 @@ import { FetchWaits } from "../lenses/spatial_fetch.js";
 import { addressOf, readFiles } from "../core/files.js";
 import { CARDS_FILE, DETAILS_FILE, CARD, cardsProblems, detailsProblems, landingOf, faceOf, detailOf, opensOf, partNameOf, stillOf, openFirst, bandHolding, controlOf, readKept, writeKept } from "../replay/landing.js";
 import { experimentPaper } from "./experiment_paper.js";
+import { PHONE_PAGE, WIDE_PAGE } from "../core/border.js";
 
 // How near the screen a still must come before it is fetched, in pixels above and below what is in sight.
 export const STILL_MARGIN = 120;
@@ -609,7 +610,7 @@ export const LANDING_CSS = /* css */ `
 .landing-not-run, .landing-built { font-size: 12.5px; color: var(--muted); }
 .landing-not-run .link-button { color: var(--fg); }
 .landing-built { margin-top: -18px; }
-@media (min-width: 761px) { .has-panel .landing { right: calc(360px + 2 * max(16px, env(safe-area-inset-right, 0px))); } }
+@media ${WIDE_PAGE} { .has-panel .landing { right: calc(360px + 2 * max(16px, env(safe-area-inset-right, 0px))); } }
 /* The List open beside the cards, as the panel is, on a window wide enough for both: a card chosen in it stands in sight. */
 @media (min-width: ${LIST_ROOM}px) { .has-index .landing { left: calc(300px + 2 * max(16px, env(safe-area-inset-left, 0px))); } }
 /* Over the page of cards a panel and the List stand on words, not on a picture: their ground is whole there, so that no
@@ -620,15 +621,15 @@ export const LANDING_CSS = /* css */ `
 .exp-back { position: absolute; left: max(16px, env(safe-area-inset-left, 0px)); top: 64px; display: inline-flex; align-items: center; gap: 8px; z-index: 2; }
 .exp-back-chevron { width: 7px; height: 7px; margin-left: 2px; border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
 .has-back .view { top: 106px; }
-@media (min-width: 761px) { .has-back .view.card { max-height: calc(100% - 106px - 16px); } }
-@media (max-width: 760px) {
+@media ${WIDE_PAGE} { .has-back .view.card { max-height: calc(100% - 106px - 16px); } }
+@media ${PHONE_PAGE} {
   .exp-back { top: max(68px, calc(var(--bar-height, 0px) + 8px)); }
   /* The view's card ends above the timeline and the legend's title, and scrolls inside. */
   .has-back .view { top: max(120px, calc(var(--bar-height, 0px) + 60px)); max-height: calc(100% - max(120px, calc(var(--bar-height, 0px) + 60px)) - max(160px, var(--over))); }
   .has-back.has-panel .view-toggle, .has-back.card-folds .view-toggle { left: calc(max(16px, env(safe-area-inset-left, 0px)) + var(--back-width, 0px) + 8px); max-width: calc(100% - 40px - var(--back-width, 0px)); }
 }
 
-@media (max-width: 760px) {
+@media ${PHONE_PAGE} {
   .landing-inner { gap: 22px; }
   .landing-band.is-first .landing-grid, .landing-grid { grid-template-columns: minmax(0, 1fr); }
   .landing-more, .landing-again, .landing-staged-again, .landing-not-run .link-button, .landing-fold { min-height: 44px; }

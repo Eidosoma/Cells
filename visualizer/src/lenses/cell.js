@@ -44,6 +44,7 @@ import { MODELLED, cellTypeOf, cellTypesOf, notInEngine } from "../scene/entries
 import { HOLD, ILLUSTRATION_SECONDS, hasStages, illustration, journeyOf, openingStage, passagesOf, readStages, recordsPlayer, speciesAt, stripOf } from "../scene/life_stages.js";
 import { Player, SPEEDS } from "../replay/player.js";
 import { loadRun } from "../replay/source.js";
+import { isWide } from "../core/border.js";
 
 const smooth = (a, b, x) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)));
@@ -1264,7 +1265,7 @@ export class CellLens {
   /** What the strip's timeline is bound with: the journey's Player, its stops and words, and play only where a run fills a span, or for the species' whole life, where it has one drawn (life_play.js). */
   stripChrome() {
     const player = this.stagePlayer, journey = this.journey;
-    return { player, eventWord: "stage", stops: true, named: this.stage.width >= 760, label: "Life stage", play: player.playing || journey.stretchEnd(player.time) !== null, film: !journey.playable && this.onLife && hasLife(this.file) ? { label: `Play the ${this.file.label.toLowerCase()}'s life, drawn as one changing form`, play: () => this.onLife(true) } : null, read: (time) => journey.read(time), onStop: (event) => this.pressStage(event) };
+    return { player, eventWord: "stage", stops: true, named: isWide(this.stage.width), label: "Life stage", play: player.playing || journey.stretchEnd(player.time) !== null, film: !journey.playable && this.onLife && hasLife(this.file) ? { label: `Play the ${this.file.label.toLowerCase()}'s life, drawn as one changing form`, play: () => this.onLife(true) } : null, read: (time) => journey.read(time), onStop: (event) => this.pressStage(event) };
   }
 
   /** The words that stand on the picture while one stage gives way to another, a run's span plays, or the playhead rests on a stage not drawn. */
@@ -1285,7 +1286,7 @@ export class CellLens {
    * there, so that the picture never reads as that cell's own inside.
    */
   partsWords() {
-    if (this.stage.width >= 760 || !this.species?.stage?.inherits?.includes("cell.parts")) return null;
+    if (isWide(this.stage.width) || !this.species?.stage?.inherits?.includes("cell.parts")) return null;
     const note = (this.levels?.cell?.notes || [])[0];
     const words = typeof note === "string" ? note : note?.text;
     return words ? `${words}.` : null;

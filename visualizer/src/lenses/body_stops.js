@@ -10,6 +10,7 @@
 // page's bar shows it (core/waits.js).
 
 import * as THREE from "../three.js";
+import { isWide } from "../core/border.js";
 import { LATER, shadersOf } from "../core/making.js";
 import { RULES } from "../core/quality.js";
 import { CURVES } from "../core/stage.js";
@@ -33,8 +34,8 @@ const RING = { ink: 2.4, casing: 5.4, seen: 5, least: 15, points: 96 };
 const INKS = { light: { casing: 0xffffff, ink: 0x8a2f12, leader: 0x0b1f2c }, dark: { casing: 0x04090d, ink: 0xffd9a0, leader: 0xe6edf3 } };
 /** How far apart lines of words stand that belong together, in the page's pixels. */
 const LINE_GAP = 6;
-/** Of the page's width, in its pixels: how far a drawing keeps from the cards at its sides, and what the list of the scales takes at the right where no panel stands. From WIDE on the cards stand at the sides. */
-const CLEAR = 26, LIST = 160, WIDE = 760;
+/** Of the page's width, in its pixels: how far a drawing keeps from the cards at its sides, and what the list of the scales takes at the right where no panel stands. On a wide window the cards stand at the sides. */
+const CLEAR = 26, LIST = 160;
 /** How much farther back a stop may stand for it, at most; an organ's no farther than where it begins to give way to the body. */
 const BACK = { organ: 1.25, organism: 2 };
 const smooth = (a, b, x) => { const t = a === b ? Number(x >= b) : Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }; // two stops may stand at one distance
@@ -326,7 +327,7 @@ export class Bodies {
    */
   between(id, view) {
     const stop = this.stops.find(({ name }) => name === id), { width, height, camera, insets, cardsLeft = 0 } = this.lens.stage;
-    if (!stop || !(width >= WIDE)) return view;
+    if (!stop || !isWide(width)) return view;
     const { right = 0, left = 0 } = insets ?? {}, room = [Math.max(left, cardsLeft) + CLEAR, width - (right || LIST) - CLEAR], of = [width, height, insets?.bottom, right, left, cardsLeft, view.distance].join();
     if (stop.between?.of !== of) {
       const own = stop.outline.sketch.filter(({ lines, weight }) => lines && weight === UNDER);

@@ -1525,7 +1525,7 @@ Ideas kept for after the basics (the user, 14 November 2026):
   colours`): every side stands at least 3 : 1 against the page in both themes. Colour is
   never the only cue: position and form say the side too. The ramps were sampled as drawn
   on Syn3A only.
-- On a phone (a window under 760 px) the picture comes first: the bar keeps to one row
+- On a phone (a window under 760 px: `src/core/border.js`) the picture comes first: the bar keeps to one row
   (where its words would not fit, its switches tighten and the page's name is put out of
   sight, still read out); the Protein atlas's, the Laws library's and a model system's cards fold to one line that
   a press opens (a model system's line names it, with the rail's button beside it, or under
@@ -1541,8 +1541,8 @@ Ideas kept for after the basics (the user, 14 November 2026):
   the time and the speed are in reach whatever is open (`check_spatial.mjs` presses each
   with a finger). Not right
   there yet: at 360 by 780 the opened origin card covers the picture's line "No law of
-  Cells computes…" until it is folded (the example's mark stands in the opened card); at
-  exactly 760 px the cards do not fold; under 360 px the bar wraps to two rows; on a wide
+  Cells computes…" until it is folded (the example's mark stands in the opened card);
+  under 360 px the bar wraps to two rows; on a wide
   window the hint still shows through a timeline. Not a pixel of
   a window 760 px wide or more changed but the bar's band while the origin view is shown
   (13 wide pictures of the other views compared before and after with the canvas hidden,
@@ -1631,7 +1631,7 @@ Ideas kept for after the basics (the user, 14 November 2026):
   open the view's card folds behind another; the legend's title and the look's switch then
   stand on the panel's top edge. The open legend is tall there and scrolls; a card that
   scrolls inside itself shows a shade along the edge that has more beyond it.
-- An upright tablet and a phone held sideways (761 to 1023 px wide, or up to 1279 px wide
+- An upright tablet and a phone held sideways (760 to 1023 px wide, or up to 1279 px wide
   and no taller than 540) have no room for a card at each side: with a panel open the
   cards at the left fold behind the line a phone has for them, the timeline takes the
   width they leave, and the bar keeps to one row, its stamp left to About. In a window so

@@ -12,6 +12,7 @@
 //              so it never stands between the pointer and the picture.
 
 import { h, emit } from "./dom.js";
+import { PHONE_PAGE, WIDE_PAGE, isPhone } from "../core/border.js";
 
 const GAP = 10; // between the key and what stands over and under it
 const dot = (token) => h("span", { class: "protein-dot", style: `background: var(--${token})`, "aria-hidden": "true" });
@@ -93,7 +94,7 @@ function fit(viewer) {
   const box = viewer.proteins, { frame, rail } = viewer;
   if (!box || box.key.hidden) return frame.style.removeProperty("--rail-top");
   const origin = viewer.getBoundingClientRect(), foot = (element) => (element && !element.hidden && element.offsetParent !== null ? element.getBoundingClientRect().bottom - origin.top : 0);
-  const narrow = viewer.offsetWidth <= 760;
+  const narrow = isPhone(viewer.offsetWidth);
   const top = Math.max(foot(viewer.bar), viewer.picks.contains(viewer.graphicsPick) ? foot(viewer.graphicsPick) : 0, narrow ? foot(viewer.railToggle) : 0) + GAP - 2;
   frame.style.setProperty("--key-top", `${top}px`);
   const floor = viewer.scaleBar.hidden ? origin.height - GAP : viewer.scaleBar.getBoundingClientRect().top - origin.top;
@@ -174,11 +175,11 @@ export const PROTEIN_KEY_CSS = `
 /* A note written in the picture stands on many colours there: it has the ground that a name has. */
 .among-proteins .label-note { color: var(--fg); background: color-mix(in srgb, var(--bg) 78%, transparent); padding: 1px 6px; border-radius: 5px; }
 .protein-within { pointer-events: auto; justify-self: start; min-height: 44px; margin: 3px 0 -4px; padding: 0 2px; font-weight: 500; color: var(--accent); text-decoration: underline; text-underline-offset: 3px; }
-@media (min-width: 761px) {
+@media ${WIDE_PAGE} {
   .has-proteins:not(.has-panel) .rail { top: var(--rail-top, 50%); transform: none; }
   .has-proteins.proteins-open .rail { visibility: hidden; }
 }
-@media (max-width: 760px) {
+@media ${PHONE_PAGE} {
   .protein-key { display: contents; }
   .protein-toggle { position: absolute; top: var(--key-top, 120px); right: max(16px, env(safe-area-inset-right, 0px)); }
   .protein-body { position: absolute; top: max(68px, calc(var(--bar-height, 0px) + 8px)); left: max(16px, env(safe-area-inset-left, 0px)); width: min(236px, calc(100% - 154px)); padding: 10px 10px 9px; z-index: 3; }

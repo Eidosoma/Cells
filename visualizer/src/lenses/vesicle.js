@@ -5,6 +5,7 @@ import { registerEntryView } from "../ui/entry_views.js";
 import { Water } from "./lipid_water.js";
 import { VesicleScene } from "./vesicle_scene.js";
 import { VesicleRun, through } from "./vesicle_run.js";
+import { PHONE_PAGE } from "../core/border.js";
 
 const levels = [
   ["vesicle", "Vesicle"],
@@ -693,7 +694,7 @@ const styles = `
 .v-traffic,.v-catalysis{font-size:12px}.v-traffic summary{cursor:pointer;font-weight:600}.v-traffic[open]>*{margin-bottom:5px}.v-catalysis{border-top:1px solid var(--line);padding-top:5px}.v-catalysis a{color:var(--fg);text-underline-offset:3px;font-weight:650}.v-catalysis p{margin-top:3px}.v-boundary button:disabled{opacity:.5}
 .view:has(.v-controls){max-height:calc(100% - 148px);overflow:auto}.swatch-ves-head,.swatch-ves-species-0{background:#50c6b3}.swatch-ves-species-1{background:#aa9bd6}.swatch-ves-species-2{background:#70a8d3}.swatch-ves-species-3{background:#e58c3e}.swatch-ves-high{background:#e88b4c}.swatch-ves-carbon{background:#72a7a4}.swatch-ves-oxygen{background:#ed785f}.swatch-ves-nitrogen{background:#5476d4}.swatch-ves-phosphorus{background:#eeb64f}.swatch-ves-tail{background:#b89670}.swatch-ves-lumen{background:#489fbe}
 .frame:has(.v-controls) .caveat{display:none}
-@media(max-width:759px){.frame:has(.v-controls) .caveat{display:block;left:50%;top:119px;bottom:auto;margin:0;width:min(330px,calc(100% - 38px));font-size:12px}.frame.view-open:has(.v-controls) .caveat{display:none}.card-folds.view-open .view:has(.v-controls){max-height:min(45%,360px);}.v-controls{gap:6px}.v-boundary button{min-height:42px}}
+@media ${PHONE_PAGE}{.frame:has(.v-controls) .caveat{display:block;left:50%;top:119px;bottom:auto;margin:0;width:min(330px,calc(100% - 38px));font-size:12px}.frame.view-open:has(.v-controls) .caveat{display:none}.card-folds.view-open .view:has(.v-controls){max-height:min(45%,360px);}.v-controls{gap:6px}.v-boundary button{min-height:42px}}
 `;
 registerEntryView("vesicle", {
   label: "Vesicle replay",

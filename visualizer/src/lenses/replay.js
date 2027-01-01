@@ -47,6 +47,7 @@ import { ionColours } from "../layers/ions.js";
 import { clearOf } from "../layers/statement.js";
 import declaredLayers from "../../data/layers/layers.json" with { type: "json" };
 import ionTable from "../../data/layers/ions.json" with { type: "json" };
+import { isWide } from "../core/border.js";
 
 const MARK_SECONDS = 45; // how long, in the run's time, a replacement stays marked
 const RINGS = 6; // replacements marked at once
@@ -594,7 +595,7 @@ export class ReplayLens {
     const list = (items) => (items.length > 1 ? `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}` : items[0] || "");
     const from = [saved.length ? `the saved ${list(saved)}` : "", stated.length ? `the ${list(stated)} of the run's definition` : ""].filter(Boolean).join(", with ");
     // On a wide window the close-up also says what its signs are; on a narrow one the legend alone does, to keep the card low.
-    const notes = this.stage.width >= 760 ? [...this.onMembrane.values()].map(({ mark }) => mark.note?.(number)).filter(Boolean) : [];
+    const notes = isWide(this.stage.width) ? [...this.onMembrane.values()].map(({ mark }) => mark.note?.(number)).filter(Boolean) : [];
     // What a motion layer must state on the picture itself (rule 3), and that an example's numbers are invented (rule 6): on a window of any width.
     // The interval its rate is a mean over stands on a line of its own, so that no time is broken between its number and its unit.
     const flow = [...this.onMembrane.values()].map(({ mark }) => this.statement(mark)?.replace(/ · (?=[^·]*$)/, "\n")).filter(Boolean);

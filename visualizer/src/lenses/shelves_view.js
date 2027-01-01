@@ -22,6 +22,7 @@ import { SHEET, membrane, outline } from "./protein_parts.js";
 import { Crowd, MOST_FACES, heightOf, makeForm, roomOf, shaped, underneath } from "./protein_bodies.js";
 import { ROOM, SIDES, layoutDish, layoutStack, plural, scattered } from "./protein_shelves.js";
 import { matter, stands } from "./proteins_levels.js";
+import { isPhone } from "../core/border.js";
 
 const HALF = SHEET / 2;
 const DROP = 26; // how far below the membrane's middle the floor of what it encloses lies
@@ -137,7 +138,7 @@ export function freeOf(stage, { panel = false, trail = true, map = false } = {})
   // The trail of the species' own proteins stands under the bar (src/ui/atlas_nav.js): on a phone the card stands under it.
   // (`trail: false` gives the room as it was before the trail: the stack's shape is chosen from it, so that its layout stays.)
   const band = trail ? 52 : 0;
-  if (width < 760) return below || beside ? { left: (22 + beside) / width, right: (22 + beside) / width, top: (64 + band + below) / height, bottom: (12 + below) / height } : { left: 22 / width, right: (map ? 66 : 22) / width, top: Math.min(0.42 + band / 1000, ((trail ? 140 : 292) + band) / height), bottom: Math.min(0.24, 124 / height) };
+  if (isPhone(width)) return below || beside ? { left: (22 + beside) / width, right: (22 + beside) / width, top: (64 + band + below) / height, bottom: (12 + below) / height } : { left: 22 / width, right: (map ? 66 : 22) / width, top: Math.min(0.42 + band / 1000, ((trail ? 140 : 292) + band) / height), bottom: Math.min(0.24, 124 / height) };
   // Of several shelves, the map of the stack stands at the right edge, a column of bars.
   return { left: Math.min(0.34, 304 / width) + beside / width, right: (20 + beside + (map ? 64 : 0)) / width, top: (78 + (trail ? 40 : 0)) / height, bottom: 100 / height };
 }
@@ -150,7 +151,7 @@ export function shapeFor(stage) {
   const free = freeOf(stage, { trail: false });
   const ratio = ((1 - free.top - free.bottom) * stage.height) / Math.max(1, (1 - free.left - free.right) * stage.width);
   // A phone held upright has the height for a deep one, however short it is.
-  const wanted = Math.max(ratio / 0.75 - 0.1, stage.width < 760 && stage.height > 1.5 * stage.width ? 1.25 : 0);
+  const wanted = Math.max(ratio / 0.75 - 0.1, isPhone(stage.width) && stage.height > 1.5 * stage.width ? 1.25 : 0);
   return SHAPES.reduce((best, shape) => (Math.abs(shape - wanted) < Math.abs(best - wanted) ? shape : best));
 }
 
@@ -161,7 +162,7 @@ export function columnsFor(stage) {
 
 /** What the page opens on, where a species has several shelves: the whole stack on a wide screen, as a map to pick a shelf from; the first shelf on a narrow one, where the whole stack does not read. */
 export function opensFor(stage) {
-  return stage.width < 760 ? "shelf" : "stack";
+  return isPhone(stage.width) ? "shelf" : "stack";
 }
 
 function circle(radius, steps = 96) {
@@ -1343,7 +1344,7 @@ export class ShelvesView {
   /** From afar a name covers more than it names: it is shown only where that is wide enough in the picture to carry it. Further off the pointer and the list give it. */
   nameWhatHasRoom() {
     if (!this.view || !this.namedWith) return;
-    const { eye, focal } = this.view, narrow = this.stage.width < 760;
+    const { eye, focal } = this.view, narrow = isPhone(this.stage.width);
     for (const { label, at, wide, least, phone = least } of this.namedWith) label.far = (wide * focal) / eye.distanceTo(at) < (narrow ? phone : least) * label.width;
     this.hideNames();
   }
@@ -1512,7 +1513,7 @@ export class ShelvesView {
    * stands there.
    */
   frame(of) {
-    const stage = this.stage, narrow = stage.width < 760;
+    const stage = this.stage, narrow = isPhone(stage.width);
     const free = freeOf(stage, { panel: true, map: this.shelves.several });
     let view;
     if (of === "dish" && this.dish) {
