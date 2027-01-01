@@ -740,6 +740,13 @@ test("a living cell (`living=1`): who has one, how it says its time, and its roa
     living.leave();
     assert.deepEqual([living.dressed, shown, stage.numbers.drift.value], [lives, Number(drifts && !lives && !roaming), Number(drifts)], `${level}, ${colourBy}`);
   }
+  // Only what moved is drawn anew, but not at Standard while its membranes shimmer: there no step is small enough to stand out.
+  for (const [level, shimmer, named] of [["standard", 1, false], ["standard", 0, true], ["high", 1, true], ["film", 1, true]]) {
+    const stage = { level, look: { on: () => true }, numbers: { shimmer: { value: shimmer } }, rig: {} }, roaming = { crowds: [] }, schematic = {}, lens = { species: { levels: [{ id: "cell", kept: {} }] }, cells: { schematic }, sizeMode: "schematic", colourBy: "biology", flux: {}, finery: { row: {} }, stage };
+    const living = Object.assign(new Living(lens, livingAsked("?living=1")), { roaming, alone: true });
+    living.sets.set(schematic, roaming);
+    assert.equal(Boolean(living.movers), named, `${level}, shimmer ${shimmer}`);
+  }
   // The road, on the human cell's own stops: at each mark it looks where the stop does, a distance and its place are one, and the nearer mark is never out of the window.
   const at = (id, distance, ...target) => ({ id, distance, target: new THREE.Vector3(...target) });
   const road = new Road([at("cell", 50.7, 0.8, -1, 0.2), at("molecule", 5.89, 2.41, 1.6, 8.69), at("organism", 3.03e6, 144000, -111000, 76500), at("tissue", 390, 0, -6, 0), at("organ", 402000, -70000, -68800, 11000)]);

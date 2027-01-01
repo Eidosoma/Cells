@@ -26,6 +26,8 @@ export function livingAsked(search = globalThis.location?.search) {
   const words = new URLSearchParams(search || ""), word = Number(words.get("living")), shutter = words.get("shutter");
   return word > 0 ? { slower: word > 1 ? Math.max(word, SPEEDS.at(-1).slower) : SLOWER, shutter: shutter === null ? null : Math.max(0, Number(shutter) || 0) } : null;
 }
+/** Whether the page's canvas is to keep its picture, so that a living cell that is looked at from one place is drawn only where something moved (core/partly.js): `partly=0` in the address has all of it drawn each time. */
+export const keepsPicture = (search = globalThis.location?.search) => livingAsked(search) !== null && new URLSearchParams(search || "").get("partly") !== "0";
 /** The road's own mark between the cell and its molecules. */
 export const ORGANELLE = "organelle";
 /** How many times slower than in the cell time goes, seen from the cell's stop: a second is 200 microseconds in the cell in a window of 1440 by 900. Five times slower than at first (30 December 2026, the owner's choice of the two). */
@@ -330,6 +332,12 @@ const CLEAR = 0.5;
 const EVERY = 0.05, PICTURE = 1 / 60, STRETCHES = 24, WIDE = [1.5, 3.4], RIM = 1, TRACE = 1.2;
 /** Where something of the cell stands before it, the line is one of dots, so wide and so far apart. That is asked anew of so many places a picture, once the eye has gone so far, of its distance. */
 const DOTS = [0.01, 5], DOTTED = 1.8, ASKED = 96, MOVED = 0.02;
+/**
+ * For how many milliseconds the membranes' shimmer may stand while only what is loose is drawn anew (core/partly.js): the longest after which its next step still changes no colour by more than 4 of 255.
+ * By the molecules to scale little of the picture shimmers, and that slowly; Film shows more of it than High. At Standard the membranes gleam: there from one picture to the next a colour already changes by up to some 60, so none is left standing.
+ * Measured on 31 December 2026 at the stops, between them and turned.
+ */
+const SHIMMER = { molecules: { standard: 0, high: 250, film: 100 }, elsewhere: { standard: 0, high: 100, film: 80 } };
 /** Its canvas: so much beyond the middle of its line and of its ring, for their own breadth; and as large as that asks, in steps of so many pixels. */
 const AROUND = 9, SHEET = 128;
 /** The eye that goes with it comes to it in about so many seconds, without swinging past. */
@@ -686,6 +694,21 @@ export class Living {
 
   get speeds() {
     return SPEEDS;
+  }
+
+  /** What moves in the picture as it stands, for one that is drawn only there (core/partly.js); null where something else does too. `alone`: the view's own step changed nothing but this (cell.js, `update`). */
+  get movers() {
+    const { roaming, lens } = this;
+    if (!this.alone || !this.on || !roaming || roaming !== this.sets.get(lens.cells[lens.sizeMode]) || lens.finery?.shade?.due || this.nearest?.changed) return null;
+    if (lens.stage.numbers.shimmer.value > 0 && !this.shimmerStands) return null; // every picture is whole there, so nothing is asked of any
+    const crowds = roaming.crowds.filter(({ zone }) => zone.fade > 0.01);
+    return crowds.every(({ things }) => things) ? [...new Set(crowds.flatMap(({ things }) => things))] : null;
+  }
+
+  /** For how many milliseconds the membranes' shimmer may stand here (SHIMMER). */
+  get shimmerStands() {
+    const { sizeMode, stage: { level, rig } } = this.lens, near = sizeMode === "real" && rig.distance < 1.6 * this.road().marks.find(({ id }) => id === "molecule").distance;
+    return SHIMMER[near ? "molecules" : "elsewhere"][level];
   }
 
   /** What the page's switch says and does (the Scale card); null where there is nothing to switch. */
