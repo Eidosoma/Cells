@@ -2,6 +2,50 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+## D607 · Flow histories and contact bounds
+
+[Engine](https://github.com/Eidosoma/Cells/tree/dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073) · [Readers and inputs](https://github.com/Eidosoma/Cells/tree/35df880bb7907dcc678a50fd0d227190ac1fc837/lean/checks) · [CPU commands and expected exits](docs/CPU_REPLAYS.md#d607)
+
+On [published D608](https://github.com/Eidosoma/Cells/tree/487052e63df0832c2d074c4c77d927c1403db565) the same 13 commands produced byte-identical JSON and the same exit codes. Five passed and eight reported discrepancies. Several commands probe different aspects of the same claim.
+
+<a id="d607-history"></a>
+
+**FR-67.** The [passive history](checks/tube_history.py) check compares every reported amount, port transfer and concentration with a rational transport table. Volumes are exact in these cases. The four-pool junction passed 16/16 steps with simultaneous inflows, two layers, axial diffusion, radial exchange and reversals. The two-chamber round trips use the default 0.90 debit cap and the existing 2 × 10⁻¹³ relative tolerance with no absolute floor.
+
+| Steps per leg | Prefixes passing | Peak relative concentration error | Net drift at reversal (amol) |
+| ---: | ---: | ---: | ---: |
+| 1 | 2/2 | 1.11 × 10⁻¹⁶ | +2⁻⁵³ |
+| 1,024 | 2,048/2,048 | 7.27 × 10⁻¹⁴ | +2⁻⁴³ |
+| 2,048 | 4,096/4,096 | 1.45 × 10⁻¹³ | −2⁻⁴² |
+| 4,096 | 5,553/8,192 | 2.91 × 10⁻¹³ | +2⁻⁴¹ |
+
+At step **2,777** the receiver reads 0.3333333333334 µM against ⅓ µM. Its amount still passes. At reversal the volumes are 2.875 and 3.125 pL and the amounts sum to 2 + 2⁻⁴¹ amol. Every reverse step removes one excess tick. The final state agrees exactly with the start. The [error bound](docs/EXAMPLES.md#tube-history) held at all 14,354 prefixes including the junction. A separate sum of the same face packets carrying a signed remainder kept |3c − 1| below 3.34 × 10⁻¹⁵ in the longest run, with c in µM. It never supplied concentrations to the engine. The earlier [withdrawal](#fr67-drain) and [outlet](#fr67-outlets) checks still pass 36/54 and 54/72.
+
+<a id="d607-mobility"></a>
+
+**D606 mobility on D607.** All 36 [two-site comparisons](checks/pair_mobility.py) passed for the CPU matrix, forces, projected resistance and power. Peak relative discrepancies were 3.46 × 10⁻¹⁵ or less. Coincident centers were refused. Halving the cross terms preserved positive definiteness but failed all 12 altered controls.
+
+<a id="d607-clearance"></a>
+
+**D606 swept clearance on D607.** The CPU passed **5/9** [straight-segment cases](checks/swept_clearance.py). Both separated controls certified and all nine upper bounds held. With zero padding four overlaps returned a positive lower bound after the plane retry. Each row isolates one wire pair with positive capsule and anchor margins.
+
+| Input | Exact geometry | Reported lower clearance after retry |
+| --- | --- | ---: |
+| `slack` | Separation 0.001, diameter one binary64 step larger | +9.58 × 10⁻¹⁷ |
+| `slack_dyadic` | Diameter exceeds separation by 2⁻⁵⁵ | +5.20 × 10⁻¹⁷ |
+| `midpoint_8` | Squared separation 2, diameter above √2 | +4.44 × 10⁻¹⁶ |
+| `intersection` | Common point, diameter 2⁻⁵⁴ | +2⁻⁵² |
+
+The first two have conservative support values before slack subtraction. The third already fails with planes disabled. In the fourth the projection alone overstates distance. [Exact distance check](docs/EXAMPLES.md#swept-segments). These tests cover the CPU evaluator in the supplied length units. They do not measure GPU behavior or a trajectory change.
+
+<a id="d607-binding"></a>
+
+**Binding.** The original matrix sign check remains at 15/21 and the scalar control passes 21/21. For nine [tilts around the common direction](docs/EXAMPLES.md#binding-tilt), the three dense exports pass 24/27 signs and **6/27 magnitudes**. Direct scalar evaluation and differentiation pass 27/27 magnitudes. The [stored matrix](claims/binding-ligand-response.md) remains a failed comparison.
+
+<a id="d607-heat"></a>
+
+**GARD heat.** At both catalyst scales the [v1 cache](claims/gard-pair-heat.md) passes **4/10** cases in total. The ledger refuses all four positive and two negative heat errors. The [v2 cache](claims/gard-cache-reversibility.md) passes **10/10** with zero heat. The [rounding test](docs/EXAMPLES.md#gard-grid) supplements the earlier cancellation and range checks.
+
 <a id="d606-field"></a>
 
 ## D605 returns the positive stock left in a voxel

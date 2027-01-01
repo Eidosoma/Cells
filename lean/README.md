@@ -24,11 +24,11 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 27 of 27 | 27 checked | 24 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 46 of 46 | 45 checked · 1 failed | 25 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 67 of 67 | 66 checked · 1 failed | 39 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 70 of 70 | 67 checked · 3 failed | 39 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
-| **All topics** | 75 of 75 | 226 of 226 | 223 checked · 3 failed | 150 |
+| **All topics** | 75 of 75 | 229 of 229 | 224 checked · 5 failed | 150 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 81 of 226 claims. Across 119 comparisons, two independent studies support the stated assumption in 66 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 81 of 229 claims. Across 119 comparisons, two independent studies support the stated assumption in 66 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 
@@ -40,7 +40,9 @@ The [midpoint channel claim](claims/midpoint-sensor-availability.md) illustrates
 
 On [D602](PROGRESS.md#d602-binding), all 18 reconstructed ligand totals met the tolerance, but eight cases missed it for free concentrations. This led to six wrong decisions when both ligands rose together. The [D605 repair replayed on D606](PROGRESS.md#d606-binding) passed all 18 cases and all 28 [equal-drive decisions](claims/binding-equal-drive.md). A [single residual](docs/EXAMPLES.md#binding-residual) confirmed 116/116 free readings. The separate [stored response matrix](claims/binding-ligand-response.md) still loses six small positive projections.
 
-#### Pressure, volume and transport in one step
+The [nearby directions](docs/EXAMPLES.md#binding-tilt) show why checking only the sign can miss the problem. All three stored matrices have individually nearest entries. Their projections are positive in 24 of 27 readings, yet only six meet the magnitude tolerance. Evaluating the scalar response from the binding forms passes 27 of 27.
+
+#### Pressure, volume and transport over time
 
 The [FR-67 CPU replay](PROGRESS.md#fr67-host) covers **1,014 checks** from a single tube to a [two-loop network with two moving walls](PROGRESS.md#fr67-paired). A [sealed vessel](PROGRESS.md#fr67-sealed) with one wall and no injections must keep its volume even when the static pressure rounds. In [48 coupled cases](PROGRESS.md#fr67-coupled), a stationary pool sends 3 amol and receives 0.5 amol. Its withdrawal limit depends on the full 3 amol. The [flow](claims/tube-pressure-flow.md), [wall](claims/tube-wall-work.md), [layer](claims/tube-layer-carriage.md) and [reserve](claims/tube-donor-reserve.md) claims separate these numerical checks from experimental evidence.
 
@@ -50,8 +52,16 @@ A [two-chamber check](PROGRESS.md#fr67-split) separates the face balance from co
 
 The [two-receiver check](PROGRESS.md#fr67-outlets) holds both receivers’ liquid gains fixed. With the default reserve, [the donor error bound](docs/EXAMPLES.md#tube-outlets) is independent of the number of outlets under stated rounding assumptions. With cap 1 and only 2⁻⁵¹ pL left, changing the allocation across two parallel edges changed the donor reading by **0.15625 µM**.
 
+The [reversal test](PROGRESS.md#d607-history) starts two chambers at the same concentration. Each withdrawal uses less than 0.002% of the donor in the longest run. The default cap admits every step. Rounding accumulates until the receiving chamber misses the tolerance at step 2,777. The return leg cancels the drift, so checking only the final state would miss it.
+
+#### Motion and contact
+
+The CPU passed all 36 [two-site mobility checks](claims/two-site-mobility.md). The [swept clearance test](claims/swept-segment-clearance.md) found four overlapping configurations with a positive reported lower bound. A positive answer at rounding scale can change a contact decision. The [exact certificate](docs/EXAMPLES.md#swept-segments) checks the closest distance without rounding a square root.
+
 <details>
 <summary>Other comparisons against independent references</summary>
+
+- [Reversible assembly](docs/EXAMPLES.md#gard-grid) should produce zero heat on a balanced edge. At two catalyst scales, the original cache gives errors of both signs. The ledger refuses all six affected runs. Version 2 recovers zero on all ten tests.
 
 - [Mixed reaction derivatives](PROGRESS.md#d597-mixed) reveal a cancellation error. The two log inputs contribute separately to the rate J. Squaring J couples them. At a log difference of 350, D596 lost one of the two mixed derivatives of J². D597 recovered both across all 13 inputs and four differentiation modes.
 - [Eight exact debits](docs/EXAMPLES.md#one-word-return) can leave 24 ticks when 32 should remain. On [D596](PROGRESS.md#d596-field), all 80 eight-port cases in the debit check followed the specified rounding order. Only 32 recovered the exact amount. With [withdrawals first and two-word arithmetic](docs/EXAMPLES.md#split-returns), the [D606 replay](PROGRESS.md#d606-field) recovered 80/80 amounts and all nine moving histories.
@@ -180,6 +190,7 @@ python3 -B checks/tube_bench.py reference
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D607 tube histories, mobility, clearance, binding and heat](docs/CPU_REPLAYS.md#d607)
 - [D606 field returns](docs/CPU_REPLAYS.md#d606-field) · [Binding and lag](docs/CPU_REPLAYS.md#d606-binding)
 - [D603 two receivers](docs/CPU_REPLAYS.md#tube-outlets) · [Withdrawal from a 3 pL chamber](docs/CPU_REPLAYS.md#tube-drain)
 - [D602 binding, error bounds and diagnostic correction](docs/CPU_REPLAYS.md#d602-binding) · [FR-67 mixed edge](docs/CPU_REPLAYS.md#tube-split)

@@ -42,6 +42,154 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d607-history": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073",
+      "record_revision": "cbf5594b521ddb9821a19d00ad36101ca4740988",
+      "sources": {
+        "Signed volume flow": "src/cells/models/tube_network.py#L194-L219",
+        "Product and gross withdrawals": "src/cells/models/tube_transport.py#L75-L161",
+        "Mixed pools, layer transfer and settlement": "src/cells/models/tube_transport.py#L172-L352"
+      },
+      "record_inputs": {
+        "Prefix bounds, stock ledger and unequal amount spacings": "lean/CellsProofs/Tissue/TubeHistory.lean",
+        "Internal cancellation and single-step bound": "lean/CellsProofs/Tissue/TubeTransport.lean",
+        "Shared concentration and amount tolerance": "lean/checks/tube_drain.py#L16-L18",
+        "D607 commands and interpretation": "lean/docs/CPU_REPLAYS.md#d607"
+      },
+      "driver": "lean/checks/tube_history.py",
+      "record": "lean/PROGRESS.md#d607-history"
+    },
+    "d607-mobility": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073",
+      "record_revision": "cbf5594b521ddb9821a19d00ad36101ca4740988",
+      "sources": {
+        "Dense translational coupling regimes": "src/cells/execution/cuda_fused/rpy_mobility.py#L559-L685",
+        "CPU assembly, Cholesky solve and projected resistance": "src/cells/execution/cuda_fused/rpy_mobility.py#L840-L879",
+        "Solution certification": "src/cells/execution/cuda_fused/rpy_mobility.py#L342-L389"
+      },
+      "record_inputs": {
+        "Two-site power and projection through a Jacobian": "lean/CellsProofs/Transport/PairMobility.lean",
+        "D607 commands and interpretation": "lean/docs/CPU_REPLAYS.md#d607"
+      },
+      "driver": "lean/checks/pair_mobility.py",
+      "record": "lean/PROGRESS.md#d607-mobility"
+    },
+    "d607-clearance": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073",
+      "record_revision": "cbf5594b521ddb9821a19d00ad36101ca4740988",
+      "sources": {
+        "Interpolation of the wire endpoints": "src/cells/execution/cuda_fused/swept_clearance.py#L486-L530",
+        "Support from the eight corners": "src/cells/execution/cuda_fused/swept_clearance.py#L556-L663",
+        "CPU segment evaluator": "src/cells/execution/cuda_fused/swept_clearance.py#L716-L790",
+        "Centroid candidate, clearance cost and retry": "src/cells/execution/cuda_fused/swept_clearance.py#L1020-L1098"
+      },
+      "record_inputs": {
+        "Swept distance, corner witness and retry bound": "lean/CellsProofs/Transport/SweptClearance.lean",
+        "D607 commands and interpretation": "lean/docs/CPU_REPLAYS.md#d607"
+      },
+      "driver": "lean/checks/swept_clearance.py",
+      "record": "lean/PROGRESS.md#d607-clearance"
+    },
+    "d607-binding-tilt": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073",
+      "record_revision": "cbf5594b521ddb9821a19d00ad36101ca4740988",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Existing response controls": "tests/unit/test_rapid_binding_kernel.py#L53-L98",
+        "Standard potentials and form counts": "validation/core_seams/references/reference_inputs.json",
+        "Existing reference states": "validation/core_seams/references/designs/core_seams_reference_values.json"
+      },
+      "record_inputs": {
+        "Exact response and loss throughout an interval of directions": "lean/CellsProofs/Chemistry/BindingTilt.lean",
+        "Common-mode curvature and two exclusive releases": "lean/CellsProofs/Chemistry/BindingCurvature.lean",
+        "Nearest stored entries": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+        "Engine matrix, differentiated residual and scale of the entry test": "lean/checks/binding_response.py#L17-L170",
+        "Enclosure of the exact response": "lean/checks/binding_resolution.py#L1-L45",
+        "Shared scalar tolerance and form-level projection": "lean/checks/binding_contrast.py",
+        "Imported exponential interval helper": "lean/checks/binding_trial.py#L55-L68",
+        "D607 commands and interpretation": "lean/docs/CPU_REPLAYS.md#d607"
+      },
+      "driver": "lean/checks/binding_tilt.py",
+      "record": "lean/PROGRESS.md#d607-binding"
+    },
+    "d607-gard-grid-v1": {
+      "kind": "engine",
+      "models": [
+        "cells.model.assembly_lineages@1"
+      ],
+      "laws": [
+        "cells.exchange.reservoir_exchange@1",
+        "cells.rate_factor.gard_catalysis_pair_consistent@1"
+      ],
+      "operators": [],
+      "engine_revision": "dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073",
+      "record_revision": "cbf5594b521ddb9821a19d00ad36101ca4740988",
+      "sources": {
+        "Founder, update and reverse factor": "src/cells/models/assembly_lineages/gard.py#L124-L153",
+        "Event dynamics and heat": "src/cells/models/assembly_lineages/kernel.py",
+        "Public runner and ledger closure": "src/cells/models/assembly_lineages/runner.py",
+        "Declared two-type worlds": "tests/assembly_lineage_fixtures.py",
+        "Compiled catalytic factors": "validation/assembly_lineages/probes.py#L210"
+      },
+      "record_inputs": {
+        "Sign of the heat error and collisions of stored sums": "lean/CellsProofs/Chemistry/GardRounding.lean",
+        "One-event input construction": "lean/checks/gard_catalysis.py#L24-L29",
+        "Forward and reverse rate tables, selected event and ledger": "lean/checks/gard_catalysis.py#L107-L131",
+        "D607 commands and interpretation": "lean/docs/CPU_REPLAYS.md#d607"
+      },
+      "driver": "lean/checks/gard_pair_grid.py",
+      "record": "lean/PROGRESS.md#d607-heat"
+    },
+    "d607-gard-grid-v2": {
+      "kind": "engine",
+      "models": [
+        "cells.model.assembly_lineages@1"
+      ],
+      "laws": [
+        "cells.exchange.reservoir_exchange@1",
+        "cells.rate_factor.gard_catalysis_pair_consistent@2"
+      ],
+      "operators": [],
+      "engine_revision": "dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073",
+      "record_revision": "cbf5594b521ddb9821a19d00ad36101ca4740988",
+      "sources": {
+        "Two-word founder, update and reverse factor": "src/cells/models/assembly_lineages/gard.py#L316-L369",
+        "Precision and exponent limits": "src/cells/models/assembly_lineages/gard.py#L398-L428",
+        "Event dynamics and heat": "src/cells/models/assembly_lineages/kernel.py",
+        "Public runner and ledger closure": "src/cells/models/assembly_lineages/runner.py",
+        "Declared two-type worlds": "tests/assembly_lineage_fixtures.py",
+        "Compiled catalytic factors": "validation/assembly_lineages/probes.py#L210"
+      },
+      "record_inputs": {
+        "Sign of the heat error and collisions of stored sums": "lean/CellsProofs/Chemistry/GardRounding.lean",
+        "One-event input construction": "lean/checks/gard_catalysis.py#L24-L29",
+        "Forward and reverse rate tables, selected event and ledger": "lean/checks/gard_catalysis.py#L107-L131",
+        "D607 commands and interpretation": "lean/docs/CPU_REPLAYS.md#d607"
+      },
+      "driver": "lean/checks/gard_pair_grid.py",
+      "record": "lean/PROGRESS.md#d607-heat"
+    },
     "d606-field-return": {
       "kind": "engine",
       "models": [
@@ -12417,6 +12565,135 @@
   },
   "claims": [
     {
+      "id": "tube-passive-history",
+      "category": "tissue-and-conservation",
+      "title": "Flow reversal can cancel accumulated rounding errors in the final stock",
+      "statement": "Over a passive transport history, the stock change is the signed port total plus the sum of local settlement errors. The largest concentration error at each prefix is bounded by the initial maximum plus the sum of the local concentration defects. A debit and credit rounded to different grids can add one tick to the total at every step.",
+      "assumptions": [
+        "Use the same finite set of pools and liquid weights for the two concentration histories. A row may collect several inflows and the donor may change on each step. Endpoint volumes V are positive. Retained and transferred weights are nonnegative and sum to at most V in each row.",
+        "At a step with old errors eᵢ, the local bound δ covers |V e′ − Σwᵢeᵢ|/V, including errors in inlet amounts, weights and division. If Σwᵢ ≤ rV, inherited error E contributes at most rE. A fixed E suffices when δ ≤ (1 − r)E. The replay measures these defects after each step.",
+        "For the tick result the donor settles in integers and the receiver in even integers, both to nearest. The common packet lies strictly between an odd tick and the next half tick. The proof imposes these conditions explicitly.",
+        "The host replay prescribes flows with no reactions. Amounts are in amol, volumes in pL and concentrations in µM. The debit cap limits gross withdrawal on one step. It supplies no global rounding tolerance."
+      ],
+      "uses": [
+        "tube-layer-carriage"
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [],
+        "theorems": {
+          "CellsProofs.Tissue.TubeHistory.row_bound": "lean/CellsProofs/Tissue/TubeHistory.lean",
+          "CellsProofs.Tissue.TubeHistory.prefix_bound": "lean/CellsProofs/Tissue/TubeHistory.lean",
+          "CellsProofs.Tissue.TubeHistory.refresh_bound": "lean/CellsProofs/Tissue/TubeHistory.lean",
+          "CellsProofs.Tissue.TubeHistory.ledger": "lean/CellsProofs/Tissue/TubeHistory.lean",
+          "CellsProofs.Tissue.TubeHistory.unequal_grids": "lean/CellsProofs/Tissue/TubeHistory.lean",
+          "CellsProofs.Tissue.TubeHistory.constant_drift": "lean/CellsProofs/Tissue/TubeHistory.lean"
+        },
+        "sources": {
+          "Local proof of the prefix estimate, cancellation and unequal-grid drift": "https://github.com/Eidosoma/Cells/blob/cbf5594b521ddb9821a19d00ad36101ca4740988/lean/CellsProofs/Tissue/TubeHistory.lean",
+          "Imported Mathlib Finset.abs_sum_le_sum_abs for the inherited error": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234-L236",
+          "Imported Mathlib Finset.sum_range_sub, the additive version of prod_range_div, for stock differences": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L862-L865"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d607-history"
+        ],
+        "result": "The [D607 replay](../PROGRESS.md#d607-history) passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure concentrations, volumes and transferred tracer amounts in the same two chambers through a reversal, including the point of maximum displacement. The tick drift is a numerical effect.",
+        "unit": "µM, pL and amol",
+        "evidence": []
+      }
+    },
+    {
+      "id": "two-site-mobility",
+      "category": "tissue-and-conservation",
+      "title": "Two spherical sites dissipate positive power under a nonzero force pair",
+      "statement": "The translational Rotne–Prager–Yamakawa mobility for two sites has positive power at every positive separation. For any positive-definite mobility M, the resistance obtained by projecting its inverse through J is positive semidefinite. Generalized power equals site power with the same copy factor. It vanishes exactly for motions in the kernel of J.",
+      "assumptions": [
+        "Order the radii a ≥ b > 0 and take positive viscosity η. Resolve the translational forces into one longitudinal and two transverse components. Remove the common factor 1/(6πη) before comparing cross terms with 1/a and 1/b.",
+        "The local inequalities cover separation outside contact, partial overlap and full inclusion for distinct centers. They do not establish positive definiteness of a general many-site assembly.",
+        "For the projection assume a real, symmetric positive-definite M. The copy factor is positive. J maps generalized velocities into site velocities. Injectivity gives strictly positive projected resistance. The CPU reader uses one copy, SI units and translational sites without spin."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [],
+        "theorems": {
+          "CellsProofs.Transport.PairMobility.separate": "lean/CellsProofs/Transport/PairMobility.lean",
+          "CellsProofs.Transport.PairMobility.overlap": "lean/CellsProofs/Transport/PairMobility.lean",
+          "CellsProofs.Transport.PairMobility.included": "lean/CellsProofs/Transport/PairMobility.lean",
+          "CellsProofs.Transport.PairMobility.mode_power": "lean/CellsProofs/Transport/PairMobility.lean",
+          "CellsProofs.Transport.PairMobility.pair_power": "lean/CellsProofs/Transport/PairMobility.lean",
+          "CellsProofs.Transport.PairMobility.project": "lean/CellsProofs/Transport/PairMobility.lean",
+          "CellsProofs.Transport.PairMobility.independent": "lean/CellsProofs/Transport/PairMobility.lean",
+          "CellsProofs.Transport.PairMobility.power": "lean/CellsProofs/Transport/PairMobility.lean"
+        },
+        "sources": {
+          "Local two-site coefficient bounds and power decomposition": "https://github.com/Eidosoma/Cells/blob/cbf5594b521ddb9821a19d00ad36101ca4740988/lean/CellsProofs/Transport/PairMobility.lean",
+          "Imported Mathlib Matrix.PosDef.inv for the inverse solve": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L487",
+          "Imported Mathlib positive semidefinite congruence for any J": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L69",
+          "Imported Mathlib positive definite congruence for injective J": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L438"
+        }
+      },
+      "numerical": {
+        "status": "checked",
+        "comparisons": [
+          "d607-mobility"
+        ],
+        "result": "All [36 D607 CPU cases](../PROGRESS.md#d607-mobility) passed for nine geometries in two orientations and both site orders. Independent scalar inverses gave matrix and force discrepancies below 3.46 × 10⁻¹⁵ relative to the largest reference entry. Site and generalized power agreed within 1.85 × 10⁻¹⁶ relative. The limit was 2 × 10⁻¹³. Coincident centers were refused. These checks cover the dense CPU solver only."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "Measure forces and simultaneous velocities of a pair of spherical probes at known viscosity, separation and radii along and across their line of centers.",
+        "unit": "N, m/s, Pa s and m",
+        "evidence": []
+      }
+    },
+    {
+      "id": "swept-segment-clearance",
+      "category": "tissue-and-conservation",
+      "title": "Eight corner projections bound the separation of two moving segments",
+      "statement": "A common projection floor on the eight endpoint differences bounds every synchronous centerline distance for a direction of norm at most one. An attainable difference w certifies the exact minimum when every corner projects on w to at least its squared norm. A retry can take the larger of two lower bounds after accounting separately for both errors.",
+      "assumptions": [
+        "Each segment interpolates linearly between endpoints and between the two times. Segment positions are independent and time is common. All parameters are in [0,1]. Use one length unit throughout.",
+        "The retry assumes additive bounds on overestimation for the centroid and separating plane, a bound on the error in replacing a curve by its chord, and the full clearance cost. The three-product lemma adds supplied error bounds. It does not assign machine-specific allowances.",
+        "The CPU test uses one straight segment per wire with static or translating endpoints, zero curvature, acceleration and padding, and positive capsule and anchor margins. Exact rational arithmetic uses the supplied binary64 endpoints and diameters."
+      ],
+      "formal": {
+        "status": "proved",
+        "about": [],
+        "theorems": {
+          "CellsProofs.Transport.SweptClearance.face": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.projected": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.eight_corners": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.witness": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.retry": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.dot_error": "lean/CellsProofs/Transport/SweptClearance.lean"
+        },
+        "sources": {
+          "Local interpolation, witness and retry proofs and three-product error bound": "https://github.com/Eidosoma/Cells/blob/cbf5594b521ddb9821a19d00ad36101ca4740988/lean/CellsProofs/Transport/SweptClearance.lean",
+          "Imported Mathlib real_inner_le_norm for the projection inequalities": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/InnerProductSpace/Basic.lean#L436-L437"
+        }
+      },
+      "numerical": {
+        "status": "failed",
+        "comparisons": [
+          "d607-clearance"
+        ],
+        "result": "The [D607 CPU evaluator](../PROGRESS.md#d607-clearance) passed 5/9 cases. All upper bounds held and the separated controls were certified. Four overlaps received a positive lower clearance after retry. Two lost slack in subtraction, one had an excessive centroid bound before retry and one had positive support at a true intersection. Each [minimum](../docs/EXAMPLES.md#swept-segments) was certified before comparison. The replay covers the CPU evaluator only."
+      },
+      "biology": {
+        "status": "open",
+        "observable": "For an application to filaments, measure segment endpoints, local diameters and minimum gap at synchronized times with spatial and temporal uncertainty. Rounding at contact is checked against exact geometry.",
+        "unit": "m and s",
+        "evidence": []
+      }
+    },
+    {
       "id": "cooperative-ring-inventory",
       "category": "pumps-and-cotransport",
       "title": "Ring inventory across binding, release and reattachment",
@@ -20351,10 +20628,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d607-gard-grid-v2",
           "gard-cache-repair",
           "gard-cache-reversibility"
         ],
-        "result": "The 2⁵⁴ stress event returned factors 2 and 2 and zero heat. All 22 signed updates matched the exact row and a fresh compiled fold. A 106-bit row passed and a 107-bit row was refused. The largest count was checked at the cache-function entry point. The repaired engine reproduced the complete earlier passing report byte for byte."
+        "result": "The [D607 balanced grid](../PROGRESS.md#d607-heat) passed 10/10. At 2²¹ and 2⁵⁴, changing the stationary catalyst by quarters of the upward spacing preserved the reverse factor and exactly zero heat. [Version 1](gard-pair-heat.md) failed six of these cases.\n\nThe 2⁵⁴ stress event returned factors 2 and 2 and zero heat. All 22 signed updates matched the exact row and a fresh compiled fold. A 106-bit row passed and a 107-bit row was refused. The largest count was checked at the cache-function entry point. The repaired engine reproduced the complete earlier passing report byte for byte."
       },
       "biology": {
         "status": "open",
@@ -26746,7 +27024,9 @@
           "CellsProofs.Chemistry.BindingAnchor.maximum_bound": "lean/CellsProofs/Chemistry/BindingAnchor.lean",
           "CellsProofs.Chemistry.BindingAnchor.two_form_sharp": "lean/CellsProofs/Chemistry/BindingAnchor.lean",
           "CellsProofs.Chemistry.BindingAnchor.derivative": "lean/CellsProofs/Chemistry/BindingAnchor.lean",
-          "CellsProofs.Chemistry.BindingAnchor.directional": "lean/CellsProofs/Chemistry/BindingAnchor.lean"
+          "CellsProofs.Chemistry.BindingAnchor.directional": "lean/CellsProofs/Chemistry/BindingAnchor.lean",
+          "CellsProofs.Chemistry.BindingTilt.split": "lean/CellsProofs/Chemistry/BindingTilt.lean",
+          "CellsProofs.Chemistry.BindingTilt.loss": "lean/CellsProofs/Chemistry/BindingTilt.lean"
         },
         "sources": {
           "Mathlib positive definite diagonal, imported": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/LinearAlgebra/Matrix/PosDef.lean#L362-L370",
@@ -26793,12 +27073,15 @@
           "Local specialization of the word grid and the disjoint response bounds": "https://github.com/Eidosoma/Cells/blob/b153a1939f1aefa02e0edc894afb14e13dcb549b/lean/CellsProofs/Chemistry/BindingContrast.lean#L30-L175",
           "Mathlib Finset.single_le_sum, imported to bound the anchor contribution": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L163",
           "Cells mean derivative, imported for a fixed projected direction": "lean/CellsProofs/Chemistry/BindingResponse.lean#L47",
-          "Anchor error and scalar response, proved locally": "https://github.com/Eidosoma/Cells/blob/27b26b0aec1513b4db1a3c1e822df9dc818a0b72/lean/CellsProofs/Chemistry/BindingAnchor.lean"
+          "Anchor error and scalar response, proved locally": "https://github.com/Eidosoma/Cells/blob/27b26b0aec1513b4db1a3c1e822df9dc818a0b72/lean/CellsProofs/Chemistry/BindingAnchor.lean",
+          "Local common and contrast decomposition and interval of lost response": "https://github.com/Eidosoma/Cells/blob/cbf5594b521ddb9821a19d00ad36101ca4740988/lean/CellsProofs/Chemistry/BindingTilt.lean",
+          "Imported Mathlib Real.exp_neg_one_gt_d9 to bound the free concentration from below": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Data/Complex/ExponentialBounds.lean#L38"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d607-binding-tilt",
           "d606-binding-curvature",
           "d606-binding-contrast",
           "d606-binding-common-mode",
@@ -26819,7 +27102,7 @@
           "binding-ligand-response",
           "binding-finite-increment"
         ],
-        "result": "[On D606](../PROGRESS.md#d606-binding), all matrix entries met their tolerance. Six of 21 positive projections still became zero in the stored matrix. Projecting the forms before storage gave 21/21 positive responses.\n\n[D602](../PROGRESS.md#d602-binding) reproduced the earlier contrast and projection checks. The dense matrix gives a positive response in 15 of 21 directions. All 21 scalar projections made before storage are positive.\n\n[D600 CPU](../PROGRESS.md#binding-common-mode) recovered 18/18 mixed entries across three fixed cases and all 21 positive scalar projections made before storage. All 21 dense matrices passed the entry tolerance, but summing their stored entries in the tested direction left 15 positive and six zero responses. The [inverse sum](binding-common-mode.md) resolves all four weak readings on two CPU backends in the unit-release case. It does not change what the stored response matrix contains.\n\n[On D591](../PROGRESS.md#d591-binding-contrast) the two adjacent inputs gave an identical mixed entry within each method. All three methods missed the first input and met the second. In a separate control the form and moment helpers passed 12/12 when given the score differences rounded once, versus 0/12 after first rounding the absolute scores.\n\nA separate [projection before matrix storage](../PROGRESS.md#d591-binding-anchor) recovered all 21 positive responses on D591 within 5 × 10⁻¹⁶ relative error. The stored matrices gave 13/21. This leaves both matrix and entry failures in place.\n\nAt [38 of 80 D591 iteration samples](../PROGRESS.md#d591-binding-trial), the conditions certified the separately assembled reference step. Twenty samples had nonfinite logs and 22 finite samples lacked the sufficient bounds. No reference calculation repairs the stored engine matrices.\n\n[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
+        "result": "At the [D607 equal-release state](../PROGRESS.md#d607-binding) the nearest stored entries give s² in direction (1 + s, 1 − s). With a 1 mM binder and both free log concentrations −40, this is less than one tenth of the [exact response](../docs/EXAMPLES.md#binding-tilt) for every |s| ≤ 2⁻³⁰. Across nine tilts, the three matrices passed 24/27 sign tests and 6/27 magnitude tests at 2⁻⁴⁵ relative tolerance. The three direct scalar controls passed 27/27. The prior sign comparison remains 15/21.\n\n[On D606](../PROGRESS.md#d606-binding), all matrix entries met their tolerance. Six of 21 positive projections still became zero in the stored matrix. Projecting the forms before storage gave 21/21 positive responses.\n\n[D602](../PROGRESS.md#d602-binding) reproduced the earlier contrast and projection checks. The dense matrix gives a positive response in 15 of 21 directions. All 21 scalar projections made before storage are positive.\n\n[D600 CPU](../PROGRESS.md#binding-common-mode) recovered 18/18 mixed entries across three fixed cases and all 21 positive scalar projections made before storage. All 21 dense matrices passed the entry tolerance, but summing their stored entries in the tested direction left 15 positive and six zero responses. The [inverse sum](binding-common-mode.md) resolves all four weak readings on two CPU backends in the unit-release case. It does not change what the stored response matrix contains.\n\n[On D591](../PROGRESS.md#d591-binding-contrast) the two adjacent inputs gave an identical mixed entry within each method. All three methods missed the first input and met the second. In a separate control the form and moment helpers passed 12/12 when given the score differences rounded once, versus 0/12 after first rounding the absolute scores.\n\nA separate [projection before matrix storage](../PROGRESS.md#d591-binding-anchor) recovered all 21 positive responses on D591 within 5 × 10⁻¹⁶ relative error. The stored matrices gave 13/21. This leaves both matrix and entry failures in place.\n\nAt [38 of 80 D591 iteration samples](../PROGRESS.md#d591-binding-trial), the conditions certified the separately assembled reference step. Twenty samples had nonfinite logs and 22 finite samples lacked the sufficient bounds. No reference calculation repairs the stored engine matrices.\n\n[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
       },
       "biology": {
         "status": "open",
@@ -27828,20 +28111,33 @@
       "statement": "A molecule entering an assembly sees the same catalytic multiplier as its reverse exit when the moving molecule is excluded from both catalyst counts. The log ratio of the two rates then equals the base exchange log-weight change. A singleton’s exit has multiplier one.",
       "assumptions": ["The species set is finite. The counts are nonnegative integers and the catalytic matrix β has nonnegative entries. The assembly exchanges one molecule at a time, with positive rate and transfer constants and fixed positive reservoir activities.", "The reversible transfer connects two nonempty compositions. The singleton’s exit into the empty state is a separate boundary case. Lean evaluates the sums in exact arithmetic."],
       "uses": ["assembly-exchange-heat"],
-      "formal": {"status": "proved", "about": ["cells.rate_factor.gard_catalysis_pair_consistent@1"], "theorems": {
-        "CellsProofs.Chemistry.GardCatalysis.weighted_addOne": "lean/CellsProofs/Chemistry/GardCatalysis.lean",
-        "CellsProofs.Chemistry.GardCatalysis.factor_pos": "lean/CellsProofs/Chemistry/GardCatalysis.lean",
-        "CellsProofs.Chemistry.GardCatalysis.pair_reverse_factor": "lean/CellsProofs/Chemistry/GardCatalysis.lean",
-        "CellsProofs.Chemistry.GardCatalysis.singleton_factors": "lean/CellsProofs/Chemistry/GardCatalysis.lean",
-        "CellsProofs.Chemistry.GardCatalysis.pair_heat": "lean/CellsProofs/Chemistry/GardCatalysis.lean"
-      }},
+      "formal": {
+        "status": "proved",
+        "about": [
+          "cells.rate_factor.gard_catalysis_pair_consistent@1"
+        ],
+        "theorems": {
+          "CellsProofs.Chemistry.GardCatalysis.weighted_addOne": "lean/CellsProofs/Chemistry/GardCatalysis.lean",
+          "CellsProofs.Chemistry.GardCatalysis.factor_pos": "lean/CellsProofs/Chemistry/GardCatalysis.lean",
+          "CellsProofs.Chemistry.GardCatalysis.pair_reverse_factor": "lean/CellsProofs/Chemistry/GardCatalysis.lean",
+          "CellsProofs.Chemistry.GardCatalysis.singleton_factors": "lean/CellsProofs/Chemistry/GardCatalysis.lean",
+          "CellsProofs.Chemistry.GardCatalysis.pair_heat": "lean/CellsProofs/Chemistry/GardCatalysis.lean",
+          "CellsProofs.Chemistry.GardRounding.sign": "lean/CellsProofs/Chemistry/GardRounding.lean",
+          "CellsProofs.Chemistry.GardRounding.collision": "lean/CellsProofs/Chemistry/GardRounding.lean"
+        },
+        "sources": {
+          "Local proof of both heat error signs and the ambiguity of a shared cache value": "https://github.com/Eidosoma/Cells/blob/cbf5594b521ddb9821a19d00ad36101ca4740988/lean/CellsProofs/Chemistry/GardRounding.lean",
+          "Imported Mathlib Real.log_lt_log_iff for the two positive rate factors": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/SpecialFunctions/Log/Basic.lean#L149"
+        }
+      },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d607-gard-grid-v1",
           "gard-pair-heat-nov20",
           "gard-catalysis"
         ],
-        "result": "The 210 ordinary transfer pairs agreed with the base heat within 5.00 × 10⁻¹⁶ kBT. Two admitted one-event runs with a large diagonal coefficient lost the remaining catalyst in the reverse sum. The passive ledger refused both, booking 2.33 × 10⁻¹⁰ and 0.693147 kBT where the exact heat is zero. Both one-event controls passed. The failure is recorded for version 1. An in-place change altered registered results and was reverted. The lead assigned the accurate reverse calculation to version 2. [Version decision](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/docs/history/DECISIONS_D001_D400.md#L8020) · [Version 2 check](gard-cache-reversibility.md) · [Branch replay](../PROGRESS.md#remaining-numerical-findings)"
+        "result": "The [D607 balanced grid](../PROGRESS.md#d607-heat) passed 4/10. At diagonal coefficients 2²¹ and 2⁵⁴, the ledger refused four positive heat errors and two negative ones. At 2⁵⁴ the three affected cases give log 2, log 3 and log(4/5) in kBT. The [sign calculation](../docs/EXAMPLES.md#gard-grid) assumes one stationary catalyst, an equal base rate in each direction and exact subtraction from a cached sum. Two distinct loads stored as the same sum cannot both retain zero heat.\n\nThe 210 ordinary transfer pairs agreed with the base heat within 5.00 × 10⁻¹⁶ kBT. Two admitted one-event runs with a large diagonal coefficient lost the remaining catalyst in the reverse sum. The passive ledger refused both, booking 2.33 × 10⁻¹⁰ and 0.693147 kBT where the exact heat is zero. Both one-event controls passed. The failure is recorded for version 1. An in-place change altered registered results and was reverted. The lead assigned the accurate reverse calculation to version 2. [Version decision](https://github.com/Eidosoma/Cells/blob/80b91d5ee0bc65f462185403ebbfb09f0ee59465/docs/history/DECISIONS_D001_D400.md#L8020) · [Version 2 check](gard-cache-reversibility.md) · [Branch replay](../PROGRESS.md#remaining-numerical-findings)"
       },
       "biology": {"status": "open", "observable": "Entry, reverse exit and independent affinity for the same lipid as the surrounding membrane composition changes.", "unit": "M⁻¹ s⁻¹ per molar vesicles for entry, s⁻¹ for exit", "finding": "For the same lipid tracer at 308 K, changing pure POPC vesicles to 1:1 POPC/cholesterol halved the fitted entry constant. Exit estimates were 25 ± 2 and 27 ± 2 s⁻¹. Independent titrations gave association constants of 1.3 × 10⁹ and 6.1 × 10⁸ M⁻¹. A shared catalytic multiplier at fixed affinity cannot explain the change. The fit used the equilibrium measurement, and molecular neighbor counts remain unknown. [Sampaio et al., Table 1](https://doi.org/10.1529/biophysj.104.054007)", "evidence": []}
     },

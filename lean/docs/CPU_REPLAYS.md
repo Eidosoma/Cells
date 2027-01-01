@@ -6,6 +6,8 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
+[D607 tube histories, mobility and clearance, binding sensitivity and catalyst heat](#d607)
+
 [D606 field returns](#d606-field) · [D606 binding](#d606-binding) · [D603 outlets](#tube-outlets) · [D603 withdrawal](#tube-drain) · [D602 binding](#d602-binding) · [FR-67 mixed edge](#tube-split) · [D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
 
 - [Reactions and mechanical constraints](#reactions-and-mechanical-constraints)
@@ -37,6 +39,31 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+<a id="d607"></a>
+
+### D607 flow, mechanics, binding and heat
+
+Use the [environment](#environment), [D607 engine and fixtures](https://github.com/Eidosoma/Cells/tree/dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073) and [readers](https://github.com/Eidosoma/Cells/tree/35df880bb7907dcc678a50fd0d227190ac1fc837/lean/checks). Run each line separately. The comments give the observed exit status on this revision. An exit of 1 with a complete report means a failed comparison. Keep the report when retesting a fix.
+
+```bash
+"$cells_python" -B checks/tube_history.py          # 1
+"$cells_python" -B checks/pair_mobility.py         # 0
+"$cells_python" -B checks/swept_clearance.py       # 1
+"$cells_python" -B checks/binding_tilt.py          # 1
+"$cells_python" -B checks/gard_pair_grid.py --version 1  # 1
+"$cells_python" -B checks/gard_pair_grid.py --version 2  # 0
+```
+
+| Check | What to inspect in the JSON |
+| --- | --- |
+| [Passive history](../PROGRESS.md#d607-history) | Each key gives steps per leg or the layered junction. Compare `passed` with `steps` and inspect `first_miss`. In `turns`, each `step_ticks` list contains the distinct signed stock changes in units of 2⁻⁵³ amol over that leg. The separate two-word sum is diagnostic. |
+| [Mobility](../PROGRESS.md#d607-mobility) | Compare the maximum absolute entry discrepancy divided by the maximum absolute reference entry with 2 × 10⁻¹³ for each matrix. The power check compares site and generalized power. Also require positive power, positive eigenvalues and the coincident-center refusal. |
+| [Clearance](../PROGRESS.md#d607-clearance) | Inspect `checks` for each bound. `support` measures centerline distance. The other bounds include diameter. Require every lower bound to be conservative even when negative, and a positive retry on the two separated controls. |
+| [Binding](../PROGRESS.md#d607-binding) | Each tilt reports `dense` and `scalar` separately. `positive` checks sign. The magnitude test requires relative error at most 2⁻⁴⁵ against both ends of the rational enclosure, scaled by its lower endpoint. |
+| [Heat](../PROGRESS.md#d607-heat) | `quarter` counts quarters of the upward spacing at the diagonal. Require the correct reverse factor, a completed event with a closed ledger and exactly zero heat. The one-word prediction is diagnostic on both versions. |
+
+For the preceding controls run `tube_drain.py`, `tube_outlets.py`, `binding_response.py --curvature`, `binding_contrast.py --directions`, `gard_catalysis.py` and `gard_cache.py` from the same `checks/` directory. The respective exits were 1, 1, 1, 0, 1 and 0. The [rational matrix check](#compare-with-individually-nearest-entries) uses the curvature JSON and exits 0.
 
 <a id="d606-field"></a>
 

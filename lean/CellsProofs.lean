@@ -15,6 +15,7 @@ import CellsProofs.Chemistry.BindingResponse
 import CellsProofs.Chemistry.BindingCurvature
 import CellsProofs.Chemistry.BindingAnchor
 import CellsProofs.Chemistry.BindingResolution
+import CellsProofs.Chemistry.BindingTilt
 import CellsProofs.Chemistry.BindingInverse
 import CellsProofs.Chemistry.BindingEqualDrive
 import CellsProofs.Chemistry.BindingFreePool
@@ -57,6 +58,7 @@ import CellsProofs.Chemistry.ArrivalSurvival
 import CellsProofs.Chemistry.ArrivalWindow
 import CellsProofs.Chemistry.MarkedRelease
 import CellsProofs.Chemistry.GardCatalysis
+import CellsProofs.Chemistry.GardRounding
 import CellsProofs.Chemistry.LineageFission
 import CellsProofs.Chemistry.BranchingDivision
 import CellsProofs.Chemistry.PoolWithdrawal
@@ -146,6 +148,7 @@ import CellsProofs.Tissue.TubeCertificate
 import CellsProofs.Tissue.TubeCycle
 import CellsProofs.Tissue.TubeDecay
 import CellsProofs.Tissue.TubeDrain
+import CellsProofs.Tissue.TubeHistory
 import CellsProofs.Tissue.TubeNetwork
 import CellsProofs.Tissue.TubeObserved
 import CellsProofs.Tissue.TubeOutlets
@@ -175,7 +178,9 @@ import CellsProofs.Transport.LabelDiffusion
 import CellsProofs.Transport.LabelMixingPower
 import CellsProofs.Transport.LogMeanFace
 import CellsProofs.Transport.LoadedRotor
+import CellsProofs.Transport.PairMobility
 import CellsProofs.Transport.SerialRotor
+import CellsProofs.Transport.SweptClearance
 import CellsProofs.Transport.StokesPivot
 import CellsProofs.Transport.SwitchRing
 import CellsProofs.Transport.CooperativeRing
