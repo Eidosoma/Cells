@@ -903,6 +903,9 @@ test("a frame with the passes: contact shade is worked out first, then laid over
   const pass = finish.contact.pass;
   assert.deepEqual(renderer.log.map((entry) => entry.target), [finish.contact.picture, pass.gtaoRenderTarget, pass.pdRenderTarget], "the solid parts' picture, the shade from it, the shade smoothed");
   assert.equal(renderer.target, null, "and the renderer is handed back looking at the screen");
+  // The shade is one number for a pixel: no picture of it takes room for four, or for a depth. Where it is smoothed it is spread by a factor the compiler does not know, or its weights were rounded otherwise.
+  for (const { texture, depthBuffer } of [pass.gtaoRenderTarget, pass.pdRenderTarget]) assert.deepEqual([texture.format, texture.type, depthBuffer], [THREE.RedFormat, THREE.HalfFloatType, false]);
+  assert.deepEqual([pass.pdMaterial.uniforms.grey.value.toArray(), pass.pdMaterial.fragmentShader.match(/exel\.r\b.*/g), /texel\.rgb/.test(pass.blendMaterial.fragmentShader)], [[1, 1, 1], Array(3).fill("exel.r * grey;"), false]);
   renderer.log.length = 0;
   finish.after();
   assert.equal(renderer.log.length, 1, "one more pass lays the shade over the picture");
