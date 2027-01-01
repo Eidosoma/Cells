@@ -2,6 +2,43 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+<a id="fr67-outlets"></a>
+
+## FR-67 · Two receivers and a nearly empty donor
+
+[D603 engine](https://github.com/Eidosoma/Cells/tree/31c630f7b8b716f7976cfb0d3b91356fbe60a8c9) · [CPU replay](docs/CPU_REPLAYS.md#tube-outlets) · [Proof and error budgets](docs/EXAMPLES.md#tube-outlets)
+
+The [reader](checks/tube_outlets.py) passed **54/72** synthetic cases. All 18 ordinary withdrawals passed. The default cap refused all 18 near-empty withdrawals as expected. At cap 1, all 18 nearly empty donors missed ⅓ µM. Both receiving chambers passed in every admitted case. Reversing the edge directions and flow signs together or changing the edge order preserved every verdict.
+
+In the near-empty parallel-edge pair, both allocations sent ⅜ pL to the first receiver and the same remaining flow to the second. Both receivers stored identical amounts and volumes across the pair. The second allocation sent **5 × 2⁻⁵⁶ amol more** in its rounded packets. With 2⁻⁵¹ pL left in the donor, its concentration fell from **0.625 to 0.46875 µM**. All 45 admitted cases settled the displayed packets correctly.
+
+The separate 1 pL boundary check passed **18/18**, included in the 72. At exactly the stored 0.90 limit one partition exceeded the cap by 2⁻⁵⁵ pL in rounded liquid packets and the other met it. The engine correctly refused the first and admitted the second. One binary64 step below the limit, both passed. One step above it, both were refused. All 27 admitted default-cap rows met the conditional error budgets.
+
+A separate calculation kept all three concentrations within tolerance in **45/45** admitted cases. In six ordinary controls the receivers had equal and opposite rounding balances. Checking the sum alone would miss either a swap or omission of both balances.
+
+<a id="fr67-drain"></a>
+
+## FR-67 withdrawal from a 3 pL chamber
+
+[Engine D603](https://github.com/Eidosoma/Cells/tree/31c630f7b8b716f7976cfb0d3b91356fbe60a8c9) · [Replay](docs/CPU_REPLAYS.md#tube-drain) · [Proof and examples](docs/EXAMPLES.md#tube-drain) · [Earlier 1 pL check](#fr67-split)
+
+A well-mixed chamber should keep its concentration as liquid leaves. The [host](../src/cells/models/tube_transport.py) passed **36/54** checks. Each row below covers both edge directions and one outlet, three initial amounts and two step lengths.
+
+| Withdrawal | Cap | Result |
+| --- | ---: | --- |
+| ⅞ of the liquid | Default 0.90 | 18/18 preserved volume, amount and concentration within tolerance |
+| Almost all | Default 0.90 | 18/18 refused on the liquid reserve with the inputs unchanged |
+| Almost all | 1 | 0/18 preserved uniform concentration. Nine also missed the remaining volume. |
+
+All 36 accepted cases agreed with their stored amount divided by current volume. All packet sizes and maximum debit fractions passed the relative check. Unused accounts stayed zero. The displayed transfers reconstructed **24/24** edge settlements and **6/12** outlet settlements after rounding. An outlet displays one aggregate removal for both layers.
+
+Two separate controls locate errors that can remain even after recovering the [layer products](#fr67-split).
+
+- **Starting ratio.** Start with 1 amol. Over 1 s withdraw 3 − 2⁻⁵¹ pL. The host returned **0.625 µM** instead of ⅓. With only the initial division rounded, exact products and subtraction would still give about **0.45833 µM**.
+- **Elapsed time.** Start with 3 amol. Withdraw at 1 − 2⁻⁵³ pL/s for 3 s. The host returned **1.25 µM** instead of 1. The retained volume should be 3 × 2⁻⁵³ pL. Dividing the correct mass by the stored 4 × 2⁻⁵³ pL alone gives **0.75 µM**.
+
+A separate calculation formed the small volume with one fused multiply-add and retained the same fraction of the initial amount. All 36 accepted cases then met the tolerance. Exact accounting required a separate nonzero rounding balance in **16/18** near-empty cases for amount and **15/18** for liquid. These are synthetic one-stage controls. The [host comparison](claims/tube-layer-carriage.md#numerical-comparison) stays failed at cap 1.
+
 <a id="d602-binding"></a>
 
 ## D602 restores the lag for opposite drives

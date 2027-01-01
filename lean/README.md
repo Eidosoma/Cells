@@ -46,7 +46,9 @@ The [FR-67 CPU replay](PROGRESS.md#fr67-host) covers **1,014 checks** from a sin
 
 The [48 signed-input checks](PROGRESS.md#fr67-signed) passed. The separate [near-dry test](PROGRESS.md#fr67-conditioning) exposed two concentration errors. Withdrawing nearly all the liquid at a cap of 1 left **1.25 µM** from a uniform 1 µM solution. The default cap of 0.90 refused both steps.
 
-A [two-chamber check](PROGRESS.md#fr67-split) separates the face balance from concentration accuracy. All 36 pairs of amounts agree with the face transfers. Only 14 preserve a uniform concentration.
+A [two-chamber check](PROGRESS.md#fr67-split) separates the face balance from concentration accuracy. All 36 pairs of amounts agree with the face transfers. Only 14 preserve a uniform concentration. In a [3 pL chamber](PROGRESS.md#fr67-drain), rounding the starting concentration or the liquid withdrawal can independently change the result. [Lean shows when the two stored amounts cannot sum exactly](docs/EXAMPLES.md#tube-drain) while keeping the donor concentration accurate.
+
+The [two-receiver check](PROGRESS.md#fr67-outlets) holds both receivers’ liquid gains fixed. With the default reserve, [the donor error bound](docs/EXAMPLES.md#tube-outlets) is independent of the number of outlets under stated rounding assumptions. With cap 1 and only 2⁻⁵¹ pL left, changing the allocation across two parallel edges changed the donor reading by **0.15625 µM**.
 
 <details>
 <summary>Other comparisons against independent references</summary>
@@ -178,6 +180,7 @@ python3 -B checks/tube_bench.py reference
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D603 withdrawal from a 3 pL chamber](docs/CPU_REPLAYS.md#tube-drain)
 - [D602 binding, error bounds and diagnostic correction](docs/CPU_REPLAYS.md#d602-binding) · [FR-67 mixed edge](docs/CPU_REPLAYS.md#tube-split)
 - [D600 free concentrations, inverse sums, lag and earlier binding controls](docs/CPU_REPLAYS.md#binding-free-pool)
 - [D597 reaction derivatives and the D596 comparison](docs/CPU_REPLAYS.md#replaying-the-d597-checks)
