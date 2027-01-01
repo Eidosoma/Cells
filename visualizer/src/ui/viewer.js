@@ -19,6 +19,7 @@ import { Stage } from "../core/stage.js";
 import { LabelLayer } from "../core/labels.js";
 import { StackLens } from "../lenses/stack.js";
 import { CellLens, defaultSpecies, MODELLED } from "../lenses/cell.js";
+import { keepsPicture } from "../lenses/cell_living.js";
 import { ProteinLens, defaultAtlas, inSpecies } from "../lenses/proteins.js";
 import { loadBeside } from "../lenses/protein_shelves.js";
 import { ReplayLens } from "../lenses/replay.js";
@@ -348,7 +349,7 @@ class CellsViewer extends HTMLElement {
       );
     }
     try {
-      this.stage = new Stage({ canvas: this.canvas, host: this });
+      this.stage = new Stage({ canvas: this.canvas, host: this, keeps: keepsPicture() });
     } catch (error) {
       this.stage = null;
     }

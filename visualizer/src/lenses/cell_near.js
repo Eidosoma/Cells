@@ -108,7 +108,7 @@ void main() {
   gl_FragColor = vec4(colour, edge * vMuch * uMuch);
   if (gl_FragColor.a < 0.02) discard;
   vec4 spot = projectionMatrix * vec4(vView.xy, vView.z + high, 1.0);
-  gl_FragDepth = 0.5 * spot.z / spot.w + 0.5;
+  gl_FragDepth = max(1.0e-6, 0.5 * spot.z / spot.w + 0.5); // never at nought, however near the eye: that is what the places that stay hold, in a picture drawn only where something moved (core/partly.js)
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
 }`;
@@ -136,6 +136,16 @@ class Balls {
     this.turns = turn;
     this.mesh = Object.assign(new THREE.Mesh(geometry, material), { renderOrder: order, frustumCulled: false, raycast() {}, visible: false });
     this.mesh.userData.unpickable = true;
+    // What draws a picture only where something moved (core/partly.js) is told where each square is: the sums of the shader.
+    const { iAt, iTurn } = geometry.attributes, wide = 1.02 * this.uniforms.uRound.value;
+    this.mesh.userData.squares = { at: iAt, turn: iTurn, wide: Float32Array.from({ length: count }, (_, k) => wide * look[3 * k]), least: 1.02 * 0.75 };
+  }
+
+  /** Whether its colours or how much of it is there are others than when this was last asked: nobody else sees what only its shader is told. */
+  changed() {
+    const { uMuch, uColour, uFloor } = this.uniforms, had = this.told;
+    this.told = [uMuch.value, ...uColour.value, ...uFloor.value].join();
+    return this.told !== had;
   }
 }
 
@@ -174,6 +184,10 @@ class BallCrowd extends Crowd {
     const [one, other] = uBefore.value.map((place, n) => BEFORE[n].copy(place).applyMatrix4(mesh.modelViewMatrix)), middle = at.applyMatrix4(mesh.modelViewMatrix), near = one.z / middle.z, hole = uHole.value * (1 - smooth(0.2, 0.45, -one.z));
     const x = other.x - one.x, y = other.y - one.y, a = middle.x * near - one.x, b = middle.y * near - one.y, along = Math.min(1, Math.max(0, (a * x + b * y) / (x * x + y * y)));
     return middle.z / one.z > 1 || Math.hypot(a - x * along, b - y * along) - uRound.value * iLook.getX(k) * near > 0.85 * hole;
+  }
+
+  get things() {
+    return [this.balls.mesh];
   }
 
   /** A little less than the ball that holds all of it. */
@@ -277,9 +291,9 @@ export class Slice {
 
 /** The heads of the close-up and the tails that hang on them. A head is held to its place by the others: a walk on a spring at the pace of a lipid. And two neighbours change places, as often as makes that pace of a walk from place to place. */
 export class Lipids {
-  constructor({ heads, tails, pace, unit, side, out, chance }) {
+  constructor({ heads, tails, lines, pace, unit, side, out, chance }) {
     const places = heads.count, base = heads.instanceMatrix.array.slice();
-    Object.assign(this, { heads, tails, pace, unit, side, out, base, chance, had: tails.array.slice(), off: new Float64Array(3 * places), next: new Int32Array(places).fill(-1), zone: null, walkers: { only: null, count: places, pace }, waits: 0, swaps: 0 });
+    Object.assign(this, { heads, tails, things: [heads, lines], pace, unit, side, out, base, chance, had: tails.array.slice(), off: new Float64Array(3 * places), next: new Int32Array(places).fill(-1), zone: null, walkers: { only: null, count: places, pace }, waits: 0, swaps: 0 });
     // The place beside each in the same leaflet, where there is one: not across a channel.
     for (let k = 0; k < places; k++) for (let n = k + 1; n < Math.min(places, k + 3); n++) if (Math.abs(Math.hypot(...[12, 13, 14].map((i) => base[16 * n + i] - base[16 * k + i])) - APART * unit * NM) < 0.1 * unit * NM) this.next[k] = n;
   }
@@ -426,9 +440,9 @@ export class Near {
       this.kinds.push({ name: "lipid", balls, source: sources.lipid });
       this.group.add(balls.mesh);
     }
-    const { heads, tails } = cell.molecule.lipids ?? {};
+    const { heads, tails, lines } = cell.molecule.lipids ?? {};
     if (heads) {
-      const crowd = new Lipids({ heads, tails, pace: paces.lipid, unit: 1 / u, side: outline.tangent(angle), out: outline.normal(angle), chance: chanceOf((seed += 1)) });
+      const crowd = new Lipids({ heads, tails, lines, pace: paces.lipid, unit: 1 / u, side: outline.tangent(angle), out: outline.normal(angle), chance: chanceOf((seed += 1)) });
       crowd.zone = lens.zones.find(({ name, mode }) => name === "molecules" && mode === layout.mode);
       yield* add(crowd);
     }
@@ -441,6 +455,7 @@ export class Near {
     const { lens } = this, { stage } = lens, { camera, rig } = stage, perPixel = (2 * rig.distance * Math.tan((camera.fov * Math.PI) / 360)) / Math.max(1, stage.height), cell = this.zone.fade;
     this.group.visible = shows;
     this.much = 0;
+    this.changed = false; // whether something of it looks other than in the last picture, that did not move
     for (const dots of this.dots) dots.visible = shows && on > 0;
     this.on = shows ? on : 0;
     if (!shows) return this.giveWay({});
@@ -462,6 +477,7 @@ export class Near {
       uniforms.uFloor.value.copy(source.floor?.color ?? source.material.color);
       uniforms.uSun.value.copy(stage.sun.position).normalize().applyMatrix3(VIEW);
       uniforms.uSky.value.set(0, 1, 0).applyMatrix3(VIEW);
+      if (balls.changed()) this.changed = true;
     }
     this.giveWay(share);
   }

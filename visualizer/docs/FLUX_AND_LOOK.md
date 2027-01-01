@@ -735,6 +735,11 @@ in the rooms that the membrane, the organelles and the cut leave them. It holds 
   measured. In the page's own time and in the card's a marked thing adds some 2 ms or less each to a picture of Film, also with that larger canvas.
 - **"Go with it"** lets the eye follow softly. It stands still while a level or a picture asked for is on its way, which comes only to a camera at rest. A drag, the wheel, a pinch, a flight, Escape, another press or a closed card ends it, and the eye
   stays. A level keeps the mark; another size, species or view, a status, a flux, a saved run, a still picture or less motion ends it. With the motion's switch off it stands with the rest, its line and words kept.
+- **Only what moved is drawn anew** (31 December 2026, `src/core/partly.js`). While the eye rests, a picture is drawn into the one before it: in a rectangle round the old and the new place of each loose thing, and as far round it as its contact
+  shade reaches. Everywhere else the canvas keeps what it holds. The outcome is the whole picture, to the pixel. Whole is the rule, though: all of it is drawn as soon as anything else is not as it was (the eye, the window, the light, the level, a
+  colour, a thing more or less, one picture giving way to another), and where that cannot be told: a kind of loose thing that does not say where it is, or a surface that asks for depth in another way than the rest. All of it is drawn for the membranes'
+  shimmer too, which stands in between: for a tenth of a second at High, a quarter by the molecules to scale, and 80 ms at Film (100 by the molecules), so that its next step changes no colour by more than some 4 of 255 (`SHIMMER`,
+  `cell_living.js`). At Standard the membranes gleam and one step already changes more, so every picture is whole there; and so it is where one picture alone takes that long. `partly=0` in the address draws every picture whole.
 - `tests/cell_walk.test.mjs` holds the steps as physics: a mean square way of 2 D t on each axis, no drift, nothing through a wall, the same at every frame rate.
 
 ### The sheet of cells, at every level

@@ -1861,3 +1861,34 @@ It is an illustration, no run of Cells, and says so on the page as before.
 - **What following costs**: a marked molecule adds some 2 ms or less to the page's work and to the card's for a picture of Film, also with its longest line.
 
 **Not checked**: Safari and Firefox, a real phone, a real dense screen; frame times in a browser that composes on the graphics card, for this machine's composes in software; and Auto's own step up to Film at the fastest speed, which this machine's card is too slow to take.
+
+### The thirty-seventh head: a living cell's picture is drawn only where something moved, 1 January 2027
+
+One push over the thirty-sixth head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`. No engine file, no law, no status and no saved run changes. `package.json` and its lock are as at head 35.
+
+**What it holds**, only by `living=1` in the address (`docs/FLUX_AND_LOOK.md`, "Only what moved is drawn anew"); without the word the page is as it was. While the eye rests, a picture is drawn into the one before it, in rectangles round the old and the new places of what moved. Everywhere else the canvas keeps what it holds. The picture is the same to the pixel; the graphics card draws less of it.
+
+- **Whole is the rule.** All of it is drawn as soon as anything else is not as it was, where that cannot be told, and for the membranes' shimmer, at the latest every 80 to 250 ms by level and view. A computer that needs as long as that for one picture gains nothing.
+- **Standard is always drawn whole.** Its membranes gleam, and no step of their shimmer is small enough to stand out.
+- `partly=0` in the address draws every picture whole.
+
+**Shared files it changes**: `src/core/stage.js`, `src/core/passes.js` and `src/ui/viewer.js` (one line: whether the canvas keeps its picture). New: `src/core/partly.js`. The rest is `src/lenses/cell*.js`, the document and two files of rows.
+
+**The code is at `64f642b5c`**; what comes after it is this note.
+
+**How it was checked**, at `64f642b5c` unless said otherwise.
+
+- **The Node release set**: 1,327 rows in 94 files, 1,321 passed, none failed, 6 not run, the same six as at head 36.
+- **The files of rows that read the engine, against main's own engine at `1e8646121`**, merged on trial with the head: 456 rows, 449 passed, none failed, 7 not run.
+- **The whole browser release set**: 135 of 135 scenarios at the first run, 4,215 of 4,215 checks, on the script as visitors get it, drawn on the graphics card. None of them opens a living cell: that is held by the comparisons below.
+- **The site's check on the release staged from it**: 278 of 278.
+- **Without the word**: of 174 pictures at Standard and Film, against head 36, none differs in its 3D picture. 17 had to be taken again: 16 for saved runs that were not in the folder they were taken from; the other, a machine under the magnifier in *E. coli*, comes to rest in one of two pictures, at most 2 of 255 apart, and both heads give the same two.
+- **With it, a partly drawn picture against the same moment drawn whole**: no pixel differs in 24 rows of 600 pictures (the three stops, both sizes, High and Film, one and two pixels of the screen to one of the page), at 43 other views (low, near, far, between the stops, inside the cell), and in the planarian, the fruit fly, thale cress and the mouse. These ran before the last commits of code, which change only when a whole picture comes.
+- **Right after each thing a visitor can change** (size, colours, speed, motion, look, level, stop, another tab and back, a part chosen, a drag, the wheel): no pixel differs either, at the state before the last commit of code, which asks for a depth of 24 bits.
+- **Faults planted in it** are caught, but for two: the tails of the lipids, whose heads lie over every pixel they open, and the contact shade's reach at Mitochondria to scale.
+- **The shimmer's largest step** between two whole pictures: 4 of 255 in the views measured, 5 in a few values where a picture comes late.
+- **The page's own time** for a picture, High, to scale: 0.5 ms more at most, by the middle of 250 pairs.
+
+**What it gains is not shown yet.** The card's time for a partly drawn picture is between about a quarter and four fifths of a whole one's. But this machine's browser shows as many pictures a second with it as without, for it puts its page together in software. So no gain in pictures a second is claimed.
+
+**Not checked**: Safari and Firefox, a real phone, a page the browser freezes, and frame times in a browser that puts its page together on the graphics card. After a lost graphics context the level falls to Standard, as it does at head 35.

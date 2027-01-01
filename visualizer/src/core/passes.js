@@ -445,8 +445,8 @@ export class Finish {
     renderer.setRenderTarget(null);
   }
 
-  /** After the picture is drawn: lay the contact shade and the glow over it. */
-  after() {
+  /** After the picture is drawn: lay the contact shade and the glow over it. `some`: over a picture drawn partly (core/partly.js), whose depth is "nearest" wherever nothing was drawn anew: there the shade lies already. */
+  after(some = false) {
     const { renderer } = this;
     const auto = renderer.autoClear;
     renderer.setRenderTarget(null);
@@ -457,6 +457,7 @@ export class Finish {
       // The pass's own way of laying its shade over a picture: the picture times the shade, its cover kept.
       pass.blendMaterial.uniforms.intensity.value = this.contact.strength;
       pass.blendMaterial.uniforms.tDiffuse.value = pass.pdRenderTarget.texture;
+      Object.assign(pass.blendMaterial, { depthTest: some, depthFunc: some ? THREE.LessDepth : THREE.LessEqualDepth }); // the sheet it is laid with is itself "nearest"
       pass.fsQuad.material = pass.blendMaterial;
       pass.fsQuad.render(renderer);
     }
