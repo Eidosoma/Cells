@@ -160,6 +160,28 @@ def filters():
                     1.0,
                     True,
                 )
+        # Reordering the four terms can help a single motion but does
+        # not guarantee an upper bound. In the middle case both the
+        # relative separations and the two travels round to equal pairs.
+        tiny = 2.0**-55
+        for name, start_z, stop_z, at in (
+            ("travel", (0.0, tiny), (1.0, 1.0), 1),
+            ("both", (tiny, 1.0), (1.0, 2.0), 0),
+            ("resolved", (1 / 64, 1.0), (1.0, 2.0), 0),
+        ):
+            initial, end = crossing(start_z[1]), crossing(stop_z[1])
+            initial[0, :, 2], end[0, :, 2] = start_z[0], stop_z[0]
+            yield (
+                f"common_{name}_{order}",
+                initial[::order],
+                end[::order],
+                4.0,
+                0.125,
+                (F(3, 4), F(3, 4), at),
+                0.0,
+                1.0,
+                name != "travel",
+            )
 
 
 def relative_squared(start, stop):
@@ -231,6 +253,15 @@ def evaluate(
     finish = (None, None) if end is None else segment(end)
     stop = start if end is None else end
     square = witness(start, stop, params)
+    speed_cover = np.linalg.norm(stop - start, axis=2)
+    if inspect_filter:
+        for wire in (0, 1):
+            for point in (0, 1):
+                motion = sum(
+                    (F(stop[wire, point, i]) - F(start[wire, point, i])) ** 2 for i in range(3)
+                )
+                if F(speed_cover[wire, point]) ** 2 < motion:
+                    raise ArithmeticError("understated endpoint motion")
     corners = np.array([a - b for X in (start, stop) for a in X[0] for b in X[1]])
     support = support_8corners_cpu(corners)
     results = []
@@ -241,7 +272,7 @@ def evaluate(
             *finish,
             active_ids=np.arange(2, dtype=np.int32),
             anchors=start[:, 0],
-            speed_cover=np.linalg.norm(stop - start, axis=2),
+            speed_cover=speed_cover,
             accel_bound=np.zeros((2, 2)),
             bend_bound=np.zeros(2),
             curvature_bound=np.zeros(2),
