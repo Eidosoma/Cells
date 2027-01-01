@@ -469,7 +469,10 @@
   "/mnt/workspaces/Cells/cuda-hooks-stage3-measure-20261225/out-f0bb3b13c/measured.json",
   "/mnt/workspaces/Cells/stage4-trackAB-measure-308ef12f7/out/measured.json",
   "/mnt/workspaces/Cells/stage4-trackC-measure-7d9df0476/out/measured.json",
-  "/mnt/workspaces/Cells/lean-fr67-v1-20261231/signed-measure/current/measured.json"
+  "/mnt/workspaces/Cells/lean-fr67-v1-20261231/signed-measure/current/measured.json",
+  "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured.json",
+  "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured-writers/measured.json",
+  "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured-cycle/measured.json"
  ],
  "measured_provenance": [
   {
@@ -4000,6 +4003,27 @@
    "root": "lean/.lake/tmp/lean-fr67-converge-20261231",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2026-12-31T14:08:34+00:00"
+  },
+  {
+   "git_revision": "6c0ba0c31e41c55064be15189e6d762c36cae1a7",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/test-tier-rebalance-20261231",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2026-12-31T19:55:22+00:00"
+  },
+  {
+   "git_revision": "2a7107547fe922cfc7f9182600e75fc16c25599b",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/test-tier-rebalance-20261231",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2027-01-01T00:43:19+00:00"
+  },
+  {
+   "git_revision": "0bfa9437d5b2cd9d84171f6199a425fd416d44b0",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/test-tier-rebalance-20261231",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2027-01-01T03:11:26+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -4573,6 +4597,14 @@
     "exit_code": 0,
     "counts": {
      "passed": 22
+    }
+   },
+   {
+    "file": "tests/unit/test_continuum_field_exchange_box_mesh_compiled.py",
+    "seconds": 18.54,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
     }
    },
    {
@@ -6037,10 +6069,18 @@
    },
    {
     "file": "tests/unit/test_pump_composite_writers.py",
-    "seconds": 4.98,
+    "seconds": 7.88,
     "exit_code": 0,
     "counts": {
-     "passed": 12
+     "passed": 13
+    }
+   },
+   {
+    "file": "tests/unit/test_pump_composite_writers_live_division.py",
+    "seconds": 13.1,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
     }
    },
    {
@@ -6293,10 +6333,10 @@
    },
    {
     "file": "tests/unit/test_species_exchange.py",
-    "seconds": 4.88,
+    "seconds": 8.8,
     "exit_code": 0,
     "counts": {
-     "passed": 19
+     "passed": 51
     }
    },
    {
@@ -6309,10 +6349,10 @@
    },
    {
     "file": "tests/unit/test_species_reactions.py",
-    "seconds": 4.07,
+    "seconds": 4.2,
     "exit_code": 0,
     "counts": {
-     "passed": 16
+     "passed": 22
     }
    },
    {
@@ -6325,10 +6365,10 @@
    },
    {
     "file": "tests/unit/test_species_reactions_halfstep.py",
-    "seconds": 4.48,
+    "seconds": 7.9,
     "exit_code": 0,
     "counts": {
-     "passed": 13
+     "passed": 19
     }
    },
    {
@@ -7033,6 +7073,54 @@
     }
    },
    {
+    "file": "tests/unit/test_continuum_field_exchange_box_closure_compiled.py",
+    "seconds": 47.9,
+    "exit_code": 0,
+    "counts": {
+     "passed": 3
+    }
+   },
+   {
+    "file": "tests/unit/test_continuum_field_exchange_box_compiled.py",
+    "seconds": 48.76,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_continuum_field_exchange_box_d543_compiled.py",
+    "seconds": 61.96,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_continuum_field_exchange_box_f1_compiled.py",
+    "seconds": 59.14,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_continuum_field_exchange_compiled.py",
+    "seconds": 55.78,
+    "exit_code": 0,
+    "counts": {
+     "passed": 4
+    }
+   },
+   {
+    "file": "tests/unit/test_continuum_field_exchange_phase2_compiled.py",
+    "seconds": 62.35,
+    "exit_code": 0,
+    "counts": {
+     "passed": 3
+    }
+   },
+   {
     "file": "tests/unit/test_coupled_membrane_transport.py",
     "seconds": 99.83,
     "exit_code": 0,
@@ -7042,10 +7130,26 @@
    },
    {
     "file": "tests/unit/test_cycle_kind.py",
-    "seconds": 74.82,
+    "seconds": 58.0,
     "exit_code": 0,
     "counts": {
-     "passed": 208
+     "passed": 169
+    }
+   },
+   {
+    "file": "tests/unit/test_cycle_kind_bioenergetic_compiled.py",
+    "seconds": 62.17,
+    "exit_code": 0,
+    "counts": {
+     "passed": 8
+    }
+   },
+   {
+    "file": "tests/unit/test_cycle_kind_closures_compiled.py",
+    "seconds": 65.18,
+    "exit_code": 0,
+    "counts": {
+     "passed": 5
     }
    },
    {
@@ -7054,6 +7158,22 @@
     "exit_code": 0,
     "counts": {
      "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_cycle_kind_live_rotor_sessions.py",
+    "seconds": 40.48,
+    "exit_code": 0,
+    "counts": {
+     "passed": 38
+    }
+   },
+   {
+    "file": "tests/unit/test_cycle_kind_multi_atp_compiled.py",
+    "seconds": 43.71,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
     }
    },
    {
@@ -7779,6 +7899,38 @@
     }
    },
    {
+    "file": "tests/unit/test_pump_composite_writers_cell_growth.py",
+    "seconds": 31.11,
+    "exit_code": 0,
+    "counts": {
+     "passed": 4
+    }
+   },
+   {
+    "file": "tests/unit/test_pump_composite_writers_division.py",
+    "seconds": 36.72,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_pump_composite_writers_live_clock.py",
+    "seconds": 24.64,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_pump_composite_writers_live_propulsion.py",
+    "seconds": 39.86,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
     "file": "tests/unit/test_quinol_oxidase_machine.py",
     "seconds": 147.22,
     "exit_code": 0,
@@ -8043,11 +8195,91 @@
     }
    },
    {
+    "file": "tests/unit/test_species_reactions_cancellation_jax.py",
+    "seconds": 42.75,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_species_reactions_cascade_jax.py",
+    "seconds": 50.24,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_species_reactions_compiled.py",
+    "seconds": 42.7,
+    "exit_code": 0,
+    "counts": {
+     "passed": 4
+    }
+   },
+   {
+    "file": "tests/unit/test_species_reactions_halfstep_jax.py",
+    "seconds": 35.29,
+    "exit_code": 0,
+    "counts": {
+     "passed": 6
+    }
+   },
+   {
+    "file": "tests/unit/test_species_reactions_halfstep_modifiers_grad_jax.py",
+    "seconds": 78.98,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_species_reactions_subnormal_ad.py",
+    "seconds": 34.12,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
+    }
+   },
+   {
+    "file": "tests/unit/test_species_reactions_subnormal_guards_jax.py",
+    "seconds": 21.19,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_species_reactions_subnormal_terms_jax.py",
+    "seconds": 43.04,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
+    "file": "tests/unit/test_species_reactions_team_ad_jax.py",
+    "seconds": 51.43,
+    "exit_code": 0,
+    "counts": {
+     "passed": 1
+    }
+   },
+   {
     "file": "tests/unit/test_species_reactions_view.py",
     "seconds": 24.15,
     "exit_code": 0,
     "counts": {
      "passed": 6
+    }
+   },
+   {
+    "file": "tests/unit/test_species_reactions_weighted_teams_jax.py",
+    "seconds": 66.24,
+    "exit_code": 0,
+    "counts": {
+     "passed": 2
     }
    },
    {
@@ -8842,6 +9074,12 @@
     "counts": {}
    },
    {
+    "file": "tests/unit/test_species_reactions_halfstep_modifiers_jax.py",
+    "seconds": 90.32,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
     "file": "tests/unit/test_species_reactions_reference_runs.py",
     "seconds": 90.13,
     "exit_code": null,
@@ -8856,6 +9094,12 @@
    {
     "file": "tests/unit/test_species_reactions_same_material.py",
     "seconds": 90.15,
+    "exit_code": null,
+    "counts": {}
+   },
+   {
+    "file": "tests/unit/test_species_reactions_subnormal_supply_jax.py",
+    "seconds": 90.27,
     "exit_code": null,
     "counts": {}
    },
