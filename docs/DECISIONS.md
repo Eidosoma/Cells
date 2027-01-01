@@ -4515,6 +4515,22 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - Partial redraw of moving regions for `living=1` views while the camera rests (`visualizer/src/core/partly.js` and supporting stage/lens/test updates; `0` watched/lock/engine/law/status file changes; Node `1,321/1,327`, engine rows `449/456`, browser `135/135` `4,215/4,215`, site `278/278`).
   - **Stack gate (`/mnt/workspaces/Cells/stack-viz-h37-20270101/out`):** Lane B (`done = 0`, `CHECKS=tiers`, `GATE_JAX_CACHE=shared`): `prelock` `7/7` (`108 s`, `12691 == 12691` `+0` IDs), `tiers 1+2` **`566/566`** (`559` ran + `7` reused, `0` changed, `0` timeouts, `1470 s`), privacy scan `0/0/0/0`.
 
+## D609: Recovery cold nightly (`20270101-182823`), `selection-stopped` cleared, and Lean passive-flow / two-site mechanics proofs (`45e5f856e`) landed
+
+2027-01-01.
+
+- **Recovery cold nightly & `scope.py` test selection restored:**
+  - `cells-nightly-tiers.service` recovery run (`/mnt/workspaces/Cells/nightly/20270101-182823`) on published D608 (`487052e63df0832c2d074c4c77d927c1403db565`): `done = 0`, cold `tiers 1+2` **`577/577`** (`0` changed, `0` timeouts, `3513 s`, `jax_cache_entries = 0`), `scope.py build` **`passed`** (`573/577` traced, `17,061` paths), published to `/mnt/workspaces/Cells/gate-cache/scope-map.json`.
+  - Archived the root-cause explanation for the `20261231` and `20270101` nightly failures (both solely `600 s` `strace` timeouts on unsplit `tests/unit/test_species_reactions.py`, resolved by D604 + D608) at `/mnt/workspaces/Cells/nightly/SELECTION_STOPPED_20270101_EXPLANATION.md` and removed `/mnt/workspaces/Cells/gate-cache/selection-stopped` to re-enable `scope.py` test selection.
+- **Lean branch (`lean-flow-mechanics-20270101`, `45e5f856e9e7d323fbcd5840cfa75f39e5d97d25` → `cab6210bd`, `23` `lean/` files only, `3` commits, `+0` pytest IDs):**
+  - Adds `TubeHistory.lean`, `PairMobility.lean`, `SweptClearance.lean`, `BindingTilt.lean`, `GardRounding.lean`, and five permanent readers (`tube_history.py`, `pair_mobility.py`, `swept_clearance.py`, `binding_tilt.py`, `gard_pair_grid.py`; `24` new public theorems, standard Lean axioms only), bringing the Lean register to **`229` proved claims (`224` checked, `5` failed)** across `75/75` laws and `40/40` operators, with `13/13` byte-identical D607/D608 parity:
+    - **Two-site RPY translational mobility:** `36/36` CPU cases passing.
+    - **D606 swept polyline clearance (`swept_clearance.py`):** identifies four rounding-scale positive lower bounds on static overlapping straight segments at `pad = plane_pad = 0` (`5/9` passing) due to `proj - h` slack loss and unguarded dot-product/cost rounding errors on both centroid and plane-retry candidates; queued for engine repair in D610.
+    - **FR-67 passive history (`tube_history.py`):** `16/16` layered reversing junction steps pass; `4,096`-step round-trip reversal accumulates `2^-53 amol`/step on the forward leg (peak `2.91e-13` relative error, cancelling to exact on return; `5,553/8,192` prefixes within `2e-13`).
+- **Qualification gate (`/mnt/workspaces/Cells/lean-flow-mechanics-20270101/qualification-v1`):**
+  - Lane B `done = 0`: `prelock` `7/7` (`179 s`, `ruff` clean on `5` `.py` files, `12691 == 12691` `+0` IDs), `tiers 1+2` **`566/566`** (`559` ran + `7` reused, `0` changed), exact-tip `lean-ready.sh == GO` against D608 `487052e63`, clean trial merge (`23` `lean/` files only), privacy scan `0/0/0/0`.
+
+
 
 
 
