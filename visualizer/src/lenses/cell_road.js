@@ -73,6 +73,33 @@ export function counted(place, from, to) {
   return to[k] + ((place - from[k]) / (from[k + 1] - from[k])) * (to[k + 1] - to[k]);
 }
 
+/**
+ * How fast time goes in a living cell (cell_living.js, SPEEDS): a line to choose on, from slow at the left to fast, and its word. The Scale card has one, under the motion's switch, and so has the card of a
+ * molecule that was pressed, for with a card open the Scale card is away. It is one setting: each is told of it whichever was moved (`Living.tell`).
+ */
+export class Pace {
+  constructor(lens) {
+    this.lens = lens;
+    this.element = Object.assign(document.createElement("label"), { className: "rail-speed" });
+    this.input = Object.assign(document.createElement("input"), { type: "range", min: 0, step: 1 });
+    this.word = document.createElement("span");
+    this.element.append(this.word, this.input);
+    this.input.setAttribute("aria-label", "Speed");
+    this.input.addEventListener("input", () => {
+      const { living } = this.lens;
+      living.hasten(living.speeds[this.input.value].slower);
+    });
+  }
+
+  /** Which speed it is: one of those to choose from, or the address's own, which stands at the nearest of them. */
+  tell() {
+    const { living } = this.lens, { slower, speeds } = living, off = speeds.map((one) => Math.abs(Math.log(one.slower / slower))), nearest = off.indexOf(Math.min(...off)), word = off[nearest] < 0.01 ? speeds[nearest].word : `${slower.toLocaleString("en-US")} times slowed`;
+    Object.assign(this.input, { max: speeds.length - 1, value: nearest, disabled: !living.on });
+    this.word.textContent = `Speed: ${word}`;
+    this.input.setAttribute("aria-valuetext", living.on ? `${word}. ${living.words().split(". ")[0]}` : word);
+  }
+}
+
 /** The knob beside the names of the Scale card: where one stands on the road. Made once; the card puts it back each time it is written anew, but for while it is held. */
 export class RoadKnob {
   constructor(lens) {
@@ -85,8 +112,11 @@ export class RoadKnob {
     const style = Object.assign(document.createElement("style"), { textContent: ROAD_STYLES });
     this.element = document.createElement("span");
     this.element.append(style, this.input);
-    this.input.addEventListener("pointerdown", () => (this.held = true));
-    for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) this.input.addEventListener(end, () => this.letGo());
+    this.pace = new Pace(lens);
+    for (const input of [this.input, this.pace.input]) {
+      input.addEventListener("pointerdown", () => (this.held = true));
+      for (const end of ["pointerup", "pointercancel", "lostpointercapture", "blur"]) input.addEventListener(end, () => this.letGo());
+    }
     this.input.addEventListener("input", () => {
       const { rig } = this.lens.stage, road = rig.road?.();
       if (road) rig.goTo(road.distanceAt(this.beside ? counted(Number(this.input.value), this.beside, this.beside.map((_, k) => k)) : Number(this.input.value)));
@@ -112,6 +142,8 @@ export class RoadKnob {
     const names = [...card.querySelectorAll("button[data-stop]")], [first, last] = [names[0], names.at(-1)], middle = (name) => name.offsetTop + name.offsetHeight / 2;
     card.classList.add("has-road");
     card.append(this.element);
+    card.querySelector(".rail-motion")?.append(this.pace.element);
+    this.pace.tell();
     if (!first?.offsetHeight) return; // folded away: laid when it is opened
     const top = middle(first);
     Object.assign(this.input.style, { top: `${top - THUMB / 2}px`, height: `${middle(last) - top + THUMB}px` });

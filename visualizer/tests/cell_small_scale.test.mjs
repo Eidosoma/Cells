@@ -16,11 +16,12 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import * as THREE from "three";
 import { buildCell, buildMolecules, CUT } from "../src/lenses/cell_parts.js";
-import { makeLayout, stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
+import { SPOT, makeLayout, stopOf, TO_SCALE, CHANNEL, PUMP, RIBOSOME_RULE, RIBOSOME_RULES, enlargementOf } from "../src/lenses/cell_layout.js";
 import { cellFrame } from "../src/lenses/shapes.js";
-import { Cytoplasm, gapsRoom } from "../src/lenses/cell_rooms.js";
+import { Cytoplasm, betweenCells, gapsRoom } from "../src/lenses/cell_rooms.js";
 import { FUEL_STEP, PACES } from "../src/lenses/cell_living.js";
-import { Walkers } from "../src/lenses/cell_walk.js";
+import { Alone, Crowd, UprightWalkers, Walkers } from "../src/lenses/cell_walk.js";
+import { BETWEEN } from "../src/lenses/cell_near.js";
 import { seeded } from "../src/lenses/parts/geometry.js";
 import { CellLens } from "../src/lenses/cell.js";
 import { PROUD, acrossOf, fromEllipsoid, inMembrane, jobsShow } from "../src/lenses/parts/proteins.js";
@@ -608,21 +609,92 @@ test("between the cells, where a loose ion may be is looked up by squares, and i
     for (const place of places) all.set(at(...place), (all.get(at(...place)) ?? 0) + 1);
     assert.deepEqual([wrong.length, all.has(1), all.has(2)], [0, true, true], `${id}, ${mode}: ${wrong.slice(0, 3).join(" | ")}`);
   }
+  // To scale each corner is a room by itself, though all have the same name: a step so long that it would end in another one is refused (seen to fail where the room does not say how wide it is).
+  const { layout } = built("human", "real").handles.walls, room = gapsRoom({ layout, clear: 0.0035 }), { corners } = room, home = Array.from({ length: 1600 }, (_, k) => [corners[k % corners.length].x, CUT - 1, corners[k % corners.length].z]).flat();
+  const strays = [room, { ...room, across: Infinity }].map((own) => { const w = new UprightWalkers(home, { pace: PACES.ion, reach: 0.25, most: 1, seed: 2, room: own }); for (const _ of w.settle()); const first = Array.from(w.at); for (let n = 0; n < 20; n++) w.step(0.05); return w.at.filter((x, i) => i % 3 !== 1 && Math.abs(x - first[i]) > 2 * room.wide).length; });
+  assert.ok(strays[0] === 0 && strays[1] > 0, `${strays} went into another corner`);
 });
 
-test("to scale, the fuel's steps lead through no sheet of the ER or the Golgi unseen", () => {
+test("an ion that is followed has the whole space between the cells, and only their walls: it keeps its measured pace along a cleft of 40 nm, gets under what the picture draws, and is in no cell; and where the cell stands before a way is known", () => {
+  for (const mode of ["schematic", "real"]) {
+    const { layout } = built("human", mode).handles.walls, { outline } = layout, clear = mode === "real" ? 0.0035 : 0.175, reach = mode === "real" ? BETWEEN : 0.07, room = betweenCells({ layout, clear }), gaps = gapsRoom({ layout, clear }), dt = 1 / 500 / 60, random = seeded(3), starts = [];
+    // Wherever one of the crowd may be, one alone may be too, but for the rounding of a chart.
+    for (let k = 0; k < 60000 && starts.length < 200; k++) { const spot = [13 * (2 * random() - 1), CUT - 3 * random(), 13 * (2 * random() - 1)]; if (gaps.at(...spot)) starts.push(spot); }
+    const near = ([x, y, z]) => [0, 1, -1].some((a) => [0, 1, -1].some((b) => room.at(x + 1e-4 * a, y, z + 1e-4 * b)));
+    assert.ok(starts.length === 200 && starts.every(near));
+    // Along the middle of a side: the mean square way there is 2 D t, and without the walls' mirrors it is not.
+    const s = outline.reach(Math.PI / 3 + 0.13), { facing } = outline.at(s), from = outline.spot(s, layout.style.neighbourGap / 2, CUT - 3).toArray(), pace = (own) => {
+      let sum = 0;
+      for (let k = 0; k < 400; k++) { const one = new Alone(from, { pace: PACES.ion, reach, seed: k + 1, room: own }); for (let n = 0; n < 3; n++) one.step(dt); sum += ((one.at[2] - from[2]) * Math.cos(facing) - (one.at[0] - from[0]) * Math.sin(facing)) ** 2; }
+      return sum / 400 / (6 * PACES.ion * dt);
+    };
+    const kept = pace(room);
+    assert.ok(Math.abs(kept - 1) < 4.5 * Math.sqrt(2 / 400), `${mode}: ${kept}`);
+    if (mode === "real") assert.ok(pace({ at: room.at }) < 0.8);
+    // At the fastest speed too a picture's whole time is walked in it, at 15 a second.
+    const quick = new Alone(from, { pace: PACES.ion, reach, seed: 1, room });
+    quick.step(1 / 40 / 15);
+    assert.deepEqual([quick.time, quick.owed], [1 / 40 / 15, 0]);
+    let low = CUT;
+    for (const [k, spot] of starts.slice(0, 8).entries()) {
+      const one = new Alone(spot, { pace: PACES.ion, reach, seed: 50 + k, room });
+      for (let n = 0; n < 160 && !one.gone; n++) one.step(2 * dt), (low = Math.min(low, one.at[1])), assert.ok(one.gone || room.at(...one.at), `${mode}: in a wall at ${one.at}`);
+    }
+    assert.ok(low < CUT - 3.5, `${mode}: ${low}`);
+    // Seen from before the cell and above it: what the cell hides of a way (outside it before, behind, and behind but over the edge of the cut; within near the cut, deep in the gel, low by the clear side, behind the nucleus).
+    const rooms = new Cytoplasm(built("human", mode).handles.walls), { x, z } = layout.NUCLEUS;
+    for (const _ of rooms.making());
+    const ways = [[0, 0, 9.3], [-8.5, -5.5, -5.4], [0, CUT + 0.05, -9.2], [-1, CUT - 0.3, 6], [-1, CUT - 4, 4], [0, -2, 8.2], [x - 2, CUT - 0.8, z - layout.style.nucleusRadius - 0.3]];
+    assert.deepEqual(ways.map((spot) => rooms.hides(spot, [10, 33, 37])), [false, true, false, false, true, false, true], mode);
+    assert.deepEqual([4, 6].map((k) => rooms.hides(ways[k], [10, 33, 37], Infinity)), [false, true], `${mode}: a press asks what stands before it, not how deep in the gel it is`);
+  }
+});
+
+test("in the schematic picture the ions go on past the channels and the pumps, on their outside, along clefts and corners alike, and keep as many near the cut; the wound, the junction and the close-up stay clear", () => {
+  const { handles, kept } = built("human", "schematic"), { layout } = handles.walls, { outline } = layout, { item } = kept.find((one) => one.item.isInstancedMesh && one.item.material.userData.moves === "ion"), matrix = new THREE.Matrix4();
+  const places = Array.from({ length: item.count }, (_, k) => (item.getMatrixAt(k, matrix), [12, 13, 14].map((i) => matrix.elements[i]))).flat(), rim = CUT - 1.06, close = outline.reach(SPOT.channels[1]), stands = [...SPOT.channels, ...SPOT.pumps].map((angle) => outline.reach(angle)), room = gapsRoom({ layout, clear: 0.175 });
+  const walkers = new UprightWalkers(places, { pace: PACES.ion, reach: 0.2, most: 200, seed: 2, room }), s = (k) => outline.reach(Math.atan2(walkers.at[3 * k + 2], walkers.at[3 * k])), all = Array.from({ length: item.count }, (_, k) => k);
+  for (const _ of walkers.settle());
+  const high = () => all.filter((k) => walkers.at[3 * k + 1] > rim).length, before = [walkers.lost, high()], side = (k, at) => { const far = ((s(k) - at + 1.5 * outline.length) % outline.length) - outline.length / 2; return Math.abs(far) < 1.5 ? Math.sign(far) : 0; };
+  let last = all.map((k) => stands.map((at) => side(k, at))), past = 0, wrong = 0;
+  for (let n = 0; n < 1200; n++) {
+    walkers.step(1 / 5000 / 15); // some 80 seconds of the page
+    const now = all.map((k) => stands.map((at) => side(k, at)));
+    for (const k of all) {
+      past += now[k].filter((one, n) => one * last[k][n] < 0).length;
+      const [x, y, z] = walkers.at.slice(3 * k), out = -outline.depth(x, z), near = (at, stretch) => outline.apart(s(k), at) < stretch;
+      // A hundredth to spare: a place's way out of the cell is read from a chart.
+      if (y > rim && (near(close, 2.95) || (out < 0.89 && (near(outline.reach(SPOT.wound), 0.3) || near(outline.reach(SPOT.junction), 0.85))) || (out < 0.49 && stands.some((at) => near(at, 0.3))))) wrong++;
+    }
+    last = now;
+  }
+  assert.deepEqual([before[0], wrong, high()], [0, 0, before[1]]);
+  assert.ok(past > 100, `${past} went past one`);
+  // At the fastest speed, where a picture's way is longer than the gaps are wide: 4,000 spread evenly stay so, however near a cell; planted, a side that keeps what comes to it and does not turn it back.
+  const random = seeded(9), spread = [], gap = (at, k) => 0.175 + Math.max(...layout.cells.map((one) => outline.depth(at[3 * k] - one.x, at[3 * k + 2] - one.z))), beside = (at) => { let n = 0; for (let k = 0; k < 4000; k++) n += gap(at, k) > -0.1; return n; };
+  while (spread.length < 12000) { const spot = [13 * (2 * random() - 1), CUT + 0.2 - 10 * random(), 13 * (2 * random() - 1)]; if (room.at(...spot)) spread.push(...spot); }
+  const first = beside(spread), after = [room, { ...room, back: (x, z, into) => room.back(x, z, into, 1.01) }].map((own) => { const many = new UprightWalkers(spread, { pace: PACES.ion, reach: 0.2, most: 200, seed: 4, room: own }); for (const _ of many.settle()); for (let n = 0; n < 30; n++) many.step(1 / 40 / 60); return beside(many.at); });
+  assert.ok(Math.abs(after[0] / first - 1) < 0.12 && after[1] / first > 1.4, `beside a cell ${first}, then ${after}`);
+  // What is shown of them, a tenth of a second behind, goes round the cells and not through them; planted, the same without that.
+  const shown = [Crowd.prototype.keep, () => {}].map((keep) => { const crowd = new Crowd(new UprightWalkers(places, { pace: PACES.ion, reach: 0.2, most: 200, seed: 6, room })); let bad = 0; for (const _ of crowd.walkers.settle()); Object.assign(crowd, { write: () => {}, keep }); for (let n = 0; n < 240; n++) { crowd.step(1 / 40 / 60, 1 / 60, 0.1, 0); for (const k of all) bad += !room.at(...crowd.spot(k)); } return bad / 240 / all.length; });
+  assert.ok(shown[0] < 0.015 && shown[1] > 0.04, `${shown.map((one) => (100 * one).toFixed(2))} % shown in a cell`);
+});
+
+test("to scale, the fuel's steps lead through no sheet of the ER or the Golgi unseen, however long, and over next to no organelle", () => {
   const { handles: { walls, frame }, kept } = built("human", "real"), { item } = kept.find((one) => one.item.isPoints && one.item.material.userData.moves === "atp"), rooms = new Cytoplasm(walls);
   for (const _ of rooms.making());
-  const room = rooms.room({ clear: 0.01, high: CUT + 0.2 }), walkers = new Walkers(item.geometry.attributes.position.array, { pace: PACES.atp / frame.u ** 2, reach: FUEL_STEP.real, seed: 2, room }), { crosses } = room, met = [0, 0];
+  const room = rooms.room({ clear: 0.01, high: CUT + 0.2 }), walkers = new Walkers(item.geometry.attributes.position.array, { pace: PACES.atp / frame.u ** 2, reach: FUEL_STEP.real, most: 6, seed: 2, room }), { crosses } = room, met = [0, 0], over = [0, 0], within = (x, y, z) => rooms.bodies.some((one) => one.off(x, y, z) < 0);
   for (const _ of walkers.settle());
-  // Each step is also put to every sheet, near or not: that is what the room is held to.
+  // Each step is also put to every sheet, near or not, in short pieces: that is what the room is held to.
   room.crosses = (...way) => {
-    const turned = crosses(...way), { asked } = rooms;
-    rooms.asked = 255;
-    if (rooms.crosses(...way)) met[turned ? 0 : 1] += 1;
-    rooms.asked = asked;
+    const turned = crosses(...way);
+    const [x, y, z, a, b, c] = way, many = Math.ceil(Math.hypot(a - x, b - y, c - z) / 0.15), on = (n) => [x + (n / many) * (a - x), y + (n / many) * (b - y), z + (n / many) * (c - z)];
+    for (let n = 0; n < many; n++) if (((rooms.asked = 255), (rooms.last = -1), rooms.crosses(...on(n), ...on(n + 1)))) { met[turned ? 0 : 1] += 1; break; }
+    if (++steps % 40 === 0 && !within(x, y, z) && !within(a, b, c)) for (let n = 1; n < many; n++) if (within(...on(n))) { over[turned ? 0 : 1] += 1; break; }
     return turned;
   };
-  for (let n = 0; n < 136; n++) walkers.step(4e-3, n % 8, 8); // as long a time as one call takes in its most steps: they are as long there as they come
+  let steps = 0;
+  for (let n = 0; n < 136; n++) walkers.step(4e-3, n % 8, 8); // six times as long as a picture at the fastest speed asks: longer ones never come
   assert.ok(met[0] > 200 && met[1] === 0, `${met[0]} turned back, ${met[1]} went through`);
+  assert.ok(over[0] > 100 && over[1] < 0.1 * over[0], `over an organelle: ${over[0]} turned back, ${over[1]} went`);
 });

@@ -1829,3 +1829,35 @@ One push over the thirty-fourth head. It needs a gate and a merge, and no decisi
 **Not checked**: Safari and Firefox, a real phone, a slow line; and in a browser, the centring of a machine that is under the magnifier (a Node row holds it).
 
 **For a later head**: `written()` in `src/lenses/shelves_view.js` moves three.js's count of frames on, which 0.188 no longer needs.
+
+### The thirty-sixth head: the living cell travels, 31 December 2026
+
+One push over the thirty-fifth head. It needs a gate and a merge, and no decision. Everything is under `visualizer/`. No engine file, no law, no status and no saved run changes; what the page says of the engine is as it was. `package.json` and its lock are as at head 35.
+
+**What it holds**, all of it only by `living=1` in the address (`docs/FLUX_AND_LOOK.md`, "A living cell, by its address"); without the word the page is as it was.
+
+- **Fuel and ions go through all of their rooms** in the schematic picture. Edges that were the picture's own choice had held the ions: a faster clock took them no farther.
+- **A speed to choose**, in five steps from 20,000 to 40 times slowed, beside the motion's switch in the Scale card. The address keeps the one chosen. Each is the same walk at the same measured paces, on another clock; none faster is offered than the steps and walls were tried for.
+- **One molecule can be followed.** A press on a loose one marks that very one: a ring, its way as a line that fades with age, and in its part's card how far it has gone and how much time went by in the cell. "Go with it" lets the eye follow it. The switch and the speed stand in that card too.
+
+It is an illustration, no run of Cells, and says so on the page as before.
+
+**Shared files it changes**: `src/ui/viewer.js` (a view is asked what a press meets, may keep Escape, and hears of the browser's back; the Scale card keeps the keyboard's place) and `src/ui/panel.js` (three lines: what a part's card says first). The rest is `src/lenses/cell*.js`, four files of rows and the document. One row's list of 2D canvases names a new one (`tests/painted_textures.test.mjs`).
+
+**Two commits of code**: `ed44ecd94` (the ways, the speed, the one that is followed) and `61395cbe5` (five speeds in place of four, the fastest at 40 and not at 500, and the longer steps that takes). What comes after the second is this note and a sentence in the document.
+
+**How it was checked.** "The step before" is `ed44ecd94`, "the head" is `61395cbe5`.
+
+- **The Node release set at the head**: 1,326 rows in 94 files, 1,320 passed, none failed, 6 not run, the same six as at head 35. The new rows were each seen to fail with their fault planted.
+- **The files of rows that read the engine, against main's own engine at `898e394fd`**, merged on trial with the head: 456 rows, 449 passed, none failed, 7 not run.
+- **The browser scenarios the second commit calls for, at the head**: 35 of 35, 1,112 of 1,112 checks at the first run, on the script as visitors get it, drawn on the graphics card.
+- **The whole browser release set** ran at a state before `ed44ecd94` that is not pushed (no speed in the molecule's card, a larger canvas for the line), on the script as visitors get it, drawn on the graphics card of a loaded machine: 134 of 135 scenarios at the first run. The other, the replay's fields, passed when run again, 87 of 87: its page had not started, as told of under the two heads before this one. It did not run whole again since: what changed after it is the lens's own files.
+- **The site's check on the release staged from the head**: 278 of 278, as many rows as at head 35.
+- **Without the word**: Of 174 pictures at Standard and Film at the head, 87 views at each, against head 35, none differs in its 3D picture; 144 are the same altogether, and in 30 the page's cards differ by the browser's rounding. At the state before `ed44ecd94` 960 places pressed in each of 54 views at Standard, against head 35: none of 51,840 picks another thing. What a press meets has not changed since.
+- **With it and `still=1`**: no pixel of the 3D picture differs from the step before in 23 views.
+- **How true the speeds are**, against finer steps at 15 to 60 pictures a second. In the human cell all kinds go as far at the stops to within some 3 % at all five speeds, also while the eye is on its way to one. Two do not: proteins close by the membrane at the normal speed, 5 % too far over four seconds; and the same proteins where the eye rests well outside the Molecules' stop, 0.6 to 0.7 of their way at the fastest. In the planarian and the fruit fly fuel and proteins to scale were tried at the fastest: within 3 %; the mouse's cell is drawn as the human's. **In thale cress, whose cytoplasm is a thin layer round its vacuole, fuel to scale goes some 10 % less far at the speed 200 and 10 to 13 % at 40** (2 % at 1,000); its proteins within 4 %.
+- **Walls**: of some 98,000 steps of fuel and proteins looked at in the human cell and 700,000 in the other four species none leads through a sheet of the ER or the Golgi. One or two in a thousand of the fuel's to scale cut across the tip of an organelle.
+- **What it costs the page**, in milliseconds of its own work a picture, One cell to scale, 500 at the step before against 40 now: 2.3 to 3.0 at 60 pictures a second and 3.5 to 5.7 at 30. The lane's own bar was one and a half times as much; at 30 a second the fastest is over it (1.63 times), and 200 is not. At Mitochondria 2.6 to 2.2. Normal costs less than it did (1.6 to 1.0). Opening takes no longer.
+- **What following costs**: a marked molecule adds some 2 ms or less to the page's work and to the card's for a picture of Film, also with its longest line.
+
+**Not checked**: Safari and Firefox, a real phone, a real dense screen; frame times in a browser that composes on the graphics card, for this machine's composes in software; and Auto's own step up to Film at the fastest speed, which this machine's card is too slow to take.

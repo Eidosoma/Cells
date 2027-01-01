@@ -25,10 +25,11 @@ import { hazeBetween, liquidOf, WATER } from "../src/core/liquid.js";
 import { waits } from "../src/core/waits.js";
 import { Bodies } from "../src/lenses/body_stops.js";
 import { CELL_LEVELS, CellFinery } from "../src/lenses/cell_levels.js";
-import { Living, livingAsked, timeWords } from "../src/lenses/cell_living.js";
+import { SPEEDS, Living, lengthWords, livingAsked, timeWords } from "../src/lenses/cell_living.js";
+import { Crowd, Walkers } from "../src/lenses/cell_walk.js";
 import { Field, ORDER } from "../src/lenses/cell_field.js";
 import { lampsOf, surfacesOf } from "../src/lenses/body_finish.js";
-import { Road, besides, counted } from "../src/lenses/cell_road.js";
+import { Pace, Road, besides, counted } from "../src/lenses/cell_road.js";
 import { SheetFinery } from "../src/lenses/sheet_levels.js";
 import { turns } from "../src/lenses/cell_dress.js";
 import { CellLens } from "../src/lenses/cell.js";
@@ -698,7 +699,21 @@ function sheetDressed(id, lens, finery, drawn) {
 }
 
 test("a living cell (`living=1`): who has one, how it says its time, and its road, which leads through every mark", () => {
-  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?living=0"), livingAsked("?living=1").slower, livingAsked("?living=90&species=human")], [null, null, null, 5000, { slower: 90, shutter: 0.25 }]);
+  assert.deepEqual([livingAsked(""), livingAsked("?species=human"), livingAsked("?living=0"), livingAsked("?living=1").slower, livingAsked("?living=3000&species=human"), livingAsked("?living=500").slower, livingAsked("?living=20").slower], [null, null, null, 5000, { slower: 3000, shutter: null }, 500, 40]);
+  // A speed chosen on the page is in its address at once, in the same entry of the browser's history with all that entry keeps, and is read from there again.
+  const kept = [globalThis.location, globalThis.history], written = [];
+  try {
+    globalThis.location = { href: "http://localhost/?living=1&species=human&stage=egg" };
+    globalThis.history = { state: { cells: { place: 1 } }, replaceState: (state, _, url) => { written.push(state); globalThis.location = { href: String(url), search: url.search }; } };
+    const living = new Living({ stage: { invalidate() {} } }, livingAsked("?living=1"));
+    assert.deepEqual(living.speeds.map(({ slower }) => (living.hasten(slower), [new URL(location.href).search, livingAsked().slower === slower])), [20000, 1, 1000, 200, 40].map((word) => [`?living=${word}&species=human&stage=egg`, true]));
+    assert.ok(written.length === 5 && written.every((state) => state === history.state));
+    globalThis.location = { search: "?living=1" };
+    living.heed();
+    assert.equal(living.slower, 5000);
+  } finally {
+    [globalThis.location, globalThis.history] = kept;
+  }
   // Whichever species is chosen has its road; its cell lives only where its file says how warm that is kept, from which the paces follow. Of any other nothing walks, no sentence says so, there is no switch, and what is said of its look is what is said without the word.
   // From the sheet outward nothing of a living cell is seen to move: no note says that anything does.
   const walks = [];
@@ -761,6 +776,116 @@ test("a living cell (`living=1`): who has one, how it says its time, and its roa
   } finally {
     if (had) globalThis.matchMedia = had;
     else delete globalThis.matchMedia;
+  }
+});
+
+test("a living cell: one of its molecules, pressed, has its own way and time told; the eye that goes with it comes to it softly, stands for a level on its way, and stays where it is at the first touch, at Escape and at all that ends its way", () => {
+  const had = [globalThis.matchMedia, globalThis.document], node = () => ({ append(...all) { this.all = all; }, remove() { this.gone = true; }, setAttribute() {}, addEventListener(what, does) { this[what] = does; } });
+  Object.assign(globalThis, { matchMedia: () => ({ matches: false }), document: { createElement: node } });
+  try {
+    const camera = new THREE.PerspectiveCamera(35, 1.6, 0.1, 1000), rig = new OrbitRig(camera, { addEventListener() {}, removeEventListener() {}, style: {} }, () => {}), held = [];
+    const stage = { rig, camera, width: 1440, height: 900, level: "high", levels: {}, quality: { choice: "auto", wondering: false }, waiting: null, asked: null, warming: false, cover: null, afterRender: new Set(), invalidate() {}, decoration: { pause() {}, resume() {} } };
+    const lens = { stage, u: 1, sizeMode: "real", selected: null, colourBy: "biology", flux: { hold: (id) => held.push(id) }, capabilityByPart: new Map([["cytoplasm", { id: "cap.open" }]]), species: { levels: [{ id: "cell", kept: {} }] }, finery: { row: {} } };
+    const walkers = new Walkers([0, 0, 0, 6, 0, 0], { pace: 1, reach: 0.1, seed: 2 });
+    for (const _ of walkers.settle());
+    const crowd = Object.assign(new Crowd(walkers), { part: "cap.a", zone: { fade: 1 }, alone: () => ({ room: null, reach: 0.1 }), put() {}, half: () => 0.2 }), living = (lens.living = new Living(lens, livingAsked("?living=1"))), set = { crowds: [crowd], zone: { fade: 1 } };
+    const press = (k = 0) => { living.roaming = set; living.mark({ id: "cap.a", one: { crowd, k } }); living.choose("cap.a"); return living.marked; }, view = () => Object.values(rig.view()).flatMap((one) => one.toArray?.() ?? one).join();
+    rig.setView({ target: new THREE.Vector3(3, 0, 0), distance: 50, azimuth: 0.5, polar: 0.8 });
+
+    // What a press meets: a thing where it is drawn, by a finger also a little beside it; but beside the cell, with a card open, hardly beside it, for there a press closes the card.
+    camera.updateMatrixWorld();
+    const [x, y] = [0.5, -0.5].map((half, n) => [1440, 900][n] * (0.5 + half * new THREE.Vector3(0, 0, 0).project(camera).getComponent(n))), wide = (0.2 * 0.5 * 900 * camera.projectionMatrix.elements[5]) / camera.position.length(), at = (off, touch, card = null, hit = null) => { lens.selected = card; living.roaming = set; return living.meets(hit, { x: x + wide + off, y }, touch)?.id ?? null; };
+    assert.deepEqual([at(-1, false), at(3, false), at(8, true), at(12, true), at(8, true, "cap.b"), at(4, true, "cap.b")], ["cap.a", null, "cap.a", null, null, "cap.a"]);
+    const open = { id: "cap.open", point: new THREE.Vector3(0, -5, 0) }, before = { id: "cap.b", point: camera.position.clone().multiplyScalar(0.5) };
+    assert.deepEqual([at(-1, false, null, before), at(8, true, null, open), at(8, true, null, { ...open, id: "cap.b" }), at(-1, false, null, { ...before, object: { isLine: true } })], ["cap.b", "cap.a", "cap.b", "cap.a"]); // something stands before it; the open cytoplasm; another part beside it; a line is met from far off
+    // Deep in the gel and seen through it: a press on it marks it where its own card opens anyhow, and takes no other part's.
+    const deep = (id) => ((living.roaming = { ...set, rooms: { hides: (_, eye, gel) => gel !== Infinity } }), Boolean(living.meets({ id, point: open.point, object: { material: { transparent: true, opacity: 0.3 } } }, { x: x + wide - 1, y })?.one));
+    assert.deepEqual([deep("cap.a"), deep("cap.b")], [true, false]);
+    living.roaming = set;
+
+    // Its words: its own way and time, summed as the clock changes under it.
+    const one = press(), told = () => (one.element(), one.line.textContent);
+    assert.deepEqual([held, walkers.held, told()], [["cap.a"], 0, "Where it goes from here is drawn as a line."]);
+    for (const dt of [2e-6, 2e-6, 1e-9]) one.step(dt, 0.25);
+    const way = Math.hypot(...one.shown);
+    assert.ok(Math.abs(one.walker.time - 4.001e-6) < 1e-15 && told() === `${lengthWords(way)} from where you pressed it,\n4.0 microseconds later in the cell.`, told());
+    // Seen from near, those of a large crowd in the window go on in every picture, and those out of it too, each once in sixty; a view with no large crowd has none to look for.
+    const eye = Object.create(living, { near: { value: 0.1 } }), broad = new Crowd(new Walkers(Array.from({ length: 6000 }, (_, i) => (i % 3 ? 0 : i / 10 - 300)), { pace: 1, reach: 0.1, seed: 3 })), stood = () => broad.walkers.home.filter((x, i) => i % 3 === 0 && x === broad.walkers.at[i]).length, few = { crowds: [crowd] }, both_ = { crowds: [broad, crowd] }, left = [];
+    for (const _ of broad.walkers.settle());
+    broad.write = () => {};
+    for (let n = 0; n < 20; n++) eye.sight(few, 1);
+    for (let n = 0; n < 60; n++) eye.sight(both_, 1), broad.step(1e-6, 1 / 60, 0.25, 0), left.push(stood());
+    assert.ok(left[12] > 1000 && left[59] === 0, `${left}`);
+    // At the fastest speed its line has as many more places as makes it no more angular, and as many in long pictures as in short ones.
+    const { slower } = living, many = [[SPEEDS[1].slower, 60], [SPEEDS[4].slower, 60], [SPEEDS[4].slower, 15]].map(([times, rate]) => { const { count } = one.trail; living.slower = times; for (let n = 0; n < rate; n++) one.step(1e-9 / rate, 1 / rate); return one.trail.count - count; });
+    living.slower = slower;
+    assert.ok(Math.abs(many[0] - 20) < 2 && many[1] > 55 && many[2] > 55, `${many} places in a second`);
+    assert.deepEqual([0.42, 1.04, 12.3, 0.038, 4e-4, 2e-5].map(lengthWords), ["0.42 µm", "1.0 µm", "12 µm", "38 nm", "0.40 nm", "less than 0.1 nm"]);
+
+    // With its card open the Scale card is away: it has the motion's switch and its speed too, one setting, and whichever is moved, or the browser's back, both say the same.
+    living.knob = { pace: new Pace(lens) };
+    const paces = [living.knob.pace, one.pace], say = () => paces.map(({ word, input }) => `${word.textContent}, ${input.disabled ? "off" : "on"}`), both = (words) => assert.deepEqual([...say(), one.motion.textContent], [words, words, `Motion: ${words.endsWith("on") ? "on" : "off"}`]);
+    living.knob.pace.tell();
+    both("Speed: normal, on"); // as the card opens
+    for (const [k, value, words] of [[0, 2, "Speed: fast, on"], [1, 0, "Speed: slow, on"], [1, 1, "Speed: normal, on"]]) (paces[k].input.value = value), paces[k].input.input(), both(words);
+    for (const [search, words] of [["?living=500", "Speed: 500 times slowed, on"], ["?living=40", "Speed: fastest, on"]]) (globalThis.location = { search }), living.heed(), both(words);
+    one.motion.onclick();
+    both("Speed: fastest, off");
+    one.motion.onclick();
+    living.hasten(5000);
+    both("Speed: normal, on");
+    delete globalThis.location;
+
+    // Its crowd goes to the card anew only where it was written, or where one sees that this one has gone.
+    const puts = [], put = crowd.put, moved = (dt, least) => (puts.splice(0), one.step(dt, 0.25, least), puts.length);
+    crowd.put = (k) => puts.push(k);
+    assert.deepEqual([moved(1e-12, 1), moved(1e-12, 0), ((crowd.wrote = true), moved(1e-12, 1)), moved(1e-12, 1)], [0, 1, 1, 0]);
+    crowd.put = put;
+
+    // The canvas its line is drawn on lies over all of the line that is in the window and no farther, and is not made anew for each step the thing takes.
+    const pen = { setTransform(...to) { this.to = to; }, clearRect() {} }, holder = { insertBefore: (one) => (one.parentNode = holder), querySelector: () => null };
+    stage.canvas = { parentNode: holder };
+    one.canvas = { parentNode: holder, style: {}, getContext: () => pen, remove() { this.away = true; } };
+    const lies = (least, most) => {
+      assert.equal(one.pen(least, most), pen);
+      const [x, y] = [-pen.to[4], -pen.to[5]], { width, height, style } = one.canvas;
+      assert.ok(x >= 0 && y >= 0 && x + width <= 1440 && y + height <= 900 && x <= Math.max(0, least[0]) && y <= Math.max(0, least[1]) && x + width >= Math.min(1440, most[0]) && y + height >= Math.min(900, most[1]), `${[x, y, width, height]} for ${[least, most]}`);
+      assert.deepEqual([style.transform, style.width], [`translate(${x}px, ${y}px)`, `${width}px`]);
+      return [width, height].join();
+    };
+    assert.deepEqual([lies([700.4, 400], [760, 430]), lies([700.4, 400], [835, 430]), lies([700.4, 400], [780, 430]), lies([-50, 860], [20, 990]), lies([-900, -900], [2000, 2000]), lies([1400, 5], [1500, 20])], ["128,128", "256,128", "256,128", "128,128", "1440,900", "128,128"]);
+    assert.deepEqual([one.pen([1441, 5], [1500, 20]), one.canvas.away], [null, true]);
+    delete one.canvas;
+
+    // The eye goes with it: there within a few seconds, never past it, and not while a level is on its way or fades in.
+    let least = Infinity;
+    one.go();
+    for (let n = 0; n < 240; n++) one.follow(1 / 60), (least = Math.min(least, rig.target.x - one.shown[0]));
+    assert.ok(rig.target.distanceTo(new THREE.Vector3(...one.shown)) < 0.01 && least > -1e-6 && living.led(20, 50), `${rig.target.toArray()}`);
+    for (const [what, on, off] of [["waiting", "film", null], ["cover", {}, null], ["warming", true, false], ["asked", () => {}, null]]) {
+      one.shown[0] += 1;
+      stage[what] = on;
+      const stood = view();
+      for (let n = 0; n < 5; n++) assert.ok(one.follow(1 / 60) && view() === stood, what);
+      stage[what] = off;
+      one.follow(1 / 60);
+      assert.ok(view() !== stood && one.led, what);
+    }
+    // What ends that leaves the eye where it is, and an eye that was led into the cell's middle is not thrown out of it until it has gone as far off by itself.
+    for (const [what, end] of Object.entries({ drag: () => (rig.azimuth += 0.01), wheel: () => (rig.goal = 40), flight: () => rig.flyTo({ distance: 40 }), escape: () => living.escape(), "the same part again": () => living.choose("cap.a"), another: () => press(1), closed: () => living.choose(null), "sent home": () => living.go(null) })) {
+      const { marked } = living.marked ? living : { marked: press() };
+      marked.go();
+      marked.follow(1 / 60);
+      end();
+      const stood = view();
+      for (let n = 0; n < 3; n++) living.marked?.follow(1 / 60), (rig.flight = rig.goal = null);
+      assert.ok(!marked.led && view() === stood && !living.escape(), what);
+      assert.equal(living.marked === marked, !["another", "closed", "sent home"].includes(what), what);
+      if (living.marked !== marked) assert.ok(marked.said === undefined || marked.said.gone, what);
+    }
+    assert.deepEqual([walkers.held, stage.afterRender.size, living.led(60, 50), living.led(40, 50), living.led(60, 50)], [-1, 0, true, false, false]);
+  } finally {
+    for (const [n, name] of ["matchMedia", "document"].entries()) if (had[n]) globalThis[name] = had[n]; else delete globalThis[name];
   }
 });
 

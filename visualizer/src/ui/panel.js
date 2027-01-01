@@ -49,6 +49,9 @@ class CellsPanel extends HTMLElement {
     }
 
     const body = h("div", { class: "panel-body" });
+    // What changes while somebody looks on stands before all that is written of the part (a molecule that was pressed in a living cell: how far it has gone).
+    const first = entity.first?.();
+    if (first) body.append(first);
     if (entity.plain) body.append(h("p", { class: "panel-plain" }, entity.plain));
     // What a view says first of a part, as an element of its own, made only as the panel is drawn (the spatial replay:
     // how the part is modelled, as the run says it).

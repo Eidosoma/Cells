@@ -4,7 +4,7 @@
 
 import test from "node:test";
 import assert from "node:assert/strict";
-import { Crowd, GateWalkers, LaneWalkers, Walkers, chanceOf, mirrored, seen } from "../src/lenses/cell_walk.js";
+import { Alone, Crowd, GateWalkers, LaneWalkers, Trail, Walkers, chanceOf, mirrored, seen } from "../src/lenses/cell_walk.js";
 import * as THREE from "../src/three.js";
 import { PACES, pacesOf, turnsOf, within } from "../src/lenses/cell_living.js";
 import { CUT } from "../src/lenses/cell_layout.js";
@@ -65,6 +65,11 @@ test("they turn by the same law: after a time t a direction still points its way
   crowd.write = () => {};
   for (let n = 0; n < 40; n++) crowd.step(t / 40, 1 / 60, 0.25, 0);
   for (const [part, gone] of [37, 38, 39, 40].entries()) assert.ok(Math.abs(upright(part) - Math.exp((-2 * D * t * gone) / 40)) < 0.06, `part ${part}: ${upright(part)}`);
+  // At the fastest speed it turns by some 30 degrees from one picture to the next, and is shown to turn by less.
+  crowd.home();
+  const per = [0, 0], was = [null, null], from = (a, b) => { let sum = 0; for (let i = 0; i < a.length; i += 4) sum += 2 * Math.acos(Math.min(1, Math.abs(a[i] * b[i] + a[i + 1] * b[i + 1] + a[i + 2] * b[i + 2] + a[i + 3] * b[i + 3]))); return (sum / (a.length / 4)) * (180 / Math.PI); };
+  for (let n = 0; n < 40; n++) { crowd.step(1 / 40 / 60, 1 / 60, 0.1, 0); for (const [m, turn] of [crowd.walkers.turn, crowd.turned].entries()) { if (n > 20) per[m] += from(turn, was[m]) / 19; was[m] = turn.slice(); } }
+  assert.ok(per[0] > 20 && per[1] < 0.6 * per[0], `${per} degrees a picture`);
 });
 
 test("what is walled stays in, leaps no wall on a long picture, and a crowd spread evenly stays so", () => {
@@ -136,6 +141,39 @@ test("a large crowd of any kind of walker that goes on a part at a time, as a cr
   assert.deepEqual([...dots.geometry.boundingSphere.center.toArray(), dots.geometry.boundingSphere.radius], [5, 0, 0, 15]);
 });
 
+test("one that is followed goes by itself, by the same law, while its crowd goes on without it; its time is what it has walked, and its way stays whole and bounded however long and at whatever clock", () => {
+  // Its crowd, of any kind of walker, leaves it where it is; back among them it goes on from where it is, or, where they have no room for it, from its own first place.
+  const box = { at: (x) => (Math.abs(x) < 1 ? 1 : 0) }, more = { pace: 1, seed: 3 }, kinds = [new Walkers(nowhere(5), { ...more, room: box }), new LaneWalkers(nowhere(5), { ...more, spans: [[-1, 1], [-1, 1]], stretch: () => 1 }), new GateWalkers(nowhere(5), { ...more, ends: [-1, 1], width: () => 1 })];
+  for (const walkers of kinds) {
+    const crowd = new Crowd(Object.assign(ready(walkers), { held: 2 })), stood = () => Array.from({ length: 5 }, (_, k) => walkers.at.slice(3 * k, 3 * k + 3).every((x) => x === 0));
+    walkers.step(0.01);
+    assert.deepEqual(stood(), [false, false, true, false, false], walkers.constructor.name);
+    crowd.rejoin(2, [0.5, 0, 0]);
+    assert.deepEqual([walkers.held, crowd.spot(2)], [-1, [0.5, 0, 0]]);
+  }
+  const [walkers] = kinds, crowd = new Crowd(walkers);
+  crowd.rejoin(2, [7, 0, 0]);
+  assert.deepEqual([crowd.spot(2), walkers.own[2]], [[0, 0, 0], 1]);
+  // 1,500 of them, each by itself, while the eye goes nearer and another speed is chosen: pictures of 0.016 to 0.5 seconds of the page, at clocks a hundred times apart.
+  const D = PACES.ion, clocks = [2e-3, 2e-3, 2e-4, 2e-5, 1e-3], all = Array.from({ length: 1500 }, (_, k) => new Alone([0, 0, 0], { pace: D, reach: 0.05, seed: k + 1 }));
+  let gone = 0;
+  for (const [n, clock] of clocks.entries()) for (const real of [1 / 60, 0.1, n ? 1 / 30 : 0.5]) (gone += real * clock), all.forEach((one) => one.step(real * clock));
+  assert.ok(all.every(({ time, owed }) => Math.abs(time / gone - 1) < 1e-12 && owed === 0));
+  assert.deepEqual(judged({ at: Float64Array.from(all.flatMap(({ at }) => [...at])), home: nowhere(1500), count: 1500 }, D, gone), []);
+  // A picture that asks for more steps than one call takes: they are not made longer, and what is left is walked in the next.
+  const [slow] = all, before = slow.time;
+  slow.step(1);
+  assert.ok(slow.time - before < 0.03 && Math.abs(slow.time - before + slow.owed - 1) < 1e-12);
+  // Its way: the first place and the last are kept, times only go up, and of what is as old as so many seconds there is as much as of what is twice as old, through a change of clock too.
+  const trail = new Trail(256), ages = [];
+  let when = 0;
+  for (let n = 0; n < 30000; n++) trail.add([n, -n, 0], (when += n % 7000 < 3500 ? 1 : 0.01));
+  assert.deepEqual([trail.count, trail.when[0], trail.when[255], trail.at[765]], [256, 1, when, 29999]);
+  for (let k = 1; k < trail.count; k++) assert.ok(trail.when[k] > trail.when[k - 1]);
+  for (let old = 32; old < when / 2; old *= 2) ages.push([...trail.when].filter((one) => when - one >= old && when - one < 2 * old).length);
+  assert.ok(ages.length > 7 && Math.min(...ages) > 10, `${ages}`);
+});
+
 test("smoothed as a slow eye sees it, what is shown goes the same way a moment later: its mean square way grows as fast, and it gets no drift", () => {
   const D = PACES.protein, walkers = ready(new Walkers(nowhere(4000), { pace: D, seed: 19 })), shown = nowhere(4000), [real, dt] = PICTURES[0];
   const square = () => shown.reduce((sum, x) => sum + x * x, 0) / shown.length;
@@ -153,7 +191,7 @@ test("drawn to scale near the membrane, proteins turn one another back and still
     const room = new Slice({ along, heights, out, radii, touch: 0.92 }), making = room.places(count, random);
     let made;
     do made = making.next(); while (!made.done);
-    const walkers = ready(new Walkers(made.value, { pace: PACES.protein, reach: 0.4 * nm, seed: 5, room })), seconds = 20 * rate * dt, far = 2.5 * Math.sqrt(2 * PACES.protein * seconds);
+    const walkers = ready(new Walkers(made.value, { pace: PACES.protein, reach: 0.7 * nm, most: 12, seed: 5, room })), seconds = 20 * rate * dt, far = 2.5 * Math.sqrt(2 * PACES.protein * seconds);
     assert.deepEqual([walkers.count, walkers.lost], [count, 0]);
     walkers.watched = watched;
     let sum = 0, many = 0, near = 0;
@@ -170,8 +208,8 @@ test("drawn to scale near the membrane, proteins turn one another back and still
     assert.equal(near, 0); // none in another
     return sum / many / 2 / seconds / PACES.protein;
   };
-  // At the page's own steps: at the molecules' stop, a little farther off in long pictures, and where the crowd comes in. Then, planted, steps made right for ever and not for the time somebody looks on.
-  const paces = [[5.5e-11, 60, 4], [3.3e-10, 10, 24], [1.8e-8, 10, 4]].map((one) => paceOf(...one));
+  // At the page's own steps: at the molecules' stop, a little farther off in long pictures, where the crowd comes in, and at the fastest speed. Then, planted, steps made right for ever and not for the time somebody looks on.
+  const paces = [[5.5e-11, 60, 4], [3.3e-10, 10, 24], [1.8e-8, 10, 4], [6e-8, 10, 4]].map((one) => paceOf(...one));
   for (const pace of paces) assert.ok(Math.abs(pace - 1) < 0.08, `${paces.map((one) => one.toFixed(3))} of the measured pace`);
   assert.ok(paceOf(5.5e-11, 60, 4, Infinity) > 1.1);
   // Lipids: 60 places in a row, 0.85 nm apart, each with its tail.
