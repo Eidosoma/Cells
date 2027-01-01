@@ -24,11 +24,11 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 27 of 27 | 27 checked | 24 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 46 of 46 | 45 checked · 1 failed | 25 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 67 of 67 | 66 checked · 1 failed | 39 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 70 of 70 | 67 checked · 3 failed | 39 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
-| **All topics** | 75 of 75 | 226 of 226 | 223 checked · 3 failed | 150 |
+| **All topics** | 75 of 75 | 229 of 229 | 224 checked · 5 failed | 150 |
 
-[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 81 of 226 claims. Across 119 comparisons, two independent studies support the stated assumption in 66 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
+[Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 81 of 229 claims. Across 119 comparisons, two independent studies support the stated assumption in 66 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
 <!-- /generated -->
 

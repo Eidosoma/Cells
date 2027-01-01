@@ -6,6 +6,8 @@
 
 [Engine](https://github.com/Eidosoma/Cells/tree/dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073) · [Readers and inputs](https://github.com/Eidosoma/Cells/tree/35df880bb7907dcc678a50fd0d227190ac1fc837/lean/checks) · [CPU commands and expected exits](docs/CPU_REPLAYS.md#d607)
 
+On [published D608](https://github.com/Eidosoma/Cells/tree/487052e63df0832c2d074c4c77d927c1403db565) the same 13 commands produced byte-identical JSON and the same exit codes. Five passed and eight reported discrepancies. Several commands probe different aspects of the same claim.
+
 <a id="d607-history"></a>
 
 **FR-67.** The [passive history](checks/tube_history.py) check compares every reported amount, port transfer and concentration with a rational transport table. Volumes are exact in these cases. The four-pool junction passed 16/16 steps with simultaneous inflows, two layers, axial diffusion, radial exchange and reversals. The two-chamber round trips use the default 0.90 debit cap and the existing 2 × 10⁻¹³ relative tolerance with no absolute floor.
