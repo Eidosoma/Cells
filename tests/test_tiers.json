@@ -472,7 +472,8 @@
   "/mnt/workspaces/Cells/lean-fr67-v1-20261231/signed-measure/current/measured.json",
   "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured.json",
   "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured-writers/measured.json",
-  "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured-cycle/measured.json"
+  "/mnt/workspaces/Cells/test-rebalance-measure-20261231/measured-cycle/measured.json",
+  "/mnt/workspaces/Cells/mechanics-measure-20270101/rpy-measure/measured.json"
  ],
  "measured_provenance": [
   {
@@ -4024,6 +4025,13 @@
    "root": "/mnt/workspaces/Cells/worktrees/test-tier-rebalance-20261231",
    "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
    "utc": "2027-01-01T03:11:26+00:00"
+  },
+  {
+   "git_revision": "78344008da4af914c4fff8fa679af7db36989441",
+   "dirty": false,
+   "root": "/mnt/workspaces/Cells/worktrees/cuda-rpy-mobility-20270101",
+   "python": "/mnt/workspaces/Cells/venv-cpu/bin/python",
+   "utc": "2027-01-01T15:18:05+00:00"
   }
  ],
  "fast_seconds": 20.0,
@@ -6217,6 +6225,15 @@
     "exit_code": 0,
     "counts": {
      "passed": 17
+    }
+   },
+   {
+    "file": "tests/unit/test_rpy_mobility_gpu.py",
+    "seconds": 0.87,
+    "exit_code": 0,
+    "counts": {
+     "passed": 38,
+     "skipped": 7
     }
    },
    {
