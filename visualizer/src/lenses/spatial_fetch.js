@@ -7,9 +7,14 @@
 // says: each is handed on to the resolver at once, as before. A fetch that did not arrive (the network, the server, a
 // visitor gone offline) is neither: `fetch` rejecting with a TypeError, a body that stops part way, or a server answering
 // 5xx, 408 or 429. Such a fetch is tried again by itself after each of PAUSES, and past them it waits, never handed to the
-// resolver as a failure: until "Try again" is pressed on the card (every waiting fetch tried at once), or the browser says
-// it is online again. An abort (a seek the playhead left, the view let go) ends a wait at once with the abort, as `fetch`
-// does.
+// resolver as a failure: until "Try again" is pressed on the card, or the browser says it is online again. An abort (a seek
+// the playhead left, the view let go) ends a wait at once with the abort, as `fetch` does.
+//
+// Where the server says how long to wait (Retry-After, as a site's limit on requests does with its 429), its word is kept:
+// no file that waits is tried again before it, none of PAUSES is used up by it, and the page goes on by itself when it is
+// over, for LONGEST at most; past that the file waits for the visitor, as above. Files that wait are tried again one after
+// another, SPACE apart, whatever they wait for and when “Try again” is pressed too. A file not asked for yet is still asked
+// for once at once: a copy of it nearer than the server may answer.
 //
 // The body is read here, and only as the resolver reads it: the answer is handed on as soon as its head is in, with the
 // head's length, so that the resolver refuses a file whose stated length is over its cap before any of its body is read,
@@ -32,6 +37,24 @@ import { ReplayProblem } from "../spatial/contract.js";
  * about 7 s: long enough for a server or a network that stumbled, short enough that a visitor is not left waiting unsaid.
  */
 export const PAUSES = Object.freeze([1000, 2000, 4000]);
+
+/** The least time between two files tried again, in ms: ten a second, as many as the site's own limit lets through (600 a minute, deploy/caddy/site.caddy). */
+export const SPACE = 100;
+
+/** The longest a file waits by itself on the server's word, in ms, from the first such word: then it waits for the visitor. */
+export const LONGEST = 5 * 60 * 1000;
+
+/**
+ * How long an answer asks to be left alone, in ms (its Retry-After: whole seconds, or a date, which is read against the
+ * answer's own Date where it has one, so that a visitor's clock that is wrong does not matter); 0 where it says nothing
+ * that can be read, or a time that is over. `now`: the visitor's clock, in ms.
+ */
+export function retryAfter(headers, now) {
+  const word = (headers.get("retry-after") ?? "").trim();
+  if (/^\d+$/.test(word)) return Number(word) * 1000;
+  if (!/ GMT$/.test(word)) return 0;
+  return Math.max(0, Date.parse(word) - (Date.parse(headers.get("date") ?? "") || now)) || 0;
+}
 
 /** A server's answer that is a fetch that did not arrive: its own error (5xx), a request it timed out (408), too many at once (429). */
 export const NOT_ARRIVED = (status) => status === 408 || status === 429 || (status >= 500 && status <= 599);
@@ -61,7 +84,7 @@ export class FetchWaits {
   /**
    * For the browser check's rows alone, never set by the page: a fault planted, or null. "hand on": a fetch that did not
    * arrive handed on to the resolver at once, as before this round; "not there again": a 404 or 410 tried again as a
-   * fetch that did not arrive.
+   * fetch that did not arrive; "deaf": the server's Retry-After not read, as before 1 January 2027.
    */
   static plant = null;
 
@@ -72,7 +95,9 @@ export class FetchWaits {
     this.online = online;
     this.timers = timers ?? { set: (fn, ms) => setTimeout(fn, ms), clear: (id) => clearTimeout(id) };
     this.now = now ?? (() => Date.now());
-    this.waits = new Set(); // each fetch waited for: { path, tries, reason, state: "paused" | "trying" | "held", due, since }
+    // Each fetch waited for: { path, tries, reason, state: "paused" | "trying" | "held", due, since }; `told`: it waits on the server's word.
+    this.waits = new Set();
+    this.notBefore = 0; // what the server said last: nothing that waits is tried again before it
     this.made = 0; // the waits made so far
     this.ended = []; // the last waits ended: { path, tries, reasons, how: "arrived" | "handed on" | "aborted" }
     this.asked = new Map(); // path -> the requests made for it, each try counted (for the check's rows)
@@ -128,9 +153,54 @@ export class FetchWaits {
     return false;
   }
 
-  /** Every waiting fetch tried again now: the card's "Try again", and the browser online again. */
+  /** Every waiting fetch tried again, the first now and the others SPACE apart: the card's "Try again", and the browser online again. */
   retry() {
-    for (const wait of [...this.waits]) wait.go?.();
+    const waiting = this.list().filter((wait) => wait.go);
+    this.notBefore = 0; // the visitor asks: a server that still wants its pause says so to the first, and the others wait on
+    for (const wait of waiting) wait.toldSince = null;
+    waiting[0]?.go();
+    this.line(waiting.slice(1), () => this.now() + SPACE);
+  }
+
+  /** The server asks to be left alone for `ms`: every file that was to be tried again sooner is moved back. */
+  hear(ms) {
+    this.notBefore = Math.max(this.notBefore, this.now() + ms);
+    const sooner = this.list().filter((wait) => wait.state === "paused" && wait.due < this.notBefore);
+    this.line(sooner.sort((a, b) => a.due - b.due), (wait) => wait.due);
+  }
+
+  /** The files `waits` put in the line anew, in their order, each at the time `at` gives for it or as soon after as there is room. */
+  line(waits, at) {
+    const wanted = waits.map((wait) => at(wait));
+    for (const wait of waits) this.unset(wait);
+    waits.forEach((wait, k) => this.place(wait, wanted[k]));
+    if (waits.length) this.tell(false);
+  }
+
+  /** A file's next try: at `at`, or as soon after as the server's word allows and keeps SPACE between it and every other's. */
+  place(wait, at) {
+    const now = this.now();
+    if (at < this.notBefore) {
+      at = this.notBefore;
+      wait.told = true;
+      wait.toldSince ??= now;
+      if (at - wait.toldSince > LONGEST) {
+        wait.state = "held";
+        wait.asks = at - now;
+        return;
+      }
+    }
+    const taken = this.list().flatMap((other) => (other !== wait && other.due !== null ? [other.due] : []));
+    for (const due of taken.sort((a, b) => a - b)) if (Math.abs(due - at) < SPACE) at = due + SPACE;
+    wait.state = "paused";
+    wait.due = at;
+    wait.timer = this.timers.set(() => wait.go?.(), at - now);
+  }
+
+  unset(wait) {
+    if (wait.timer != null) this.timers.clear(wait.timer);
+    wait.timer = null;
+    wait.due = null;
   }
 
   /**
@@ -169,7 +239,7 @@ export class FetchWaits {
   // ---- the waits, kept by Fetching
 
   begin(one) {
-    const wait = { path: one.path, what: one.what, tries: 0, reason: null, reasons: [], state: "trying", due: null, since: this.now(), go: null, stop: null, cut: null };
+    const wait = { path: one.path, what: one.what, tries: 0, reason: null, reasons: [], state: "trying", due: null, since: this.now(), go: null, stop: null, cut: null, timer: null, status: null, own: 0, told: false, toldSince: null, asks: 0 };
     this.waits.add(wait);
     this.made += 1;
     const online = this.online ?? globalThis.window ?? null;
@@ -216,7 +286,7 @@ class Fetching {
   async answer() {
     for (;;) {
       if (this.signal?.aborted) throw abortOf(this.signal);
-      let response = null, reason = null;
+      let response = null, reason = null, pause = 0;
       this.waits.count(this.path);
       try {
         response = await this.waits.inner(this.url, this.init);
@@ -233,28 +303,33 @@ class Fetching {
           return response;
         }
         reason = `the server answered ${response.status}`;
+        if (FetchWaits.plant !== "deaf") pause = retryAfter(response.headers, this.waits.now());
         response.body?.cancel?.().catch(() => {});
       }
-      await this.failed(reason);
+      await this.failed(reason, response?.status ?? null, pause);
     }
   }
 
-  /** It did not arrive: said, and waited for (a pause, or the visitor), then tried again. Rejects with an abort. */
-  failed(reason) {
+  /**
+   * It did not arrive: said, and waited for (a pause, or the visitor), then tried again. `status`: the server's answer,
+   * where it gave one, and `pause` how long it asked to be left alone, in ms (0: it did not say). Rejects with an abort.
+   */
+  failed(reason, status = null, pause = 0) {
     const waits = this.waits;
     const wait = (this.wait ??= waits.begin(this));
     wait.tries += 1;
     wait.reason = reason;
     wait.reasons.push(reason);
     if (wait.reasons.length > 8) wait.reasons.shift();
+    wait.status = status;
     if (wait.cut) return Promise.reject(wait.cut);
-    const delay = waits.pauses[wait.tries - 1];
+    wait.told = false;
+    if (!pause) wait.own += 1;
+    const delay = pause || waits.pauses[wait.own - 1];
     return new Promise((resolve, reject) => {
       const signal = this.signal;
       const settle = () => {
-        if (wait.timer != null) waits.timers.clear(wait.timer);
-        wait.timer = null;
-        wait.due = null;
+        waits.unset(wait);
         wait.go = null;
         wait.stop = null;
         signal?.removeEventListener("abort", onAbort);
@@ -272,12 +347,11 @@ class Fetching {
       };
       if (signal?.aborted) return wait.stop(abortOf(signal));
       signal?.addEventListener("abort", onAbort, { once: true });
+      const due = waits.now() + delay;
+      if (pause) waits.hear(pause);
       if (delay === undefined) wait.state = "held";
-      else {
-        wait.state = "paused";
-        wait.due = waits.now() + delay;
-        wait.timer = waits.timers.set(() => wait.go?.(), delay);
-      }
+      else waits.place(wait, pause ? 0 : due);
+      if (!wait.told) wait.toldSince = null;
       waits.tell(false);
     });
   }
@@ -376,22 +450,46 @@ class Arriving extends Response {
   }
 }
 
+/** A time in the card's words: seconds, then minutes, then hours, never said shorter than it is. */
+const lengthOf = (ms) => (ms <= 99e3 ? `${Math.max(1, Math.ceil(ms / 1000))} s` : ms <= 5400e3 ? `${Math.ceil(ms / 60e3)} min` : `${Math.ceil(ms / 3600e3)} h`);
+
+/** How long until the next of `list` is tried again, in ms; 0 where one is being tried or is next in the line; null where all wait for the visitor. */
+function nextOf(list, now) {
+  if (list.some((wait) => wait.state === "trying")) return 0;
+  const due = Math.min(...list.flatMap((wait) => (wait.state === "paused" ? [wait.due] : [])));
+  return due === Infinity ? null : due - now <= SPACE ? 0 : due - now;
+}
+
 /**
  * The card's words for the waits now, oldest first: which file, what the browser or the server said, how many times it
- * was tried, and when it is tried again (`now`, in the waits' own ms).
+ * was tried, and when it is tried again (`now`, in the waits' own ms); or, while the server asks for a pause, that it does,
+ * and when the page goes on.
  */
 export function fetchWords(list, now) {
   if (!list.length) return "";
-  const first = list[0], several = list.length > 1;
+  const told = list.filter((wait) => wait.told), going = told.filter((wait) => wait.state !== "held");
+  if (told.length) return pauseWords(going.length ? going : told, now);
+  const first = list[0], several = list.length > 1, next = nextOf(list, now);
   const what = several ? `${list.length} files of the package could not be fetched (the first, ${first.path}: ${first.reason})` : `${first.what ?? "A file of the package"} could not be fetched (${first.path}: ${first.reason})`;
   const tried = `tried ${first.tries} ${first.tries === 1 ? "time" : "times"}`;
-  const paused = list.filter((wait) => wait.state === "paused").map((wait) => wait.due);
-  const state = list.some((wait) => wait.state === "trying")
+  const state = next === 0
     ? `${several ? "one is " : ""}being tried again now`
-    : paused.length
-      ? `${several ? "the next is " : ""}tried again in ${Math.max(1, Math.ceil((Math.min(...paused) - now) / 1000))} s`
+    : next !== null
+      ? `${several ? "the next is " : ""}tried again in ${lengthOf(next)}`
       : `${several ? "they wait" : "it waits"} to be tried again: press “Try again”, or ${several ? "they are" : "it is"} tried again when the browser is online again`;
   return `${what}: ${tried}; ${state}. Nothing is refused for ${several ? "them while they are" : "it while it is"} waited for.`;
+}
+
+/** The same while the files wait on the server's word. */
+function pauseWords(list, now) {
+  const first = list[0], several = list.length > 1, next = nextOf(list, now), crowded = list.some((wait) => wait.status === 429);
+  const asks = crowded ? "The server has had many requests and asks for a pause" : `The server asks for a pause${first.status ? ` (it answered ${first.status})` : ""}`;
+  const goes = next === 0
+    ? ": the page is asking again now"
+    : next !== null
+      ? `: the page goes on by itself in ${lengthOf(next)}`
+      : ` of ${lengthOf(Math.max(...list.map((wait) => wait.asks)))}, and by itself the page waits ${lengthOf(LONGEST)} at most: press “Try again” to ask now`;
+  return `${asks}${goes}. ${several ? `${list.length} files of the package wait` : `${first.what ?? "A file of the package"} waits (${first.path})`}. Nothing is refused for ${several ? "them while they are" : "it while it is"} waited for.`;
 }
 
 /**
