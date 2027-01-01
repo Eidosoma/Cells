@@ -6,6 +6,8 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
+[D609 wire selection, relative motion and transport history](#d609)
+
 [D607 tube histories, mobility and clearance, binding sensitivity and catalyst heat](#d607)
 
 [D606 field returns](#d606-field) · [D606 binding](#d606-binding) · [D603 outlets](#tube-outlets) · [D603 withdrawal](#tube-drain) · [D602 binding](#d602-binding) · [FR-67 mixed edge](#tube-split) · [D600 binding](#binding-free-pool) · [D597](#replaying-the-d597-checks) · [D596](#replaying-the-d596-checks) · [D591](#replaying-the-d591-checks) · [D589](#replaying-the-d589-checks) · [D588](#replaying-the-d588-checks) · [D587](#replaying-the-d587-checks) · [D586](#replaying-the-d586-checks) · [D585](#replaying-the-d585-checks) · [D583](#replaying-the-d583-checks) · [D582](#replaying-the-d582-checks) · [D580](#replaying-the-d580-checks) · [D577](#replaying-the-d577-checks) · [D576](#replaying-the-d576-checks) · [D575](#replaying-the-d575-checks) · [D574](#replaying-the-d574-checks) · [D573](#replaying-the-d573-checks) · [D572](#replaying-the-d572-checks) · [D571](#replaying-the-d571-checks) · [D569](#replaying-the-d569-checks) · [Tube networks](#checking-tube-flow-and-storage) · [D567](#replaying-the-d567-checks) · [D566](#replaying-the-d566-checks) · [D565](#replaying-the-d565-checks) · [D564](#replaying-the-d564-checks) · [D563](#replaying-the-d563-checks) · [D556](#replaying-the-d556-checks) · [D552](#replaying-the-d552-checks) · [D534](#replaying-the-d534-checks) · [D508](#replaying-the-d508-checks)
