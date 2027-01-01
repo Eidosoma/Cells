@@ -269,6 +269,25 @@ def test_diffusion_and_local_reaction():
     with pytest.raises(ValueError, match="boolean"):
         redistribute(m, [], 1.0, exact_settlement=1)
 
+    # Fraction can retain fixed-width numerator/denominator objects.
+    # The reserve comparison and the stock sum need unbounded integers.
+    for integer in (np.int64, np.uint64):
+        x = Fraction(integer(5))
+        small = 2**-62
+        saved = redistribute({a: x, c: 1.0}, [Transfer(a, c, small)], 1, exact_settlement=True)
+        assert saved[a] == 5 - Fraction(small) and sum(saved.values()) == 6
+        stock = Fraction(integer(1), integer(683))
+        rate = 0.0013177159590043927
+        assert Fraction(rate) * 683 > Fraction(0.90)
+        for exact in (False, True):
+            with pytest.raises(ValueError, match="gross debit"):
+                carry(
+                    net,
+                    1.0,
+                    **(opts | dict(amount={a: stock, b: 0, c: 1}, exact_settlement=exact)),
+                    reaction=lambda *_, q=rate: [Transfer(a, c, q)],
+                )
+
 
 def test_malformed_and_depleted_trials():
     for g in (0.0, -1.0, float("nan"), True, np.bool_(True)):
@@ -532,7 +551,10 @@ def test_bad_head_resolution_and_atomic_rejection():
         assert result.volume == expected
         assert (result.amount[left], result.amount[right]) == expected
         assert result.removed[left] == -float(drain)
-    # NumPy float32 inputs pass cleanly through exact boundary checks.
+    # Fractions containing NumPy integers and float32 inputs both work.
+    v = Fraction(np.int64(1), np.int64(3))
+    step = Network(1, ()).step(1.0, {0: Wall(v, 1.0, 1.0, active=0.1)})
+    assert step.volume[0] == 1 / 3 and step.flow.rate == (0.0,)
     f32 = np.float32
     step32 = Network(2, (Edge(0, 1, f32(2.0)),)).step(
         f32(0.5),

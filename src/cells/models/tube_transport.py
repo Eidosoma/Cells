@@ -127,13 +127,15 @@ class _Book:
             raise ValueError("expected boolean exact_settlement")
         self.exact_settlement = exact_settlement
         self.amount = dict(amount)
-        for p in self.amount:
-            _pool(p)
         _finite(*self.amount.values())
+        for p, x in self.amount.items():
+            _pool(p)
+            if exact_settlement or isinstance(x, Fraction):
+                self.amount[p] = _exact(x)
+                if x and not self.amount[p]:
+                    raise ValueError("unresolved transport amount")
         if not self.amount or min(self.amount.values()) < 0:
             raise ValueError("invalid amounts")
-        if exact_settlement:
-            self.amount = {p: _exact(x) for p, x in self.amount.items()}
         self.sent = defaultdict(list)
         self.received = defaultdict(list)
         self.converted = defaultdict(list)
