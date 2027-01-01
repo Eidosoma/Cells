@@ -1,4 +1,5 @@
 import Mathlib.Analysis.InnerProductSpace.Basic
+import Mathlib.Analysis.Normed.Module.Convex
 import Mathlib.Tactic.Linarith
 
 /-! # A conservative separating plane for two moving segments (D606)
@@ -136,5 +137,63 @@ theorem corner_upper {truth represented : E} {n hi diam δ ε η : ℝ}
     (subtract : n - diam ≤ hi + η) :
     ‖truth‖ - diam ≤ hi + (δ + ε + η) := by
   linarith only [norm_sub_norm_le truth represented, difference, length, subtract]
+
+/-! ### Pair selection and relative motion
+
+All radii below are measured about the centers actually used to discard
+pairs. A nominal half-length about the exact midpoint does not supply
+the endpoint hypotheses after the midpoint has been rounded.
+-/
+
+private theorem point_ball {A : E × E} {c : E} {r t : ℝ}
+    (ht : t ∈ Set.Icc (0:ℝ) 1)
+    (ha : dist A.1 c ≤ r) (hb : dist A.2 c ≤ r) :
+    dist (point A t) c ≤ r :=
+  Metric.mem_closedBall.mp ((convex_closedBall c r)
+    (Metric.mem_closedBall.mpr ha) (Metric.mem_closedBall.mpr hb)
+    (sub_nonneg.mpr ht.2) ht.1 (sub_add_cancel _ _))
+
+/-- A bound at the four endpoints encloses a whole swept cell. -/
+theorem sweep_ball {A₀ A₁ : E × E} {c : E} {r s t : ℝ}
+    (hs : s ∈ Set.Icc (0:ℝ) 1) (ht : t ∈ Set.Icc (0:ℝ) 1)
+    (a : dist A₀.1 c ≤ r) (b : dist A₀.2 c ≤ r)
+    (e : dist A₁.1 c ≤ r) (f : dist A₁.2 c ≤ r) :
+    dist (sweep A₀ A₁ s t) c ≤ r :=
+  point_ball (A := (point A₀ s, point A₁ s)) ht
+    (point_ball (A := A₀) hs a b) (point_ball (A := A₁) hs e f)
+
+omit [InnerProductSpace ℝ E] in
+/-- Every close pair of covered points passes a center-distance test
+with an allowance for any overestimate of that distance. -/
+theorem keep_pair {a b ca cb : E} {ra rb cutoff estimate ε : ℝ}
+    (ha : dist a ca ≤ ra) (hb : dist b cb ≤ rb) (near : dist a b ≤ cutoff)
+    (error : estimate ≤ dist ca cb + ε) :
+    estimate ≤ ra + rb + cutoff + ε := by
+  rw [dist_comm] at ha hb
+  exact error.trans (add_le_add_right
+    ((dist_triangle4_right ca cb a b).trans (add_le_add (add_le_add ha hb) near)) _)
+
+private theorem sub_point (a b : E × E) (s : ℝ) :
+    point a s - point b s = point (a.1 - b.1, a.2 - b.2) s := by
+  simp only [point, smul_sub]
+  abel
+
+/-- For motion linear in time, a speed ceiling at the four pairs of
+vertices bounds every synchronous relative displacement per unit time.
+The premise concerns differences of the true endpoint displacements. -/
+theorem relative_motion {A₀ A₁ B₀ B₁ : E × E} {s u v : ℝ}
+    (hs : s ∈ Set.Icc (0:ℝ) 1) (hu : u ∈ Set.Icc (0:ℝ) 1)
+    (a : dist (A₁.1 - A₀.1) (B₁.1 - B₀.1) ≤ v)
+    (b : dist (A₁.2 - A₀.2) (B₁.1 - B₀.1) ≤ v)
+    (c : dist (A₁.1 - A₀.1) (B₁.2 - B₀.2) ≤ v)
+    (d : dist (A₁.2 - A₀.2) (B₁.2 - B₀.2) ≤ v) :
+    ‖(point A₁ s - point B₁ u) - (point A₀ s - point B₀ u)‖ ≤ v := by
+  have h₁ := point_ball (A := (A₁.1 - A₀.1, A₁.2 - A₀.2)) hs a b
+  have h₂ := point_ball (A := (A₁.1 - A₀.1, A₁.2 - A₀.2)) hs c d
+  rw [dist_comm] at h₁ h₂
+  have r := point_ball (A := (B₁.1 - B₀.1, B₁.2 - B₀.2)) hu h₁ h₂
+  rw [dist_comm, ← sub_point, ← sub_point, dist_eq_norm] at r
+  convert r using 2
+  abel
 
 end CellsProofs.Transport.SweptClearance

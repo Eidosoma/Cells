@@ -113,6 +113,67 @@ def rounded_square(corners, params):
     return sum(sum(w * F(x) for w, x in zip(weights, axis, strict=True)) ** 2 for axis in corners.T)
 
 
+def filters():
+    """All these boxes contain a pair inside the declared active layer."""
+    for order in (1, -1):
+        # Translate both cells by a single coordinate tick. At offset one
+        # the two midpoints are exactly halfway between floats, outward.
+        for power in (0, 40):
+            origin = 65.0 * 2**power
+            tick = math.ulp(origin)
+            ds = 1 + tick
+            diam = math.nextafter(0.125, math.inf) if power == 0 else 0.125 + tick / 8
+            for offset in (0, 1):
+                a = origin + offset * tick
+                x = np.array(
+                    [
+                        [[a - ds, 0.0, 0.0], [a, 0.0, 0.0]],
+                        [[a + 0.125 + ds, 0.0, 0.0], [a + 0.125, 0.0, 0.0]],
+                    ]
+                )
+                if any(abs(F(p[0, 0]) - F(p[1, 0])) != F(ds) for p in x):
+                    raise ArithmeticError("wrong cell length")
+                yield (
+                    f"center_{power}_{offset}_{order}",
+                    x[::order],
+                    None,
+                    ds,
+                    diam,
+                    (1, 1, 0),
+                    0.0,
+                    tick / 4,
+                    False,
+                )
+        for power in (-4, -55):
+            for sign in (1, -1):
+                initial = crossing(1.0)
+                end = initial.copy()
+                end[0, :, 2] = sign * 2.0**power
+                yield (
+                    f"motion_{power}_{sign}_{order}",
+                    initial[::order],
+                    end[::order],
+                    4.0,
+                    0.25,
+                    (F(3, 4), F(3, 4), int(sign > 0)),
+                    0.0,
+                    1.0,
+                    True,
+                )
+
+
+def relative_squared(start, stop):
+    """Bound the displacements using exact differences of endpoint motions."""
+    return max(
+        sum(
+            ((F(stop[0, i, k]) - F(start[0, i, k])) - (F(stop[1, j, k]) - F(start[1, j, k]))) ** 2
+            for k in range(3)
+        )
+        for i in (0, 1)
+        for j in (0, 1)
+    )
+
+
 def witness(start, end, params):
     s, u, t = params
 
@@ -142,7 +203,20 @@ def admissible(lower, cost, square):
     return value <= 0 or value**2 <= square
 
 
-def evaluate(cpu, name, start, end, ds, diameter, params, pad=0.0, layer=1.0, positive=None):
+def evaluate(
+    cpu,
+    name,
+    start,
+    end,
+    ds,
+    diameter,
+    params,
+    pad=0.0,
+    layer=1.0,
+    positive=None,
+    *,
+    inspect_filter=False,
+):
     idx = np.zeros(2, np.int32)
     weights = np.array([[0.0], [ds]])
     table = cpu.upload_interpolation_table(idx, weights)
@@ -184,11 +258,7 @@ def evaluate(cpu, name, start, end, ds, diameter, params, pad=0.0, layer=1.0, po
             plane_trigger=layer,
             plane_pad=0.0,
         )
-        if (
-            result.evaluated_boxes != 1
-            or result.plane_retried != int(planes)
-            or min(result.capsule_margin, result.anchor_margin) <= 0
-        ):
+        if min(result.capsule_margin, result.anchor_margin) <= 0:
             raise ArithmeticError("wire check was not isolated")
         results.append(result)
     base, retry = results
@@ -196,13 +266,31 @@ def evaluate(cpu, name, start, end, ds, diameter, params, pad=0.0, layer=1.0, po
         raise ArithmeticError("inconsistent primary bounds")
     lower = retry.plane_wire_lower
     cost = F(diameter) + 2 * F(pad)
-    upper = F(base.wire_upper) + F(diameter)
+    evaluated = all(x.evaluated_boxes == 1 and x.plane_retried == i for i, x in enumerate(results))
+    if not inspect_filter and not evaluated:
+        raise ArithmeticError("expected one box and one plane retry")
+    upper = F(base.wire_upper) + F(diameter) if math.isfinite(base.wire_upper) else None
     checks = dict(
         support=admissible(support, 0.0, rounded_square(corners, params)),
         centroid=admissible(base.wire_lower, cost, square),
         retry=admissible(lower, cost, square),
-        upper=(upper >= 0 and upper**2 >= square),
+        upper=(upper is not None and upper >= 0 and upper**2 >= square),
     )
+    details = {}
+    if inspect_filter:
+        if square >= (cost + F(layer)) ** 2:
+            raise ArithmeticError("witness outside the layer")
+        speed = relative_squared(start, stop)
+        checks["evaluated"] = evaluated
+        checks["speed"] = all(
+            x.max_relative_speed >= 0 and F(x.max_relative_speed) ** 2 >= speed for x in results
+        )
+        details = dict(
+            leaf_pairs=base.leaf_pairs,
+            evaluated_boxes=base.evaluated_boxes,
+            max_relative_speed=base.max_relative_speed,
+            speed_squared=str(speed),
+        )
     # A conservative lower bound can be inconclusive at a tiny positive gap.
     if positive is True or (positive is None and square > cost**2):
         checks["separates"] = lower > 0
@@ -214,7 +302,8 @@ def evaluate(cpu, name, start, end, ds, diameter, params, pad=0.0, layer=1.0, po
         **({"pad": pad, "below_padded_cost": square < cost**2} if positive is not None else {}),
         support=support,
         centroid=base.wire_lower,
-        upper=base.wire_upper,
+        upper=base.wire_upper if upper is not None else None,
+        **details,
         retry=lower,
         checks=checks,
         ok=all(checks.values()),
@@ -223,11 +312,16 @@ def evaluate(cpu, name, start, end, ds, diameter, params, pad=0.0, layer=1.0, po
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
+    series = parser.add_mutually_exclusive_group()
+    series.add_argument(
         "--bounds", action="store_true", help="run the separate endpoint and pad series"
     )
+    series.add_argument(
+        "--filters", action="store_true", help="check pair retention and active-layer speed"
+    )
     args = parser.parse_args()
+    samples = filters() if args.filters else bounds() if args.bounds else cases()
     with SweptPolylineClearanceCpu() as cpu:
-        rows = [evaluate(cpu, *case) for case in (bounds() if args.bounds else cases())]
+        rows = [evaluate(cpu, *case, inspect_filter=args.filters) for case in samples]
     print(json.dumps(rows, sort_keys=True, allow_nan=False))
     raise SystemExit(int(not all(row["ok"] for row in rows)))
