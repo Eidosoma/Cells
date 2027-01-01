@@ -2286,35 +2286,30 @@ def unstage_ports(
     Returns (grid_new, q_stencil_p [P], dF_stage_p [P], mag_stage_s [S_g], ok_scalar_bool).
     """
     s_g, nz, ny, nx = grid.shape
+    n_vox = nz * ny * nx
     p_cnt, k_st = indices.shape
     rt = 1e-3 * R * temperature_K
-    flat = grid.reshape((s_g, -1))
-    n0 = flat[:, indices]  # [S_g, P, K]
+    idx_ok = xp.all((indices >= 0) & (indices < n_vox))
+    safe_idx = xp.where((indices >= 0) & (indices < n_vox), indices, 0)
+    grid_in_ok = xp.all(xp.isfinite(grid) & (grid > 0.0))
+    flat = grid.reshape((s_g, n_vox))
+    safe_flat = xp.where(xp.isfinite(flat) & (flat > 0.0), flat, 1.0)
+    n0 = flat[:, safe_idx]  # [S_g, P, K]
     if active_port_mask is None:
         w = weights[None, :, :]  # [1, P, K]
         active_w = w > 0.0
-
-        ds = n_stage_in - n_stage_out  # [S_g, P], > 0 uptake, < 0 secretion
-        nonzero = ds != 0.0
-        is_up = ds > 0.0
-        is_sec = ds < 0.0
 
         in_ok = xp.all(xp.isfinite(n_stage_in) & (n_stage_in > 0.0))
         out_ok = xp.all(xp.isfinite(n_stage_out) & (n_stage_out > 0.0))
         n0_ok = xp.all(xp.isfinite(n0) & (n0 > 0.0))
         safe_in = xp.where(xp.isfinite(n_stage_in) & (n_stage_in > 0.0), n_stage_in, 1.0)
         safe_out = xp.where(xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0)
-        safe_n0 = xp.where(xp.isfinite(n0) & (n0 > 0.0), n0, 1.0)
+        safe_n0 = safe_flat[:, safe_idx]
     else:
         port_act = xp.asarray(active_port_mask, dtype=bool)
         act_sp = port_act[None, :]
         w = xp.where(port_act[None, :, None], weights[None, :, :], 0.0)
         active_w = w > 0.0
-
-        ds = xp.where(act_sp, n_stage_in - n_stage_out, 0.0)
-        nonzero = ds != 0.0
-        is_up = ds > 0.0
-        is_sec = ds < 0.0
 
         in_ok = xp.all(
             xp.where(act_sp, xp.isfinite(n_stage_in) & (n_stage_in > 0.0), xp.isfinite(n_stage_in))
@@ -2329,7 +2324,15 @@ def unstage_ports(
         safe_out = xp.where(
             act_sp & xp.isfinite(n_stage_out) & (n_stage_out > 0.0), n_stage_out, 1.0
         )
-        safe_n0 = xp.where(xp.isfinite(n0) & (n0 > 0.0), n0, 1.0)
+        safe_n0 = safe_flat[:, safe_idx]
+
+    ds = safe_in - safe_out  # [S_g, P], > 0 uptake, < 0 secretion
+    nonzero = safe_in != safe_out
+    is_up = safe_in > safe_out
+    is_sec = safe_in < safe_out
+    d_port_hi_raw, d_port_lo_raw = _two_sum_safe(safe_out, -safe_in, xp=xp)
+    d_port_hi = xp.where(nonzero, d_port_hi_raw, 0.0)
+    d_port_lo = xp.where(nonzero, d_port_lo_raw, 0.0)
 
     if volume_ratios is None:
         rho_ok = xp.asarray(True)
@@ -2358,77 +2361,148 @@ def unstage_ports(
         0.0,
     )
 
-    # -------------------- Uptake branch (dS > 0) --------------------
-    ds_up = xp.where(is_up & xp.isfinite(ds), ds, 0.0)  # [S_g, P]
-    gamma = xp.where(is_up, safe_out / safe_in, 1.0)  # [S_g, P]
-    alpha = xp.where(active_w, f_occ * safe_n0 / safe_in[:, :, None], 0.0)  # [S_g, P, K]
-    piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
-    is_piv_up = xp.arange(k_st)[None, None, :] == piv_up[:, :, None]
-    debit_raw = alpha * ds_up[:, :, None]
-    other_debit = xp.sum(xp.where(is_piv_up, 0.0, debit_raw), axis=2, keepdims=True)
-    debit = xp.where(is_piv_up, ds_up[:, :, None] - other_debit, debit_raw)
-    debit = xp.where(active_w, debit, 0.0)
-    n1_up = n0 - debit
-    up_pos_ok = xp.all(xp.where(is_up[:, :, None] & active_w, (n1_up > 0.0) & xp.isfinite(n1_up), True))
-    safe_n0_up = xp.where(is_up[:, :, None] & active_w, safe_n0, 1.0)
-    safe_n1_up = xp.where(is_up[:, :, None] & active_w & xp.isfinite(n1_up) & (n1_up > 0.0), n1_up, 1.0)
+    # -------------------- Uptake & secretion two-word slot updates --------------------
+    ds_up = xp.where(is_up, ds, 0.0)  # [S_g, P]
+    safe_in_up = xp.where(is_up, safe_in, 1.0)
+    safe_out_up = xp.where(is_up, safe_out, 1.0)
+    gamma = safe_out_up / safe_in_up  # [S_g, P]
+    m_sec = xp.where(is_sec, -ds, 0.0)  # [S_g, P]
+    safe_in_sec = xp.where(is_sec, safe_in, 1.0)
+    eta = m_sec / safe_in_sec  # [S_g, P]
 
+    if k_st == 1:
+        delta_hi = xp.where(nonzero[:, :, None] & active_w, d_port_hi[:, :, None], 0.0)
+        delta_lo = xp.where(nonzero[:, :, None] & active_w, d_port_lo[:, :, None], 0.0)
+    else:
+        alpha_num = xp.where(is_up[:, :, None] & active_w, f_occ * safe_n0, 0.0)
+        alpha_den = _barrier(xp.broadcast_to(safe_in_up[:, :, None], alpha_num.shape), xp)
+        alpha = alpha_num / alpha_den
+        piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
+        is_piv_up = xp.arange(k_st)[None, None, :] == piv_up[:, :, None]
+        # Preserve 0-ULP parity with continuum_replay._reconstruct_phase1_slot_debit on ordinary
+        # multi-voxel transfers while activating two-word split recovery on deep depletion.
+        deep_up = safe_out_up[:, :, None] < 1e-12 * safe_in_up[:, :, None]
+        debit_raw = alpha * ds_up[:, :, None]
+        other_debit = xp.sum(xp.where(is_piv_up, 0.0, debit_raw), axis=2, keepdims=True)
+        debit_sh = xp.where(is_piv_up, ds_up[:, :, None] - other_debit, debit_raw)
+        up_deep_hi, up_deep_lo = _two_sum_safe(
+            alpha * safe_out_up[:, :, None], -(f_occ * safe_n0), xp=xp
+        )
+        up_np_mask = is_up[:, :, None] & active_w & (~is_piv_up)
+        up_np_hi = xp.where(up_np_mask & deep_up, up_deep_hi, 0.0)
+        up_np_lo = xp.where(up_np_mask & deep_up, up_deep_lo, 0.0)
+        other_up_hi, other_up_lo = _pair_sum_last_axis(up_np_hi, up_np_lo, xp=xp)
+        piv_up_hi, piv_up_lo = _pair_add_safe(
+            (d_port_hi[:, :, None], d_port_lo[:, :, None]),
+            (-other_up_hi, -other_up_lo),
+            xp=xp,
+        )
+        delta_up_hi_deep = xp.where(is_piv_up, piv_up_hi, up_np_hi)
+        delta_up_lo_deep = xp.where(is_piv_up, piv_up_lo, up_np_lo)
+        delta_up_hi = xp.where(
+            is_up[:, :, None] & active_w, xp.where(deep_up, delta_up_hi_deep, -debit_sh), 0.0
+        )
+        delta_up_lo = xp.where(
+            is_up[:, :, None] & active_w, xp.where(deep_up, delta_up_lo_deep, 0.0), 0.0
+        )
+
+        piv_sec = xp.argmax(xp.broadcast_to(w, (s_g, p_cnt, k_st)), axis=2)  # [S_g, P]
+        is_piv_sec = xp.arange(k_st)[None, None, :] == piv_sec[:, :, None]
+        credit_raw = w * m_sec[:, :, None]
+        other_credit = xp.sum(xp.where(is_piv_sec, 0.0, credit_raw), axis=2, keepdims=True)
+        credit = xp.where(is_piv_sec, m_sec[:, :, None] - other_credit, credit_raw)
+        delta_sec_hi = xp.where(is_sec[:, :, None] & active_w, credit, 0.0)
+        delta_sec_lo = xp.zeros_like(delta_sec_hi)
+
+        delta_hi = xp.where(
+            is_up[:, :, None], delta_up_hi, xp.where(is_sec[:, :, None], delta_sec_hi, 0.0)
+        )
+        delta_lo = xp.where(
+            is_up[:, :, None], delta_up_lo, xp.where(is_sec[:, :, None], delta_sec_lo, 0.0)
+        )
+
+    delta_ok = xp.all(xp.isfinite(delta_hi) & xp.isfinite(delta_lo))
+    any_nonzero = xp.any(nonzero)
+    idx_flat = safe_idx.reshape(-1)
+    delta_hi_flat = delta_hi.reshape((s_g, p_cnt * k_st))
+    delta_lo_flat = delta_lo.reshape((s_g, p_cnt * k_st))
+    if xp is np:
+        if bool(any_nonzero):
+            out_hi, out_lo = _canonical_split_scatter_add_batched(
+                safe_flat, idx_flat, delta_hi_flat, delta_lo_flat, xp=np
+            )
+            flat_new = out_hi + out_lo
+        else:
+            flat_new = safe_flat.copy()
+    else:
+        out_hi, out_lo = _canonical_split_scatter_add_batched(
+            safe_flat, idx_flat, delta_hi_flat, delta_lo_flat, xp=xp
+        )
+        flat_new = xp.where(any_nonzero, _barrier(out_hi + out_lo, xp), safe_flat)
+
+    n1_vox = flat_new[:, safe_idx]  # [S_g, P, K]
+    up_pos_ok = xp.all(
+        xp.where(is_up[:, :, None] & active_w, (n1_vox > 0.0) & xp.isfinite(n1_vox), True)
+    )
+    sec_pos_ok = xp.all(
+        xp.where(is_sec[:, :, None] & active_w, (n1_vox > 0.0) & xp.isfinite(n1_vox), True)
+    )
+    safe_n0_up = xp.where(is_up[:, :, None] & active_w, safe_n0, 1.0)
+    safe_n1_up = xp.where(
+        is_up[:, :, None] & active_w & xp.isfinite(n1_vox) & (n1_vox > 0.0), n1_vox, 1.0
+    )
+    safe_n0_sec = xp.where(is_sec[:, :, None] & active_w, safe_n0, 1.0)
+    safe_n1_sec = xp.where(
+        is_sec[:, :, None] & active_w & xp.isfinite(n1_vox) & (n1_vox > 0.0), n1_vox, 1.0
+    )
+
+    # -------------------- Uptake branch heat --------------------
     rho_n0_up = safe_n0_up if volume_ratios is None else (safe_rho[None, :, None] * safe_n0_up)
     q_pre_up = (
         rt
         * ds_up
         * xp.sum(
-            xp.where(active_w, w * phi_ratio(rho_n0_up, xp.where(is_up, safe_in, 1.0)[:, :, None], xp=xp), 0.0),
+            xp.where(active_w, w * phi_ratio(rho_n0_up, safe_in_up[:, :, None], xp=xp), 0.0),
             axis=2,
         )
     )
-    gamma_n0 = gamma[:, :, None] * safe_n0_up
-    phi_gamma = xp.where(gamma_n0 > 0.0, phi_ratio(gamma_n0, safe_n1_up, xp=xp), 1.0)
+    single_active = (k_st == 1) | (xp.sum(active_w, axis=2, keepdims=True) == 1)
     if volume_ratios is None:
-        q_ret_up = rt * xp.sum(
-            xp.where(
-                active_w,
-                safe_n1_up
-                * (
-                    (1.0 - w) * phi_ratio(safe_n0_up, safe_n1_up, xp=xp)
-                    + w * phi_gamma
-                ),
-                0.0,
-            ),
-            axis=2,
-        )
+        up_div_ok = xp.asarray(True)
+        single_tilde_up = safe_out_up[:, :, None]
+        one_minus_f = xp.maximum(0.0, 1.0 - w)
     else:
-        one_minus_f = xp.maximum(0.0, 1.0 - f_occ)
-        q_ret_up = rt * xp.sum(
+        up_div_ok = xp.all(
             xp.where(
-                active_w,
-                safe_n1_up
-                * (
-                    one_minus_f * phi_ratio(safe_n0_up, safe_n1_up, xp=xp)
-                    + f_occ * phi_gamma
-                ),
-                0.0,
-            ),
-            axis=2,
+                is_up & (xp.sum(active_w, axis=2) == 1),
+                safe_out_up < safe_rho[None, :] * 1e300,
+                True,
+            )
         )
-
-    # -------------------- Secretion branch (dS < 0, M = -dS > 0) --------------------
-    m_sec = xp.where(is_sec & xp.isfinite(ds), -ds, 0.0)  # [S_g, P]
-    safe_in_sec = xp.where(is_sec, safe_in, 1.0)
-    eta = m_sec / safe_in_sec  # [S_g, P]
-    piv_sec = xp.argmax(xp.broadcast_to(w, (s_g, p_cnt, k_st)), axis=2)  # [S_g, P]
-    is_piv_sec = xp.arange(k_st)[None, None, :] == piv_sec[:, :, None]
-    credit_raw = w * m_sec[:, :, None]
-    other_credit = xp.sum(xp.where(is_piv_sec, 0.0, credit_raw), axis=2, keepdims=True)
-    credit = xp.where(is_piv_sec, m_sec[:, :, None] - other_credit, credit_raw)
-    credit = xp.where(active_w, credit, 0.0)
-    n1_sec = n0 + credit
-    sec_pos_ok = xp.all(
-        xp.where(is_sec[:, :, None] & active_w, (n1_sec > 0.0) & xp.isfinite(n1_sec), True)
+        safe_out_up_div = xp.where(
+            is_up & (safe_out_up < safe_rho[None, :] * 1e300), safe_out_up, 1.0
+        )
+        single_tilde_up = (safe_out_up_div / safe_rho[None, :])[:, :, None]
+        one_minus_f = xp.maximum(0.0, 1.0 - f_occ)
+    tilde_n_up = xp.where(single_active, single_tilde_up, gamma[:, :, None] * safe_n0_up)
+    tilde_up_pos = xp.isfinite(tilde_n_up) & (tilde_n_up > 0.0)
+    safe_tilde_up = xp.where(is_up[:, :, None] & active_w & tilde_up_pos, tilde_n_up, 1.0)
+    n1_phi_rem_up = xp.where(
+        one_minus_f > 0.0,
+        one_minus_f * _n_dst_phi_ratio(safe_n0_up, safe_n1_up, xp=xp),
+        0.0,
     )
-    safe_n0_sec = xp.where(is_sec[:, :, None] & active_w, safe_n0, 1.0)
-    safe_n1_sec = xp.where(is_sec[:, :, None] & active_w & xp.isfinite(n1_sec) & (n1_sec > 0.0), n1_sec, 1.0)
+    n1_phi_gamma = xp.where(
+        tilde_up_pos,
+        _n_dst_phi_ratio(safe_tilde_up, safe_n1_up, xp=xp),
+        safe_n1_up,
+    )
+    q_ret_up = rt * xp.sum(
+        xp.where(active_w, n1_phi_rem_up + f_occ * n1_phi_gamma, 0.0),
+        axis=2,
+    )
 
+    # -------------------- Secretion branch heat --------------------
     rho_n0_sec = safe_n0_sec if volume_ratios is None else (safe_rho[None, :, None] * safe_n0_sec)
     q_pre_sec = (
         rt
@@ -2444,51 +2518,27 @@ def unstage_ports(
     )
     if volume_ratios is None:
         sec_div_ok = xp.asarray(True)
-        q_ret_sec = rt * xp.sum(
-            xp.where(
-                active_w,
-                safe_n1_sec
-                * (
-                    (1.0 - w) * phi_ratio(safe_n0_sec, safe_n1_sec, xp=xp)
-                    + w * phi_ratio(safe_n0_sec + m_sec[:, :, None], safe_n1_sec, xp=xp)
-                ),
-                0.0,
-            ),
-            axis=2,
-        )
+        tilde_n_sec = safe_n0_sec + m_sec[:, :, None]
     else:
         sec_div_ok = xp.all(xp.where(is_sec, m_sec < safe_rho[None, :] * 1e300, True))
         safe_m_sec_div = xp.where(is_sec & (m_sec < safe_rho[None, :] * 1e300), m_sec, 0.0)
         tilde_n_sec = safe_n0_sec + (safe_m_sec_div / safe_rho[None, :])[:, :, None]
-        q_ret_sec = rt * xp.sum(
-            xp.where(
-                active_w,
-                safe_n1_sec
-                * (
-                    one_minus_f * phi_ratio(safe_n0_sec, safe_n1_sec, xp=xp)
-                    + f_occ * phi_ratio(tilde_n_sec, safe_n1_sec, xp=xp)
-                ),
-                0.0,
-            ),
-            axis=2,
-        )
+    n1_phi_rem_sec = xp.where(
+        one_minus_f > 0.0,
+        one_minus_f * _n_dst_phi_ratio(safe_n0_sec, safe_n1_sec, xp=xp),
+        0.0,
+    )
+    q_ret_sec = rt * xp.sum(
+        xp.where(
+            active_w,
+            n1_phi_rem_sec + f_occ * _n_dst_phi_ratio(tilde_n_sec, safe_n1_sec, xp=xp),
+            0.0,
+        ),
+        axis=2,
+    )
 
     # -------------------- Combine branches with exact zero-uptake gate --------------------
-    delta_n = xp.where(is_up[:, :, None], -debit, xp.where(is_sec[:, :, None], credit, 0.0))
     q_stencil_sp = xp.where(is_up, q_pre_up + q_ret_up, xp.where(is_sec, q_pre_sec + q_ret_sec, 0.0))
-
-    any_nonzero = xp.any(nonzero)
-    if xp is np:
-        if bool(any_nonzero):
-            flat_new = flat.copy()
-            s_idx = np.arange(s_g, dtype=np.int64)[:, None, None]
-            np.add.at(flat_new, (s_idx, indices[None, :, :]), delta_n)
-        else:
-            flat_new = flat.copy()
-    else:
-        s_idx = xp.arange(s_g, dtype=xp.int64)[:, None, None]
-        updated = flat.at[s_idx, indices[None, :, :]].add(delta_n)
-        flat_new = xp.where(any_nonzero, updated, flat)
 
     grid_new = flat_new.reshape((s_g, nz, ny, nx))
     q_stencil_p = species_sum(q_stencil_sp, xp=xp)  # [P]
@@ -2498,9 +2548,21 @@ def unstage_ports(
     grid_ok = xp.all(xp.isfinite(grid_new) & (grid_new > 0.0))
     heat_ok = xp.all(xp.isfinite(q_stencil_sp) & (q_stencil_sp >= -HEAT_FLOOR_PJ))
     df_ok = xp.all(xp.isfinite(df_stage_sp) & xp.isfinite(mag_stage_chem_sp))
-    ok = in_ok & out_ok & n0_ok & up_pos_ok & sec_pos_ok & grid_ok & heat_ok & df_ok
+    ok = (
+        idx_ok
+        & grid_in_ok
+        & in_ok
+        & out_ok
+        & n0_ok
+        & delta_ok
+        & up_pos_ok
+        & sec_pos_ok
+        & grid_ok
+        & heat_ok
+        & df_ok
+    )
     if volume_ratios is not None:
-        ok = ok & rho_ok & f_ok & sec_div_ok
+        ok = ok & rho_ok & f_ok & up_div_ok & sec_div_ok
     grid_out = xp.where(ok, grid_new, grid)
     return grid_out, q_stencil_p, df_stage_p, mag_stage_s, ok
 
@@ -2563,6 +2625,140 @@ def _canonical_scatter_add_batched(n_voxels: int, indices_flat, values_batched, 
     s_idx = xp.arange(s_g, dtype=xp.int64)[:, None]
     out = xp.zeros((s_g, n_voxels), dtype=xp.float64).at[s_idx, idx_s].add(val_s)
     return jax.lax.optimization_barrier(out)
+
+
+def _two_sum_safe(a, b, *, xp):
+    """Knuth TwoSum with barriered inputs so XLA LLVM cannot FMA-contract ``a + b``."""
+    return two_sum(_barrier(a, xp), _barrier(b, xp), xp=xp)
+
+
+def _pair_add_safe(a, b, *, xp):
+    """Pair addition with barriered inputs so XLA LLVM cannot FMA-contract inner ops."""
+    return pair_add(
+        (_barrier(a[0], xp), _barrier(a[1], xp)),
+        (_barrier(b[0], xp), _barrier(b[1], xp)),
+        xp=xp,
+    )
+
+
+def _pair_add_scalar(sa: float, ca: float, sb: float, cb: float) -> tuple[float, float]:
+    """Scalar Knuth TwoSum pair addition matching ``pair_add`` bit-for-bit on host."""
+    s = sa + sb
+    v = s - sa
+    e = (sa - (s - v)) + (sb - v)
+    c = (ca + cb) + e
+    s2 = s + c
+    v2 = s2 - s
+    e2 = (s - (s2 - v2)) + (c - v2)
+    return s2, e2
+
+
+def _pair_sum_last_axis(hi, lo, *, xp):
+    """Fixed-depth O(log2 K) binary ``pair_add`` tree along axis -1 with ``keepdims=True``."""
+    s = xp.asarray(hi, dtype=xp.float64)
+    c = xp.asarray(lo, dtype=xp.float64)
+    k = s.shape[-1]
+    if k == 0:
+        z = xp.zeros(s.shape[:-1] + (1,), dtype=xp.float64)
+        return z, z
+    if k == 1:
+        return s, c
+    while s.shape[-1] > 1:
+        w = s.shape[-1]
+        half = w // 2
+        sn, cn = _pair_add_safe(
+            (s[..., : 2 * half : 2], c[..., : 2 * half : 2]),
+            (s[..., 1 : 2 * half : 2], c[..., 1 : 2 * half : 2]),
+            xp=xp,
+        )
+        if w % 2 == 1:
+            sn = xp.concatenate((sn, s[..., -1:]), axis=-1)
+            cn = xp.concatenate((cn, c[..., -1:]), axis=-1)
+        s, c = sn, cn
+    return s, c
+
+
+def _canonical_pair_scatter_add_batched(base, indices_flat, values_batched, *, xp):
+    """Two-word canonical withdrawal-first batched scatter-add onto ``base`` ``[S_g, n_vox]``.
+
+    Sanitizes nonfinite entries and ``-0.0`` to ``+0.0`` (callers MUST check finiteness of raw
+    words before calling), sorts ascending by ``(voxel_index, value)`` so all negative words
+    (withdrawals) post before zeros and positive words (credits), and folds each voxel segment
+    from ``(base[s, v], 0.0)`` via Knuth ``pair_add``. Returns ``(out_hi, out_lo)`` bit-identical
+    across all P! port permutations and between NumPy and compiled JAX.
+    """
+    s_g, n_vox = base.shape
+    m = values_batched.shape[1]
+    base_c = xp.where(xp.isfinite(base) & (base != 0.0), base, 0.0)
+    if m == 0 or s_g == 0:
+        return _barrier(base_c, xp), _barrier(xp.zeros_like(base_c), xp)
+    idx_c = xp.asarray(indices_flat, dtype=xp.int64)
+    val_c = xp.where(xp.isfinite(values_batched) & (values_batched != 0.0), values_batched, 0.0)
+    if xp is np:
+        out_hi = base_c.copy()
+        out_lo = np.zeros_like(base_c)
+        with np.errstate(invalid="ignore", over="ignore"):
+            for s in range(s_g):
+                v_s = val_c[s]
+                order = np.lexsort((v_s, idx_c))
+                s_idx = idx_c[order]
+                s_val = v_s[order]
+                hi_row = out_hi[s]
+                lo_row = out_lo[s]
+                for j in range(m):
+                    v = int(s_idx[j])
+                    hi_row[v], lo_row[v] = _pair_add_scalar(
+                        float(hi_row[v]), float(lo_row[v]), float(s_val[j]), 0.0
+                    )
+        return out_hi, out_lo
+    import jax
+
+    idx_2d = xp.broadcast_to(idx_c[None, :], (s_g, m))
+    idx_s, val_s = jax.lax.sort((idx_2d, val_c), dimension=-1, num_keys=2)
+    idx_1d = idx_s[0]
+    zero_s = xp.zeros((s_g,), dtype=xp.float64)
+
+    def _seg_step(carry, elem):
+        prev_idx, acc_hi, acc_lo = carry
+        cur_idx, x_val = elem
+        same = cur_idx == prev_idx
+        start_hi = xp.where(same, acc_hi, base_c[:, cur_idx])
+        start_lo = xp.where(same, acc_lo, zero_s)
+        new_hi, new_lo = _pair_add_safe((start_hi, start_lo), (x_val, zero_s), xp=xp)
+        return (cur_idx, new_hi, new_lo), (new_hi, new_lo)
+
+    init = (xp.asarray(-1, dtype=xp.int64), zero_s, zero_s)
+    _, (scan_hi_t, scan_lo_t) = jax.lax.scan(_seg_step, init, (idx_1d, val_s.T))
+    scan_hi = scan_hi_t.T  # [S_g, M]
+    scan_lo = scan_lo_t.T  # [S_g, M]
+    is_seg_end = xp.concatenate(
+        (idx_1d[:-1] != idx_1d[1:], xp.ones((1,), dtype=bool)), axis=0
+    )
+    touched = (
+        xp.zeros((n_vox,), dtype=xp.float64)
+        .at[idx_1d]
+        .add(xp.where(is_seg_end, 1.0, 0.0))
+        > 0.0
+    )
+    seg_hi_vox = xp.zeros((s_g, n_vox), dtype=xp.float64).at[:, idx_1d].add(
+        xp.where(is_seg_end[None, :], scan_hi, 0.0)
+    )
+    seg_lo_vox = xp.zeros((s_g, n_vox), dtype=xp.float64).at[:, idx_1d].add(
+        xp.where(is_seg_end[None, :], scan_lo, 0.0)
+    )
+    out_hi = _barrier(xp.where(touched[None, :], seg_hi_vox, base_c), xp)
+    out_lo = _barrier(seg_lo_vox, xp)
+    return out_hi, out_lo
+
+
+def _canonical_split_scatter_add_batched(
+    base, indices_flat, delta_hi_flat, delta_lo_flat, *, xp
+):
+    """Two-word canonical withdrawal-first scatter-add of split updates
+    ``(delta_hi_flat, delta_lo_flat)`` onto ``base`` ``[S_g, n_vox]``."""
+    idx_both = xp.concatenate((indices_flat, indices_flat), axis=0)
+    val_both = xp.concatenate((delta_hi_flat, delta_lo_flat), axis=1)
+    return _canonical_pair_scatter_add_batched(base, idx_both, val_both, xp=xp)
 
 
 def _n_dst_phi_ratio(n_src, n_dst, *, xp):
@@ -2745,9 +2941,12 @@ def unstage_ports_overlapping(
     v_eff = s_scale[None, :] * voxel_volume_pL  # [1, P]
 
     ds = safe_in - safe_out  # [S_g, P], > 0 uptake, < 0 secretion
-    nonzero = ds != 0.0
-    is_up = ds > 0.0
-    is_sec = ds < 0.0
+    nonzero = safe_in != safe_out
+    is_up = safe_in > safe_out
+    is_sec = safe_in < safe_out
+    d_port_hi_raw, d_port_lo_raw = _two_sum_safe(safe_out, -safe_in, xp=xp)
+    d_port_hi = xp.where(nonzero, d_port_hi_raw, 0.0)
+    d_port_lo = xp.where(nonzero, d_port_lo_raw, 0.0)
 
     # Exact staging-node inner free-energy change at effective volume V_{o_p}^{eff} = sigma_p V_{0,p}
     df_stage_sp = xp.where(
@@ -2767,13 +2966,9 @@ def unstage_ports_overlapping(
     safe_out_up = xp.where(is_up, safe_out, 1.0)
     gamma = safe_out_up / safe_in_up  # [S_g, P], strictly in (0, 1] without secretion overflow
     # alpha_{s,p,k} = (s_p * w_{p,k} * N_{s,v_{p,k}}) / n_{s,o_p}^{in}
-    alpha = xp.where(is_up[:, :, None] & active_w, w_tilde * safe_n0, 0.0) / safe_in_up[:, :, None]
-    piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
-    is_piv_up = xp.arange(k_st)[None, None, :] == piv_up[:, :, None]
-    debit_raw = alpha * ds_up[:, :, None]
-    other_debit = xp.sum(xp.where(is_piv_up, 0.0, debit_raw), axis=2, keepdims=True)
-    debit = xp.where(is_piv_up, ds_up[:, :, None] - other_debit, debit_raw)
-    debit = xp.where(active_w, debit, 0.0)
+    alpha_num = xp.where(is_up[:, :, None] & active_w, w_tilde * safe_n0, 0.0)
+    alpha_den = _barrier(xp.broadcast_to(safe_in_up[:, :, None], alpha_num.shape), xp)
+    alpha = alpha_num / alpha_den
 
     # C_k / C_p^{sample} = (s_p * N_k) / n_in (avoids dividing n_in by s_p)
     sig_n0_up = xp.where(is_up[:, :, None] & active_w, s_scale[None, :, None] * safe_n0, 1.0)
@@ -2785,7 +2980,22 @@ def unstage_ports_overlapping(
             axis=2,
         )
     )
-    tilde_n_up = gamma[:, :, None] * safe_n0  # [S_g, P, K]
+    single_active = (k_st == 1) | (xp.sum(active_w, axis=2, keepdims=True) == 1)
+    up_div_ok = xp.all(
+        xp.where(
+            is_up & (xp.sum(active_w, axis=2) == 1),
+            safe_out_up < s_scale[None, :] * 1e300,
+            True,
+        )
+    )
+    safe_out_up_div = xp.where(
+        is_up & (safe_out_up < s_scale[None, :] * 1e300), safe_out_up, 1.0
+    )
+    tilde_n_up = xp.where(
+        single_active,
+        (safe_out_up_div / s_scale[None, :])[:, :, None],
+        gamma[:, :, None] * safe_n0,
+    )  # [S_g, P, K]
 
     # -------------------- Secretion branch (dS < 0, M = -dS > 0) --------------------
     m_sec = xp.where(is_sec, -ds, 0.0)  # [S_g, P]
@@ -2796,12 +3006,6 @@ def unstage_ports_overlapping(
     safe_eta_num = xp.where(is_sec & ~huge_eta, m_sec, 0.0)
     safe_eta_den = xp.where(is_sec & ~huge_eta, safe_in_sec, 1.0)
     eta = safe_eta_num / safe_eta_den  # [S_g, P], strictly finite in [0, 1e100]
-    piv_sec = xp.argmax(xp.broadcast_to(w, (s_g, p_cnt, k_st)), axis=2)  # [S_g, P]
-    is_piv_sec = xp.arange(k_st)[None, None, :] == piv_sec[:, :, None]
-    credit_raw = w * m_sec[:, :, None]
-    other_credit = xp.sum(xp.where(is_piv_sec, 0.0, credit_raw), axis=2, keepdims=True)
-    credit = xp.where(is_piv_sec, m_sec[:, :, None] - other_credit, credit_raw)
-    credit = xp.where(active_w, credit, 0.0)
 
     sig_n0_sec = xp.where(is_sec[:, :, None] & active_w, s_scale[None, :, None] * safe_n0, 1.0)
     # Mask BOTH numerator and denominator before dividing so padded/inactive slots and huge_eta
@@ -2857,41 +3061,106 @@ def unstage_ports_overlapping(
     safe_m_sec_div = xp.where(is_sec & (m_sec < s_scale[None, :] * 1e300), m_sec, 0.0)
     tilde_n_sec = safe_n0 + (safe_m_sec_div / s_scale[None, :])[:, :, None]  # [S_g, P, K]
 
-    # -------------------- Combine per-port slot debits (positive = from_field) --------------------
+    # -------------------- Two-word slot updates & 1-word debit export --------------------
+    if k_st == 1:
+        delta_hi = xp.where(nonzero[:, :, None] & active_w, d_port_hi[:, :, None], 0.0)
+        delta_lo = xp.where(nonzero[:, :, None] & active_w, d_port_lo[:, :, None], 0.0)
+    else:
+        piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
+        is_piv_up = xp.arange(k_st)[None, None, :] == piv_up[:, :, None]
+        deep_up = safe_out_up[:, :, None] < 0.5 * safe_in_up[:, :, None]
+        up_deep_hi, up_deep_lo = _two_sum_safe(
+            alpha * safe_out_up[:, :, None], -(w_tilde * safe_n0), xp=xp
+        )
+        up_sh_hi = -(alpha * ds_up[:, :, None])
+        up_np_mask = is_up[:, :, None] & active_w & (~is_piv_up)
+        up_np_hi = xp.where(up_np_mask, xp.where(deep_up, up_deep_hi, up_sh_hi), 0.0)
+        up_np_lo = xp.where(up_np_mask, xp.where(deep_up, up_deep_lo, 0.0), 0.0)
+        other_up_hi, other_up_lo = _pair_sum_last_axis(up_np_hi, up_np_lo, xp=xp)
+        piv_up_hi, piv_up_lo = _pair_add_safe(
+            (d_port_hi[:, :, None], d_port_lo[:, :, None]),
+            (-other_up_hi, -other_up_lo),
+            xp=xp,
+        )
+        delta_up_hi = xp.where(
+            is_up[:, :, None] & active_w, xp.where(is_piv_up, piv_up_hi, up_np_hi), 0.0
+        )
+        delta_up_lo = xp.where(
+            is_up[:, :, None] & active_w, xp.where(is_piv_up, piv_up_lo, up_np_lo), 0.0
+        )
+
+        piv_sec = xp.argmax(xp.broadcast_to(w, (s_g, p_cnt, k_st)), axis=2)  # [S_g, P]
+        is_piv_sec = xp.arange(k_st)[None, None, :] == piv_sec[:, :, None]
+        sec_np_mask = is_sec[:, :, None] & active_w & (~is_piv_sec)
+        sec_np_hi = xp.where(sec_np_mask, w * m_sec[:, :, None], 0.0)
+        sec_np_lo = xp.zeros_like(sec_np_hi)
+        other_sec_hi, other_sec_lo = _pair_sum_last_axis(sec_np_hi, sec_np_lo, xp=xp)
+        piv_sec_hi, piv_sec_lo = _pair_add_safe(
+            (d_port_hi[:, :, None], d_port_lo[:, :, None]),
+            (-other_sec_hi, -other_sec_lo),
+            xp=xp,
+        )
+        delta_sec_hi = xp.where(
+            is_sec[:, :, None] & active_w, xp.where(is_piv_sec, piv_sec_hi, sec_np_hi), 0.0
+        )
+        delta_sec_lo = xp.where(
+            is_sec[:, :, None] & active_w, xp.where(is_piv_sec, piv_sec_lo, 0.0), 0.0
+        )
+
+        delta_hi = xp.where(
+            is_up[:, :, None], delta_up_hi, xp.where(is_sec[:, :, None], delta_sec_hi, 0.0)
+        )
+        delta_lo = xp.where(
+            is_up[:, :, None], delta_up_lo, xp.where(is_sec[:, :, None], delta_sec_lo, 0.0)
+        )
+
     slot_debit = xp.where(
-        is_up[:, :, None],
-        debit,
-        xp.where(is_sec[:, :, None], -credit, 0.0),
+        nonzero[:, :, None] & active_w & (delta_hi != 0.0), -delta_hi, 0.0
     )  # [S_g, P, K]
-    delta_n = -slot_debit  # [S_g, P, K]
     w_tilde_act = xp.where(nonzero[:, :, None] & active_w, w_tilde, 0.0)  # [S_g, P, K]
 
-    # -------------------- Canonical order-invariant zero-buffer voxel scatter-add --------------------
+    # ------------------- Canonical two-word withdrawal-first voxel scatter-add -------------------
     any_nonzero = xp.any(nonzero)
     idx_flat = safe_idx.reshape(-1)  # [P * K]
-    delta_flat = delta_n.reshape((s_g, p_cnt * k_st))
+    delta_hi_flat = delta_hi.reshape((s_g, p_cnt * k_st))
+    delta_lo_flat = delta_lo.reshape((s_g, p_cnt * k_st))
     w_act_flat = w_tilde_act.reshape((s_g, p_cnt * k_st))
+    ones_vox = xp.ones((s_g, n_vox), dtype=xp.float64)
     if xp is np:
         if bool(any_nonzero):
-            delta_total = _canonical_scatter_add_batched(n_vox, idx_flat, delta_flat, xp=np)
+            out_hi, out_lo = _canonical_split_scatter_add_batched(
+                safe_flat, idx_flat, delta_hi_flat, delta_lo_flat, xp=np
+            )
+            flat_new = out_hi + out_lo
             w_tilde_act_vox = _canonical_scatter_add_batched(n_vox, idx_flat, w_act_flat, xp=np)
-            flat_new = safe_flat + delta_total
+            w_rem_hi, w_rem_lo = _canonical_pair_scatter_add_batched(
+                ones_vox, idx_flat, -w_act_flat, xp=np
+            )
+            w_rem_exact = w_rem_hi + w_rem_lo
         else:
             w_tilde_act_vox = np.zeros((s_g, n_vox), dtype=np.float64)
+            w_rem_exact = np.ones((s_g, n_vox), dtype=np.float64)
             flat_new = safe_flat.copy()
     else:
-        delta_total = _canonical_scatter_add_batched(n_vox, idx_flat, delta_flat, xp=xp)
+        out_hi, out_lo = _canonical_split_scatter_add_batched(
+            safe_flat, idx_flat, delta_hi_flat, delta_lo_flat, xp=xp
+        )
         w_tilde_act_vox_raw = _canonical_scatter_add_batched(n_vox, idx_flat, w_act_flat, xp=xp)
-        flat_new = xp.where(any_nonzero, safe_flat + delta_total, safe_flat)
+        w_rem_hi, w_rem_lo = _canonical_pair_scatter_add_batched(
+            ones_vox, idx_flat, -w_act_flat, xp=xp
+        )
+        flat_new = xp.where(any_nonzero, _barrier(out_hi + out_lo, xp), safe_flat)
         w_tilde_act_vox = xp.where(
             any_nonzero,
             w_tilde_act_vox_raw,
             xp.zeros((s_g, n_vox), dtype=xp.float64),
         )
+        w_rem_exact = xp.where(any_nonzero, _barrier(w_rem_hi + w_rem_lo, xp), ones_vox)
 
     part_ok = xp.all(
         xp.isfinite(w_tilde_act_vox)
-        & (w_tilde_act_vox <= 1.0 + PARTITION_SLACK_ULPS * np.finfo(float).eps)
+        & xp.isfinite(w_rem_exact)
+        & (w_rem_exact >= -PARTITION_SLACK_ULPS * np.finfo(float).eps)
     )
 
     # -------------------- Exact O(S_g (V + P K)) per-port attributed return heat --------------------
@@ -2914,9 +3183,13 @@ def unstage_ports_overlapping(
         xp.where(is_sec[:, :, None], tilde_n_sec, safe_n0),
     )
     tilde_pos = xp.isfinite(tilde_n) & (tilde_n > 0.0)
-    tilde_ok = xp.all(
-        xp.where(is_up[:, :, None] & active_w, xp.isfinite(tilde_n) & (tilde_n >= 0.0), True)
-    ) & xp.all(xp.where(is_sec[:, :, None] & active_w, tilde_pos, True))
+    tilde_ok = (
+        up_div_ok
+        & xp.all(
+            xp.where(is_up[:, :, None] & active_w, xp.isfinite(tilde_n) & (tilde_n >= 0.0), True)
+        )
+        & xp.all(xp.where(is_sec[:, :, None] & active_w, tilde_pos, True))
+    )
     safe_tilde = xp.where(nonzero[:, :, None] & active_w & tilde_pos, tilde_n, 1.0)
     # Under extreme uptake, gamma * n0 can underflow to 0.0 while gamma > 0; lim_{r->0+} n1 * phi(r) = n1.
     n1_phi_port = xp.where(
@@ -2930,7 +3203,7 @@ def unstage_ports_overlapping(
     )
 
     act_vox = w_tilde_act_vox > 0.0
-    w_rem_vox = xp.maximum(0.0, 1.0 - w_tilde_act_vox)
+    w_rem_vox = xp.maximum(0.0, w_rem_exact)
     safe_w_act_vox = xp.where(act_vox, w_tilde_act_vox, 1.0)
     safe_flat_new = xp.where(
         act_vox & xp.isfinite(flat_new) & (flat_new > 0.0),
@@ -2963,7 +3236,7 @@ def unstage_ports_overlapping(
     grid_ok = xp.all(xp.isfinite(grid_new) & (grid_new > 0.0))
     heat_ok = xp.all(xp.isfinite(q_stencil_sp) & (q_stencil_sp >= -HEAT_FLOOR_PJ))
     df_ok = xp.all(xp.isfinite(df_stage_sp) & xp.isfinite(mag_stage_chem_sp))
-    debit_ok = xp.all(xp.isfinite(slot_debit))
+    debit_ok = xp.all(xp.isfinite(delta_hi) & xp.isfinite(delta_lo) & xp.isfinite(slot_debit))
     ok = (
         idx_ok
         & w_ok
@@ -3936,10 +4209,13 @@ def unstage_ports_buffered(
         n_in_buf = xp.where(port_act[None, :], n_in_buf, fallback_buf)
         n_out_buf = xp.where(port_act[None, :], n_out_buf, fallback_buf)
     ds_buf = n_in_buf - n_out_buf  # [S_buf, P]
-    port_buf_active = xp.any(ds_buf != 0.0, axis=0)  # [P]
+    port_buf_active = xp.any(n_in_buf != n_out_buf, axis=0)  # [P]
     if port_act is not None:
         port_buf_active = port_buf_active & port_act
     any_buf_active = xp.any(port_buf_active)
+    d_port_hi_raw, d_port_lo_raw = _two_sum_safe(n_out_buf, -n_in_buf, xp=xp)
+    d_port_hi = xp.where(port_buf_active[None, :], d_port_hi_raw, 0.0)
+    d_port_lo = xp.where(port_buf_active[None, :], d_port_lo_raw, 0.0)
 
     # Equilibrium on pre-exchange voxels, staged_in ports, and staged_out ports
     _, x_vox0, forms_vox0, ok_vox0 = solve_buffered_equilibrium(
@@ -4003,43 +4279,81 @@ def unstage_ports_buffered(
         0.0,
     )
 
-    # Exact pivot-reconciled fractional-volume slot debits d_{r,p,k} (positive = from_field)
+    # Exact pivot-reconciled fractional-volume two-word slot updates & 1-word debit export
     n0_buf_pk = flat_buf[:, safe_idx]  # [S_buf, P, K]
-    tilde_n_out = n_out_buf / s_scale[None, :]  # [S_buf, P]
-    debit_raw = xp.where(
-        port_buf_active[None, :, None] & active_w_pk[None, :, :],
-        w_tilde_pk[None, :, :] * (n0_buf_pk - tilde_n_out[:, :, None]),
-        0.0,
-    )  # [S_buf, P, K]
-    piv = xp.argmax(safe_w, axis=1)  # [P]
-    is_piv = xp.arange(k_st)[None, :] == piv[:, None]  # [P, K]
-    other_debit = xp.sum(xp.where(is_piv[None, :, :], 0.0, debit_raw), axis=2, keepdims=True)
+    slot_act_mask = port_buf_active[None, :, None] & active_w_pk[None, :, :]
+    if k_st == 1:
+        delta_buf_hi = xp.where(slot_act_mask, d_port_hi[:, :, None], 0.0)
+        delta_buf_lo = xp.where(slot_act_mask, d_port_lo[:, :, None], 0.0)
+    else:
+        piv = xp.argmax(safe_w, axis=1)  # [P]
+        is_piv = xp.arange(k_st)[None, :] == piv[:, None]  # [P, K]
+        np_mask = slot_act_mask & (~is_piv[None, :, :])
+        np_hi_raw, np_lo_raw = _two_sum_safe(
+            safe_w[None, :, :] * n_out_buf[:, :, None],
+            -(w_tilde_pk[None, :, :] * n0_buf_pk),
+            xp=xp,
+        )
+        np_hi = xp.where(np_mask, np_hi_raw, 0.0)
+        np_lo = xp.where(np_mask, np_lo_raw, 0.0)
+        other_hi, other_lo = _pair_sum_last_axis(np_hi, np_lo, xp=xp)
+        piv_hi, piv_lo = _pair_add_safe(
+            (d_port_hi[:, :, None], d_port_lo[:, :, None]),
+            (-other_hi, -other_lo),
+            xp=xp,
+        )
+        delta_buf_hi = xp.where(
+            slot_act_mask, xp.where(is_piv[None, :, :], piv_hi, np_hi), 0.0
+        )
+        delta_buf_lo = xp.where(
+            slot_act_mask, xp.where(is_piv[None, :, :], piv_lo, np_lo), 0.0
+        )
     slot_debit_buf = xp.where(
-        port_buf_active[None, :, None] & active_w_pk[None, :, :],
-        xp.where(is_piv[None, :, :], ds_buf[:, :, None] - other_debit, debit_raw),
-        0.0,
+        slot_act_mask & (delta_buf_hi != 0.0), -delta_buf_hi, 0.0
     )  # [S_buf, P, K]
 
-    # Canonical order-invariant scatter-add onto grid
-    delta_buf_flat = (-slot_debit_buf).reshape((s_buf, p_cnt * k_st))
+    # Canonical two-word withdrawal-first scatter-add onto grid
+    delta_buf_hi_flat = delta_buf_hi.reshape((s_buf, p_cnt * k_st))
+    delta_buf_lo_flat = delta_buf_lo.reshape((s_buf, p_cnt * k_st))
     w_act_pk = xp.where(port_buf_active[:, None] & active_w_pk, w_tilde_pk, 0.0)  # [P, K]
+    w_act_flat = w_act_pk.reshape((1, p_cnt * k_st))
     idx_flat = safe_idx.reshape(-1)
+    ones_vox_1 = xp.ones((1, n_vox), dtype=xp.float64)
     if xp is np:
         if bool(any_buf_active):
-            delta_buf_tot = _canonical_scatter_add_batched(n_vox, idx_flat, delta_buf_flat, xp=np)
+            out_buf_hi, out_buf_lo = _canonical_split_scatter_add_batched(
+                flat_buf, idx_flat, delta_buf_hi_flat, delta_buf_lo_flat, xp=np
+            )
+            flat_buf_new = out_buf_hi + out_buf_lo
             w_act_vox = _canonical_scatter_add_1d(n_vox, idx_flat, w_act_pk.reshape(-1), xp=np)
-            flat_buf_new = flat_buf + delta_buf_tot
+            w_rem_hi, w_rem_lo = _canonical_pair_scatter_add_batched(
+                ones_vox_1, idx_flat, -w_act_flat, xp=np
+            )
+            w_rem_exact = (w_rem_hi + w_rem_lo)[0]
         else:
             w_act_vox = np.zeros((n_vox,), dtype=np.float64)
+            w_rem_exact = np.ones((n_vox,), dtype=np.float64)
             flat_buf_new = flat_buf.copy()
     else:
-        delta_buf_tot = _canonical_scatter_add_batched(n_vox, idx_flat, delta_buf_flat, xp=xp)
+        out_buf_hi, out_buf_lo = _canonical_split_scatter_add_batched(
+            flat_buf, idx_flat, delta_buf_hi_flat, delta_buf_lo_flat, xp=xp
+        )
         w_act_vox_raw = _canonical_scatter_add_1d(n_vox, idx_flat, w_act_pk.reshape(-1), xp=xp)
-        flat_buf_new = xp.where(any_buf_active, flat_buf + delta_buf_tot, flat_buf)
+        w_rem_hi, w_rem_lo = _canonical_pair_scatter_add_batched(
+            ones_vox_1, idx_flat, -w_act_flat, xp=xp
+        )
+        flat_buf_new = xp.where(any_buf_active, _barrier(out_buf_hi + out_buf_lo, xp), flat_buf)
         w_act_vox = xp.where(any_buf_active, w_act_vox_raw, xp.zeros((n_vox,), dtype=xp.float64))
+        w_rem_exact = xp.where(
+            any_buf_active,
+            _barrier(w_rem_hi + w_rem_lo, xp)[0],
+            xp.ones((n_vox,), dtype=xp.float64),
+        )
 
     part_ok = xp.all(
-        xp.isfinite(w_act_vox) & (w_act_vox <= 1.0 + PARTITION_SLACK_ULPS * np.finfo(float).eps)
+        xp.isfinite(w_act_vox)
+        & xp.isfinite(w_rem_exact)
+        & (w_rem_exact >= -PARTITION_SLACK_ULPS * np.finfo(float).eps)
     )
     buf_pos_ok = xp.all(xp.isfinite(flat_buf_new[:l_g]) & (flat_buf_new[:l_g] > 0.0)) & xp.all(
         xp.isfinite(flat_buf_new[l_g:]) & (flat_buf_new[l_g:] >= 0.0)
@@ -4066,7 +4380,7 @@ def unstage_ports_buffered(
     )
 
     act_vox = w_act_vox > 0.0
-    w_rem_vox = xp.maximum(0.0, 1.0 - w_act_vox)
+    w_rem_vox = xp.maximum(0.0, w_rem_exact)
     safe_w_act_vox = xp.where(act_vox, w_act_vox, 1.0)
     phi_rem_vox = speciation_divergence_total(x_vox0, forms_vox0, x_vox1, forms_vox1, bp, xp=xp)
     q_rem_vox = xp.where(
@@ -4146,7 +4460,11 @@ def unstage_ports_buffered(
         & xp.all(ok_vox1)
         & xp.all(xp.isfinite(q_stencil_buf_p) & (q_stencil_buf_p >= -HEAT_FLOOR_PJ))
         & xp.all(xp.isfinite(df_stage_buf_p))
-        & xp.all(xp.isfinite(slot_debit_buf))
+        & xp.all(
+            xp.isfinite(delta_buf_hi)
+            & xp.isfinite(delta_buf_lo)
+            & xp.isfinite(slot_debit_buf)
+        )
         & xp.all(xp.isfinite(grid_new) & (grid_new > 0.0))
         & ok_unheld
     )
@@ -7179,6 +7497,8 @@ def unstage_ports_overlapping_increment(
     nonzero = safe_ds != 0.0
     is_up = safe_ds > 0.0
     is_sec = safe_ds < 0.0
+    d_port_hi = xp.where(nonzero, -safe_ds, 0.0)
+    d_port_lo = xp.zeros_like(d_port_hi)
 
     # Exact staging-node inner free-energy change at effective volume V_{o_p}^{eff} = sigma_p V_vox
     log_c_in = _log_conc_increment(safe_nb_samp, safe_d_samp, voxel_volume_pL, xp=xp)
@@ -7209,13 +7529,9 @@ def unstage_ports_overlapping_increment(
     ds_up = xp.where(is_up, safe_ds, 0.0)  # [S_g, P]
     safe_in_up = xp.where(is_up, safe_in, 1.0)
     safe_out_up = xp.where(is_up, safe_out, 1.0)
-    alpha = xp.where(is_up[:, :, None] & active_w, w_tilde * safe_n0, 0.0) / safe_in_up[:, :, None]
-    piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
-    is_piv_up = xp.arange(k_st)[None, None, :] == piv_up[:, :, None]
-    debit_raw = alpha * ds_up[:, :, None]
-    other_debit = xp.sum(xp.where(is_piv_up, 0.0, debit_raw), axis=2, keepdims=True)
-    debit = xp.where(is_piv_up, ds_up[:, :, None] - other_debit, debit_raw)
-    debit = xp.where(active_w, debit, 0.0)
+    alpha_num = xp.where(is_up[:, :, None] & active_w, w_tilde * safe_n0, 0.0)
+    alpha_den = _barrier(xp.broadcast_to(safe_in_up[:, :, None], alpha_num.shape), xp)
+    alpha = alpha_num / alpha_den
 
     # Cancellation-free pre-mixing heat: ds_up * phi(n0 / n_samp) = (ds_up / n_samp) * [n_samp * phi(n0 / n_samp)]
     safe_n_samp_up = xp.where(is_up, safe_n_samp, 1.0)
@@ -7241,9 +7557,25 @@ def unstage_ports_overlapping_increment(
     # Increment-form returned parcel target eliminating gamma -> 1 rounding
     tilde_d_up = d0 - (ds_up / safe_in_up)[:, :, None] * safe_n0
     deep_up = ds_up[:, :, None] >= 0.5 * safe_in_up[:, :, None]
+    single_active = (k_st == 1) | (xp.sum(active_w, axis=2, keepdims=True) == 1)
+    up_div_ok = xp.all(
+        xp.where(
+            is_up & (xp.sum(active_w, axis=2) == 1),
+            safe_out_up < s_scale[None, :] * 1e300,
+            True,
+        )
+    )
+    safe_out_up_div = xp.where(
+        is_up & (safe_out_up < s_scale[None, :] * 1e300), safe_out_up, 1.0
+    )
+    tilde_n_up_deep = xp.where(
+        single_active,
+        (safe_out_up_div / s_scale[None, :])[:, :, None],
+        (safe_out_up / safe_in_up)[:, :, None] * safe_n0,
+    )
     tilde_n_up = xp.where(
         is_up[:, :, None],
-        xp.where(deep_up, (safe_out_up / safe_in_up)[:, :, None] * safe_n0, nb_3d + tilde_d_up),
+        xp.where(deep_up, tilde_n_up_deep, nb_3d + tilde_d_up),
         safe_n0,
     )
 
@@ -7254,12 +7586,6 @@ def unstage_ports_overlapping_increment(
     safe_eta_num = xp.where(is_sec & ~huge_eta, m_sec, 0.0)
     safe_eta_den = xp.where(is_sec & ~huge_eta, safe_in_sec, 1.0)
     eta = safe_eta_num / safe_eta_den
-    piv_sec = xp.argmax(xp.broadcast_to(w, (s_g, p_cnt, k_st)), axis=2)
-    is_piv_sec = xp.arange(k_st)[None, None, :] == piv_sec[:, :, None]
-    credit_raw = w * m_sec[:, :, None]
-    other_credit = xp.sum(xp.where(is_piv_sec, 0.0, credit_raw), axis=2, keepdims=True)
-    credit = xp.where(is_piv_sec, m_sec[:, :, None] - other_credit, credit_raw)
-    credit = xp.where(active_w, credit, 0.0)
 
     mask_sec_norm = is_sec[:, :, None] & (~huge_eta[:, :, None]) & active_w
     safe_n_samp_sec = xp.where(is_sec, safe_n_samp, 1.0)
@@ -7334,43 +7660,113 @@ def unstage_ports_overlapping_increment(
     tilde_d_sec = d0 + (safe_m_sec_div / s_scale[None, :])[:, :, None]
     tilde_n_sec = nb_3d + tilde_d_sec
 
-    # -------------------- Combine per-port slot debits (positive = from_field) --------------------
-    slot_debit = xp.where(
-        is_up[:, :, None],
-        debit,
-        xp.where(is_sec[:, :, None], -credit, 0.0),
-    )
-    delta_n = -slot_debit
+    # -------------------- Two-word slot updates & 1-word debit export --------------------
+    if k_st == 1:
+        delta_hi = xp.where(nonzero[:, :, None] & active_w, d_port_hi[:, :, None], 0.0)
+        delta_lo = xp.zeros_like(delta_hi)
+    else:
+        piv_up = xp.argmax(alpha, axis=2)  # [S_g, P]
+        is_piv_up = xp.arange(k_st)[None, None, :] == piv_up[:, :, None]
+        up_deep_hi, up_deep_lo = _two_sum_safe(
+            alpha * safe_out_up[:, :, None], -(w_tilde * safe_n0), xp=xp
+        )
+        up_sh_hi = -(alpha * ds_up[:, :, None])
+        up_np_mask = is_up[:, :, None] & active_w & (~is_piv_up)
+        up_np_hi = xp.where(up_np_mask, xp.where(deep_up, up_deep_hi, up_sh_hi), 0.0)
+        up_np_lo = xp.where(up_np_mask, xp.where(deep_up, up_deep_lo, 0.0), 0.0)
+        other_up_hi, other_up_lo = _pair_sum_last_axis(up_np_hi, up_np_lo, xp=xp)
+        piv_up_hi, piv_up_lo = _pair_add_safe(
+            (d_port_hi[:, :, None], d_port_lo[:, :, None]),
+            (-other_up_hi, -other_up_lo),
+            xp=xp,
+        )
+        delta_up_hi = xp.where(
+            is_up[:, :, None] & active_w, xp.where(is_piv_up, piv_up_hi, up_np_hi), 0.0
+        )
+        delta_up_lo = xp.where(
+            is_up[:, :, None] & active_w, xp.where(is_piv_up, piv_up_lo, up_np_lo), 0.0
+        )
+
+        piv_sec = xp.argmax(xp.broadcast_to(w, (s_g, p_cnt, k_st)), axis=2)
+        is_piv_sec = xp.arange(k_st)[None, None, :] == piv_sec[:, :, None]
+        sec_np_mask = is_sec[:, :, None] & active_w & (~is_piv_sec)
+        sec_np_hi = xp.where(sec_np_mask, w * m_sec[:, :, None], 0.0)
+        sec_np_lo = xp.zeros_like(sec_np_hi)
+        other_sec_hi, other_sec_lo = _pair_sum_last_axis(sec_np_hi, sec_np_lo, xp=xp)
+        piv_sec_hi, piv_sec_lo = _pair_add_safe(
+            (d_port_hi[:, :, None], d_port_lo[:, :, None]),
+            (-other_sec_hi, -other_sec_lo),
+            xp=xp,
+        )
+        delta_sec_hi = xp.where(
+            is_sec[:, :, None] & active_w, xp.where(is_piv_sec, piv_sec_hi, sec_np_hi), 0.0
+        )
+        delta_sec_lo = xp.where(
+            is_sec[:, :, None] & active_w, xp.where(is_piv_sec, piv_sec_lo, 0.0), 0.0
+        )
+
+        delta_hi = xp.where(
+            is_up[:, :, None], delta_up_hi, xp.where(is_sec[:, :, None], delta_sec_hi, 0.0)
+        )
+        delta_lo = xp.where(
+            is_up[:, :, None], delta_up_lo, xp.where(is_sec[:, :, None], delta_sec_lo, 0.0)
+        )
+
+    slot_debit = xp.where(nonzero[:, :, None] & active_w & (delta_hi != 0.0), -delta_hi, 0.0)
     w_tilde_act = xp.where(nonzero[:, :, None] & active_w, w_tilde, 0.0)
 
-    # -------------------- Canonical order-invariant scatter-add directly onto d_grid --------------------
+    # ---------------- Canonical two-word withdrawal-first scatter-add onto d_grid ----------------
     any_nonzero = xp.any(nonzero)
     idx_flat = safe_idx.reshape(-1)
-    delta_flat = delta_n.reshape((s_g, p_cnt * k_st))
+    delta_hi_flat = delta_hi.reshape((s_g, p_cnt * k_st))
+    delta_lo_flat = delta_lo.reshape((s_g, p_cnt * k_st))
     w_act_flat = w_tilde_act.reshape((s_g, p_cnt * k_st))
+    ones_vox = xp.ones((s_g, n_vox), dtype=xp.float64)
     if xp is np:
         if bool(any_nonzero):
-            delta_total = _canonical_scatter_add_batched(n_vox, idx_flat, delta_flat, xp=np)
+            d_new_hi, d_new_lo = _canonical_split_scatter_add_batched(
+                safe_flat_d, idx_flat, delta_hi_flat, delta_lo_flat, xp=np
+            )
+            flat_d_new = d_new_hi + d_new_lo
+            dv_hi, dv_lo = _pair_add_safe(
+                (d_new_hi, d_new_lo), (-safe_flat_d, np.zeros_like(safe_flat_d)), xp=np
+            )
+            dm_rem = -(dv_hi + dv_lo)
             w_tilde_act_vox = _canonical_scatter_add_batched(n_vox, idx_flat, w_act_flat, xp=np)
-            flat_d_new = safe_flat_d + delta_total
+            w_rem_hi, w_rem_lo = _canonical_pair_scatter_add_batched(
+                ones_vox, idx_flat, -w_act_flat, xp=np
+            )
+            w_rem_exact = w_rem_hi + w_rem_lo
         else:
-            delta_total = np.zeros((s_g, n_vox), dtype=np.float64)
+            dm_rem = np.zeros((s_g, n_vox), dtype=np.float64)
             w_tilde_act_vox = np.zeros((s_g, n_vox), dtype=np.float64)
+            w_rem_exact = np.ones((s_g, n_vox), dtype=np.float64)
             flat_d_new = safe_flat_d.copy()
     else:
-        delta_total_raw = _canonical_scatter_add_batched(n_vox, idx_flat, delta_flat, xp=xp)
+        d_new_hi, d_new_lo = _canonical_split_scatter_add_batched(
+            safe_flat_d, idx_flat, delta_hi_flat, delta_lo_flat, xp=xp
+        )
+        dv_hi, dv_lo = _pair_add_safe(
+            (d_new_hi, d_new_lo), (-safe_flat_d, xp.zeros_like(safe_flat_d)), xp=xp
+        )
+        dm_rem_raw = -_barrier(dv_hi + dv_lo, xp)
         w_tilde_act_vox_raw = _canonical_scatter_add_batched(n_vox, idx_flat, w_act_flat, xp=xp)
-        delta_total = xp.where(any_nonzero, delta_total_raw, xp.zeros((s_g, n_vox), dtype=xp.float64))
-        flat_d_new = xp.where(any_nonzero, safe_flat_d + delta_total_raw, safe_flat_d)
+        w_rem_hi, w_rem_lo = _canonical_pair_scatter_add_batched(
+            ones_vox, idx_flat, -w_act_flat, xp=xp
+        )
+        flat_d_new = xp.where(any_nonzero, _barrier(d_new_hi + d_new_lo, xp), safe_flat_d)
+        dm_rem = xp.where(any_nonzero, dm_rem_raw, xp.zeros((s_g, n_vox), dtype=xp.float64))
         w_tilde_act_vox = xp.where(
             any_nonzero,
             w_tilde_act_vox_raw,
             xp.zeros((s_g, n_vox), dtype=xp.float64),
         )
+        w_rem_exact = xp.where(any_nonzero, _barrier(w_rem_hi + w_rem_lo, xp), ones_vox)
 
     part_ok = xp.all(
         xp.isfinite(w_tilde_act_vox)
-        & (w_tilde_act_vox <= 1.0 + PARTITION_SLACK_ULPS * np.finfo(float).eps)
+        & xp.isfinite(w_rem_exact)
+        & (w_rem_exact >= -PARTITION_SLACK_ULPS * np.finfo(float).eps)
     )
 
     # -------------------- Exact O(S_g (V + P K)) per-port attributed return heat --------------------
@@ -7391,9 +7787,13 @@ def unstage_ports_overlapping_increment(
         xp.where(is_sec[:, :, None], tilde_n_sec, safe_n0),
     )
     tilde_pos = xp.isfinite(tilde_n) & (tilde_n > 0.0) & xp.isfinite(tilde_d)
-    tilde_ok = xp.all(
-        xp.where(is_up[:, :, None] & active_w, xp.isfinite(tilde_n) & (tilde_n >= 0.0), True)
-    ) & xp.all(xp.where(is_sec[:, :, None] & active_w, tilde_pos, True))
+    tilde_ok = (
+        up_div_ok
+        & xp.all(
+            xp.where(is_up[:, :, None] & active_w, xp.isfinite(tilde_n) & (tilde_n >= 0.0), True)
+        )
+        & xp.all(xp.where(is_sec[:, :, None] & active_w, tilde_pos, True))
+    )
     ret_active = nonzero[:, :, None] & active_w & vox1_pos & tilde_pos
     safe_tilde_n = xp.where(ret_active, tilde_n, 1.0)
     dm_ret = xp.where(
@@ -7417,7 +7817,7 @@ def unstage_ports_overlapping_increment(
     )
 
     act_vox = w_tilde_act_vox > 0.0
-    w_rem_vox = xp.maximum(0.0, 1.0 - w_tilde_act_vox)
+    w_rem_vox = xp.maximum(0.0, w_rem_exact)
     safe_w_act_vox = xp.where(act_vox, w_tilde_act_vox, 1.0)
     flat_new_pos = _increment_pos_ok(nb_2d, flat_d_new, xp=xp)
     safe_flat_n_new = xp.where(act_vox & flat_new_pos, nb_2d + flat_d_new, 1.0)
@@ -7429,7 +7829,7 @@ def unstage_ports_overlapping_increment(
         * _n_dst_phi_delta(
             xp.where(rem_active, safe_flat_n, 1.0),
             xp.where(rem_active, safe_flat_n_new, 1.0),
-            xp.where(rem_active, -delta_total, 0.0),
+            xp.where(rem_active, dm_rem, 0.0),
             xp=xp,
         ),
         0.0,
@@ -7453,7 +7853,7 @@ def unstage_ports_overlapping_increment(
     grid_ok = xp.all(_increment_pos_ok(nb_4d, d_grid_new, xp=xp))
     heat_ok = xp.all(xp.isfinite(q_stencil_sp) & (q_stencil_sp >= -HEAT_FLOOR_PJ))
     df_ok = xp.all(xp.isfinite(df_stage_sp) & xp.isfinite(mag_stage_chem_sp))
-    debit_ok = xp.all(xp.isfinite(slot_debit))
+    debit_ok = xp.all(xp.isfinite(delta_hi) & xp.isfinite(delta_lo) & xp.isfinite(slot_debit))
     ok = (
         idx_ok
         & w_ok
@@ -8083,44 +8483,91 @@ def unstage_ports_buffered_increment(
         0.0,
     )
 
-    # Exact cancellation-free fractional-volume slot debits:
-    # w_tilde * (N_0 - n_out / sigma) == w_tilde * (d_0 - d_samp) + w * ds
-    d0_buf_pk = flat_d_buf[:, safe_idx]  # [S_buf, P, K]
-    d_samp_buf = xp.sum(safe_w[None, :, :] * d0_buf_pk, axis=2)  # [S_buf, P]
-    debit_raw = xp.where(
-        port_buf_active[None, :, None] & active_w_pk[None, :, :],
-        w_tilde_pk[None, :, :] * (d0_buf_pk - d_samp_buf[:, :, None])
-        + safe_w[None, :, :] * ds_buf[:, :, None],
-        0.0,
-    )
-    piv = xp.argmax(safe_w, axis=1)
-    is_piv = xp.arange(k_st)[None, :] == piv[:, None]
-    other_debit = xp.sum(xp.where(is_piv[None, :, :], 0.0, debit_raw), axis=2, keepdims=True)
-    slot_debit_buf = xp.where(
-        port_buf_active[None, :, None] & active_w_pk[None, :, :],
-        xp.where(is_piv[None, :, :], ds_buf[:, :, None] - other_debit, debit_raw),
-        0.0,
-    )
+    # Exact cancellation-free fractional-volume two-word slot updates:
+    # shallow: -(w_tilde * (d_0 - d_samp) + w * ds); deep: two_sum(w * n_out, -(w_tilde * N_0))
+    safe_flat_d_buf = xp.where(xp.isfinite(flat_d_buf), flat_d_buf, 0.0)
+    d0_buf_pk = safe_flat_d_buf[:, safe_idx]  # [S_buf, P, K]
+    safe_n0_buf_pk = safe_flat_n_buf[:, safe_idx]  # [S_buf, P, K]
+    d_port_hi = xp.where(port_buf_active[None, :], -ds_buf, 0.0)
+    d_port_lo = xp.zeros_like(d_port_hi)
+    slot_act_mask = port_buf_active[None, :, None] & active_w_pk[None, :, :]
+    if k_st == 1:
+        delta_buf_hi = xp.where(slot_act_mask, d_port_hi[:, :, None], 0.0)
+        delta_buf_lo = xp.zeros_like(delta_buf_hi)
+    else:
+        d_samp_buf = xp.sum(safe_w[None, :, :] * d0_buf_pk, axis=2)  # [S_buf, P]
+        piv = xp.argmax(safe_w, axis=1)
+        is_piv = xp.arange(k_st)[None, :] == piv[:, None]
+        np_mask = slot_act_mask & (~is_piv[None, :, :])
+        deep_buf = n_out_buf[:, :, None] < 0.5 * n_in_buf[:, :, None]
+        sh_hi = -(
+            _barrier(w_tilde_pk[None, :, :] * (d0_buf_pk - d_samp_buf[:, :, None]), xp)
+            + _barrier(safe_w[None, :, :] * ds_buf[:, :, None], xp)
+        )
+        deep_hi, deep_lo = _two_sum_safe(
+            safe_w[None, :, :] * n_out_buf[:, :, None],
+            -(w_tilde_pk[None, :, :] * safe_n0_buf_pk),
+            xp=xp,
+        )
+        np_hi = xp.where(np_mask, xp.where(deep_buf, deep_hi, sh_hi), 0.0)
+        np_lo = xp.where(np_mask, xp.where(deep_buf, deep_lo, 0.0), 0.0)
+        other_hi, other_lo = _pair_sum_last_axis(np_hi, np_lo, xp=xp)
+        piv_hi, piv_lo = _pair_add_safe(
+            (d_port_hi[:, :, None], d_port_lo[:, :, None]),
+            (-other_hi, -other_lo),
+            xp=xp,
+        )
+        delta_buf_hi = xp.where(
+            slot_act_mask, xp.where(is_piv[None, :, :], piv_hi, np_hi), 0.0
+        )
+        delta_buf_lo = xp.where(
+            slot_act_mask, xp.where(is_piv[None, :, :], piv_lo, np_lo), 0.0
+        )
+    slot_debit_buf = xp.where(slot_act_mask & (delta_buf_hi != 0.0), -delta_buf_hi, 0.0)
 
-    delta_buf_flat = (-slot_debit_buf).reshape((s_buf, p_cnt * k_st))
+    delta_buf_hi_flat = delta_buf_hi.reshape((s_buf, p_cnt * k_st))
+    delta_buf_lo_flat = delta_buf_lo.reshape((s_buf, p_cnt * k_st))
     w_act_pk = xp.where(port_buf_active[:, None] & active_w_pk, w_tilde_pk, 0.0)
+    w_act_flat = w_act_pk.reshape((1, p_cnt * k_st))
     idx_flat = safe_idx.reshape(-1)
+    ones_vox_1 = xp.ones((1, n_vox), dtype=xp.float64)
     if xp is np:
         if bool(any_buf_active):
-            delta_buf_tot = _canonical_scatter_add_batched(n_vox, idx_flat, delta_buf_flat, xp=np)
+            d_buf_hi, d_buf_lo = _canonical_split_scatter_add_batched(
+                safe_flat_d_buf, idx_flat, delta_buf_hi_flat, delta_buf_lo_flat, xp=np
+            )
+            flat_d_buf_new = d_buf_hi + d_buf_lo
             w_act_vox = _canonical_scatter_add_1d(n_vox, idx_flat, w_act_pk.reshape(-1), xp=np)
-            flat_d_buf_new = flat_d_buf + delta_buf_tot
+            w_rem_hi, w_rem_lo = _canonical_pair_scatter_add_batched(
+                ones_vox_1, idx_flat, -w_act_flat, xp=np
+            )
+            w_rem_exact = (w_rem_hi + w_rem_lo)[0]
         else:
             w_act_vox = np.zeros((n_vox,), dtype=np.float64)
-            flat_d_buf_new = flat_d_buf.copy()
+            w_rem_exact = np.ones((n_vox,), dtype=np.float64)
+            flat_d_buf_new = safe_flat_d_buf.copy()
     else:
-        delta_buf_tot = _canonical_scatter_add_batched(n_vox, idx_flat, delta_buf_flat, xp=xp)
+        d_buf_hi, d_buf_lo = _canonical_split_scatter_add_batched(
+            safe_flat_d_buf, idx_flat, delta_buf_hi_flat, delta_buf_lo_flat, xp=xp
+        )
         w_act_vox_raw = _canonical_scatter_add_1d(n_vox, idx_flat, w_act_pk.reshape(-1), xp=xp)
-        flat_d_buf_new = xp.where(any_buf_active, flat_d_buf + delta_buf_tot, flat_d_buf)
+        w_rem_hi, w_rem_lo = _canonical_pair_scatter_add_batched(
+            ones_vox_1, idx_flat, -w_act_flat, xp=xp
+        )
+        flat_d_buf_new = xp.where(
+            any_buf_active, _barrier(d_buf_hi + d_buf_lo, xp), safe_flat_d_buf
+        )
         w_act_vox = xp.where(any_buf_active, w_act_vox_raw, xp.zeros((n_vox,), dtype=xp.float64))
+        w_rem_exact = xp.where(
+            any_buf_active,
+            _barrier(w_rem_hi + w_rem_lo, xp)[0],
+            xp.ones((n_vox,), dtype=xp.float64),
+        )
 
     part_ok = xp.all(
-        xp.isfinite(w_act_vox) & (w_act_vox <= 1.0 + PARTITION_SLACK_ULPS * np.finfo(float).eps)
+        xp.isfinite(w_act_vox)
+        & xp.isfinite(w_rem_exact)
+        & (w_rem_exact >= -PARTITION_SLACK_ULPS * np.finfo(float).eps)
     )
     flat_n_buf_new = nb_buf[:, None] + flat_d_buf_new
     buf_pos_ok = xp.all(_increment_pos_ok(nb_buf[:l_g, None], flat_d_buf_new[:l_g], xp=xp)) & xp.all(
@@ -8155,7 +8602,7 @@ def unstage_ports_buffered_increment(
     )
 
     act_vox = w_act_vox > 0.0
-    w_rem_vox = xp.maximum(0.0, 1.0 - w_act_vox)
+    w_rem_vox = xp.maximum(0.0, w_rem_exact)
     safe_w_act_vox = xp.where(act_vox, w_act_vox, 1.0)
     phi_rem_vox = speciation_divergence_total(x_vox0, forms_vox0, x_vox1, forms_vox1, bp, xp=xp)
     q_rem_vox = xp.where(
@@ -8236,7 +8683,11 @@ def unstage_ports_buffered_increment(
         & xp.all(ok_vox1)
         & xp.all(xp.isfinite(q_stencil_buf_p) & (q_stencil_buf_p >= -HEAT_FLOOR_PJ))
         & xp.all(xp.isfinite(df_stage_buf_p))
-        & xp.all(xp.isfinite(slot_debit_buf))
+        & xp.all(
+            xp.isfinite(delta_buf_hi)
+            & xp.isfinite(delta_buf_lo)
+            & xp.isfinite(slot_debit_buf)
+        )
         & xp.all(_increment_pos_ok(nb_4d, d_grid_new, xp=xp))
         & ok_unheld
     )
