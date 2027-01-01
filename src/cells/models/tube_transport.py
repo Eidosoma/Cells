@@ -9,6 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from fractions import Fraction
 from math import fsum, isfinite, ulp
+from numbers import Integral
 from types import MappingProxyType
 from typing import Callable, Iterable, Mapping
 
@@ -131,7 +132,8 @@ class _Book:
         for p, x in self.amount.items():
             _pool(p)
             if exact_settlement or isinstance(x, Fraction):
-                self.amount[p] = _exact(x)
+                # A NumPy integer stock may exceed the binary64 integer grid.
+                self.amount[p] = _exact(int(x) if isinstance(x, Integral) else x)
                 if x and not self.amount[p]:
                     raise ValueError("unresolved transport amount")
         if not self.amount or min(self.amount.values()) < 0:

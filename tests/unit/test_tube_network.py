@@ -272,6 +272,12 @@ def test_diffusion_and_local_reaction():
     # Fraction can retain fixed-width numerator/denominator objects.
     # The reserve comparison and the stock sum need unbounded integers.
     for integer in (np.int64, np.uint64):
+        big = 2**53 + 1
+        assert redistribute({a: integer(big)}, [], 1, exact_settlement=True)[a] == big
+        with pytest.raises(ValueError, match="gross debit"):
+            redistribute(
+                {a: integer(big + 2), c: 1}, [Transfer(a, c, big + 3)], 1, exact_settlement=True
+            )
         x = Fraction(integer(5))
         small = 2**-62
         saved = redistribute({a: x, c: 1.0}, [Transfer(a, c, small)], 1, exact_settlement=True)

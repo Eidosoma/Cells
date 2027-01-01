@@ -141,9 +141,11 @@ Check intermediate states too.
 
 For a longer history that needs an exact sum of the **accepted packets**,
 pass `exact_settlement=True` to every `carry` and `redistribute` call.
-Pass the returned amounts directly to the next stage. Each amount in amol
-is then a Python `fractions.Fraction`. Save its integer numerator and
-denominator for a restart. Converting it to a float discards the remainder.
+Initial integer stocks (including NumPy integers), binary64 stocks and
+fractions retain their values. Pass the returned amounts directly to the
+next stage. Each amount in amol is then a Python `fractions.Fraction`.
+Save its integer numerator and denominator for a restart. Converting
+it to a float discards the remainder.
 The gross debit guard uses the unrounded old amount. Concentration is
 rounded after division by the represented volume. The reaction hook still
 receives read-only binary64 views of old amounts and concentrations.
