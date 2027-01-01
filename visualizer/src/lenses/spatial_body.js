@@ -692,6 +692,9 @@ export class BodyScene {
 export const loadMachineFile = (file) => (globalThis.document ? loadBeside(file) : Promise.reject(new Error("this page cannot fetch it: no page to read it beside, and no loader was given")));
 
 export class BodyChoice {
+  /** How long the page's thread is held for pieces of a level before it is given back, in ms. */
+  static slice = 8;
+
   /**
    * `view` is the lens; `species` the scene's species (schema/SPECIES.md), from whose entries the models read their sizes;
    * `load` reads a machine's file by its path in the species' entry (`machines[].file`), resolving to its data.
@@ -809,8 +812,8 @@ export class BodyChoice {
 
   /**
    * A level of detail a model wants and has not built is built after the frame that first wanted it and not in it,
-   * one model at a time, each piece of it (BodyModel.buildNext) in a task of its own, so that the page answers between
-   * them: every frame until the last piece is drawn with the level the model had, and the frame after it with the one it
+   * one model at a time, in tasks of their own of a few pieces each (BodyModel.buildNext, as many as `slice` has room
+   * for), so that the page answers between them: every frame until the last piece is drawn with the level the model had, and the frame after it with the one it
    * wanted. So a package that opens with a model shows its first picture before a whole cell is built, and no cell is
    * seen to come before the others.
    */
@@ -827,15 +830,18 @@ export class BodyChoice {
     stage.invalidate();
   }
 
-  /** Build the next piece of the level one owed scene's model wants now; with the last, show the level, and ask for the frame that draws it. */
+  /** Build the next pieces of the level one owed scene's model wants now; with the last, show the level, and ask for the frame that draws it. */
   build() {
     this.building = null;
     const scene = this.owed.values().next().value;
     if (!scene) return;
-    const model = scene.model;
-    let built = true; // (a piece that fails is owed no more)
+    const model = scene.model, until = performance.now() + BodyChoice.slice;
+    let built;
     try {
-      built = model.buildNext(scene.wanted);
+      do {
+        built = true; // (a piece that fails is owed no more)
+        built = model.buildNext(scene.wanted);
+      } while (!built && performance.now() < until);
     } finally {
       if (built) this.owed.delete(scene);
     }
