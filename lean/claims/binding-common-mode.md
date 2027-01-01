@@ -30,9 +30,17 @@ Uses [Total ligand increases with its own free concentration](binding-ligand-res
 
 ## Numerical comparison
 
-**Checked.** [D602](../PROGRESS.md#d602-binding) reproduced all ten inverse sums and the four weak-response controls.
+**Checked.** [On D606](../PROGRESS.md#d606-binding), all ten inverse sums passed. The reciprocal comparison at the two weak inputs passed on both backends.
+
+[D602](../PROGRESS.md#d602-binding) reproduced all ten inverse sums and the four weak-response controls.
 
 The [D600 inverse sum](../PROGRESS.md#binding-common-mode) met the 2⁻⁴⁵ relative limit on 10/10 CPU readings. At the four weak readings the stored response summed to zero, while the reciprocal recovered Q to within 4.5 × 10⁻¹⁶ relative error. The estimate at logs (−2, −3) was 2.34% low, outside the weak regime. The [stored matrix test](binding-ligand-response.md) stays separate.
+
+**Engine** `cells.binding.rapid_binding@1`
+
+[Compensated log-weight arithmetic](https://github.com/Eidosoma/Cells/blob/1e8646121953a2eb1f7d1b7c62b48598cec0b284/src/cells/laws/reactions/rapid_binding.py#L132-L214) · [Relative weights and moments](https://github.com/Eidosoma/Cells/blob/1e8646121953a2eb1f7d1b7c62b48598cec0b284/src/cells/laws/reactions/rapid_binding.py#L408-L645) · [Conservation residual and Hessian](https://github.com/Eidosoma/Cells/blob/1e8646121953a2eb1f7d1b7c62b48598cec0b284/src/cells/laws/reactions/rapid_binding.py#L648-L712) · [Direct solve and conditioning test](https://github.com/Eidosoma/Cells/blob/1e8646121953a2eb1f7d1b7c62b48598cec0b284/src/cells/laws/reactions/rapid_binding.py#L715-L750) · [Basis for a weak direction](https://github.com/Eidosoma/Cells/blob/1e8646121953a2eb1f7d1b7c62b48598cec0b284/src/cells/laws/reactions/rapid_binding.py#L849-L976) · [Free and bound concentrations](https://github.com/Eidosoma/Cells/blob/1e8646121953a2eb1f7d1b7c62b48598cec0b284/src/cells/laws/reactions/rapid_binding.py#L1864-L1868) · [Declared forms and held sets](https://github.com/Eidosoma/Cells/blob/1e8646121953a2eb1f7d1b7c62b48598cec0b284/src/cells/laws/reactions/rapid_binding.py#L2180-L2277) · [Stored free-log sensitivity](https://github.com/Eidosoma/Cells/blob/1e8646121953a2eb1f7d1b7c62b48598cec0b284/src/cells/laws/reactions/rapid_binding.py#L1956-L2037) · [Inverse sum and weak-response bias](https://github.com/Eidosoma/Cells/blob/5c66fba13793665b792522affa842b5e8f117af3/lean/CellsProofs/Chemistry/BindingCommonMode.lean) · [Weak direction and rounding limit](https://github.com/Eidosoma/Cells/blob/5c66fba13793665b792522affa842b5e8f117af3/lean/CellsProofs/Chemistry/BindingResolution.lean) · [Prescribed logs and rational bounds](https://github.com/Eidosoma/Cells/blob/5c66fba13793665b792522affa842b5e8f117af3/lean/checks/binding_resolution.py#L17-L45) · [Replay commands](https://github.com/Eidosoma/Cells/blob/5c66fba13793665b792522affa842b5e8f117af3/lean/docs/CPU_REPLAYS.md#d606-binding) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/5c66fba13793665b792522affa842b5e8f117af3/lean/checks/binding_common_mode.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/5c66fba13793665b792522affa842b5e8f117af3/lean/PROGRESS.md#d606-binding)
+
+[Tested engine 1e8646121953](https://github.com/Eidosoma/Cells/commit/1e8646121953a2eb1f7d1b7c62b48598cec0b284) · [Evidence checkpoint 5c66fba13793](https://github.com/Eidosoma/Cells/commit/5c66fba13793665b792522affa842b5e8f117af3)
 
 **Engine** `cells.binding.rapid_binding@1`
 

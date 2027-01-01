@@ -42,6 +42,713 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d606-field-return": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "laws": [
+        "cells.route.passive_neutral_permeation@1"
+      ],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Single-port return": "src/cells/numerics/continuum_grid.py#L2269",
+        "Canonical scatter": "src/cells/numerics/continuum_grid.py#L2575-L2626",
+        "Neutral total": "src/cells/numerics/continuum_grid.py#L3124-L3158",
+        "Buffered total": "src/cells/numerics/continuum_grid.py#L4320-L4351",
+        "Neutral increment": "src/cells/numerics/continuum_grid.py#L7717-L7765",
+        "Buffered increment": "src/cells/numerics/continuum_grid.py#L8532-L8567",
+        "Single-port half-step": "src/cells/operators/continuum_field_exchange.py#L3118",
+        "Shared half-step": "src/cells/operators/continuum_field_exchange.py#L3366",
+        "Neutral transport": "src/cells/laws/routes/passive_permeation.py#L43",
+        "Explicit ARS coefficients": "src/cells/numerics/surface_imex.py#L64-L66",
+        "Window runner": "src/cells/execution/windows.py#L613",
+        "Moving field fixture": "tests/unit/test_species_exchange.py#L300",
+        "Buffer fixture": "tests/unit/test_species_exchange.py#L1402",
+        "Two-word withdrawal-first return": "src/cells/numerics/continuum_grid.py#L2630-L2761"
+      },
+      "record_inputs": {
+        "Debit spacing and summation order": "lean/CellsProofs/Tissue/FieldDepletion.lean#L20-L141",
+        "Word and TwoSum assumptions": "lean/CellsProofs/Chemistry/GardCache.lean#L17-L36",
+        "Passive step lower bound": "lean/CellsProofs/Tissue/FieldDepletion.lean#L189-L225",
+        "Kernel and sorted reference": "lean/checks/field_depletion.py#L50-L162",
+        "Public histories": "lean/checks/field_depletion.py#L263-L391",
+        "Buffered inputs": "lean/checks/buffered_field_mixing.py#L99",
+        "Rounding in integer ticks": "lean/checks/field_depletion.py#L525-L578",
+        "Debits and grouping controls": "lean/checks/field_depletion.py#L583-L696",
+        "Single-debit reachability": "lean/CellsProofs/Tissue/RoundedReturns.lean#L23-L206",
+        "Representability of grouped debits": "lean/CellsProofs/Tissue/DebitPairing.lean",
+        "Two-word return assumptions": "lean/CellsProofs/Tissue/SplitReturns.lean",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-field",
+        "Endpoint and rollback verdict": "lean/checks/field_depletion.py#L913-L931"
+      },
+      "driver": "lean/checks/field_depletion.py",
+      "record": "lean/PROGRESS.md#d606-field"
+    },
+    "d606-return-controls": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "NumPy residual and compensated addition": "src/cells/numerics/compensated_sum.py#L56-L70",
+        "TwoSum and pair_add": "src/cells/numerics/compensated_sum.py#L113-L138"
+      },
+      "record_inputs": {
+        "Staged and final shares": "lean/CellsProofs/Tissue/PortReturns.lean#L19-L30",
+        "Signed posting budgets": "lean/CellsProofs/Tissue/RoundedReturns.lean#L208-L240",
+        "Two-word stock arithmetic": "lean/CellsProofs/Chemistry/GardCache.lean#L22-L146",
+        "Withdrawal-first recovery": "lean/CellsProofs/Tissue/SplitReturns.lean",
+        "Single-voxel controls": "lean/checks/field_depletion.py#L761-L883",
+        "Order and input loss controls": "lean/checks/field_depletion.py#L699-L758",
+        "Arithmetic trace": "lean/checks/field_depletion.py#L452-L468",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-field"
+      },
+      "driver": "lean/checks/field_depletion.py",
+      "record": "lean/PROGRESS.md#d606-field"
+    },
+    "d606-single-depletion": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Endpoint energy": "src/cells/numerics/continuum_grid.py#L189",
+        "Single-port return": "src/cells/numerics/continuum_grid.py#L2269",
+        "Public half-step": "src/cells/operators/continuum_field_exchange.py#L3118",
+        "Host fixture": "tests/unit/test_species_exchange.py#L300",
+        "Two-word withdrawal-first return": "src/cells/numerics/continuum_grid.py#L2630-L2761"
+      },
+      "record_inputs": {
+        "Finite-port identity": "lean/CellsProofs/Tissue/ContinuumFieldExchange.lean",
+        "Two-word return assumptions": "lean/CellsProofs/Tissue/SplitReturns.lean",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-field"
+      },
+      "driver": "lean/checks/continuum_field_exchange.py",
+      "record": "lean/PROGRESS.md#d606-field"
+    },
+    "d606-shared-depletion": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Simultaneous allocation": "src/cells/numerics/continuum_grid.py#L2810",
+        "Shared return": "src/cells/numerics/continuum_grid.py#L2861",
+        "Public overlap step": "src/cells/operators/continuum_field_exchange.py#L3366",
+        "Moving field fixture": "tests/unit/test_species_exchange.py#L300",
+        "Two-word withdrawal-first return": "src/cells/numerics/continuum_grid.py#L2630-L2761"
+      },
+      "record_inputs": {
+        "Exact shared-voxel return and positivity": "lean/CellsProofs/Tissue/OverlappingFieldExchange.lean",
+        "Two-word return assumptions": "lean/CellsProofs/Tissue/SplitReturns.lean",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-field"
+      },
+      "driver": "lean/checks/overlapping_field_exchange.py",
+      "record": "lean/PROGRESS.md#d606-field"
+    },
+    "d606-buffered-return": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_composite@1"
+      ],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "laws": [],
+      "operators": [
+        "cells.operator.continuum_field_exchange@1"
+      ],
+      "sources": {
+        "Buffer equilibrium": "src/cells/numerics/continuum_grid.py#L3350",
+        "Speciation divergence": "src/cells/numerics/continuum_grid.py#L3419",
+        "Buffered return": "src/cells/numerics/continuum_grid.py#L4103",
+        "Buffered operator": "src/cells/operators/continuum_field_exchange.py#L4927",
+        "Buffered fixture": "tests/unit/test_species_exchange.py#L1402",
+        "Two-word withdrawal-first return": "src/cells/numerics/continuum_grid.py#L2630-L2761"
+      },
+      "record_inputs": {
+        "Equilibrated mixing proof": "lean/CellsProofs/Tissue/BufferedFieldMixing.lean",
+        "Declared synthetic cases and measurements": "lean/checks/data/buffered_field_mixing.json",
+        "Two-word return assumptions": "lean/CellsProofs/Tissue/SplitReturns.lean",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-field"
+      },
+      "driver": "lean/checks/buffered_field_mixing.py",
+      "record": "lean/PROGRESS.md#d606-field"
+    },
+    "d606-binding-free-pool": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Free and bound concentrations": "src/cells/laws/reactions/rapid_binding.py#L1864-L1868",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Free-pool bounds and selectivity": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+        "Kernel read and integer square-root bounds": "lean/checks/binding_inverse.py",
+        "Exponential interval at a rational argument": "lean/checks/binding_trial.py#L55-L68",
+        "Scalar exponential bounds": "lean/checks/binding_pivot.py#L24-L36",
+        "NMR mixtures and separate affinity estimates": "lean/checks/data/competitive_binding.json",
+        "Competition results": "lean/PROGRESS.md#competitive-ligand-preference",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_free_pool.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-common-mode": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Direct solve and conditioning test": "src/cells/laws/reactions/rapid_binding.py#L715-L750",
+        "Basis for a weak direction": "src/cells/laws/reactions/rapid_binding.py#L849-L976",
+        "Free and bound concentrations": "src/cells/laws/reactions/rapid_binding.py#L1864-L1868",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Stored free-log sensitivity": "src/cells/laws/reactions/rapid_binding.py#L1956-L2037"
+      },
+      "record_inputs": {
+        "Inverse sum and weak-response bias": "lean/CellsProofs/Chemistry/BindingCommonMode.lean",
+        "Weak direction and rounding limit": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+        "Prescribed logs and rational bounds": "lean/checks/binding_resolution.py#L17-L45",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_common_mode.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-inverse": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Direct solve and conditioning test": "src/cells/laws/reactions/rapid_binding.py#L715-L750",
+        "Basis for a weak direction": "src/cells/laws/reactions/rapid_binding.py#L849-L976",
+        "Free and bound concentrations": "src/cells/laws/reactions/rapid_binding.py#L1864-L1868",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Stored free-log sensitivity": "src/cells/laws/reactions/rapid_binding.py#L1956-L2037"
+      },
+      "record_inputs": {
+        "Exponential bounds at the binary log": "lean/checks/binding_pivot.py#L24-L36",
+        "Rational bounds and nearest binary64 entry": "lean/checks/binding_resolution.py#L17-L30",
+        "Signed-word grid and nearest entry": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+        "Exact reference for both checks": "lean/CellsProofs/Chemistry/BindingInverse.lean",
+        "Weight and drive controls": "lean/docs/CPU_REPLAYS.md#d597-binding",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_inverse.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-lag": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Direct solve and conditioning test": "src/cells/laws/reactions/rapid_binding.py#L715-L750",
+        "Basis for a weak direction": "src/cells/laws/reactions/rapid_binding.py#L849-L976",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Free and bound concentrations": "src/cells/laws/reactions/rapid_binding.py#L1864-L1868",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Lag and conservation solve": "src/cells/laws/reactions/rapid_binding.py#L2040-L2177",
+        "Ill conditioning and change of conservation rows": "src/cells/laws/reactions/rapid_binding.py#L753-L846",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Exponential bounds at the binary log": "lean/checks/binding_pivot.py#L24-L36",
+        "Rational bounds and nearest binary64 entry": "lean/checks/binding_resolution.py#L17-L30",
+        "Signed-word grid and nearest entry": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+        "Exact reference for both checks": "lean/CellsProofs/Chemistry/BindingInverse.lean",
+        "Weight and drive controls": "lean/docs/CPU_REPLAYS.md#d597-binding",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_inverse.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-voxel-lag": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Direct solve and conditioning test": "src/cells/laws/reactions/rapid_binding.py#L715-L750",
+        "Basis for a weak direction": "src/cells/laws/reactions/rapid_binding.py#L849-L976",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Free and bound concentrations": "src/cells/laws/reactions/rapid_binding.py#L1864-L1868",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Lag and conservation solve": "src/cells/laws/reactions/rapid_binding.py#L2040-L2177",
+        "Closure parameters": "src/cells/numerics/continuum_grid.py#L3275-L3302",
+        "Buffered voxel equilibrium": "src/cells/numerics/continuum_grid.py#L3350-L3416",
+        "Maximum lag and decision": "src/cells/numerics/continuum_grid.py#L3997-L4078",
+        "Ill conditioning and change of conservation rows": "src/cells/laws/reactions/rapid_binding.py#L753-L846",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Equilibrium lag gain and declared network": "lean/checks/binding_inverse.py",
+        "Opposite-drive reference": "lean/CellsProofs/Chemistry/BindingInverse.lean",
+        "Rational exponential reference": "lean/checks/binding_resolution.py#L17-L30",
+        "Weight and drive controls": "lean/docs/CPU_REPLAYS.md#d597-binding",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_voxel_lag.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-equal-drive": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Direct solve and conditioning test": "src/cells/laws/reactions/rapid_binding.py#L715-L750",
+        "Basis for a weak direction": "src/cells/laws/reactions/rapid_binding.py#L849-L976",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Free and bound concentrations": "src/cells/laws/reactions/rapid_binding.py#L1864-L1868",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Lag and conservation solve": "src/cells/laws/reactions/rapid_binding.py#L2040-L2177",
+        "Closure parameters": "src/cells/numerics/continuum_grid.py#L3275-L3302",
+        "Buffered voxel equilibrium": "src/cells/numerics/continuum_grid.py#L3350-L3416",
+        "Maximum lag and decision": "src/cells/numerics/continuum_grid.py#L3997-L4078",
+        "Ill conditioning and change of conservation rows": "src/cells/laws/reactions/rapid_binding.py#L753-L846",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Equal-drive drift, lag and real-arithmetic decision bounds": "lean/CellsProofs/Chemistry/BindingEqualDrive.lean",
+        "Symmetric equilibrium and root bounds": "lean/CellsProofs/Chemistry/BindingInverse.lean",
+        "Equilibrium read and direct lag control": "lean/checks/binding_inverse.py",
+        "Rational exponential bounds": "lean/checks/binding_resolution.py#L17-L30",
+        "Equal-drive command and readout": "lean/docs/CPU_REPLAYS.md#binding-equal-drive",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_voxel_lag.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-curvature": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Existing response controls": "tests/unit/test_rapid_binding_kernel.py#L53-L98",
+        "Standard potentials and form counts": "validation/core_seams/references/reference_inputs.json",
+        "Existing reference states": "validation/core_seams/references/designs/core_seams_reference_values.json"
+      },
+      "record_inputs": {
+        "Directional response and probability sum": "lean/CellsProofs/Chemistry/BindingCurvature.lean#L19-L84",
+        "Exact positive definite response": "lean/CellsProofs/Chemistry/BindingResponse.lean#L147-L158",
+        "Existing magnesium titration": "lean/checks/data/ward1998_mgatp_titration.json",
+        "Two competing releases": "lean/CellsProofs/Chemistry/BindingCurvature.lean#L49-L68",
+        "Integer word model": "lean/CellsProofs/Chemistry/GardCache.lean#L17",
+        "Response spacing and nearest entries": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+        "Nearest matrix and exact stored sum": "lean/checks/binding_resolution.py",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_response.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-contrast": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277"
+      },
+      "record_inputs": {
+        "Rational exponential enclosure": "lean/checks/binding_pivot.py#L24-L36",
+        "Logarithm and weight bounds": "lean/checks/binding_ladder.py#L25-L77",
+        "Matrix readers, scale and original state": "lean/checks/binding_response.py#L17-L185",
+        "Long exponent ranges": "lean/checks/binding_trial.py#L55-L68",
+        "Unique rounded reference": "lean/checks/binding_resolution.py#L23-L27",
+        "Word grid": "lean/CellsProofs/Chemistry/BindingResolution.lean",
+        "Disjoint response intervals": "lean/CellsProofs/Chemistry/BindingContrast.lean",
+        "Anchored scatter and derivative": "lean/CellsProofs/Chemistry/BindingAnchor.lean",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_contrast.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-reference": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Joint margin and vertices": "src/cells/laws/reactions/rapid_binding.py#L1791-L1861",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "One-buffer comparison": "src/cells/laws/reactions/rapid_proton_buffer.py#L80",
+        "Tissue stage read": "src/cells/kinds/proton_buffer.py#L383",
+        "Bound tissue state": "tests/unit/test_proton_buffer_kind.py#L92",
+        "Tissue domain": "src/cells/kinds/proton_buffer.py#L91-L104",
+        "Release forms": "validation/core_seams/references/reference_inputs.json#L14584-L14600",
+        "Binding reference fixtures": "tests/unit/test_rapid_binding_kernel.py#L53-L77",
+        "Tissue fixture": "tests/unit/test_rapid_binding_world.py#L232-L279",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Change of reference": "lean/CellsProofs/Chemistry/BindingReference.lean",
+        "Signed balance and scalar bracket": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Signed test cases and scalar roots": "lean/checks/binding_feasibility.py#L138-L195",
+        "Three-ligand control module": "lean/checks/binding_vertices.py",
+        "Root and acceptance tolerances": "lean/checks/binding_reference.py#L30-L46",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-feasibility": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Joint margin and vertices": "src/cells/laws/reactions/rapid_binding.py#L1791-L1861",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Tissue domain": "src/cells/kinds/proton_buffer.py#L91-L104",
+        "Release forms": "validation/core_seams/references/reference_inputs.json#L14584-L14600",
+        "Binding reference fixtures": "tests/unit/test_rapid_binding_kernel.py#L53-L77",
+        "Tissue fixture": "tests/unit/test_rapid_binding_world.py#L232-L279",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Feasibility and small-root bounds": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Held-total equation": "lean/CellsProofs/Chemistry/BindingEquilibrium.lean",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_feasibility.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-margin": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Joint margin and vertices": "src/cells/laws/reactions/rapid_binding.py#L1791-L1861",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102",
+        "C4 tolerance in the units of the input": "tests/unit/test_rapid_binding_kernel.py#L175-L179"
+      },
+      "record_inputs": {
+        "Exact level, normalized minimizer and counterexample": "lean/CellsProofs/Chemistry/BindingMargin.lean",
+        "Scale of a direction": "lean/CellsProofs/Chemistry/BindingDirections.lean#L29-L32",
+        "Exclusive form counts": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L36-L37",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU margin harness": "lean/checks/binding_feasibility.py",
+        "Five unequal release triples": "lean/checks/binding_reference.py#L376-L378",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_margin.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-rays": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Joint margin and vertices": "src/cells/laws/reactions/rapid_binding.py#L1791-L1861",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Shared release budget and integer directions": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU solver harness": "lean/checks/binding_feasibility.py",
+        "Reciprocal weights and trial certificates": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L47-L232",
+        "Two neighboring binary64 inputs and the range limit": "lean/CellsProofs/Chemistry/BindingMultiplicity.lean#L236-L254",
+        "Independent check of returned concentrations": "lean/checks/binding_projection.py",
+        "Projection and two error certificates": "lean/CellsProofs/Chemistry/BindingProjection.lean#L31-L156",
+        "Independent stock test on the saved rows": "lean/checks/binding_projection.py",
+        "Root and acceptance tolerances": "lean/checks/binding_reference.py#L30-L46",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-joint": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Joint margin and vertices": "src/cells/laws/reactions/rapid_binding.py#L1791-L1861",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Shared release budget and integer directions": "lean/CellsProofs/Chemistry/BindingDirections.lean",
+        "Existence criterion": "lean/CellsProofs/Chemistry/BindingFeasibility.lean",
+        "Direction and margin reference": "lean/checks/binding_vertices.py",
+        "CPU solver harness": "lean/checks/binding_feasibility.py",
+        "Independent check of the saved concentrations": "lean/checks/binding_budget.py",
+        "Proofs of the certification and exclusion criteria": "lean/CellsProofs/Chemistry/BindingReleaseBounds.lean#L255-L381",
+        "Root and acceptance tolerances": "lean/checks/binding_reference.py#L30-L46",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_reference.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-ladder": {
+      "kind": "engine",
+      "models": [
+        "cells.model.resolved_pump_tissue@3"
+      ],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Joint margin and vertices": "src/cells/laws/reactions/rapid_binding.py#L1791-L1861",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Held-coordinate masks": "tests/unit/test_rapid_binding_kernel.py#L100-L102",
+        "Tissue fixture": "tests/unit/test_proton_buffer_kind.py#L49-L91",
+        "General binder declaration": "tests/unit/test_rapid_binding_world.py#L62-L82",
+        "Bound tissue state": "tests/unit/test_proton_buffer_kind.py#L92",
+        "Tissue domain": "src/cells/kinds/proton_buffer.py#L91-L104",
+        "Tissue stage read": "src/cells/kinds/proton_buffer.py#L383",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Direct and compiled solvers": "lean/checks/binding_feasibility.py#L23-L29",
+        "Rational exponential enclosure": "lean/checks/binding_pivot.py#L24-L39",
+        "Potential and step bounds": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+        "Relative tolerances and tissue read": "lean/checks/binding_reference.py#L30-L46",
+        "Parser and readout": "lean/checks/binding_reference.py#L171-L183",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_ladder.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-guard": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Compensated log-weight arithmetic": "src/cells/laws/reactions/rapid_binding.py#L132-L214",
+        "Exact direction signs and inventory floors": "src/cells/laws/reactions/rapid_binding.py#L217-L405",
+        "Relative weights and moments": "src/cells/laws/reactions/rapid_binding.py#L408-L645",
+        "Conservation residual and Hessian": "src/cells/laws/reactions/rapid_binding.py#L648-L712",
+        "Step selection and free logs": "src/cells/laws/reactions/rapid_binding.py#L1685-L1788",
+        "Joint margin and vertices": "src/cells/laws/reactions/rapid_binding.py#L1791-L1861",
+        "Declared forms and held sets": "src/cells/laws/reactions/rapid_binding.py#L2180-L2277",
+        "Newton iteration": "src/cells/laws/reactions/rapid_binding.py#L979-L1235",
+        "Strong-binding refinement and convergence": "src/cells/laws/reactions/rapid_binding.py#L1256-L1682"
+      },
+      "record_inputs": {
+        "Rational exponential enclosure": "lean/checks/binding_pivot.py#L24-L36",
+        "Logarithm and weight bounds": "lean/checks/binding_ladder.py#L25-L77",
+        "Independent root": "lean/checks/binding_ladder.py#L103-L128",
+        "Root tolerance": "lean/checks/binding_reference.py#L30-L46",
+        "Reference displacement bound": "lean/CellsProofs/Chemistry/BindingArmijo.lean",
+        "Stored step and partition test": "lean/CellsProofs/Chemistry/BindingGuard.lean",
+        "Engine iteration limits": "src/cells/laws/reactions/rapid_binding.py#L73-L101",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_guard.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-residual": {
+      "kind": "reference",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Signed residual and component bounds": "lean/CellsProofs/Chemistry/BindingResidual.lean"
+      },
+      "record_inputs": {
+        "Free concentration and mixture reader": "lean/checks/binding_free_pool.py",
+        "Mixture inputs": "lean/checks/data/competitive_binding.json",
+        "Rational exponential enclosures": "lean/checks/binding_pivot.py#L24-L36",
+        "Single-site reduction": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding"
+      },
+      "driver": "lean/checks/binding_residual.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
+    "d606-binding-refinement": {
+      "kind": "engine",
+      "models": [],
+      "laws": [
+        "cells.binding.rapid_binding@1"
+      ],
+      "operators": [],
+      "engine_revision": "1e8646121953a2eb1f7d1b7c62b48598cec0b284",
+      "record_revision": "5c66fba13793665b792522affa842b5e8f117af3",
+      "sources": {
+        "Signed excess before scalar iteration": "src/cells/laws/reactions/rapid_binding.py#L217-L256",
+        "Free and bound concentrations": "src/cells/laws/reactions/rapid_binding.py#L1864-L1868",
+        "Ill conditioning and change of conservation rows": "src/cells/laws/reactions/rapid_binding.py#L753-L846",
+        "Lag and conservation solve": "src/cells/laws/reactions/rapid_binding.py#L2040-L2177",
+        "Form weights and normalization": "src/cells/laws/reactions/rapid_binding.py#L408-L563"
+      },
+      "record_inputs": {
+        "Free concentration and mixture reader": "lean/checks/binding_free_pool.py",
+        "Mixture inputs": "lean/checks/data/competitive_binding.json",
+        "Rational exponential enclosures": "lean/checks/binding_pivot.py#L24-L36",
+        "Single-site reduction": "lean/CellsProofs/Chemistry/BindingFreePool.lean",
+        "Replay commands": "lean/docs/CPU_REPLAYS.md#d606-binding",
+        "Newton update and residual enclosure": "lean/CellsProofs/Chemistry/BindingResidual.lean",
+        "Decision bounds at trial logs": "lean/CellsProofs/Chemistry/BindingEqualDrive.lean",
+        "Residual classifier": "lean/checks/binding_residual.py",
+        "Direct lag read": "lean/checks/binding_inverse.py",
+        "Original voxel read and equal-drive grid": "lean/checks/binding_voxel_lag.py"
+      },
+      "driver": "lean/checks/binding_refinement.py",
+      "record": "lean/PROGRESS.md#d606-binding"
+    },
     "d602-binding-free-pool": {
       "kind": "engine",
       "models": [],
@@ -15655,10 +16362,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d606-buffered-return",
           "d552-buffered-return",
           "buffered-field-speciation-heat"
         ],
-        "result": "The D552 replay passed all eight heat cases. Four controls at the smallest positive target refused and rolled back. The four larger controls returned the expected amount.\n\nAll 22 NumPy and compiled CPU JAX observations passed eight cases against a 90-digit equilibrium and energy reference. The largest per-port heat error was below 3.56 × 10⁻¹⁵ pJ. Returning an unchanged stage or using a single voxel gave zero heat exactly. In a heterogeneous field a deliberately ligand-proportional debit gave −0.629984 pJ, while the Cells fractional-volume return gave +1.398837 pJ. Extreme depletion is recorded with the shared-voxel endpoint claim."
+        "result": "[On D606](../PROGRESS.md#d606-field), all 22 CPU heat observations passed again. Both orders and both backends recovered the smaller 3 × 2⁻⁵⁵ fmol return as well as the larger control, with unchanged total buffer.\n\nThe D552 replay passed all eight heat cases. Four controls at the smallest positive target refused and rolled back. The four larger controls returned the expected amount.\n\nAll 22 NumPy and compiled CPU JAX observations passed eight cases against a 90-digit equilibrium and energy reference. The largest per-port heat error was below 3.56 × 10⁻¹⁵ pJ. Returning an unchanged stage or using a single voxel gave zero heat exactly. In a heterogeneous field a deliberately ligand-proportional debit gave −0.629984 pJ, while the Cells fractional-volume return gave +1.398837 pJ. Extreme depletion is recorded with the shared-voxel endpoint claim."
       },
       "biology": {
         "status": "not_assessable",
@@ -17142,8 +17850,12 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d606-field-return",
+          "d606-return-controls",
+          "d606-shared-depletion",
+          "d606-buffered-return",
           "d596-field-return",
           "d596-return-controls",
           "d591-split-returns",
@@ -17163,7 +17875,7 @@
           "buffered-field-speciation-heat",
           "shared-voxel-rational-return"
         ],
-        "result": "[D596](../PROGRESS.md#d596-field) matched the rounded reference in all 184 kernel rows and nine moving histories. Eight-port debits recovered the exact amount in 32/80 cases and the grouping check in 8/24. All 24 refusals in the two- and four-port kernels restored the stock. A separate two-word subtraction control recovered 22/22 stocks per CPU mode when withdrawals came first.\n\n[D589](../PROGRESS.md#d589-pairing) matched 15/24 sequential predictions and 5/24 exact stocks. Eight identical three-tick endpoints gave 15 or 16 ticks against 24. A [different grouping](../docs/EXAMPLES.md#debit-pairing) recovers all 24 ticks. The two-word control repeated all 4,889 predictions per CPU backend.\n\nThe [D591 subtraction control](../PROGRESS.md#d591-split-returns) retained both words of each change. Posting withdrawals first recovered 22/22 stocks per CPU mode. Reversing the order recovered 21/22 and dropping the subtraction errors recovered 17/22. This isolated arithmetic leaves the scatter failure in place.\n\nThe [D588 eight-port check](../PROGRESS.md#d588-returns) matched 56/80 sorted zero-buffer predictions and 26/80 exact endpoints. Even when each debit and its exact sum fit, sequential addition can leave 24 ticks instead of 32. In a separate control, the two-word primitive applied directly to the stock recovered all 4,888 exact-input orders on each CPU backend. The four quarter-share debits lost their one-tick endpoints before accumulation.\n\nIn isolation the [D587 two-word primitive](../PROGRESS.md#d587-recovery) matched 15,782/15,782 posting orders on each CPU backend, including the predicted one-tick loss. All 15,601 independent two-pass orders recovered the exact stock. This control bypasses the live one-word return.\n\n[D586](../PROGRESS.md#d586-field-returns) matched the sorted debit sum starting at zero in 64/80 kernel cases. All 16 differences occurred on compiled CPU JAX. With four positive slots totaling 1.05818 × 10⁻¹⁶ fmol after passive transport, NumPy stored 2⁻⁵³ fmol while compiled CPU refused and rolled back on the same input. The public runner refused the final interval. The paired histories matched the reference on both backends in 1/3 cases and the four-port histories in 0/3. The earlier three-tick and buffered controls repeated unchanged.\n\nThe exact endpoint of 3 × 2⁻⁵⁵ fmol remains unreachable in the D552 shared-voxel control. Both port orders refused and restored the initial stock on both CPU backends. The buffered control also refused. Order and rollback checks passed. Separately, D552 cleared the six sampling errors below. All 16 box events and 80 allocation and return checks passed.\n\nOn D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.\n\nWithin each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
+        "result": "[On D606](../PROGRESS.md#d606-field), all 80 eight-port debit cases and all 24 grouping cases recovered the endpoint sum. The two- and four-port kernel grid gave 64 exact returns and 16 correct rollbacks where a debit had already lost a positive endpoint. All six shared-voxel order comparisons passed.\n\n[D596](../PROGRESS.md#d596-field) matched the rounded reference in all 184 kernel rows and nine moving histories. Eight-port debits recovered the exact amount in 32/80 cases and the grouping check in 8/24. All 24 refusals in the two- and four-port kernels restored the stock. A separate two-word subtraction control recovered 22/22 stocks per CPU mode when withdrawals came first.\n\n[D589](../PROGRESS.md#d589-pairing) matched 15/24 sequential predictions and 5/24 exact stocks. Eight identical three-tick endpoints gave 15 or 16 ticks against 24. A [different grouping](../docs/EXAMPLES.md#debit-pairing) recovers all 24 ticks. The two-word control repeated all 4,889 predictions per CPU backend.\n\nThe [D591 subtraction control](../PROGRESS.md#d591-split-returns) retained both words of each change. Posting withdrawals first recovered 22/22 stocks per CPU mode. Reversing the order recovered 21/22 and dropping the subtraction errors recovered 17/22. This isolated arithmetic leaves the scatter failure in place.\n\nThe [D588 eight-port check](../PROGRESS.md#d588-returns) matched 56/80 sorted zero-buffer predictions and 26/80 exact endpoints. Even when each debit and its exact sum fit, sequential addition can leave 24 ticks instead of 32. In a separate control, the two-word primitive applied directly to the stock recovered all 4,888 exact-input orders on each CPU backend. The four quarter-share debits lost their one-tick endpoints before accumulation.\n\nIn isolation the [D587 two-word primitive](../PROGRESS.md#d587-recovery) matched 15,782/15,782 posting orders on each CPU backend, including the predicted one-tick loss. All 15,601 independent two-pass orders recovered the exact stock. This control bypasses the live one-word return.\n\n[D586](../PROGRESS.md#d586-field-returns) matched the sorted debit sum starting at zero in 64/80 kernel cases. All 16 differences occurred on compiled CPU JAX. With four positive slots totaling 1.05818 × 10⁻¹⁶ fmol after passive transport, NumPy stored 2⁻⁵³ fmol while compiled CPU refused and rolled back on the same input. The public runner refused the final interval. The paired histories matched the reference on both backends in 1/3 cases and the four-port histories in 0/3. The earlier three-tick and buffered controls repeated unchanged.\n\nThe exact endpoint of 3 × 2⁻⁵⁵ fmol remains unreachable in the D552 shared-voxel control. Both port orders refused and restored the initial stock on both CPU backends. The buffered control also refused. Order and rollback checks passed. Separately, D552 cleared the six sampling errors below. All 16 box events and 80 allocation and return checks passed.\n\nOn D540 all 80 allocation and return checks passed using the NumPy geometry. When the field event computed the geometry, six of eight compiled CPU JAX events accepted incorrect samples. Adjacent 2 µm cubes on a periodic 2 µm grid both sampled 2 mM instead of 1 and 2 mM. All eight NumPy events passed. The exact proof assumes correct voxel weights.\n\nWithin each backend, changing port order preserved the decision, grid and named debits. For mixed exchange NumPy returned 0.95 fmol and compiled CPU JAX returned one ULP more. Each backend obtained 1 + 2⁻⁵² for the three-port allocation in every permutation. In the two-port depletion control, the summed debit rounds to the initial stock. Both orders refuse and roll back despite the positive exact endpoint of 3 × 2⁻⁵⁵ fmol. The port-order check passes and exact endpoint recovery fails. On Wave 2, the buffered kernel also returned the original grid and zero debits for this exact positive endpoint in both backends and orders. All four trials at sixteen times that endpoint succeeded."
       },
       "biology": {
         "status": "not_assessable",
@@ -17272,8 +17984,10 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d606-field-return",
+          "d606-single-depletion",
           "d596-field-return",
           "d589-debit-pairing",
           "d588-eight-debits",
@@ -17283,7 +17997,7 @@
           "finite-continuum-port-exchange",
           "finite-continuum-depletion-rounding"
         ],
-        "result": "[D596](../PROGRESS.md#d596-field) removed the CPU disagreement in these cases. All 24 grouping results followed the specified rounding order. Only eight recovered the sum of the final port amounts. For eight endpoints of three ticks each, every path stored 16 ticks instead of 24. Exact material recovery remains open even when each debit is representable.\n\nIn the [D589 return](../PROGRESS.md#d589-pairing) only 5/24 stored amounts matched the sum of the eight endpoints. Seven of eight reference sets admit an exact grouping of debits. The nine-tick target remains unreachable with a single net debit. [Grouping proof](overlapping-field-exchange.md#lean-proof)\n\nIn the [D588 eight-port comparison](../PROGRESS.md#d588-returns), each debit is exact. A nine-tick endpoint cannot be recovered by a single net debit from 2⁵⁶ ticks. The zero-buffer calculation left eight ticks. The 32-tick cases expose a separate accumulation error.\n\n[D586](../PROGRESS.md#d586-field-returns) reproduced three of nine exact targets and all nine rounded results. All three single-port passive histories followed the rounded rule on both CPU backends. A positive final amount of 1.475 × 10⁻¹⁷ fmol led to refusal and full rollback in the isolated return. Both the refusal and an accepted excess are reachable without editing a checkpoint.\n\nOnly three of nine prescribed depletion targets were reached exactly on D552. All nine matched the independent float64 calculation, reproducing the earlier result below.\n\nSeven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Those prescribed inputs alone did not establish reachability."
+        "result": "[On D606](../PROGRESS.md#d606-field), the nearest-voxel kernel and the operator recovered 9/9 supplied endpoints with correct energy. In nine moving histories the runner, NumPy and compiled CPU JAX all matched the sum of the final port amounts rounded once. The historical single-debit boundary rule agrees in 3/9 cases.\n\n[D596](../PROGRESS.md#d596-field) removed the CPU disagreement in these cases. All 24 grouping results followed the specified rounding order. Only eight recovered the sum of the final port amounts. For eight endpoints of three ticks each, every path stored 16 ticks instead of 24. Exact material recovery remains open even when each debit is representable.\n\nIn the [D589 return](../PROGRESS.md#d589-pairing) only 5/24 stored amounts matched the sum of the eight endpoints. Seven of eight reference sets admit an exact grouping of debits. The nine-tick target remains unreachable with a single net debit. [Grouping proof](overlapping-field-exchange.md#lean-proof)\n\nIn the [D588 eight-port comparison](../PROGRESS.md#d588-returns), each debit is exact. A nine-tick endpoint cannot be recovered by a single net debit from 2⁵⁶ ticks. The zero-buffer calculation left eight ticks. The 32-tick cases expose a separate accumulation error.\n\n[D586](../PROGRESS.md#d586-field-returns) reproduced three of nine exact targets and all nine rounded results. All three single-port passive histories followed the rounded rule on both CPU backends. A positive final amount of 1.475 × 10⁻¹⁷ fmol led to refusal and full rollback in the isolated return. Both the refusal and an accepted excess are reachable without editing a checkpoint.\n\nOnly three of nine prescribed depletion targets were reached exactly on D552. All nine matched the independent float64 calculation, reproducing the earlier result below.\n\nSeven ordinary cases pass. The originally nonfinite stage energy is finite on the landed engine and agrees with a 70-digit reference in all nine depletion controls. All nine follow the independently rounded debit and public rollback contract. Three recover the exact target with zero heat, five refuse and keep the full input state, and one odd-significand midpoint stores twice the requested endpoint. The exact-endpoint check remains failed. Those prescribed inputs alone did not establish reachability."
       },
       "biology": {
         "status": "not_assessable",
@@ -26085,6 +26799,9 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d606-binding-curvature",
+          "d606-binding-contrast",
+          "d606-binding-common-mode",
           "d602-binding-curvature",
           "d602-binding-contrast",
           "d602-binding-common-mode",
@@ -26102,7 +26819,7 @@
           "binding-ligand-response",
           "binding-finite-increment"
         ],
-        "result": "[D602](../PROGRESS.md#d602-binding) reproduced the earlier contrast and projection checks. The dense matrix gives a positive response in 15 of 21 directions. All 21 scalar projections made before storage are positive.\n\n[D600 CPU](../PROGRESS.md#binding-common-mode) recovered 18/18 mixed entries across three fixed cases and all 21 positive scalar projections made before storage. All 21 dense matrices passed the entry tolerance, but summing their stored entries in the tested direction left 15 positive and six zero responses. The [inverse sum](binding-common-mode.md) resolves all four weak readings on two CPU backends in the unit-release case. It does not change what the stored response matrix contains.\n\n[On D591](../PROGRESS.md#d591-binding-contrast) the two adjacent inputs gave an identical mixed entry within each method. All three methods missed the first input and met the second. In a separate control the form and moment helpers passed 12/12 when given the score differences rounded once, versus 0/12 after first rounding the absolute scores.\n\nA separate [projection before matrix storage](../PROGRESS.md#d591-binding-anchor) recovered all 21 positive responses on D591 within 5 × 10⁻¹⁶ relative error. The stored matrices gave 13/21. This leaves both matrix and entry failures in place.\n\nAt [38 of 80 D591 iteration samples](../PROGRESS.md#d591-binding-trial), the conditions certified the separately assembled reference step. Twenty samples had nonfinite logs and 22 finite samples lacked the sufficient bounds. No reference calculation repairs the stored engine matrices.\n\n[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
+        "result": "[On D606](../PROGRESS.md#d606-binding), all matrix entries met their tolerance. Six of 21 positive projections still became zero in the stored matrix. Projecting the forms before storage gave 21/21 positive responses.\n\n[D602](../PROGRESS.md#d602-binding) reproduced the earlier contrast and projection checks. The dense matrix gives a positive response in 15 of 21 directions. All 21 scalar projections made before storage are positive.\n\n[D600 CPU](../PROGRESS.md#binding-common-mode) recovered 18/18 mixed entries across three fixed cases and all 21 positive scalar projections made before storage. All 21 dense matrices passed the entry tolerance, but summing their stored entries in the tested direction left 15 positive and six zero responses. The [inverse sum](binding-common-mode.md) resolves all four weak readings on two CPU backends in the unit-release case. It does not change what the stored response matrix contains.\n\n[On D591](../PROGRESS.md#d591-binding-contrast) the two adjacent inputs gave an identical mixed entry within each method. All three methods missed the first input and met the second. In a separate control the form and moment helpers passed 12/12 when given the score differences rounded once, versus 0/12 after first rounding the absolute scores.\n\nA separate [projection before matrix storage](../PROGRESS.md#d591-binding-anchor) recovered all 21 positive responses on D591 within 5 × 10⁻¹⁶ relative error. The stored matrices gave 13/21. This leaves both matrix and entry failures in place.\n\nAt [38 of 80 D591 iteration samples](../PROGRESS.md#d591-binding-trial), the conditions certified the separately assembled reference step. Twenty samples had nonfinite logs and 22 finite samples lacked the sufficient bounds. No reference calculation repairs the stored engine matrices.\n\n[D589](../PROGRESS.md#d589-binding-curvature) gave 13 positive responses across 21 tests of vᵀHv. NumPy and compiled CPU JAX each gave three negative results. The differentiated residual gave two exact zeros. All 18 two-ligand matrices met the entry tolerance, including six that failed the sign test. All three matrices for the three-ligand case also missed the entry tolerance. At log concentrations (−36, −37), the four Hessian entries on each CPU path summed to −15/2⁵³ mM against a positive reference of about 3.80 × 10⁻¹⁶ mM. The [nearest-entry check](../PROGRESS.md#d589-binding-resolution) gave +14/2⁵⁵ mM at (−36, −37). At (−40, −40) and (−40, −41) all six matrices met the hypotheses of the storage limit. This includes the two positive Hessian sums at (−40, −40). A positive result alone cannot certify accuracy. At the three-ligand input both stored Hessians had negative determinant. In a [separate reference calculation](../PROGRESS.md#d589-binding-pivot) with w = (99, 77, 63), replacing columns 1, 2 and 3 before rounding gave 405, 729 and 729 positive definite matrices out of 729 symmetric choices each. The interval proof covered all intermediate values for columns 2 and 3. The [scaled error check](../PROGRESS.md#d589-binding-scale) bounds the relative error by 1.42 × 10⁻¹⁵ in every direction throughout the reference interval for column 3. Both stored engine Hessians gave negative responses along w. This fixed input leaves solver convergence open.\n\nAt [five exact equilibria](../PROGRESS.md#d589-binding-demand), the signed totals select column 3. All 45 reference entries and their rounding neighbors satisfy the hypotheses for at most 1.09 × 10⁻¹⁴ relative error in any direction. All 3,645 symmetric grid points passed. This calculation uses the recorded inputs only. D589 refused every positive neighbor, including one case per backend below binary64 range.\n\nThe standard controls still passed. NumPy, compiled JAX CPU and the differentiated conservation residual each matched all 303 entries of an 80-digit centered covariance across 80 S1–S7 states. The largest absolute error was 2.45 × 10⁻¹⁴ mM. All nine proton-release states had a negative H–Mg entry and a positive Mg diagonal. Checks included empty binders, unheld coordinates and a missing-covariance control. For free ligand of 0.25–4 mM and a single site with Kd = 1 mM, four finite total/free increment ratios matched the analytical values on compiled CPU. The empty buffer gave equality at each step. With 2 mM binder the ratios ranged from 2.067 to 1.133."
       },
       "biology": {
         "status": "open",
@@ -26244,14 +26961,17 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d606-binding-free-pool",
+          "d606-binding-residual",
+          "d606-binding-refinement",
           "d602-binding-free-pool",
           "d602-binding-residual",
           "d602-binding-refinement",
           "d600-binding-free-pool"
         ],
-        "result": "[D602](../PROGRESS.md#d602-binding) reproduced the eight strong-binding misses. A [single residual](../PROGRESS.md#d602-binding-controls) confirmed the earlier intervals on 116 readings, 84 within tolerance and 32 outside. The separate scalar correction met the tolerance on all 116. The published solver is still scored on its original output.\n\nIn the [D600 CPU replay](../PROGRESS.md#binding-free-pool), all 18 accepted results met a relative tolerance of 10⁻¹³ on the input totals. Ten met that tolerance for the free species. All eight strong-binding results missed, including both neighbors of a 0.5 mM input. At equal totals and log weights 80 the true free concentration is about 2.12418 × 10⁻¹⁸ mM per ligand. NumPy returned 0.6463 times that value and compiled CPU JAX returned 19.6186 times it. Accuracy of each free species is an additional diagnostic."
+        "result": "[On D606](../PROGRESS.md#d606-binding), all 18 synthetic cases passed for the free concentrations. The residual check confirmed 116/116 readings across 28 synthetic and mixture cases, including both neighbors of the 0.5 mM input at log weight 80.\n\n[D602](../PROGRESS.md#d602-binding) reproduced the eight strong-binding misses. A [single residual](../PROGRESS.md#d602-binding-controls) confirmed the earlier intervals on 116 readings, 84 within tolerance and 32 outside. The separate scalar correction met the tolerance on all 116. The published solver is still scored on its original output.\n\nIn the [D600 CPU replay](../PROGRESS.md#binding-free-pool), all 18 accepted results met a relative tolerance of 10⁻¹³ on the input totals. Ten met that tolerance for the free species. All eight strong-binding results missed, including both neighbors of a 0.5 mM input. At equal totals and log weights 80 the true free concentration is about 2.12418 × 10⁻¹⁸ mM per ligand. NumPy returned 0.6463 times that value and compiled CPU JAX returned 19.6186 times it. Accuracy of each free species is an additional diagnostic."
       },
       "biology": {
         "status": "open",
@@ -26361,10 +27081,11 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d606-binding-common-mode",
           "d602-binding-common-mode",
           "d600-binding-common-mode"
         ],
-        "result": "[D602](../PROGRESS.md#d602-binding) reproduced all ten inverse sums and the four weak-response controls.\n\nThe [D600 inverse sum](../PROGRESS.md#binding-common-mode) met the 2⁻⁴⁵ relative limit on 10/10 CPU readings. At the four weak readings the stored response summed to zero, while the reciprocal recovered Q to within 4.5 × 10⁻¹⁶ relative error. The estimate at logs (−2, −3) was 2.34% low, outside the weak regime. The [stored matrix test](binding-ligand-response.md) stays separate."
+        "result": "[On D606](../PROGRESS.md#d606-binding), all ten inverse sums passed. The reciprocal comparison at the two weak inputs passed on both backends.\n\n[D602](../PROGRESS.md#d602-binding) reproduced all ten inverse sums and the four weak-response controls.\n\nThe [D600 inverse sum](../PROGRESS.md#binding-common-mode) met the 2⁻⁴⁵ relative limit on 10/10 CPU readings. At the four weak readings the stored response summed to zero, while the reciprocal recovered Q to within 4.5 × 10⁻¹⁶ relative error. The estimate at logs (−2, −3) was 2.34% low, outside the weak regime. The [stored matrix test](binding-ligand-response.md) stays separate."
       },
       "biology": {
         "status": "open",
@@ -26412,13 +27133,15 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d606-binding-equal-drive",
+          "d606-binding-refinement",
           "d602-binding-equal-drive",
           "d602-binding-refinement",
           "d600-binding-equal-drive"
         ],
-        "result": "[D602](../PROGRESS.md#d602-binding) matched both lag and decision on 16/28 layouts. NumPy refused three valid layouts and compiled CPU JAX accepted three over budget. Prescribing reference free logs gave 12/12. Supplying [refined logs](../PROGRESS.md#d602-binding-controls) to the lag kernel passed all 28 direct controls. The original voxel check still fails.\n\nThe [D600 voxel replay](../PROGRESS.md#binding-equal-drive) met the relative lag tolerance 2⁻⁴⁵ and the decision rule on 14/28 checks. All ordinary readings passed. Under strong binding NumPy raised a singular-matrix error and compiled CPU JAX returned an infinite maximum. Supplying reference free logs directly to the lag routine gave 6/12. The two decision reversals in the proof refer to finite trial states."
+        "result": "[On D606](../PROGRESS.md#d606-binding), all 28 voxel layouts passed both magnitude and decision at the original 0.001 pX budget, including the six previously wrong decisions. All 12 direct controls passed.\n\n[D602](../PROGRESS.md#d602-binding) matched both lag and decision on 16/28 layouts. NumPy refused three valid layouts and compiled CPU JAX accepted three over budget. Prescribing reference free logs gave 12/12. Supplying [refined logs](../PROGRESS.md#d602-binding-controls) to the lag kernel passed all 28 direct controls. The original voxel check still fails.\n\nThe [D600 voxel replay](../PROGRESS.md#binding-equal-drive) met the relative lag tolerance 2⁻⁴⁵ and the decision rule on 14/28 checks. All ordinary readings passed. Under strong binding NumPy raised a singular-matrix error and compiled CPU JAX returned an infinite maximum. Supplying reference free logs directly to the lag routine gave 6/12. The two decision reversals in the proof refer to finite trial states."
       },
       "biology": {
         "status": "open",
@@ -26464,11 +27187,12 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d606-binding-inverse",
           "d602-binding-inverse",
           "d600-binding-inverse",
           "d597-binding-inverse"
         ],
-        "result": "[D602](../PROGRESS.md#d602-binding) matched all four inverse entry targets. The opposite response is still lost after rounding the strong-binding matrix.\n\nThe [D600 replay](../PROGRESS.md#binding-recheck) matched the entry tolerance in 4/4 cases. At log weight 80 the four entries round to the same number. The stored action is now (0, 0), while the exact response remains (2, −2) per fmol. The raw solve on the singular rounded matrix gave (4, 0) as a separate diagnostic. The numerical verdict concerns the entries.\n\n[D597](../PROGRESS.md#d597-binding-inverse) passed 2/4 entry checks at a prescribed log. Both CPU backends passed at log weight 0. At 80 entries near 1.80 × 10¹⁶ should have been about 1.18 × 10¹⁷ per fmol. The stored action and the raw solve each gave (4, 0). Even a correctly rounded matrix loses the response. The [reader](../docs/CPU_REPLAYS.md#d597-binding) records both diagnostics separately."
+        "result": "[On D606](../PROGRESS.md#d606-binding), all four inverse entry cases passed. At log weight 80 the rounded entries still give zero under opposite drives. The [direct lag](binding-lag-conservation.md) passed separately.\n\n[D602](../PROGRESS.md#d602-binding) matched all four inverse entry targets. The opposite response is still lost after rounding the strong-binding matrix.\n\nThe [D600 replay](../PROGRESS.md#binding-recheck) matched the entry tolerance in 4/4 cases. At log weight 80 the four entries round to the same number. The stored action is now (0, 0), while the exact response remains (2, −2) per fmol. The raw solve on the singular rounded matrix gave (4, 0) as a separate diagnostic. The numerical verdict concerns the entries.\n\n[D597](../PROGRESS.md#d597-binding-inverse) passed 2/4 entry checks at a prescribed log. Both CPU backends passed at log weight 0. At 80 entries near 1.80 × 10¹⁶ should have been about 1.18 × 10¹⁷ per fmol. The stored action and the raw solve each gave (4, 0). Even a correctly rounded matrix loses the response. The [reader](../docs/CPU_REPLAYS.md#d597-binding) records both diagnostics separately."
       },
       "biology": {
         "status": "open",
@@ -26510,13 +27234,15 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d606-binding-lag",
+          "d606-binding-voxel-lag",
           "d602-binding-lag",
           "d602-binding-voxel-lag",
           "d600-binding-lag",
           "d600-binding-voxel-lag",
           "d597-binding-lag"
         ],
-        "result": "[D602](../PROGRESS.md#d602-binding) passed 12/12 native opposite-drive lag calculations and 28/28 single and paired voxel layouts, including zero drive. [Equal drives](binding-equal-drive.md) are scored separately.\n\nAt the [D600 replay](../PROGRESS.md#binding-recheck) both backends again met all six ordinary targets and none of the six strong-binding targets. The [stored inverse entries](binding-inverse-resolution.md) passed their own check. The native conservation solve was singular at log weight 80. The same strong-binding discrepancy affected the 1 pL voxel, both at single rates and with two rates.\n\n[D597](../PROGRESS.md#d597-binding-lag) passed 6/12 native lag checks. With log weight 80 NumPy raised a singular-matrix error and compiled CPU JAX returned NaNs, including at zero drive. Prescribing the reference logs left the failures unchanged. [Rewriting the conservation rows](../docs/CPU_REPLAYS.md#d597-binding) before multiplication passed all 12 controls. Only the native result sets the verdict."
+        "result": "[On D606](../PROGRESS.md#d606-binding), the native opposite-drive calculation passed 12/12 direct and 28/28 voxel cases, including zero drive. [Equal drives](binding-equal-drive.md) also passed.\n\n[D602](../PROGRESS.md#d602-binding) passed 12/12 native opposite-drive lag calculations and 28/28 single and paired voxel layouts, including zero drive. [Equal drives](binding-equal-drive.md) are scored separately.\n\nAt the [D600 replay](../PROGRESS.md#binding-recheck) both backends again met all six ordinary targets and none of the six strong-binding targets. The [stored inverse entries](binding-inverse-resolution.md) passed their own check. The native conservation solve was singular at log weight 80. The same strong-binding discrepancy affected the 1 pL voxel, both at single rates and with two rates.\n\n[D597](../PROGRESS.md#d597-binding-lag) passed 6/12 native lag checks. With log weight 80 NumPy raised a singular-matrix error and compiled CPU JAX returned NaNs, including at zero drive. Prescribing the reference logs left the failures unchanged. [Rewriting the conservation rows](../docs/CPU_REPLAYS.md#d597-binding) before multiplication passed all 12 controls. Only the native result sets the verdict."
       },
       "biology": {
         "status": "open",
@@ -26665,6 +27391,13 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d606-binding-feasibility",
+          "d606-binding-reference",
+          "d606-binding-joint",
+          "d606-binding-rays",
+          "d606-binding-margin",
+          "d606-binding-ladder",
+          "d606-binding-guard",
           "d602-binding-feasibility",
           "d602-binding-reference",
           "d602-binding-joint",
@@ -26690,7 +27423,7 @@
           "d582-binding-feasibility",
           "binding-equilibrium-feasibility"
         ],
-        "result": "[D602](../PROGRESS.md#d602-binding-controls) reproduced the D600 feasibility checks, including all 216 orderings and all 80 normalized margins. The separate [free concentration test](binding-free-pool.md) remains open.\n\n[D600 CPU](../PROGRESS.md#binding-recheck) recovered all 216 boundary decisions over binder permutations. It passed 22/22 joint and 30/30 unequal-count classifications, 80/80 margin tolerances, 11/11 signed-reference cases and all 16 positive tissue controls. The 65-form case and both neighbors now reach their reference roots. Two positive mathematical solutions still need a free concentration below binary64 range. The reader expects a positive margin and refusal there. Signed tissue inputs remain outside the parser domain.\n\n[External selection on D591](../PROGRESS.md#d591-binding-guard) reached the three roots in 4, 5 and 5 steps on both backends. A separate near-root input passed all ten exact partition tests and failed all ten rounded objective comparisons. The selection runs outside the solver.\n\nFor the [D591 binder with all 65 counts present](../PROGRESS.md#d591-binding-ladder), both CPU paths returned invalid after 48 iterations and the tissue parser refused a positive root of 0.9041023217 mM. All three paths passed the two flanking controls.\n\nOn [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
+        "result": "[On D606](../PROGRESS.md#d606-binding), all 216 order checks and 80 margin readings passed. The shared-release inventory check certified eight returned roots and confirmed 14 refusals.\n\n[D602](../PROGRESS.md#d602-binding-controls) reproduced the D600 feasibility checks, including all 216 orderings and all 80 normalized margins. The separate [free concentration test](binding-free-pool.md) remains open.\n\n[D600 CPU](../PROGRESS.md#binding-recheck) recovered all 216 boundary decisions over binder permutations. It passed 22/22 joint and 30/30 unequal-count classifications, 80/80 margin tolerances, 11/11 signed-reference cases and all 16 positive tissue controls. The 65-form case and both neighbors now reach their reference roots. Two positive mathematical solutions still need a free concentration below binary64 range. The reader expects a positive margin and refusal there. Signed tissue inputs remain outside the parser domain.\n\n[External selection on D591](../PROGRESS.md#d591-binding-guard) reached the three roots in 4, 5 and 5 steps on both backends. A separate near-root input passed all ten exact partition tests and failed all ten rounded objective comparisons. The selection runs outside the solver.\n\nFor the [D591 binder with all 65 counts present](../PROGRESS.md#d591-binding-ladder), both CPU paths returned invalid after 48 iterations and the tissue parser refused a positive root of 0.9041023217 mM. All three paths passed the two flanking controls.\n\nOn [D589](../PROGRESS.md#d589-weighted-release) the exact positive-root criterion and the production sign test differed in five of 30 unequal-count cases. All eight representable positive solutions were refused on these synthetic signed inputs. Two more positive mathematical solutions have a component below binary64 range. The unit-count and tissue controls reproduced their earlier discrepancies.\n\nIn a [separate test of margin values](../PROGRESS.md#d589-binding-margin) all 80 CPU results met the C4 bound and all strict decisions agreed. Minimizing the unnormalized integer projections first would preserve those decisions while missing 50 values. The solver was outside this check.\n\n[D583](../PROGRESS.md#d583-binding) still distinguishes equivalent binding references. Eight strictly positive H trace inputs were refused at tissue initialization. For three competing forms [the positive-margin test](../PROGRESS.md#d583-joint) agreed with rational arithmetic in 17/22 direct-kernel cases. The signed inputs do not pass the tissue parser.\n\n[D582](../PROGRESS.md#d582-release) reproduced all five earlier direct-kernel discrepancies. Among 108 targeted permutations and neighboring inputs per backend, NumPy made 21 wrong decisions and compiled CPU JAX made 16. At exactly zero margin each admitted two of three orders. On 45 correctly admitted trials one step above the boundary examples, free H was about 11–42 times the positive root at a scale of 10⁻²² mM. This is a separate concentration diagnostic. The tissue parser refuses these signed starting inputs.\n\nEarlier comparison. Across the 80 registered states, both CPU backends agreed with independent binder allocations on all 236 nonempty held-coordinate projections and all four C4 challenge cases. At float64 resolution both kernels admitted an exact zero margin and refused a positive margin of 2⁻⁵⁴ mM. NumPy also admitted a negative margin of −2⁻⁵³ mM which compiled JAX CPU refused. The current tissue parser rejects nonpositive H inventories."
       },
       "biology": {
         "status": "open",
@@ -26811,12 +27544,13 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d606-binding-reference",
           "d602-binding-reference",
           "d600-binding-reference",
           "d589-binding-reference",
           "d583-binding-reference"
         ],
-        "result": "[D602](../PROGRESS.md#d602-binding-controls) again passed all 11 signed and 16 positive cases.\n\nThe [D600 replay](../PROGRESS.md#binding-recheck) passed all 11 signed cases in both coordinates on both CPU backends. All 16 positive tissue cases passed, including the eight trace amounts. The line search accepted all 80 downhill trials and rejected all eight uphill controls.\n\nThe [D589 replay](../PROGRESS.md#d589-weighted-release) reproduced the 5/11 signed and 8/16 tissue results. The unequal-count cases in the same report test feasibility in a single reference.\n\n[D583 CPU](../PROGRESS.md#d583-binding) passed 5/11 signed cases in both coordinates on both backends. The translated totals were exactly representable. Eight ordinary positive tissue controls passed and eight trace cases failed at initialization. At twice the trace root, the NumPy line search accepted 2/80 downhill trials and rejected 2/8 uphill controls."
+        "result": "[On D606](../PROGRESS.md#d606-binding), all 11 signed cases and 16 positive controls passed with the existing root and readout tolerances.\n\n[D602](../PROGRESS.md#d602-binding-controls) again passed all 11 signed and 16 positive cases.\n\nThe [D600 replay](../PROGRESS.md#binding-recheck) passed all 11 signed cases in both coordinates on both CPU backends. All 16 positive tissue cases passed, including the eight trace amounts. The line search accepted all 80 downhill trials and rejected all eight uphill controls.\n\nThe [D589 replay](../PROGRESS.md#d589-weighted-release) reproduced the 5/11 signed and 8/16 tissue results. The unequal-count cases in the same report test feasibility in a single reference.\n\n[D583 CPU](../PROGRESS.md#d583-binding) passed 5/11 signed cases in both coordinates on both backends. The translated totals were exactly representable. Eight ordinary positive tissue controls passed and eight trace cases failed at initialization. At twice the trace root, the NumPy line search accepted 2/80 downhill trials and rejected 2/8 uphill controls."
       },
       "biology": {
         "status": "open",
@@ -26928,6 +27662,8 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d606-binding-joint",
+          "d606-binding-rays",
           "d602-binding-joint",
           "d602-binding-rays",
           "d600-binding-joint",
@@ -26939,7 +27675,7 @@
           "d583-shared-release",
           "d585-binding-budget"
         ],
-        "result": "[D602](../PROGRESS.md#d602-binding-controls) reproduced the eight certified roots, 14 correct refusals and 30 unequal-count margin signs.\n\n[D600 CPU](../PROGRESS.md#binding-recheck) passed 22/22 joint cases. A separate check certified each of the eight returned roots against its own inventory and confirmed the 14 refusals. With unequal counts all 30 signs were correct, including two positive margins that require concentrations below range. Both were refused. The independent projection check found no inventory contradiction.\n\nThe [five reference starts on D591 inputs](../PROGRESS.md#d591-binding-trial) met the sufficient full-step conditions. One independent step reduced the maximum absolute log error for each mixture. A positive real free concentration in one mixture still rounds to zero.\n\n[D589](../PROGRESS.md#d589-weighted-release) got 25/30 strict signs right with unequal release counts. It refused all 30 cases, including eight positive roots within range. The two below-range cases require a positive margin and refusal. The combined check passed 20/30. The [projection diagnostic](../docs/CPU_REPLAYS.md#binding-products) used exact rational arithmetic on normalized binary64 weights. At the 257 and 271 boundaries both directions missed zero. D589 refused all four corresponding higher-neighbor cases, so the conditional bounds have no returned concentrations to score there. With unit counts the separate inventory check certified two trials and contradicted one. Five positive cases were refused and 14 nonpositive cases were correctly refused.\n\n[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
+        "result": "[On D606](../PROGRESS.md#d606-binding), the 30 unequal-count cases passed, including two positive margins whose roots require concentrations below range. In the joint check the independent budget reader certified eight roots and 14 refusals.\n\n[D602](../PROGRESS.md#d602-binding-controls) reproduced the eight certified roots, 14 correct refusals and 30 unequal-count margin signs.\n\n[D600 CPU](../PROGRESS.md#binding-recheck) passed 22/22 joint cases. A separate check certified each of the eight returned roots against its own inventory and confirmed the 14 refusals. With unequal counts all 30 signs were correct, including two positive margins that require concentrations below range. Both were refused. The independent projection check found no inventory contradiction.\n\nThe [five reference starts on D591 inputs](../PROGRESS.md#d591-binding-trial) met the sufficient full-step conditions. One independent step reduced the maximum absolute log error for each mixture. A positive real free concentration in one mixture still rounds to zero.\n\n[D589](../PROGRESS.md#d589-weighted-release) got 25/30 strict signs right with unequal release counts. It refused all 30 cases, including eight positive roots within range. The two below-range cases require a positive margin and refusal. The combined check passed 20/30. The [projection diagnostic](../docs/CPU_REPLAYS.md#binding-products) used exact rational arithmetic on normalized binary64 weights. At the 257 and 271 boundaries both directions missed zero. D589 refused all four corresponding higher-neighbor cases, so the conditional bounds have no returned concentrations to score there. With unit counts the separate inventory check certified two trials and contradicted one. Five positive cases were refused and 14 nonpositive cases were correctly refused.\n\n[D583 direct kernel](../PROGRESS.md#d583-joint) passed 14/22 complete cases on synthetic signed inputs. The positive-margin test agreed with the exact test in 17/22 cases and the solver verdict in 17/22. The errors need not coincide. An accepted NumPy free concentration exceeded the entire available inventory. Integer directions alone gave 18/22 correct signs.\n\nFor the positive neighbor of (−1/16, −1/16, −7/8) mM, the [exact interval](../PROGRESS.md#binding-root-interval) selects the same nearest binary64 value as the independent bisection for the first free ligand. The theorem constrains the exact solution. It does not certify the engine’s Newton iterations.\n\n[D585](../PROGRESS.md#d585-binding-budget) reproduced the same 22 records. Using the saved concentrations alone, [the additional check](../checks/binding_budget.py) certified two roots and contradicted one. The latter required 29.15 times the available inventory. Both backends refused all seven infeasible inputs. Together they also refused five feasible rows. This assessment leaves the original margin check separate."
       },
       "biology": {
         "status": "open",
