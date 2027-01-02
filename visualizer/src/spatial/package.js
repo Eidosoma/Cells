@@ -3371,6 +3371,9 @@ export class RunView {
           const entry = track.stream === stream.id ? track.entries.get(segment.id) : null;
           const parts = {};
           for (const [role, id] of Object.entries(entry?.arrays ?? {})) {
+            // Each array is a step of its own: a track of many bodies' places holds a value for each at every row.
+            await pacer.step(0, "a track's array");
+            await ensure();
             parts[role] = touch(id);
             if (!parts[role] || !times) continue;
             const flat = whole(times);
@@ -3380,6 +3383,7 @@ export class RunView {
               }
             }
           }
+          if (entry) await pacer.step(0, "a track's array"), await ensure();
           if (entry && times && Object.values(parts).every(Boolean)) {
             const rows = Object.fromEntries(Object.entries(parts).map(([role, part]) => [role, whole(part)]));
             this.checkRows(track, entry, segment, whole(times), rows);

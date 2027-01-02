@@ -5378,10 +5378,11 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       });
       assert.ok(askedAt !== null && askedAt < total && heldEnd === askedAt, `${name}: asked after the track's step ${askedAt} of ${total}, held after ${heldEnd}`);
       // Nothing asked: the check's steps are as they were, every track's step before any step of a field's rows (step
-      // names counted at c376a1231: bodies-in-medium 720, field-grid 585); asked, the same steps, in another order.
+      // names counted at c376a1231: bodies-in-medium 720, field-grid 585, and since then one before each array of a track); asked,
+      // the same steps, in another order.
       const askedSteps = await stepsOf(true), lastTrack = plain.names.lastIndexOf("a track's rows");
-      const opening = new Set(["a data file read", "a population's tables", "a track's rows"]);
-      assert.deepEqual([plain.names.length, plain.names.slice(0, lastTrack + 1).every((step) => opening.has(step)), [...askedSteps.names].sort(), askedSteps.names.indexOf("a row held") < askedSteps.names.indexOf("a track's rows")], [name === "field-grid" ? 585 : 720, true, [...plain.names].sort(), true], `${name}: the steps asked nothing, and asked`);
+      const opening = new Set(["a data file read", "a population's tables", "a track's array", "a track's rows"]);
+      assert.deepEqual([plain.names.filter((step) => step !== "a track's array").length, plain.names.slice(0, lastTrack + 1).every((step) => opening.has(step)), [...askedSteps.names].sort(), askedSteps.names.indexOf("a row held") < askedSteps.names.indexOf("a track's rows")], [name === "field-grid" ? 585 : 720, true, [...plain.names].sort(), true], `${name}: the steps asked nothing, and asked`);
     }
     // A row asked for first that is bad (a value not finite in it; a mask's value 2 in it): not said held, and the run
     // refused in the words of the check asked for nothing. In a copy, its data file and its digest written anew.
