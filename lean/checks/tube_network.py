@@ -1638,11 +1638,13 @@ def signed_inputs():
         )
 
 
-def conditioning():
+def conditioning(*, advance=None):
     """Separate a rounded-packet check from a uniform-concentration stress test."""
     from cells.models.tube_network import Network
     from cells.models.tube_transport import Pool, carry
 
+    if advance is None:
+        advance = carry
     pool = Pool(0, "mixed", "X")
     for k, cap in product((1, 3, 4, 20, 40, 51, 52, 53), (0.9, 1.0)):
         remaining = Fraction(1, 2**k)
@@ -1659,7 +1661,7 @@ def conditioning():
             admissible=allow,
         )
         try:
-            out = carry(
+            out = advance(
                 Network(1, ()),
                 1,
                 volume=(1,),
@@ -1690,7 +1692,7 @@ def conditioning():
         )
 
 
-def split_packets():
+def split_packets(*, advance=None):
     """One internal edge. Compare both ends before taking the ratio.
 
     Reusing the actual two face values tests consistency. The physical
@@ -1700,13 +1702,15 @@ def split_packets():
     from cells.models.tube_network import Edge, Network
     from cells.models.tube_transport import Pool, carry
 
+    if advance is None:
+        advance = carry
     net = Network(2, (Edge(0, 1, 1.0),))
     pools = (Pool(0, "mixed", "X"), Pool(1, "mixed", "X"))
     for sign, c, ticks in product((1, -1), (1.0, 1.5, 2.5), (2**50, 8, 4, 3, 2, 1)):
         left = Fraction(ticks, 2**53)
         q = float(1 - left)
         donor, receiver = pools[::sign]
-        out = carry(
+        out = advance(
             net,
             1.0,
             volume=(1.0, 1.0),
