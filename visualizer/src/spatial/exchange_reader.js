@@ -411,7 +411,7 @@ export function verifyExchanges(run, touch, timesOf) {
       }
     }
   };
-  // Each grid's present mask, read as the whole check of the fields reads it (verifyGrids): where it is sound.
+  // Each grid's present mask, read as the whole check of the fields reads it (gridCheck): where it is sound.
   const presents = new Map();
   const presentOf = (key) => {
     if (presents.has(key)) return presents.get(key);

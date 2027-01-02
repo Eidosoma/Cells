@@ -925,7 +925,12 @@ test("the HTTP resolver keeps nothing unless the page gives it a keep; with one,
   const keep = memoryKeep(), first = served(folder, { keep }), whole = await everyResource(first.resolver);
   const digests = new Set(Object.values(JSON.parse(readFileSync(path.join(folder, "runs", "swimming", "replay.json"), "utf8")).resources).map((entry) => entry.sha256));
   assert.ok(keep.files.size > 0 && [...keep.files.keys()].every((digest) => digests.has(digest)), "only data files, by their digests");
-  const second = served(folder, { keep }), again = await everyResource(second.resolver);
+  // (Each kept file's digest worked out once: the resolver holds it to it, and the store, which takes those very bytes, does not again.)
+  const { subtle } = globalThis.crypto, { digest: worked } = subtle;
+  let workedOut = 0;
+  subtle.digest = (...args) => ((workedOut += 1), worked.apply(subtle, args));
+  const second = served(folder, { keep }), again = await everyResource(second.resolver).finally(() => delete subtle.digest);
+  assert.equal(workedOut, whole.size + documentsOf(second.fetched).filter((name) => name !== "experiment_package.json").length, "a digest for each data file and each document the manifest gives one for");
   assert.deepEqual(second.fetched, documentsOf(first.fetched), "the second visit fetches the documents, and no data file");
   for (const [name, bytes] of whole) assert.ok(sameBits(bytes, again.get(name)), name);
   // A changed package (one data file's bytes and its index's digest, and the index's own in the manifest): its changed file
@@ -951,7 +956,7 @@ test("the HTTP resolver keeps nothing unless the page gives it a keep; with one,
   assert.ok(sameBits(now.get(`swimming/${dataName}`), new Uint8Array(bytes)), "the changed file is read as it now stands");
   // A kept copy that is not its digest's bytes is let go and the file fetched: never said as resource.digest.
   const [someDigest] = keep.files.keys();
-  keep.files.set(someDigest, new ArrayBuffer(keep.files.get(someDigest).byteLength));
+  new Uint8Array(keep.files.get(someDigest)).fill(0); // the very bytes it gave before, held to the digest then: held again
   const fourth = served(folder, { keep }), report = await checkPackage(fourth.resolver);
   assert.equal(report.problems.length, 0, JSON.stringify(report.problems.slice(0, 2)));
   // The one thing a keep changes, said plainly: a data file changed while its index did not is refused when fetched and
