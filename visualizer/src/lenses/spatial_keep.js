@@ -29,8 +29,8 @@
 // site takes (LOCK), and begins by reading the records again. The files a page asks to keep while it waits for its turn are
 // kept in that turn together. A file is counted in its record before it is put, and taken off after it is gone, so that a page closed half way leaves a record that says too much, never too little. A package is
 // taken off the count only once its cache is gone: a cache the browser will not let go stays counted, and the next is
-// tried. A page waits for another's lock at most LOCK_WAIT, once in its life, for the reader waits for each file it hands
-// on: past it the page asks for the lock no more, keeps nothing more, and plays, reading what it kept before. A browser with no Web Locks has no keep, for its bound could not be held.
+// tried. A page waits for another's lock at most LOCK_WAIT, once in its life, for what is to be kept is held in memory
+// until then: past it the page asks for the lock no more, keeps nothing more, and plays, reading what it kept before. A browser with no Web Locks has no keep, for its bound could not be held.
 //
 // A package another page let go (for room, or forgotten there) is not kept again by a page that had it open: that page
 // fetches from then on, so that two pages never let go of each other's packages in turn. Its reads take no lock.

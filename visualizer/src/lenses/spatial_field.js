@@ -1345,6 +1345,7 @@ export class FieldChoice {
       guest.onSaid = () => (view.card?.readoutRest?.(view, view.player?.side ?? "at"), view.onLegend ? view.onLegend() : view.onChrome?.());
       guest.checks = view.checks ?? null; // a saved row is drawn only once its run's whole check holds it (spatial_checks.js)
       guest.playing = () => Boolean(view.player?.playing); // a read in flight runs to its end while the page plays (GridSource.request)
+      guest.fetches = view.fetches ?? null;
       guest.speed = () => view.player?.speed ?? 0; // and the rows to come are read ahead, as many as its speed asks for
       guest.set({ room: this.rooms.get(arm.run), point: this.pointFor(arm), normal: sliceNormal(this.axis, this.turn), value: this.value });
       guest.paint(this.scale, dark);

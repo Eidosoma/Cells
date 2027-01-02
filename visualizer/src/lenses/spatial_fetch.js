@@ -38,8 +38,11 @@ import { ReplayProblem } from "../spatial/contract.js";
  */
 export const PAUSES = Object.freeze([1000, 2000, 4000]);
 
-/** The least time between two files tried again, in ms: ten a second, as many as the site's own limit lets through (600 a minute, deploy/caddy/site.caddy). */
-export const SPACE = 100;
+/** The least time between two files tried again, in ms: 400 a minute, which leaves room for the page's other requests under the site's own limit (600 a minute in all, deploy/caddy/site.caddy). */
+export const SPACE = 150;
+
+/** How long the site's own limit counts a request, in ms: so long after it refused one, all that was asked for before has left its count. */
+export const COUNTED = 60 * 1000;
 
 /** The longest a file waits by itself on the server's word, in ms, from the first such word: then it waits for the visitor. */
 export const LONGEST = 5 * 60 * 1000;
@@ -98,6 +101,7 @@ export class FetchWaits {
     // Each fetch waited for: { path, tries, reason, state: "paused" | "trying" | "held", due, since }; `told`: it waits on the server's word.
     this.waits = new Set();
     this.notBefore = 0; // what the server said last: nothing that waits is tried again before it
+    this.refused = null; // when the server last said that there were too many requests (429)
     this.made = 0; // the waits made so far
     this.ended = []; // the last waits ended: { path, tries, reasons, how: "arrived" | "handed on" | "aborted" }
     this.asked = new Map(); // path -> the requests made for it, each try counted (for the check's rows)
@@ -142,6 +146,21 @@ export class FetchWaits {
   get busy() {
     for (const wait of this.waits) if (wait.state !== "held") return true;
     return false;
+  }
+
+  /** Whether a fetch waits on the server's word: nothing is asked for meanwhile that is not needed yet. */
+  get told() {
+    for (const wait of this.waits) if (wait.told) return true;
+    return false;
+  }
+
+  /**
+   * Whether the server still counts much of what was asked for before it said there were too many requests. Its word ends
+   * as the first of them leaves its count, with room for a few files and no more: what can wait, waits until all have left.
+   */
+  get crowded() {
+    const past = this.now() - (this.refused ?? -Infinity);
+    return past >= 0 && past < COUNTED;
   }
 
   /** Whether a data file of a run's (its store's index names it) waits for the visitor. */
@@ -348,6 +367,7 @@ class Fetching {
       if (signal?.aborted) return wait.stop(abortOf(signal));
       signal?.addEventListener("abort", onAbort, { once: true });
       const due = waits.now() + delay;
+      if (status === 429) waits.refused = waits.now();
       if (pause) waits.hear(pause);
       if (delay === undefined) wait.state = "held";
       else waits.place(wait, pause ? 0 : due);

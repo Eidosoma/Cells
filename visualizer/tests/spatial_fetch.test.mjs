@@ -16,7 +16,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { httpResolver } from "../src/spatial/resolver.js";
 import { ReplayProblem } from "../src/spatial/contract.js";
-import { FetchLine, FetchWaits, LONGEST, PAUSES, SPACE, fetchWords, retryAfter } from "../src/lenses/spatial_fetch.js";
+import { COUNTED, FetchLine, FetchWaits, LONGEST, PAUSES, SPACE, fetchWords, retryAfter } from "../src/lenses/spatial_fetch.js";
 import { LandingLens } from "../src/ui/landing.js";
 
 const BASE = "http://pages.test/packages/one", PATH = "runs/solved/data/field-0002.bin";
@@ -209,6 +209,10 @@ test("a server that says how long to wait is asked again then, by itself, as oft
     await read.promise;
     assert.ok(same(read.value));
     assert.deepEqual(asked, [22000, 36000, 39000, 48000, 49000], "five pauses of the server's own, none of the page's three used up");
+    // What can wait, waits on (RunChecks.stands) until a minute after the last 429, at 48 s; the 503 at 36 s is no count of requests.
+    assert.deepEqual([waits.told, waits.crowded, waits.refused, COUNTED], [false, true, 48000, 60000]);
+    waits.now = () => 48000 + COUNTED;
+    assert.equal(waits.crowded, false);
   }
   // The other files that wait, whatever for, wait for the server's word too, and ask one after another; a file not asked for yet is asked for once.
   {

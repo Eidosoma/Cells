@@ -112,9 +112,11 @@ export class RowsAhead {
     return this.found.times;
   }
 
-  /** Ask for the files wanted, as many as there is room for; the next one as each comes. */
+  /** Ask for the files wanted, as many as there is room for; the next one as each comes. None while files wait on the server's word. */
   read() {
-    const { run } = this.source, store = run.store, lanes = this.of.held === null ? RowsAhead.lanes : 1;
+    const { run, guest } = this.source;
+    if (guest.fetches?.told) return;
+    const store = run.store, lanes = this.of.held === null ? RowsAhead.lanes : 1;
     while (this.next < this.names.length && this.coming.size < lanes) {
       const name = this.names[this.next], bytes = store.index.resources[name].byte_length;
       let under = bytes;

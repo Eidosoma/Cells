@@ -45,6 +45,8 @@ export class RunChecks {
    * pauses; a check waiting at it is not pending, so that the rows of "meanwhile" are read at rest.
    */
   static gate = null;
+  /** How many data files a check may have on their way at once (the reader's `atOnce`): with the one of the rows read ahead (RowsAhead) beside them, the browser's six to a server leave room for what the playhead asks for. */
+  static files = 4;
 
   /** `view` is the lens. */
   constructor(view) {
@@ -117,7 +119,7 @@ export class RunChecks {
     this.ask(entry); // the rows shown, held first
     let verifying;
     try {
-      verifying = run.verify({ slice: RunChecks.slice, signal: entry.stop.signal, pause: () => this.pause(entry), onProgress: (step) => this.progress(entry, step) });
+      verifying = run.verify({ slice: RunChecks.slice, signal: entry.stop.signal, pause: () => this.pause(entry), turn: () => this.turn(entry), atOnce: () => this.files(), onProgress: (step) => this.progress(entry, step) });
     } catch (error) {
       verifying = Promise.reject(error);
     }
@@ -274,7 +276,7 @@ export class RunChecks {
     }
     if (key === entry.asked) return;
     entry.asked = key;
-    run.fieldRowsFirst(wants);
+    run.fieldRowsFirst((entry.wants = wants));
   }
 
   /** The rows shown asked for again of every check due or under way (the lens's `show`: the playhead moved, or the field shown changed). */
@@ -299,6 +301,37 @@ export class RunChecks {
     const gate = RunChecks.gate?.(entry.run, entry.check);
     if (gate) return this.atGate(entry, gate);
     await new Promise((resolve) => setTimeout(resolve, 0));
+    await this.turn(entry);
+  }
+
+  /**
+   * The order of the page's work: the picture, then the whole cells, then the check. A check stands while a level of the
+   * bodies is being built, until the frame that shows it; the files it asked for come meanwhile. The field's first row is
+   * the check's, and so comes after the cells: before them it was there some 1.5 s sooner, and they 1 s later (2 January
+   * 2027). A hidden page draws nothing, and a check let go is to end: neither waits. It stands too once the server has
+   * said that there were too many requests, until it has forgotten them (FetchWaits.crowded): what it still lets through
+   * is the picture's. The rows shown are the picture's as well, and the check goes on for them.
+   */
+  stands(entry) {
+    if (!this.current(entry)) return false;
+    const { bodies, fetches, waiting, fields } = this.view;
+    if (bodies?.forming && !globalThis.document?.hidden) return true;
+    return Boolean(fetches?.crowded) && !waiting && !fields?.busy && (entry.wants ?? []).every(({ fieldId, time, side }) => this.held(entry.run, fieldId, time, side));
+  }
+
+  /** Where a check is to go on (after a pause, or once a file it waited for came): null, or a promise of the end of its standing. */
+  turn(entry) {
+    if (!this.stands(entry)) return null;
+    return new Promise((resolve) => {
+      const look = () => (this.stands(entry) ? setTimeout(look, this.view.bodies?.forming ? 0 : 250) : resolve());
+      look();
+    });
+  }
+
+  /** How many files a check may have on their way: one while the picture waits for a file of its own, or the server has had too many requests. */
+  files() {
+    const view = this.view;
+    return view.waiting || view.fields?.busy || view.fetches?.told || view.fetches?.crowded ? 1 : RunChecks.files;
   }
 
   /** The reader's `onProgress`: its count of the check's work (kept for a measuring tool), and the card's line written again. */
