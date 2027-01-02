@@ -214,12 +214,21 @@ export class CellFinery {
     this.kits.clear();
   }
 
-  /** The view is left, or closed. */
-  strip() {
+  /**
+   * The view is left: taken off, and kept for the way back, which then asks for nothing anew. Only the pictures go that are as large as the window or the
+   * light's own, and are drawn again in a moment. The lens lets go of the rest once the page is not to be drawn above Standard any more (`undress`, cell.js).
+   */
+  leave() {
     this.off();
-    this.letGo();
+    for (const { shade, gel } of this.kits.values()) shade.drop(), gel?.drop();
     this.sweep();
     this.lens.stage.setGround?.(null);
+  }
+
+  /** The view is closed. */
+  strip() {
+    this.leave();
+    this.letGo();
   }
 
   /** All that the lens drew is about to be taken down (a species, a cell type or a stage changed): what was made of it goes once the next picture stands. */

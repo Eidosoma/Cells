@@ -507,6 +507,12 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
         dress();
         assert.ok(finery.row === look && [...finery.worn.values()].every((material, index) => material === made[index]));
       }
+      // The view left: all of it off, and what is large on the card gone. On the way back it is put on with nothing made anew, and the light's pictures are drawn with the first.
+      finery.leave();
+      whole("left");
+      assert.ok(grounds.at(-1)[0] === null && finery.kits.size && [...finery.kits.values()].every(({ shade, gel }) => !shade.target && !(gel?.target.width > 2)), id);
+      dress();
+      assert.ok(finery.row === look && finery.worn.size === made.length && [...finery.worn.values()].every((material, index) => material === made[index]) && frame() === lamps + sides && finery.shade.target, `${id} at ${level}: back`);
       // The other of the two sizes: the gel and the shadows in the cell drawn there.
       lens.sizeMode = "real";
       dress();
@@ -692,6 +698,30 @@ function sheetDressed(id, lens, finery, drawn) {
     finery.dress();
     sheetFinery.dress();
     assert.ok(sheetFinery.kit && !sheetFinery.due && !same());
+    // Left and come back to: the same, and its light's pictures, let go meanwhile, drawn with the first.
+    for (const one of [sheetFinery, finery]) one.leave();
+    assert.ok(same() && !sheetFinery.shade.target, `${id} at ${level}: left`);
+    finery.dress();
+    assert.ok(!sheetFinery.due && sheetFinery.unlit);
+    sheetFinery.dress();
+    drawn.length = 0;
+    root.visible = true;
+    sheetFinery.follow();
+    assert.ok(!same() && drawn.length === sheetFinery.shade.places.length, `${id} at ${level}: ${drawn.length} pictures`);
+    // Or ahead, one after another, where nobody has come to it yet: the first picture then has none to draw.
+    sheetFinery.leave();
+    sheetFinery.dress();
+    for (const piece of sheetFinery.making(level)) void piece;
+    drawn.length = 0;
+    sheetFinery.follow();
+    assert.ok(!sheetFinery.unlit && sheetFinery.kit && !drawn.length, `${id} at ${level}: ${drawn.length} still to draw`);
+  }
+  // Out of sight it is kept for as long as the page is to be drawn above Standard.
+  for (const [active, reached, choice, goes] of [[true, "standard", "rich", 0], [false, "film", "rich", 0], [false, "standard", "rich", 3], [false, "high", "plain", 3]]) {
+    let gone = 0;
+    const kept = { letGo: () => (gone += 1) };
+    CellLens.prototype.undress.call({ active, stage: { quality: { level: reached }, look: { choice } }, sheetFinery: kept, finery: kept, bodies: kept });
+    assert.equal(gone, goes, `${active} ${reached} ${choice}`);
   }
   sheetFinery.strip();
   finery.strip();

@@ -515,6 +515,10 @@ looked at and frames timed ("What a frame takes", below).
   Until 24 December 2026 all of it was made in the change itself, and the page stood still for up to 2 s. If the cell, the Sizes, the colours or the level
   change meanwhile the list is begun anew, and what is made already is not made again; called off, it is let go. What was made for High and Film is kept
   while the view stands above Standard.
+- **The Cell view keeps its dress while another tab is shown** (2 January 2027; `leave`, `src/lenses/cell_levels.js`, `sheet_levels.js`, `body_stops.js`): the rounder shapes, the surfaces and their shaders. Until then all of it was let go
+  with the tab and made again on the way back, in which the page stood still: two pieces of 0.16 to 0.22 s each at High, and now of 0.03 to 0.05 (one server's processor and card, four rounds each, in turn). Leaving takes half of what it took.
+  Only its large pictures go, the lamps' and the gel's. Those of what is seen first are drawn with the first picture; those of the sheet and of the body, which nobody has come to yet, ahead, one lamp after another (`unlit`, `relit`). All the rest goes
+  once the page is not to be drawn above Standard any more: Standard or the plain look is chosen, or the card was lost, whichever tab is shown (`undress`, `src/lenses/cell.js`).
 - **The Cell view builds only the species asked for, and at first only the size shown** (28 December 2026; `src/lenses/cell_sizes.js`). The other of its two Sizes is
   made in the first second after the first picture, a little in each frame and between frames, before a level that is on its way. A press on Sizes
   that comes sooner does not stop the page: the switch says at once what was chosen, the size shown stands and moves on, the rest is made first and with

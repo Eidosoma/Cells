@@ -196,6 +196,7 @@ export class Bodies {
       return shadersOf(this.lens.stage.renderer, this.group.children, this.how());
     }
     const one = this.next();
+    if (!one && this.figure.left && this.there < 0.01) return this.figure.relit();
     return one && this.shaping(one);
   }
 
@@ -647,17 +648,23 @@ export class Bodies {
     for (const figure of this.kept.values()) figure.tint(dark);
   }
 
-  /** The view is left: what was made for the levels above Standard goes, and nothing more is made. */
-  strip() {
+  /** The view is left: nothing more is made, and of what was made for the levels above Standard the figure shown keeps its own for the way back. */
+  leave() {
     clearTimeout(this.still);
     this.work?.();
     Object.assign(this, { still: null, work: null });
-    for (const figure of this.kept.values()) figure.letGo((made) => made.level === "standard");
+    for (const figure of this.kept.values()) if (figure !== this.figure) figure.letGo((made) => made.level === "standard");
+    this.figure?.leave();
     for (const { job } of this.files.values()) job?.end();
   }
 
+  /** What was made for the levels above Standard, let go. */
+  letGo() {
+    for (const figure of this.kept.values()) figure.letGo((made) => made.level === "standard");
+  }
+
   dispose() {
-    this.strip();
+    this.leave();
     this.lens.stage.beforeDraw?.delete(this.drawing);
     for (const figure of this.kept.values()) figure.dispose();
     this.kept.clear();

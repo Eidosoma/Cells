@@ -193,7 +193,7 @@ export class CellLens {
     this.trial = null; // the readout a visitor asks for with "fps" in the address
     // The look may change while the lens is shown: the visitor chooses, or the device gives part of it up.
     this.stopLook = stage.look.onChange(() => {
-      if (!this.active) return;
+      if (!this.active) return this.undress();
       this.light();
       this.onChrome?.();
     });
@@ -203,6 +203,7 @@ export class CellLens {
     const living = livingAsked();
     this.living = living && new Living(this, living);
     this.stopLevel = stage.onLevel?.(() => this.active && (this.redress(), this.bodies.settle()));
+    this.stopQuality = stage.quality?.onChange(() => this.undress()); // a view that has Standard alone is told of no level: of the choice made there, and of a card that was lost, the dress kept hears here
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
     this.sheetAhead = null; // how to call off what is being made of the sheet before anybody goes there (`aheadOfSheet`), or null
@@ -855,7 +856,7 @@ export class CellLens {
       sheet.coming = true;
       this.sheetAhead ??= stage.meanwhile(this.holdSheet());
     } else if (this.living && this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay()); // the sheet's dress is waited for with the picture standing; the cell's shaders would hold the page up
-    else if (sheetFinery.due) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
+    else if (sheetFinery.due || sheetFinery.unlit) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
     else if (this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay());
     if (this.living && this.late && this.hurried !== this.sheetAhead) (this.hurried = this.sheetAhead)?.first(); // somebody waits for the sheet: before all else that is made ahead
   }
@@ -1521,6 +1522,15 @@ export class CellLens {
     this.onChrome?.();
   }
 
+  /** Out of sight the dress is kept for the way back (`deactivate`), for as long as the page is to be drawn above Standard: a choice of Standard or of the plain look, a device that cannot keep up and a card that was lost end that. */
+  undress() {
+    const { quality, look } = this.stage;
+    if (this.active || (quality.level !== "standard" && look.choice === "rich")) return;
+    this.sheetFinery.letGo();
+    this.finery.letGo();
+    this.bodies.letGo();
+  }
+
   /** In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them. */
   pose() {
     this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
@@ -1655,9 +1665,9 @@ export class CellLens {
     this.leaveSheet();
     this.leaveSize();
     this.sizeWait?.end(); // what was chosen is drawn when the visitor is back, and then shown
-    this.sheetFinery.strip();
-    this.finery.strip();
-    this.bodies.strip();
+    this.sheetFinery.leave();
+    this.finery.leave();
+    this.bodies.leave();
     this.settleColours();
     this.stage.dress({ rich: false }); // the other views keep the look they had
     this.stage.scene.remove(this.root);
@@ -2073,6 +2083,7 @@ export class CellLens {
     this.flux.dispose();
     this.stopLook();
     this.stopLevel?.();
+    this.stopQuality?.();
     this.lifetime?.dispose();
     this.leaveSheet();
     this.leaveSize();

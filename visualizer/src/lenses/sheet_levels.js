@@ -65,6 +65,12 @@ export class SheetFinery {
     return Boolean(row && this.lens.sheet && !this.kits.get(row)?.made);
   }
 
+  /** Whether it is made but for the light's pictures, let go when the view was left. Whoever comes to the sheet before they are drawn has them at once (`follow`). */
+  get unlit() {
+    const kit = this.kits.get(this.lens.finery.row);
+    return Boolean(kit?.made && kit.shade.due);
+  }
+
   /** What of the sheet takes the look: its lit surfaces; and what is drawn into the depth alone, which takes the shape of what it stands for. */
   *things() {
     const found = [];
@@ -81,7 +87,7 @@ export class SheetFinery {
     if (!row || !lens.sheet?.drawn) return;
     if (!this.kits.has(row)) this.kits.set(row, { row, film: Boolean(row.gel), worn: new Map(), shapes: new Map(), wet: makeWetStudio(renderer), shade: (this.shade ??= new KeyShade(renderer, SHADOW)), made: false });
     const kit = this.kits.get(row), things = [...this.things()];
-    if (kit.made) return;
+    if (kit.made) return void (yield* kit.shade.making());
     for (const { material, veil } of things) {
       if (veil || kit.worn.has(material)) continue;
       kit.worn.set(material, this.surface(kit, material));
@@ -149,7 +155,13 @@ export class SheetFinery {
     this.kits.clear();
   }
 
-  /** The view is left, or closed. */
+  /** The view is left: kept for the way back, as the cell's is (`CellFinery.leave`). */
+  leave() {
+    this.off();
+    this.shade?.drop();
+  }
+
+  /** The view is closed. */
   strip() {
     this.off();
     this.letGo();
