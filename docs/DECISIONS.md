@@ -4530,6 +4530,19 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **Qualification gate (`/mnt/workspaces/Cells/lean-flow-mechanics-20270101/qualification-v1`):**
   - Lane B `done = 0`: `prelock` `7/7` (`179 s`, `ruff` clean on `5` `.py` files, `12691 == 12691` `+0` IDs), `tiers 1+2` **`566/566`** (`559` ran + `7` reused, `0` changed), exact-tip `lean-ready.sh == GO` against D608 `487052e63`, clean trial merge (`23` `lean/` files only), privacy scan `0/0/0/0`.
 
+## D610: Opt-in FR-67 exact packet settlement (`a41821b3f`) and Lean transport/swept-clearance proofs (`45130446f`) landed
+
+2027-01-02.
+
+- **Head 1 — Opt-in FR-67 exact packet settlement (`lean-tube-rounding-20270101`, `a41821b3f` → gated merge `2b753bafa`, `4` files, `+0` pytest IDs):**
+  - Adds opt-in `exact_settlement: bool = False` to `carry` and `redistribute` in `src/cells/models/tube_transport.py` (retaining exact `Fraction` sums of accepted binary64 packets across repeated stages, checking unrounded gross debits against the reserve cap, keeping volumes/packets/hook views/concentrations binary64, and normalizing fixed-width integer components of incoming `Fraction` objects in `src/cells/models/tube_network.py` on both paths), plus documentation in `docs/TUBE_NETWORK.md` and regressions inside `tests/unit/test_tube_network.py`.
+  - Default binary64 path remains byte-identical across `25` parity reports (`1,062` host rows); opt-in exact settlement passes `8,192/8,192` prefixes on the 4,096-step round-trip reversal (`5.55e-17` peak relative error vs `2.91e-13` default, `0` stock drift at reversal across `14,338` two-chamber prefixes + `16` layered junction steps + `462` JSON round trips; independent non-builder reviewed `a41821b3f` with `0` blockers).
+  - **Full `src/` stack gate (`/mnt/workspaces/Cells/lean-contact-transport-20270101/engine-v1/out`):** Lane B (`done = 0`): `prelock` `8/8` (`217 s`, `ruff` clean on `3` `.py` files, `12700 == 12700` `+0` IDs), `crossrev` **`11/11` sets identical** (`162 s`), `tiers 1+2` **`577/577`** (`569` ran + `8` reused, `0` changed, `1318 s`, `shadow-audit clean_pass`), `G1` **`113/113` worlds equal** (`0` problems, `172 s`), privacy scan `0/0/0/0`.
+- **Head 2 — Lean transport & swept-clearance proofs (`lean-swept-bounds-20270101`, `45130446f` → `625df825e`, combined tree `cc3c1edd22a6`, `11` `lean/` files only, `7` commits, `+0` pytest IDs):**
+  - Adds `10` new theorems (`2` in `TubeHistory.lean`, `8` in `SweptClearance.lean` covering attained gap, corner error, stored-center enclosure, pair retention, and relative motion bounds; standard Lean axioms only) and expands `lean/checks/swept_clearance.py` (`--bounds` `36` cases, `--filters` `22` cases) and `lean/checks/tube_history.py` (`229` proved claims, `75/75` laws, `40/40` operators).
+  - **Qualification gate (`/mnt/workspaces/Cells/lean-contact-transport-20270101/qualification-v1`):** Lane B `done = 0` (`64/64` scope-selected files, `0` changed — first Lean gate using the restored D609 `scope-map.json`), exact-tip `lean-ready.sh == GO` against both D609 `aaadb9fa5` and gated FR-67 merge `2b753bafa`, clean trial merge (`11` `lean/` files only), privacy scan `0/0/0/0`.
+
+
 
 
 
