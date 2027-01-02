@@ -3847,6 +3847,13 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
       assert.deepEqual(await stood(() => held.delete(2)), [true, false, true], "the server has had too many, and the rows shown are held; then another is shown");
       const files = (change) => (Object.assign(view, { waiting: null, fields: { busy: false }, fetches: { told: false, crowded: false }, ...change }), checks.files());
       assert.deepEqual([files({}), files({ waiting: ["a"] }), files({ fields: { busy: true } }), files({ fetches: { told: true } }), files({ fetches: { crowded: true } }), files({ fetches: null })], [4, 1, 1, 1, 1, 4]);
+      // Nor is anything asked for ahead of a play (SpatialLens.prefetch) while files wait on the server's word.
+      const ahead = [], lensNow = { player: { speed: 1 }, fetches: { told: true } }, long = { end: 9, touchAll: (time) => ahead.push(time), store: {} };
+      lens.prefetch.call(lensNow, long, 0);
+      assert.deepEqual(ahead, []);
+      lensNow.fetches.told = false;
+      lens.prefetch.call(lensNow, long, 0);
+      assert.deepEqual(ahead, [1.5]);
     } finally {
       checks.disposed = true; // one that stands still ends
       view.bodies.forming = view.fetches = null;
