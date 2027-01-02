@@ -15,7 +15,7 @@ import { LEVELS, GRADES, GROUNDS, RULES, CHOICES, Quality, ruledOut, pixelsFor, 
 import { GpuTimer } from "../src/core/gpu_timer.js";
 import { OrbitRig } from "../src/core/controls.js";
 import { finer, finerTimes } from "../src/core/finer.js";
-import { Look } from "../src/core/look.js";
+import { Decoration, Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
@@ -1061,6 +1061,11 @@ test("a size chosen before it is drawn: the one shown stands and moves on until 
   const living = { stands: true, step: () => true }, rests = (instant, reducedMotion, one) => (Object.assign(lens, { living: one, clock: 3, resting: 2, crowdDue: null }), (lens.stage.rig.instant = instant), (lens.stage.reducedMotion = reducedMotion), [lens.update(16, 0), ...poses.splice(0).flat()]);
   assert.deepEqual([rests(true, false), rests(false, true), rests(true, false, { ...living, stands: false }), rests(true, false, living), rests(false, false, living)], [[false, 0.35], [false, 0.35], [false, 0.35], [false, 3, 2], [false, 3, 2]]);
   assert.equal(rests(false, false)[0], true);
+  // And the look's own drift and shimmer are held from its first picture on, so that two pictures of one address stand at one moment; another view has them as before.
+  const named = (...names) => Object.fromEntries(names.map((name) => [name, () => {}]));
+  const shown = Object.assign(Object.create(CellLens.prototype), { built: true, root: null, bodies: named("settle", "rest", "leave"), flux: named("shine"), stagePlayer: named("pause"), labels: named("clear"), finery: named("leave"), sheetFinery: named("leave") }, named("dress", "redress", "enter", "refresh", "showNow", "leaveSheet", "leaveSize", "settleColours"));
+  shown.stage = { rig: { instant: true }, look: {}, scene: named("add", "remove"), sun: new THREE.DirectionalLight(), decoration: new Decoration(), ...named("dress", "applyPalette") };
+  assert.deepEqual([shown.activate(), shown.stage.decoration.tick(16), shown.deactivate(), shown.stage.decoration.tick(16), Object.assign(shown.stage.rig, { instant: false }) && shown.activate(), shown.stage.decoration.tick(16)], [undefined, false, undefined, true, undefined, true]);
   lens.leaveSize();
 });
 
