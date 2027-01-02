@@ -867,6 +867,7 @@ above Standard, in a browser that does not ask to save data, fetches and makes t
 | `quality=standard`, `high` or `film` | draws the views that have the level at it, whatever this browser kept, and keeps nothing |
 | `quality=auto` | leaves it to the page, also in a browser that a program drives |
 | `liquid=on` or `off` | the feeling of a liquid, on a view drawn above Standard: the haze on the shelves; in the Cell view `off` leaves out the gel and the ground, and keeps the light |
+| `still=1` | a picture that stands, for one that is taken of the page: a flight arrives at once, and in the Cell view nothing moves by itself and the page draws no more once it has settled. A living cell stands too, with what it shows near the eye |
 | `ground=mist`, `slate`, `dusk` or `plain` | the ground above Standard; where none is named, `slate` on the shelves and the deep one in the Cell view; `plain` the page's own |
 
 ## 14. How large the words are seen

@@ -719,7 +719,7 @@ export class CellLens {
       this.crowdAhead.first(globalThis.requestIdleCallback && (stage.moving || stage.needsRender) ? 1 : 2 * PIECES_MS);
       return false;
     }
-    if (due.crowd.part.grow(stage.reducedMotion || stage.rig.instant)) return true;
+    if (due.crowd.part.grow(this.still)) return true;
     this.crowdDue = null;
     this.leaveCrowd();
     if (this.selected === "scale.cell") this.onPanel?.(); // it says how many stand
@@ -1533,7 +1533,13 @@ export class CellLens {
 
   /** In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them. */
   pose() {
-    this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
+    this.animate(...(this.still ? [0.35] : [this.clock, this.resting ?? 0.35]));
+  }
+
+  /** Whether the picture is one that stands: a still one was asked for (`still=1`), or this device asks for no motion. */
+  get still() {
+    const { reducedMotion, rig } = this.stage;
+    return Boolean(reducedMotion || rig.instant);
   }
 
   reachNow() {
@@ -2012,7 +2018,8 @@ export class CellLens {
     if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the lines above, which begin a fade from the picture as it was)
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
     if (!near || stands) return changed || flowing;
-    if (this.stage.reducedMotion) {
+    // A picture that stands: all that the cell moves by itself is in its first place, and the page rests. So does a living cell, which has a pose of its own for it, below.
+    if (this.still && !(this.stage.rig.instant && this.living?.stands)) {
       this.animate(0.35);
       return changed;
     }

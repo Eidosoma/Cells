@@ -1023,10 +1023,17 @@ test("a size chosen before it is drawn: the one shown stands and moves on until 
   }
   assert.ok(!waits.waiting);
   // The proteins that the page's first picture did not wait for (`crowdOf`): it is drawn, stands while they are put in their places, and moves on with them.
-  Object.assign(lens, { zones: [{ mode: lens.sizeMode, fade: 1 }], animate() {}, flux: { frame: () => false, still: () => false }, crowdDue: { pieces: [], crowd: { part: { grow: () => true } } } });
+  const poses = [];
+  lens.stage.rig.instant = false;
+  Object.assign(lens, { zones: [{ mode: lens.sizeMode, fade: 1 }], animate: (...at) => poses.push(at), flux: { frame: () => false, still: () => false }, crowdDue: { pieces: [], crowd: { part: { grow: () => true } } } });
   const moves = [lens.update(16, 0), lens.update(16, 0)];
   lens.crowdDue.pieces = null;
   assert.deepEqual([...moves, lens.update(16, 0)], [true, false, true]);
+  // In a picture asked to stand (`still=1`) all is in its first place and the page rests, as with less motion. A living cell that stands has a pose of its own, and rests too; of one that stands by its switch the same is asked.
+  poses.length = 0;
+  const living = { stands: true, step: () => true }, rests = (instant, reducedMotion, one) => (Object.assign(lens, { living: one, clock: 3, resting: 2, crowdDue: null }), (lens.stage.rig.instant = instant), (lens.stage.reducedMotion = reducedMotion), [lens.update(16, 0), ...poses.splice(0).flat()]);
+  assert.deepEqual([rests(true, false), rests(false, true), rests(true, false, { ...living, stands: false }), rests(true, false, living), rests(false, false, living)], [[false, 0.35], [false, 0.35], [false, 0.35], [false, 3, 2], [false, 3, 2]]);
+  assert.equal(rests(false, false)[0], true);
   lens.leaveSize();
 });
 
