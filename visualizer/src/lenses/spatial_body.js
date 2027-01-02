@@ -692,8 +692,12 @@ export class BodyScene {
 export const loadMachineFile = (file) => (globalThis.document ? loadBeside(file) : Promise.reject(new Error("this page cannot fetch it: no page to read it beside, and no loader was given")));
 
 export class BodyChoice {
-  /** How long the page's thread is held for pieces of a level before it is given back, in ms. */
-  static slice = 8;
+  /**
+   * How long the page's thread is held for pieces of a level before it is given back, in ms. The run's check takes its
+   * own turn between two of these, and a frame does: in turns of 8 ms the whole cells stood 1 s later than in turns of 24
+   * (2 January 2027, a tank of 28 bodies), and the page was held for longer in all.
+   */
+  static slice = 24;
 
   /**
    * `view` is the lens; `species` the scene's species (schema/SPECIES.md), from whose entries the models read their sizes;
