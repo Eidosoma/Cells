@@ -4,12 +4,12 @@
 // and a region need is said in bricks (or rows, where an array is not cut into bricks), fetched within a budget of bytes
 // and let go again; a value at a place is the grid's own (fields.js, gridValue) at one saved time, or blended between
 // two by the track's policy within its max_gap_s; a whole box or slice of values is one typed array, with no object made
-// for each cell. The whole check's part of a grid (verifyGrids) is here too: what the tools' validator holds of a field's
+// for each cell. The whole check's part of a grid (gridCheck) is here too: what the tools' validator holds of a field's
 // values once it reads them (check_on_fields), held in the same order.
 
-import { DTYPES, NAMES, ReplayProblem, TYPED, brickExtent, sameTime } from "./contract.js";
+import { NAMES, ReplayProblem, TYPED, brickExtent, sameTime } from "./contract.js";
 import { brickPlace, unbricked } from "./arrays.js";
-import { brickedShape, gridCells, levelShape } from "./check.js";
+import { brickedShape, levelShape } from "./check.js";
 import { BETWEEN_NODES, MASKED_CELL, NOT_PRESENT, OUTSIDE_GRID, gridValue, lerp } from "./fields.js";
 
 const product = (list) => list.reduce((total, n) => total * n, 1);
@@ -548,7 +548,7 @@ async function rowKeep(mask, present, plane, pacer, into = null) {
 
 /**
  * Each chunk's least and most of an array's values read, gathered a row at a time, then held against what it states, in
- * the order and the words of gridRangesWrong: [[k, words], ...].
+ * the order and the words of the tools' validator (check_grid_range): [[k, words], ...].
  */
 class ChunkRanges {
   constructor(d, cells) {
@@ -609,20 +609,6 @@ class ChunkRanges {
 }
 
 const statedOf = (chunk) => (NAMES.range_keys.every((name) => typeof chunk[name] === "number" && Number.isFinite(chunk[name])) ? NAMES.range_keys.map((name) => chunk[name]) : null);
-
-/** Each chunk of a field's values, or of a level's, against the least and most it states (check_grid_range): [[k, words], ...]. */
-export function gridRangesWrong(d, values, keep, cells, per) {
-  const ranges = new ChunkRanges(d, cells), count = product(cells);
-  for (let row = 0; row < d.shape[0]; row += 1) {
-    const at = row * count, here = values.subarray(at * per, (at + count) * per), kept = keep ? keep.subarray(at, at + count) : null;
-    for (const [k, box] of ranges.rows.get(row) ?? []) {
-      const found = rowLeastMost(here, kept, cells, per, box), have = ranges.found.get(k);
-      if (found === null || have === null) ranges.found.set(k, have === null ? found : have);
-      else ranges.found.set(k, [found[0] < have[0] ? found[0] : have[0], found[1] > have[1] ? found[1] : have[1]]);
-    }
-  }
-  return ranges.wrong();
-}
 
 /**
  * Coarse planes [z0, z1) of one row of a level of `factor` made from that row of level 0 (level_expected): written into
@@ -688,11 +674,14 @@ export function levelMade(values, keep, cells, per, rows, factor, at, dtype) {
  * once `slice` milliseconds have passed since the page last had it, and stops the check where `signal` is aborted.
  * `longest` is the longest the check held the thread between two yields, in milliseconds; `onStep(done)` is told the work
  * done so far. With no slice (Infinity, as in Node, where a check is one call that ends with its verdict) it never yields.
+ * `turn`: asked once a file it waited for is there, before it goes on (the files come with no pause between them): null, or a
+ * promise it waits for first.
  */
 export class Pacer {
-  constructor({ slice = Infinity, pause = null, signal = null, onStep = null } = {}) {
+  constructor({ slice = Infinity, pause = null, turn = null, signal = null, onStep = null } = {}) {
     this.slice = slice;
     this.pause = pause ?? (() => new Promise((resolve) => setTimeout(resolve, 0)));
+    this.turn = turn;
     this.signal = signal;
     this.onStep = onStep;
     this.since = performance.now();
@@ -726,15 +715,15 @@ export class Pacer {
     try {
       return await promise;
     } finally {
+      const turn = this.turn?.();
+      if (turn) await turn;
       this.since = performance.now();
     }
   }
-
-  /** After a wait on which the page had the thread (a resource fetched and digested): the count starts again. */
-  resumed() {
-    this.since = performance.now();
-  }
 }
+
+/** How many data files at most a row read asks for ahead of the check (gridCheck): more than it may have on their way at once. */
+const SOON = 16;
 
 /** The cells of one plane of an array's grid (its y by x), the step the whole check takes over a row's cells. */
 const planeOf = (d) => {
@@ -837,19 +826,16 @@ function rowReader(store, id, pacer, used, said) {
  * equal, and each chunk's least and most where it is the last of the chunk's rows read), in the order they are done;
  * `failed(field, segment, row)` each row whose own checks did not, at once. `done(names, kept)` is told the resources no
  * row left to read needs, once a row is done: in `kept`, those a row `first()` names needs (the page reads those held),
- * in `names` the rest. `used` and `said` are rowReader's. `pacer` cuts the work into steps (Pacer).
+ * in `names` the rest. `used` and `said` are rowReader's. `pacer` cuts the work into steps (Pacer). `ahead(names)` is
+ * given, before each row, the files it needs and those of the rows after it as things stand, in order: to be asked for.
  *
- * It is gridCheck(...).all(). A whole check that takes the rows a page asks for first before it comes to the fields
- * (RunView.verify: before the tracks' rows, and between their steps) calls gridCheck's first() there: it reads the rows
- * `first()` names and no other (nothing, and no step, where it names none). What it would say (a present mask's words, a
- * data file that cannot be read) is kept, and said at the start of all(), where it was always said, so that no word moves.
+ * It is two calls. all() does the whole of it. A whole check that takes the rows a page asks for first before it comes to
+ * the fields (RunView.verify: before the tracks' rows, and between their steps) calls first() there, as often as it likes:
+ * it reads the rows `first()` names and no other (nothing, and no step, where it names none). What it would say (a present
+ * mask's words, a data file that cannot be read) is kept, and said at the start of all(), where it was always said, so that
+ * no word moves.
  */
-export async function verifyGrids(run, touch, timesOf, options = {}) {
-  await gridCheck(run, touch, timesOf, options).all();
-}
-
-/** verifyGrids in two calls: first(), the rows asked first alone, as often as asked; then all(), the rest (verifyGrids). */
-export function gridCheck(run, touch, timesOf, { pacer = new Pacer(), done = () => {}, held = () => {}, failed = () => {}, first = () => [], used = () => {}, said = null } = {}) {
+export function gridCheck(run, touch, timesOf, { pacer = new Pacer(), done = () => {}, held = () => {}, failed = () => {}, first = () => [], used = () => {}, said = null, ahead = null } = {}) {
   const read = run.read, grids = read?.grids, store = run.store, file = run.entry.view;
   if (!grids) return { first: async () => {}, all: async () => {} };
   // What is said while rows asked first are read (first()), kept until all() says it in its place.
@@ -945,6 +931,21 @@ export function gridCheck(run, touch, timesOf, { pacer = new Pacer(), done = () 
       for (const row of Array.isArray(want.rows) ? want.rows : []) if (Number.isInteger(row) && row >= 0 && row < states[k].rows && !taken[k][row]) out.push([k, row]);
     }
     return out;
+  };
+  // The files of the row `pick` and of those after it: the rows asked first (`asked`), then, from `from`, the rest in order.
+  const ask = (pick, asked, from = null) => {
+    if (!ahead) return;
+    const names = new Set(needs(states[pick[0]], pick[1]));
+    const add = (k, row) => {
+      for (const name of needs(states[k], row)) names.add(name);
+      return names.size < SOON;
+    };
+    let room = asked.every(([k, row]) => add(k, row));
+    for (let [k, row] = from ?? [states.length, 0]; room && k < states.length; row += 1) {
+      if (row >= states[k].rows) [k, row] = [k + 1, -1];
+      else if (!taken[k][row]) room = add(k, row);
+    }
+    ahead(names);
   };
   const kept = () => {
     const names = new Set();
@@ -1062,12 +1063,13 @@ export function gridCheck(run, touch, timesOf, { pacer = new Pacer(), done = () 
       if (begun || !(first() ?? []).some((want) => Array.isArray(want?.rows) && want.rows.length)) return;
       early ??= [];
       await (ready ??= setUp());
-      for (let pick = wanted()[0]; pick; pick = wanted()[0]) {
+      for (let asked = wanted(), [pick] = asked; pick; asked = wanted(), [pick] = asked) {
         taken[pick[0]][pick[1]] = 1;
+        ask(pick, asked);
         await readRow(states[pick[0]], pick[1]);
       }
     },
-    /** The rest: what first() kept, said; then every row not read yet, as verifyGrids reads them; then what they say. */
+    /** The rest: what first() kept, said; then every row not read yet, in order; then what they say. */
     async all() {
       begun = true;
       await (ready ??= setUp());
@@ -1082,7 +1084,8 @@ export function gridCheck(run, touch, timesOf, { pacer = new Pacer(), done = () 
   // Every row of every entry, once: those `first()` names as soon as they are named, then the rest in order.
   let at = 0, row = 0;
   for (;;) {
-    let pick = wanted()[0] ?? null;
+    const asked = wanted();
+    let pick = asked[0] ?? null;
     if (!pick) {
       while (at < states.length && (row >= states[at].rows || taken[at][row])) {
         if (row >= states[at].rows) [at, row] = [at + 1, 0];
@@ -1092,6 +1095,7 @@ export function gridCheck(run, touch, timesOf, { pacer = new Pacer(), done = () 
       pick = [at, row];
     }
     taken[pick[0]][pick[1]] = 1;
+    ask(pick, asked, [at, row]);
     await readRow(states[pick[0]], pick[1]);
   }
   // What reading each entry's arrays through says (its arrays' time bounds and its mask's values), in the order of the
@@ -1177,7 +1181,3 @@ export function gridCheck(run, touch, timesOf, { pacer = new Pacer(), done = () 
   }
   }
 }
-
-/** The bytes of one row of an array of a grid, for the measurements. */
-export const rowBytesOf = (d) => DTYPES[d.dtype] * product(d.shape.slice(1));
-export { gridCells };

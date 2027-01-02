@@ -2,7 +2,8 @@
 // 18, "A fetch that did not arrive"), without a browser or a server: the page's fetch of a play package's files, given to
 // the reader's own `httpResolver` as its `fetch`, over a fetch underneath that answers as a script says, with the pauses
 // on a clock of the test's own. A fetch that did not arrive (a TypeError, a body cut off, a 5xx, 408 or 429) is tried
-// again after 1, 2 and 4 s and then waits for "Try again" or the browser online again, never handed to the resolver; a 404,
+// again after 1, 2 and 4 s and then waits for "Try again" or the browser online again, never handed to the resolver; where the
+// server says how long to wait, no sooner than that, one file after another, without a press; a 404,
 // a 410, a redirect and a file over the cap are handed on at once, and the reader refuses as before; an abort ends a wait
 // at once. Each "never draw" of the round is planted a fault that its row must catch.
 //
@@ -15,7 +16,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { httpResolver } from "../src/spatial/resolver.js";
 import { ReplayProblem } from "../src/spatial/contract.js";
-import { FetchLine, FetchWaits, PAUSES, fetchWords } from "../src/lenses/spatial_fetch.js";
+import { COUNTED, FetchLine, FetchWaits, LONGEST, PAUSES, SPACE, fetchWords, retryAfter } from "../src/lenses/spatial_fetch.js";
 import { LandingLens } from "../src/ui/landing.js";
 
 const BASE = "http://pages.test/packages/one", PATH = "runs/solved/data/field-0002.bin";
@@ -186,6 +187,93 @@ test("a 503, a 408 and a 429 are tried again, and arrive", async () => {
     assert.ok(same(read.value), `${status}`);
     assert.equal(waits.made, 1);
   }
+});
+
+/** An answer that asks to be left alone: `after`, its Retry-After, and what else its head says. */
+const busy = (after, status = 429, more = {}) => () => new Response("", { status, headers: { "retry-after": after, ...more } });
+
+test("how long the server asks for: seconds, or a date read against the answer's own clock; what cannot be read, or is over, asks for nothing", () => {
+  const at = (after, more) => retryAfter(new Headers({ "retry-after": after, ...more }), Date.parse("Fri, 01 Jan 2027 10:00:00 GMT"));
+  const date = { date: "Fri, 01 Jan 2027 12:00:00 GMT" };
+  assert.deepEqual([at("22"), at(" 7 "), at("0"), at("-5"), at("1.5"), at("soon"), retryAfter(new Headers(), 0)], [22000, 7000, 0, 0, 0, 0, 0]);
+  assert.deepEqual([at("Fri, 01 Jan 2027 12:00:30 GMT", date), at("Fri, 01 Jan 2027 10:00:30 GMT"), at("Fri, 01 Jan 2027 11:59:00 GMT", date)], [30000, 30000, 0]);
+});
+
+test("a server that says how long to wait is asked again then, by itself, as often as it says so, and never sooner; past five minutes of it the file waits for the visitor", async () => {
+  {
+    const { time, waits, resolver } = made([busy("22"), busy("14"), busy("3", 503), busy("9"), busy("1"), 200]);
+    const read = reading(resolver), asked = [];
+    await flush();
+    assert.equal(fetchWords(waits.list(), 2000), `The server has had many requests and asks for a pause: the page goes on by itself in 20 s. A file of the package waits (${PATH}). Nothing is refused for it while it is waited for.`);
+    while (!read.settled && (await time.next())) asked.push(time.now());
+    await read.promise;
+    assert.ok(same(read.value));
+    assert.deepEqual(asked, [22000, 36000, 39000, 48000, 49000], "five pauses of the server's own, none of the page's three used up");
+    // What can wait, waits on (RunChecks.stands) until a minute after the last 429, at 48 s; the 503 at 36 s is no count of requests.
+    assert.deepEqual([waits.told, waits.crowded, waits.refused, COUNTED], [false, true, 48000, 60000]);
+    waits.now = () => 48000 + COUNTED;
+    assert.equal(waits.crowded, false);
+  }
+  // The other files that wait, whatever for, wait for the server's word too, and ask one after another; a file not asked for yet is asked for once.
+  {
+    const { time, script, waits, resolver } = made(["drop", "drop", busy("20"), "drop", busy("20"), busy("2"), 200, 200, 200, 200, 200, 200]);
+    const reads = [], sent = [], inner = waits.inner;
+    waits.inner = (url, init) => (sent.push([time.now(), url.slice(-1)]), inner(url, init));
+    for (const name of ["a", "b", "c", "d", "e"]) reads.push(reading(resolver, `${PATH}.${name}`));
+    await flush();
+    assert.deepEqual(waits.list().map((wait) => wait.due).sort((a, b) => a - b), [0, 1, 2, 3, 4].map((k) => 20000 + k * SPACE));
+    assert.match(fetchWords(waits.list(), 19950), /^The server has had many requests and asks for a pause: the page is asking again now\. 5 files of the package wait\. Nothing is refused for them/);
+    while (reads.some((read) => !read.settled) && (await time.next()));
+    assert.ok(reads.every((read) => same(read.value)));
+    const again = sent.slice(5).map(([at]) => at);
+    assert.deepEqual(again, [20000, ...[0, 1, 2, 3, 4].map((k) => 22000 + k * SPACE)], "the first is told to wait on, and no other asks before that is over");
+    assert.equal(script.calls.length, 11);
+  }
+  // A word of over five minutes, or so many short ones, is never cut short: the visitor is told, and the press asks.
+  {
+    const { time, waits, resolver } = made([busy("3600"), busy("200"), busy("200"), 200]);
+    const read = reading(resolver);
+    await flush();
+    assert.deepEqual([waits.held, time.pending()], [true, 0]);
+    assert.match(fetchWords(waits.list(), 0), /asks for a pause of 60 min, and by itself the page waits 5 min at most: press “Try again” to ask now\. A file of the package waits/);
+    waits.retry();
+    await flush();
+    assert.deepEqual([waits.held, waits.list()[0].due], [false, 200000]);
+    await time.next();
+    assert.deepEqual([waits.held, waits.list()[0].asks, 200000 + 200000 > LONGEST], [true, 200000, true]);
+    waits.retry();
+    await read.promise;
+    assert.ok(same(read.value));
+  }
+  // Planted: the server's word not read, and the page asks sooner than it was told to and then waits for a press.
+  try {
+    FetchWaits.plant = "deaf";
+    const { time, waits, resolver } = made([busy("22"), busy("21"), busy("19"), busy("15"), 200]);
+    const read = reading(resolver);
+    await flush();
+    while (await time.next());
+    assert.deepEqual([read.settled, waits.held, time.now()], [false, true, 7000]);
+    waits.end();
+    await read.promise;
+  } finally {
+    FetchWaits.plant = null;
+  }
+});
+
+test("many files that wait ask again one after another, by themselves and when “Try again” is pressed", async () => {
+  const { time, script, waits, resolver } = made([...Array(24).fill("drop")]), sent = [], inner = waits.inner;
+  waits.inner = (url, init) => (sent.push(time.now()), inner(url, init));
+  const reads = Array.from({ length: 6 }, (_, k) => reading(resolver, `${PATH}.${k}`));
+  await flush();
+  while (await time.next());
+  assert.deepEqual([waits.held, waits.busy, script.calls.length], [true, false, 24], "each tried four times");
+  waits.retry();
+  await flush();
+  assert.equal(script.calls.length, 25, "the press: one at once");
+  while (await time.next());
+  await Promise.all(reads.map((read) => read.promise));
+  const apart = (from, to) => Math.min(...sent.slice(from, to).map((at, k, all) => (k ? at - all[k - 1] : SPACE)));
+  assert.deepEqual([apart(6, 24), apart(24)], [SPACE, SPACE], `${sent}`);
 });
 
 test("a body cut off part way is fetched again and read on from where it stopped; a file not there by then is refused", async () => {

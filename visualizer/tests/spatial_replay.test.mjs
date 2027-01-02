@@ -26,7 +26,7 @@ import { createHash } from "node:crypto";
 import { chmodSync, cpSync, existsSync, linkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { NAMES, TYPED } from "../src/spatial/contract.js";
+import { NAMES, ReplayProblem, TYPED } from "../src/spatial/contract.js";
 import { Pacer, levelMade } from "../src/spatial/grid_reader.js";
 import { apply } from "../src/spatial/math.js";
 import { DIMENSIONS, HANDS, SHAPES, bricksWrong } from "../src/spatial/check.js";
@@ -5218,9 +5218,13 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       const middle = looked.start + (looked.end - looked.start) / 2;
       looked.fieldRowsFirst([{ fieldId: item.field, time: middle }]); // its saved times not read yet: found once they are
       phase = "check";
-      await looked.verify();
+      let turns = 0; // the check asks for its turn as each data file it waited for comes
+      await looked.verify({ turn: () => ((turns += 1) % 2 ? null : Promise.resolve()) });
       phase = "picture";
+      // (And no other row is read again for the picture, while the run is within the store's budget.)
+      for (const time of looked.fieldTimes(item.field).times) await looked.prepareField(item.field, time, { level: 0 });
       const picture = await looked.prepareField(item.field, middle, { level: 0 });
+      assert.equal(turns, Object.keys(looked.store.index.resources).length, `${name}: the turns asked for`);
       const of = (wanted) => [...counted].filter(([key]) => key.startsWith(`${wanted}\n`) && key.endsWith(".bin"));
       assert.deepEqual([picture.status, of("open").length, of("check").length, of("check").every(([, n]) => n === 1), of("picture").length], ["read", 0, Object.keys(looked.store.index.resources).length, true, 0], name);
       // The rows asked for first are held first, then the rest in order: the order the rows are held in, counted. Asked
@@ -5238,26 +5242,60 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       assert.deepEqual([order.slice(0, asked.rows.length), [...order].sort(), movedOrder.slice(asked.rows.length, asked.rows.length + lastRows.rows.length), moved.check.state, moved.problems], [asked.rows.map((row) => `${asked.segment}\n${row}`), [...inOrder].sort(), lastRows.rows.map((row) => `${lastRows.segment}\n${row}`), "sound", []], name);
       assert.ok(inOrder.indexOf(order[0]) > 0, `${name}: the row asked for comes after ${inOrder.indexOf(order[0])} in order`);
     }
+    // Several data files on their way at once (`atOnce`), and come in any order: what the check says, in its words and its
+    // order, what it holds and how often it reads each file are what they are one by one, on a run as it is and with files
+    // changed, missing, short and long among the tracks' and among the fields' rows.
+    {
+      const names = Object.keys(run.store.index.resources), middle = names.length >> 1;
+      const faults = { byte: (raw) => ((new Uint8Array(raw)[raw.byteLength >> 1] ^= 1), raw), short: (raw) => raw.slice(0, -8), long: (raw) => { const more = new Uint8Array(raw.byteLength + 8); return more.set(new Uint8Array(raw)), more.buffer; }, gone: () => { throw new ReplayProblem("path.missing", "It is not there."); } };
+      const plans = [{}, { [names[1]]: "byte", [names[middle]]: "gone", [names.at(-1)]: "short" }, { [names[middle - 2]]: "long" }, Object.fromEntries(names.filter((_, k) => k % 5 === 4).map((file) => [file, "byte"]))];
+      for (const [k, plan] of plans.entries()) {
+        const read = async (atOnce) => {
+          const resolver = folderResolver(folder), readFirst = resolver.read.bind(resolver), counted = new Map();
+          let coming = 0, most = 0;
+          resolver.read = async (file, options) => {
+            const resource = names.find((one) => file.endsWith(`/${one}`));
+            if (!resource) return readFirst(file, options);
+            counted.set(resource, (counted.get(resource) ?? 0) + 1);
+            most = Math.max(most, (coming += 1));
+            if (atOnce > 1) await new Promise((resolve) => setTimeout(resolve, (counted.size * 7) % 5));
+            coming -= 1;
+            const raw = await readFirst(file, options);
+            return plan[resource] ? faults[plan[resource]](raw.slice(0)) : raw;
+          };
+          const checked = await (await openPackage(resolver)).openRun(runId);
+          await checked.verify({ atOnce, slice: 0, pause: async () => {} });
+          return { most, left: checked.store.pinned.size, said: { state: checked.check.state, problems: checked.problems.map((problem) => [problem.code, problem.says]), held: [...checked.check.held].map(([of, rows]) => [of, [...rows]]), counted: names.map((file) => counted.get(file)) } };
+        };
+        const one = await read(1), several = await read(4);
+        assert.deepEqual([several.said, several.left, one.most, several.most], [one.said, 0, 1, 4], `${name}: files at once, plan ${k}`);
+        assert.equal(one.said.state, k ? "refused" : "sound");
+      }
+    }
     // The store's budget is the page's while the check runs, and after it ends, is stopped or fails; what the check
-    // pinned is let go, and it holds no more than the budget after it, but what the page asked for first.
-    for (const end of ["ends", "stopped", "fails"]) {
+    // pinned is let go, and it holds no more than the budget after it, but what the page asked for first; nor once what was
+    // on its way as it stopped has come, where it reads several files at once.
+    for (const [end, atOnce] of ["ends", "stopped", "fails"].flatMap((end) => [[end, 1], [end, 4]])) {
       const resolver = folderResolver(folder), readFirst = resolver.read.bind(resolver);
       let reads = 0;
       resolver.read = async (file, options) => {
         if (file.endsWith(".bin")) reads += 1;
         if (end === "fails" && reads > 3) throw new Error("the network went away");
+        if (atOnce > 1 && file.endsWith(".bin")) await new Promise((resolve) => setTimeout(resolve, reads % 3));
         return readFirst(file, options);
       };
-      const budgeted = await (await openPackage(resolver)).openRun(runId), budget = 4096, stop = new AbortController(), seen = new Set();
+      const budgeted = await (await openPackage(resolver)).openRun(runId), budget = atOnce > 1 ? 512 : 4096, stop = new AbortController(), seen = new Set();
       budgeted.store.budget = budget;
       let pauses = 0;
-      const checking = budgeted.verify({ slice: 0, signal: stop.signal, pause: async () => {
+      const checking = budgeted.verify({ slice: 0, atOnce, signal: stop.signal, pause: async () => {
         seen.add(budgeted.store.budget);
-        if (end === "stopped" && (pauses += 1) === 5) stop.abort(new Error("the page left"));
+        if (end === "stopped" && (atOnce > 1 ? budgeted.store.loading.size > 1 : (pauses += 1) === 5)) stop.abort(new Error("the page left"));
       } });
       if (end === "ends") await checking;
       else await assert.rejects(checking, end === "stopped" ? /the page left/ : /the network went away/);
-      assert.deepEqual([[...seen], budgeted.store.budget, budgeted.store.pinned.size, budgeted.store.held().bytes <= budget], [[budget], budget, 0, true], `${name}: ${end}`);
+      const { pinned } = budgeted.store, left = pinned.size;
+      for (let n = 0; n < 200 && budgeted.store.loading.size; n += 1) await new Promise((resolve) => setTimeout(resolve, 1));
+      assert.deepEqual([[...seen], budgeted.store.budget, left, pinned.size, budgeted.store.held().bytes <= budget], [[budget], budget, 0, 0, true], `${name}: ${end}, ${atOnce} at once`);
     }
     // Asked for first anew once the rows asked for are held (a playhead that jumps over the saved times once it draws):
     // no data file of fields' rows stays pinned once every row it holds is held, those of a row asked for first neither
@@ -5340,10 +5378,11 @@ test("the whole check, paced (the scale round): the same verdict, the page given
       });
       assert.ok(askedAt !== null && askedAt < total && heldEnd === askedAt, `${name}: asked after the track's step ${askedAt} of ${total}, held after ${heldEnd}`);
       // Nothing asked: the check's steps are as they were, every track's step before any step of a field's rows (step
-      // names counted at c376a1231: bodies-in-medium 720, field-grid 585); asked, the same steps, in another order.
+      // names counted at c376a1231: bodies-in-medium 720, field-grid 585, and since then one before each array of a track); asked,
+      // the same steps, in another order.
       const askedSteps = await stepsOf(true), lastTrack = plain.names.lastIndexOf("a track's rows");
-      const opening = new Set(["a data file read", "a population's tables", "a track's rows"]);
-      assert.deepEqual([plain.names.length, plain.names.slice(0, lastTrack + 1).every((step) => opening.has(step)), [...askedSteps.names].sort(), askedSteps.names.indexOf("a row held") < askedSteps.names.indexOf("a track's rows")], [name === "field-grid" ? 585 : 720, true, [...plain.names].sort(), true], `${name}: the steps asked nothing, and asked`);
+      const opening = new Set(["a data file read", "a population's tables", "a track's array", "a track's rows"]);
+      assert.deepEqual([plain.names.filter((step) => step !== "a track's array").length, plain.names.slice(0, lastTrack + 1).every((step) => opening.has(step)), [...askedSteps.names].sort(), askedSteps.names.indexOf("a row held") < askedSteps.names.indexOf("a track's rows")], [name === "field-grid" ? 585 : 720, true, [...plain.names].sort(), true], `${name}: the steps asked nothing, and asked`);
     }
     // A row asked for first that is bad (a value not finite in it; a mask's value 2 in it): not said held, and the run
     // refused in the words of the check asked for nothing. In a copy, its data file and its digest written anew.

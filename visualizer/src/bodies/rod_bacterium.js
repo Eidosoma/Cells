@@ -58,7 +58,7 @@ import { cellTypeOf } from "../scene/entries.js";
 import { Part, cellContext, neutralOf } from "../lenses/cell_dress.js";
 import { makeLayout } from "../lenses/cell_layout.js";
 import { APPENDAGES, FOOT_GLASS, MOST, THREAD_GLASS, footDrum, middle, threadPoints, threadSizes, words } from "../lenses/cell_scenery.js";
-import { buildStructures } from "../lenses/cell_structures.js";
+import { structurePieces } from "../lenses/cell_structures.js";
 import { cite } from "../lenses/machine_parts.js";
 import { ROLES, roleColour } from "../lenses/machine_view.js";
 import { dots, fan, instanced, seeded, tube } from "../lenses/parts/geometry.js";
@@ -674,25 +674,33 @@ export class RodBacterium extends BodyModel {
 
   /** Every object a zone of a form holds, drawn once for each body of the form, or with `slot` for the one body that slot draws whole, into a layer's group. */
   drawMany(form, zone, group, slot = null) {
+    for (const piece of this.drawnPieces(form, zone, group, slot)) void piece;
+  }
+
+  /** The same in pieces, an object each. */
+  *drawnPieces(form, zone, group, slot) {
     form.template.updateMatrixWorld(true);
-    zone.root.traverse((object) => {
-      if (!(object.isMesh || object.isLine || object.isPoints)) return;
+    const objects = [];
+    zone.root.traverse((object) => objects.push(object));
+    for (const object of objects) {
+      if (!(object.isMesh || object.isLine || object.isPoints)) continue;
       // What draws nothing (a form a press in the Scope view finds the chromatin by, no colour and no depth) is not drawn:
       // nothing presses it here, and it was a draw a body for no mark (VIEWER_AND_PACKAGER.md, section 19.12).
-      if ([].concat(object.material ?? []).every((material) => material.colorWrite === false && material.depthWrite === false)) return;
+      if ([].concat(object.material ?? []).every((material) => material.colorWrite === false && material.depthWrite === false)) continue;
       // (Every slot's drawing of an object reads the pieces' matrices and colours the first made.)
       const drawn = slot === null ? null : (form.drawn ??= new Map()), many = manyOf(object, object.matrixWorld, slot === null ? form.placings : form.wholePlacings, slot, drawn?.get(object));
-      if (!many) return;
+      if (!many) continue;
       if (drawn && !drawn.has(object)) drawn.set(object, many);
       group.add(many);
-      if (slot === null) return;
+      yield;
+      if (slot === null) continue;
       many.userData.base = many.visible; // shown with its slot, where it is shown at all
       form.wholeSets[slot].push(many);
       if (form.hairObjects?.includes(object)) this.hairOf(form, zone, object, many, slot);
       // What is finer than a pixel at the whole level is drawn lighter there, and at the near level while it is still
       // small on the screen: each part's drawings by its size there (detailOf), one of them shown (showTiers).
       const tiers = this.detailOf(form, zone, object, many, slot);
-      if (!tiers) return;
+      if (!tiers) continue;
       many.userData.lod = "near";
       for (const tier of tiers) {
         if (!tier.mesh || tier.mesh === many) continue;
@@ -705,7 +713,7 @@ export class RodBacterium extends BodyModel {
       // (crowdOf), not a draw a body. What is seen through stays a draw a body, drawn from far to near.
       if (tiers.length >= 3 || (tiers[0].mesh && !many.material.transparent && !object.isInstancedMesh)) entry.crowd = this.crowdOf(form, object, many, group);
       form.tiers[slot].push(entry);
-    });
+    }
   }
 
   /**
@@ -728,7 +736,7 @@ export class RodBacterium extends BodyModel {
     }
     const n = corners.length;
     const position = new Float32Array(3 * n * pieces), color = new Float32Array(3 * n * pieces), index = new Uint32Array(12 * pieces);
-    const m = new T.Matrix4(), own = new T.Matrix4(), v = new T.Vector3(), c = new T.Color(1, 1, 1), middle = new T.Vector3();
+    const m = new T.Matrix4(), own = new T.Matrix4(), c = new T.Color(1, 1, 1), middle = new T.Vector3(), e = m.elements;
     for (const corner of corners) middle.add(corner);
     middle.divideScalar(n);
     // Each face wound outwards, as the form's own were: the same for every piece.
@@ -737,9 +745,12 @@ export class RodBacterium extends BodyModel {
       object.getMatrixAt(k, own);
       m.multiplyMatrices(local, own);
       if (object.instanceColor) object.getColorAt(k, c);
-      for (let i = 0; i < n; i += 1) {
-        v.copy(corners[i]).applyMatrix4(m).toArray(position, 3 * (k * n + i));
-        c.toArray(color, 3 * (k * n + i));
+      for (let i = 0, at = 3 * k * n; i < n; i += 1, at += 3) {
+        const { x, y, z } = corners[i]; // moved by the piece's matrix, whose last row is 0, 0, 0, 1
+        for (let j = 0; j < 3; j += 1) position[at + j] = e[j] * x + e[4 + j] * y + e[8 + j] * z + e[12 + j];
+        color[at] = c.r;
+        color[at + 1] = c.g;
+        color[at + 2] = c.b;
       }
       for (let f = 0; f < 12; f += 1) index[12 * k + f] = k * n + faces[f];
     }
@@ -1204,7 +1215,7 @@ export class RodBacterium extends BodyModel {
 
   /**
    * Nearer: the whole cell of each form as the Scope view draws it to scale, uncut, and a drum at the foot of each thread.
-   * In pieces, a form each (BodyModel.buildNext): bodies of many lengths are many forms, and all of them at once held the page.
+   * In pieces (BodyModel.buildNext), each a few milliseconds: bodies of many lengths are many forms, and a whole form at once held the page.
    */
   *buildWhole() {
     const { params } = this, group = this.innerOf("whole");
@@ -1219,7 +1230,7 @@ export class RodBacterium extends BodyModel {
       // Scope view draws them where a cell is not cut open: the cut stands above the cell, and every ribosome is kept.
       const above = frame.top * 4, slim = frame.equator.apothem, radius = slim * 0.42;
       const { mode, real, style, has, organelle, outline, inside, inCytoplasm, ER_FACING, GOLGI, CENTROSOME, vacuole, nm, slab, ribosome } = layout;
-      buildStructures({
+      yield* structurePieces({
         ctx, mode, real, style, frame, parts, has, organelle, cut: above, outline, inside, inCytoplasm, instanced, dots,
         nucleusAt: null, erFacing: ER_FACING, golgiAt: GOLGI, centrosomeAt: CENTROSOME, vacuole,
         core: { at: new T.Vector3(frame.middle, 0, 0), radius, reach: radius + Math.max(0, frame.long / 2 - slim) * 0.8 },
@@ -1229,10 +1240,15 @@ export class RodBacterium extends BodyModel {
       // Its hairs, all over it: kept, to be found by a press as the picture's own.
       const hairs = [], gap = (name) => form.shells.find((shell) => shell.name === name)?.gap ?? 0;
       const env = { frame, u: frame.u, real: true, cut: above, parts, random: seeded(4203), skinAt: layout.skinAt, instanced, shells: { wallGap: gap("wall"), outerGap: gap("outer") }, thinnest: 0, clear: [], clearBy: 0, glass: (options) => paleHair(ctx.neutral({ ...options, glass: 0 })), line: (options) => ctx.neutralLine(options), fan, add: (object) => (hairs.push(object), ctx.illustrate(object)) };
+      yield;
       for (const spec of params.hairs) APPENDAGES.pilus(env, spec, null);
       // A drawing of the whole cell for each of the few bodies near enough to be drawn whole (slots).
       form.hairObjects = hairs; // and the forms they are drawn with, for the outline (ownMatrices) and their strength (hairOf)
-      for (let slot = 0; slot < form.slots.length; slot += 1) this.drawMany(form, zone, group, slot);
+      for (let slot = 0; slot < form.slots.length; slot += 1) {
+        yield;
+        yield* this.drawnPieces(form, zone, group, slot);
+      }
+      yield;
       form.hairs = this.hairSegments(form, hairs);
       yield;
     }

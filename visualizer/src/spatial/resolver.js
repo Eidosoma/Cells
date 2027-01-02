@@ -21,7 +21,7 @@
 // page), and the public page has one only on the owner's word.
 
 import { ReplayProblem, safePath } from "./contract.js";
-import { sha256 } from "./arrays.js";
+import { holdTo } from "./arrays.js";
 
 /** A keep of files by their SHA-256 for one visit, in memory: { get, put, delete }, each answering a promise. */
 export function memoryKeep() {
@@ -79,7 +79,7 @@ export function httpResolver(base, { fetch = globalThis.fetch, keep = null } = {
       // A data file kept under the digest its index gives, held to that digest before it is given.
       if (keep && typeof digest === "string") {
         const found = await keep.get(digest).catch(() => undefined);
-        if (found && (limit == null || found.byteLength <= limit) && (await sha256(found)) === digest) {
+        if (found && (limit == null || found.byteLength <= limit) && (await holdTo(found, digest))) {
           served.add(found);
           return found;
         }

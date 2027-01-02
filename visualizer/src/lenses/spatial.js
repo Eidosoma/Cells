@@ -1320,6 +1320,7 @@ export class SpatialLens {
 
   /** Ask for what the run needs a little ahead of the playhead, so that playing does not wait at a resource's edge. */
   prefetch(run, time) {
+    if (this.fetches?.told) return; // files wait on the server's word: nothing ahead of what is needed
     const ahead = Math.min(run.end, time + this.player.speed * 1.5), needs = new Set(), keep = new Set();
     // Asked again only once the time ahead has moved on a quarter of a second of play at the speed shown: touching every
     // track grows with the bodies (2,570 calls at 256 bodies), and the time ahead moves a sixtieth of that a frame.

@@ -1067,10 +1067,11 @@ finds a row failing or says a problem. The reader's whole check reads each data 
 rows with the rows it holds, for its digest and every check of them together, the rest first. It takes the rows in
 their order, but those a page asks for first (`RunView.fieldRowsFirst`: a field, a time and a side, changed as the
 playhead moves), and says what it holds of them in the same words and order whatever order it took them in. It keeps
-the store's budget the page set, holding beyond it only the run's other data files and the files of the rows it is
-reading, and unpins a row's files once no row left needs them, letting go of them but of those of a row asked for
-first, which the page then reads held under its budget. A data file let go all the same is read again before it is
-read on, and refuses the run if it is no longer as its index says.
+the store's budget the page set, holding beyond it only the run's other data files, the files of the rows it is
+reading and, where the page lets it ask for several files at once, at most 16 MiB of those it reads next. It unpins a
+row's files once no row left needs them; they stay while the store is within its budget, and past it they are let go,
+but those of a row asked for first, which the page then reads held under its budget. A data file let go all the same is
+read again before it is read on, and refuses the run if it is no longer as its index says.
 
 **The value at a place and a time** (the reader's `RunView.field`, the engine's `grid_value` and `lerp` in the name
 table: the same 64 bits, held by a test). Along each axis the place's fraction of the spacing from the low corner is
