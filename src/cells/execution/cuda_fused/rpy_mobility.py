@@ -64,6 +64,7 @@ VALID_RPY_PRECISIONS: tuple[str, ...] = ("auto", "mixed_ir", "fp64")
 COINCIDENT_SITE_TOL = 1.0e-12
 TANGENT_UNIT_TOL = 1.0e-12
 _CERTIFIED_RESIDUAL_MAX = 1.0e-7
+_CERTIFIED_R_RCOND_MIN = 1.0e-12
 
 # Full-rate native FP64 datacenter architectures (direct pure-FP64 Dpotrf under precision="auto").
 _FULL_FP64_ARCHS: frozenset[str] = frozenset(
@@ -78,7 +79,7 @@ class RpyMobilityError(CudaExecutionError):
 RPY_ERROR_MESSAGES: dict[int, str] = {
     0: "Success",
     -1: "Invalid handle, null pointer, or out-of-range positive dimension/parameter",
-    -2: "Invalid right-hand side norm (zero or non-finite Jacobian)",
+    -2: "Invalid right-hand side column norm (zero or non-finite Jacobian)",
     -3: "Invalid coupling mode (expected 0, 1, or 2) or cyclic copies (< 1)",
     -4: "Invalid block_cuts partition (expected strictly increasing cuts from 0 to 3*n)",
     -5: "Non-finite value detected in host input array",
@@ -255,9 +256,35 @@ def _validate_jac(jac: Any, expected_rows: int, *, name: str = "jac") -> np.ndar
         )
     if not np.all(np.isfinite(arr)):
         raise ValueError(f"{name} contains non-finite values")
-    if float(np.max(np.abs(arr))) <= 0.0:
+    col_max = np.max(np.abs(arr), axis=0)
+    if float(np.max(col_max)) <= 0.0:
         raise ValueError(f"{name} must have strictly positive Frobenius norm")
+    zero_cols = np.flatnonzero(col_max <= 0.0)
+    if zero_cols.size > 0:
+        raise ValueError(
+            f"{name} contains zero-norm motion column(s): {zero_cols.tolist()}"
+        )
     return np.asfortranarray(arr, dtype=np.float64)
+
+
+def _validate_spin_for_coupled_factors(spin: Any, m: int, n_tr: int) -> np.ndarray:
+    spin_arr = np.asarray(spin, dtype=np.float64)
+    if spin_arr.ndim != 2 or spin_arr.shape[0] != m or spin_arr.shape[1] < n_tr:
+        raise ValueError(
+            f"spin must have shape ({m}, n_tot) with n_tot >= {n_tr}, got {spin_arr.shape}"
+        )
+    if not np.all(np.isfinite(spin_arr)):
+        raise ValueError("spin contains non-finite values")
+    n_tot = int(spin_arr.shape[1])
+    if n_tot > n_tr:
+        tail_col_max = np.max(np.abs(spin_arr[:, n_tr:]), axis=0)
+        zero_cols = np.flatnonzero(tail_col_max <= 0.0)
+        if zero_cols.size > 0:
+            bad_cols = (zero_cols + n_tr).tolist()
+            raise ValueError(
+                f"spin contains zero-norm trailing motion column(s): {bad_cols}"
+            )
+    return np.asfortranarray(spin_arr, dtype=np.float64)
 
 
 def _validate_tangents_and_shells(
@@ -339,6 +366,129 @@ def _validate_precision_override(
     return override  # type: ignore[return-value]
 
 
+def _max_col_rel_residual(residual: np.ndarray, rhs: np.ndarray) -> float:
+    """Exact ``max_c ||residual[:, c]||_2 / ||rhs[:, c]||_2`` with sticky NaN & fail-closed inf.
+
+    Uses per-column max-abs scaling so tiny or huge finite columns never spuriously
+    underflow or overflow, propagates any ``NaN`` stickily, and returns ``+inf`` if any
+    column of ``rhs`` has zero 2-norm or any column of ``residual`` has infinite norm.
+    """
+    if residual.ndim != 2 or rhs.ndim != 2 or residual.shape[1] != rhs.shape[1]:
+        raise ValueError(
+            f"Incompatible shapes for per-column residual: {residual.shape} vs {rhs.shape}"
+        )
+    if residual.shape[1] == 0:
+        return math.inf
+    if bool(np.any(np.isnan(residual))) or bool(np.any(np.isnan(rhs))):
+        return math.nan
+    with np.errstate(over="ignore", under="ignore", divide="ignore", invalid="ignore"):
+        s_r = np.max(np.abs(residual), axis=0)
+        s_b = np.max(np.abs(rhs), axis=0)
+        if bool(np.any(np.isnan(s_r))) or bool(np.any(np.isnan(s_b))):
+            return math.nan
+        max_rel = 0.0
+        for c in range(int(residual.shape[1])):
+            sr = float(s_r[c])
+            sb = float(s_b[c])
+            if math.isnan(sr) or math.isnan(sb) or math.isinf(sb):
+                return math.nan
+            if math.isinf(sr) or not (sb > 0.0):
+                max_rel = math.inf
+                continue
+            if sr == 0.0:
+                continue
+            r_scaled = residual[:, c] / sr
+            b_scaled = rhs[:, c] / sb
+            sum_r = float(np.dot(r_scaled, r_scaled))
+            sum_b = float(np.dot(b_scaled, b_scaled))
+            ratio = (sr / sb) * math.sqrt(sum_r / sum_b)
+            if math.isnan(ratio):
+                return math.nan
+            if ratio > max_rel:
+                max_rel = ratio
+        return float(max_rel)
+
+
+def _certify_spd_invertible(
+    R_in: np.ndarray,
+    label: str,
+    *,
+    rcond_min: float = _CERTIFIED_R_RCOND_MIN,
+) -> np.ndarray:
+    """Certify a resistance matrix is finite, symmetric, SPD, and cleanly invertible.
+
+    Symmetrically equilibrates ``R`` to unit diagonal (``R_hat = D^{-1/2} R D^{-1/2}``)
+    so certification is invariant to arbitrary per-column units/scales, then requires
+    ``lam_min(R_hat) > 0``, ``lam_min(R_hat) / lam_max(R_hat) >= rcond_min``, and a
+    successful Cholesky factorization of ``R_hat``.
+    """
+    if R_in.ndim != 2 or R_in.shape[0] != R_in.shape[1] or R_in.shape[0] < 1:
+        raise RpyMobilityError(f"{label} must be a non-empty square matrix, got {R_in.shape}")
+    if not np.all(np.isfinite(R_in)):
+        raise RpyMobilityError(f"{label} contains non-finite values")
+    with np.errstate(over="ignore", under="ignore", divide="ignore", invalid="ignore"):
+        R = np.ascontiguousarray(0.5 * (R_in + R_in.T), dtype=np.float64)
+        if not np.all(np.isfinite(R)):
+            raise RpyMobilityError(
+                f"{label} overflowed to non-finite values on symmetrization"
+            )
+        diag = np.diag(R)
+        if not np.all(np.isfinite(diag)) or float(np.min(diag)) <= 0.0:
+            min_diag = float(np.min(diag)) if diag.size else math.nan
+            raise RpyMobilityError(
+                f"{label} diagonal certification failed: min_diag={min_diag:.3e} <= 0"
+            )
+        scale = np.sqrt(diag)
+        if not np.all(np.isfinite(scale)) or float(np.min(scale)) <= 0.0:
+            raise RpyMobilityError(
+                f"{label} diagonal equilibration scale is non-positive or non-finite"
+            )
+        R_hat = (R / scale[:, None]) / scale[None, :]
+        R_hat = np.ascontiguousarray(0.5 * (R_hat + R_hat.T), dtype=np.float64)
+        np.fill_diagonal(R_hat, 1.0)
+    if not np.all(np.isfinite(R_hat)):
+        raise RpyMobilityError(f"{label} equilibrated matrix contains non-finite values")
+    try:
+        eigs = np.linalg.eigvalsh(R_hat)
+    except np.linalg.LinAlgError as exc:
+        raise RpyMobilityError(f"{label} eigenvalue certification failed: {exc}") from exc
+    if not np.all(np.isfinite(eigs)):
+        raise RpyMobilityError(f"{label} equilibrated eigenvalues are non-finite")
+    lam_min = float(eigs[0])
+    lam_max = float(eigs[-1])
+    rcond_hat = (lam_min / lam_max) if (lam_min > 0.0 and lam_max > 0.0) else 0.0
+    if not (
+        lam_min > 0.0
+        and lam_max > 0.0
+        and math.isfinite(rcond_hat)
+        and rcond_hat >= rcond_min
+    ):
+        raise RpyMobilityError(
+            f"{label} invertibility certification failed: "
+            f"lam_min_hat={lam_min:.3e}, lam_max_hat={lam_max:.3e}, "
+            f"rcond_hat={rcond_hat:.3e} < {rcond_min:.3e}"
+        )
+    try:
+        L_hat, _ = sla.cho_factor(R_hat, lower=True, overwrite_a=False, check_finite=False)
+    except sla.LinAlgError as exc:
+        raise RpyMobilityError(
+            f"{label} equilibrated Cholesky certification failed "
+            f"(rcond_hat={rcond_hat:.3e}): {exc}"
+        ) from exc
+    if not np.all(np.isfinite(L_hat)) or float(np.min(np.diag(L_hat))) <= 0.0:
+        raise RpyMobilityError(
+            f"{label} equilibrated Cholesky factor has non-positive or non-finite pivot"
+        )
+    return R
+
+
+def _equilibrated_reciprocity_err(R_raw: np.ndarray, R_sym: np.ndarray) -> float:
+    with np.errstate(over="ignore", under="ignore", divide="ignore", invalid="ignore"):
+        scale = np.sqrt(np.diag(R_sym))
+        asym = (np.abs(R_raw - R_raw.T) / scale[:, None]) / scale[None, :]
+        return float(np.max(asym))
+
+
 def _certify_resistance_solve(
     R_raw: np.ndarray,
     forces: np.ndarray,
@@ -359,20 +509,21 @@ def _certify_resistance_solve(
         reciprocity_err = (
             float(np.max(np.abs(R_raw - R_raw.T)) / raw_max) if raw_max > 0.0 else math.inf
         )
-        R = np.ascontiguousarray(0.5 * (R_raw + R_raw.T), dtype=np.float64)
-    if not np.all(np.isfinite(R)):
-        raise RpyMobilityError("Symmetrized resistance matrix overflowed to non-finite values")
-    min_eig = float(np.linalg.eigvalsh(R).min())
     if not (
         math.isfinite(reciprocity_err)
         and rel_residual < _CERTIFIED_RESIDUAL_MAX
         and reciprocity_err < _CERTIFIED_RESIDUAL_MAX
-        and min_eig > 0.0
     ):
         raise RpyMobilityError(
             "Resistance certification failed: "
-            f"rel_residual={rel_residual:.3e}, reciprocity_err={reciprocity_err:.3e}, "
-            f"min_eig={min_eig:.3e}"
+            f"rel_residual={rel_residual:.3e}, reciprocity_err={reciprocity_err:.3e}"
+        )
+    R = _certify_spd_invertible(R_raw, "Resistance matrix")
+    eq_reciprocity_err = _equilibrated_reciprocity_err(R_raw, R)
+    if not (math.isfinite(eq_reciprocity_err) and eq_reciprocity_err < _CERTIFIED_RESIDUAL_MAX):
+        raise RpyMobilityError(
+            "Resistance equilibrated reciprocity certification failed: "
+            f"eq_reciprocity_err={eq_reciprocity_err:.3e}"
         )
     return RpySolveResult(
         R=R,
@@ -465,81 +616,149 @@ def gauss_legendre_split_shell_rpy_reference(
                 )
             b = float(rad[j])
 
-            # Split sphere surface S_b into interior (rho <= a, polynomial in mu) and
-            # exterior (rho >= a, integrated in t = ln(rho) where integrand is entire).
-            i_tr = 0.0
-            if r < a + b:
-                if r <= a - b:
-                    mu_int_lo = -1.0
-                else:
-                    mu_int_lo = max(-1.0, min(1.0, (r * r + b * b - a * a) / (2.0 * r * b)))
-                i_tr += _gl_integrate_interval(
-                    lambda mu, r_v=r, b_v=b: 0.5 * rr * (r_v - b_v * mu),
-                    mu_int_lo,
+            # Cancellation-free sphere average over force shell S_b of the exact
+            # interior/exterior rotational field from torque shell S_a.
+            if r <= a - b:
+                # Force shell S_b lies entirely inside torque shell S_a (constant field rr):
+                # odd -b*mu term integrates to 0 on symmetric [-1, 1], leaving exact 0.5*rr.
+                coeff = _gl_integrate_interval(
+                    lambda mu: 0.5 * rr * np.ones_like(mu),
+                    -1.0,
                     1.0,
                     gl_x,
                     gl_w,
                 )
-            if r + b > a:
-                rho_lo = max(a, abs(r - b))
-                rho_hi = r + b
+            elif r <= b - a and r <= 0.5 * b:
+                # Torque shell S_a lies well inside force shell S_b (rho >= 0.5*b everywhere):
+                # subtract constant mu_r/b^3 so the factor of r cancels analytically as r -> 0.
+                def _tr_incl_mu(mu: np.ndarray, r_v: float = r, b_v: float = b) -> np.ndarray:
+                    rho = np.sqrt((b_v - r_v * mu) ** 2 + (r_v * r_v) * (1.0 - mu * mu))
+                    df_over_r = (
+                        -mu_r
+                        * (r_v - 2.0 * b_v * mu)
+                        * (rho * rho + rho * b_v + b_v * b_v)
+                        / ((b_v**3) * (rho**3) * (rho + b_v))
+                    )
+                    return 0.5 * df_over_r * (r_v - b_v * mu)
 
-                def _tr_ext_t(t: np.ndarray, r_v: float = r, b_v: float = b) -> np.ndarray:
-                    rho = np.exp(t)
-                    mu = (r_v * r_v + b_v * b_v - rho * rho) / (2.0 * r_v * b_v)
-                    jac = (rho * rho) / (r_v * b_v)
-                    return 0.5 * (mu_r / (rho**3)) * (r_v - b_v * mu) * jac
-
-                i_tr += _gl_integrate_interval(
-                    _tr_ext_t, math.log(rho_lo), math.log(rho_hi), gl_x, gl_w
+                coeff = (mu_r / (b**3)) + _gl_integrate_interval(
+                    _tr_incl_mu, -1.0, 1.0, gl_x, gl_w
                 )
+            elif r < a + b and a >= abs(r - b) and r < 0.5 * a:
+                # Deeply overlapping shells (r < 0.5*a, rho in [a, r + b]): subtract constant
+                # rr over [-1, 1] (whose exact integral of 0.5*rr*(r - b*mu) is rr*r) so the
+                # interior vanishes identically and the exterior difference has O(rho - a)
+                # amplitude, eliminating interior/exterior cancellation as r / a -> 0.
+                u_hi = math.log1p((r + (b - a)) / a)
 
-            coeff = i_tr / r
+                def _tr_diff_u(u: np.ndarray, r_v: float = r, b_v: float = b) -> np.ndarray:
+                    s = a * np.expm1(u)
+                    rho = a + s
+                    delta_b = (a - b_v) + s
+                    r_minus_bmu = (r_v * r_v + delta_b * (rho + b_v)) / (2.0 * r_v)
+                    df = -rr * s * (rho * rho + rho * a + a * a) / (rho**3)
+                    jac = (rho * rho) / (r_v * b_v)
+                    return 0.5 * df * r_minus_bmu * jac
+
+                coeff = rr + _gl_integrate_interval(_tr_diff_u, 0.0, u_hi, gl_x, gl_w) / r
+            else:
+                # Moderate overlap (r >= 0.5*a) or purely exterior shells:
+                # split at mu_* and integrate exterior in u = ln(rho / rho_lo).
+                i_tr = 0.0
+                if r < a + b and a >= abs(r - b):
+                    mu_int_lo = max(
+                        -1.0, min(1.0, (r * r + (b - a) * (b + a)) / (2.0 * r * b))
+                    )
+                    i_tr += _gl_integrate_interval(
+                        lambda mu, r_v=r, b_v=b: 0.5 * rr * (r_v - b_v * mu),
+                        mu_int_lo,
+                        1.0,
+                        gl_x,
+                        gl_w,
+                    )
+                if r < a + b and a >= abs(r - b):
+                    rho_lo = a
+                    u_hi = math.log1p((r + (b - a)) / a)
+                elif r >= b:
+                    rho_lo = r - b
+                    u_hi = math.log1p((2.0 * b) / rho_lo)
+                else:
+                    rho_lo = b - r
+                    u_hi = math.log1p((2.0 * r) / rho_lo)
+
+                def _tr_ext_u(
+                    u: np.ndarray, r_v: float = r, b_v: float = b, rlo: float = rho_lo
+                ) -> np.ndarray:
+                    s = rlo * np.expm1(u)
+                    rho = rlo + s
+                    delta_b = (rlo - b_v) + s
+                    r_minus_bmu = (r_v * r_v + delta_b * (rho + b_v)) / (2.0 * r_v)
+                    jac = (rho * rho) / (r_v * b_v)
+                    return 0.5 * (mu_r / (rho**3)) * r_minus_bmu * jac
+
+                i_tr += _gl_integrate_interval(_tr_ext_u, 0.0, u_hi, gl_x, gl_w)
+                coeff = i_tr / r
+
             G[3 * j : 3 * j + 3, k] = coeff * np.cross(dvec, vk)
 
             if j >= n - m and j < i:
                 l_idx = j - (n - m)
                 wl = tan[l_idx]
 
-                d_par = 0.0
-                d_perp = 0.0
                 if r < 2.0 * a:
-                    mu_r_lo = max(-1.0, min(1.0, r / (2.0 * a)))
-                    d_par += _gl_integrate_interval(
-                        lambda mu: 0.75 * rr * (1.0 - mu * mu),
-                        mu_r_lo,
-                        1.0,
-                        gl_x,
-                        gl_w,
-                    )
-                    d_perp += _gl_integrate_interval(
-                        lambda mu, r_v=r: 0.75 * rr * (0.5 * (1.0 + mu * mu) - (r_v / a) * mu),
-                        mu_r_lo,
-                        1.0,
-                        gl_x,
-                        gl_w,
-                    )
-                rho_r_lo = max(a, abs(r - a))
-                rho_r_hi = r + a
+                    # Overlapping torque shells (rho in [a, a + r]): subtract constant rr
+                    # over [-1, 1] (exact integral rr for both parallel and perpendicular).
+                    u_r_hi = math.log1p(r / a)
 
-                def _rr_par_ext_t(t: np.ndarray, r_v: float = r) -> np.ndarray:
-                    rho = np.exp(t)
-                    mu = (r_v * r_v + a * a - rho * rho) / (2.0 * r_v * a)
-                    jac = (rho * rho) / (r_v * a)
-                    return 0.75 * (mu_r / (rho**3)) * (1.0 - mu * mu) * jac
+                    def _rr_par_diff_u(u: np.ndarray, r_v: float = r) -> np.ndarray:
+                        s = a * np.expm1(u)
+                        rho = a + s
+                        mu = (r_v / (2.0 * a)) - (s / r_v) * (1.0 + 0.5 * (s / a))
+                        df = -rr * s * (rho * rho + rho * a + a * a) / (rho**3)
+                        jac = (rho * rho) / (r_v * a)
+                        return 0.75 * df * (1.0 - mu * mu) * jac
 
-                def _rr_perp_ext_t(t: np.ndarray, r_v: float = r) -> np.ndarray:
-                    rho = np.exp(t)
-                    mu = (r_v * r_v + a * a - rho * rho) / (2.0 * r_v * a)
-                    jac = (rho * rho) / (r_v * a)
-                    return 0.75 * (mu_r / (rho**3)) * (0.5 * (1.0 + mu * mu) - (r_v / a) * mu) * jac
+                    def _rr_perp_diff_u(u: np.ndarray, r_v: float = r) -> np.ndarray:
+                        s = a * np.expm1(u)
+                        rho = a + s
+                        mu = (r_v / (2.0 * a)) - (s / r_v) * (1.0 + 0.5 * (s / a))
+                        df = -rr * s * (rho * rho + rho * a + a * a) / (rho**3)
+                        jac = (rho * rho) / (r_v * a)
+                        return 0.75 * df * (0.5 * (1.0 + mu * mu) - (r_v / a) * mu) * jac
 
-                d_par += _gl_integrate_interval(
-                    _rr_par_ext_t, math.log(rho_r_lo), math.log(rho_r_hi), gl_x, gl_w
-                )
-                d_perp += _gl_integrate_interval(
-                    _rr_perp_ext_t, math.log(rho_r_lo), math.log(rho_r_hi), gl_x, gl_w
-                )
+                    d_par = rr + _gl_integrate_interval(_rr_par_diff_u, 0.0, u_r_hi, gl_x, gl_w)
+                    d_perp = rr + _gl_integrate_interval(_rr_perp_diff_u, 0.0, u_r_hi, gl_x, gl_w)
+                else:
+                    rho_r_lo = r - a
+                    u_r_hi = math.log1p((2.0 * a) / rho_r_lo)
+
+                    def _rr_par_ext_u(
+                        u: np.ndarray, r_v: float = r, rlo: float = rho_r_lo
+                    ) -> np.ndarray:
+                        s = rlo * np.expm1(u)
+                        rho = rlo + s
+                        delta_a = (rlo - a) + s
+                        mu = (r_v * r_v - delta_a * (rho + a)) / (2.0 * r_v * a)
+                        jac = (rho * rho) / (r_v * a)
+                        return 0.75 * (mu_r / (rho**3)) * (1.0 - mu * mu) * jac
+
+                    def _rr_perp_ext_u(
+                        u: np.ndarray, r_v: float = r, rlo: float = rho_r_lo
+                    ) -> np.ndarray:
+                        s = rlo * np.expm1(u)
+                        rho = rlo + s
+                        delta_a = (rlo - a) + s
+                        mu = (r_v * r_v - delta_a * (rho + a)) / (2.0 * r_v * a)
+                        jac = (rho * rho) / (r_v * a)
+                        return (
+                            0.75
+                            * (mu_r / (rho**3))
+                            * (0.5 * (1.0 + mu * mu) - (r_v / a) * mu)
+                            * jac
+                        )
+
+                    d_par = _gl_integrate_interval(_rr_par_ext_u, 0.0, u_r_hi, gl_x, gl_w)
+                    d_perp = _gl_integrate_interval(_rr_perp_ext_u, 0.0, u_r_hi, gl_x, gl_w)
 
                 dhat = dvec / r
                 dot_vw = float(np.dot(vk, wl))
@@ -736,11 +955,13 @@ def _assemble_axial_blocks_cpu(
         r_o = r[ov]
         r2_o = r2[ov]
         b_o = np.broadcast_to(b, (m, n))[ov]
-        h = a - b_o + r_o
+        h = (a - b_o) + r_o
+        q = (b_o - a) + r_o
+        p = (a + b_o) - r_o
         coeff[ov] = (
             rr
             * (h * h)
-            * (b_o * b_o + 2.0 * b_o * (a + r_o) - 3.0 * (a - r_o) * (a - r_o))
+            * (3.0 * p * q + 2.0 * b_o * h)
             / (16.0 * b_o * r_o * r2_o)
         )
 
@@ -874,7 +1095,7 @@ class DenseRpyMobilityCpu:
         except sla.LinAlgError as exc:
             raise RpyMobilityError(f"CPU Cholesky factorization failed: {exc}") from exc
         with np.errstate(over="ignore", invalid="ignore"):
-            rel_res = float(np.linalg.norm(M @ F - J) / np.linalg.norm(J))
+            rel_res = _max_col_rel_residual(M @ F - J, J)
             R_raw = float(cps) * (J.T @ F)
         return _certify_resistance_solve(R_raw, F, rel_res, 0, False)
 
@@ -948,7 +1169,7 @@ class DenseRpyMobilityCpu:
         except sla.LinAlgError as exc:
             raise RpyMobilityError(f"CPU joint Cholesky factorization failed: {exc}") from exc
         with np.errstate(over="ignore", invalid="ignore"):
-            rel_res = float(np.linalg.norm(M_aug @ F - J_aug) / np.linalg.norm(J_aug))
+            rel_res = _max_col_rel_residual(M_aug @ F - J_aug, J_aug)
             R_raw = J_aug.T @ F
         return _certify_resistance_solve(R_raw, F, rel_res, 0, False)
 
@@ -974,13 +1195,7 @@ class DenseRpyMobilityCpu:
         J_tr = _validate_jac(jac_tr, d, name="jac_tr")
         n_tr = int(J_tr.shape[1])
 
-        spin_arr = np.asarray(spin, dtype=np.float64)
-        if spin_arr.ndim != 2 or spin_arr.shape[0] != m or spin_arr.shape[1] < n_tr:
-            raise ValueError(
-                f"spin must have shape ({m}, n_tot) with n_tot >= {n_tr}, got {spin_arr.shape}"
-            )
-        if not np.all(np.isfinite(spin_arr)):
-            raise ValueError("spin contains non-finite values")
+        spin_arr = _validate_spin_for_coupled_factors(spin, m, n_tr)
         n_tot = int(spin_arr.shape[1])
 
         A = self.joint_mobility(pts, rad, tan, angular_scale=s_a, torque_radius=u_val)
@@ -1011,25 +1226,20 @@ class DenseRpyMobilityCpu:
             torque = np.asfortranarray(s_a * applied[d:, :], dtype=np.float64)
 
             R_raw = fields.T @ fields
-            R = np.ascontiguousarray(0.5 * (R_raw + R_raw.T), dtype=np.float64)
             R_bare_raw = Y.T @ Y
-            R_bare = np.ascontiguousarray(0.5 * (R_bare_raw + R_bare_raw.T), dtype=np.float64)
             R_extra_raw = Z.T @ Z
             R_extra = np.ascontiguousarray(0.5 * (R_extra_raw + R_extra_raw.T), dtype=np.float64)
 
-            fields_norm = max(1.0, float(np.linalg.norm(fields)))
-            err_lt = float(np.linalg.norm(L.T @ applied - fields) / fields_norm)
+            err_lt = _max_col_rel_residual(L.T @ applied - fields, fields)
             diff_full = A @ applied - rhs
-            err_full = float(np.linalg.norm(diff_full) / max(1.0, float(np.linalg.norm(rhs))))
-            j_norm = float(np.linalg.norm(J_tr))
-            sp_norm = float(np.linalg.norm(rhs[d:, :]))
-            err_top = float(np.linalg.norm(diff_full[:d, :]) / max(1.0, j_norm))
-            err_bot = float(np.linalg.norm(diff_full[d:, :]) / max(1.0, sp_norm))
-            err_bare = float(np.linalg.norm(A[:d, :d] @ bare - J_tr) / max(1.0, j_norm))
+            err_full = _max_col_rel_residual(diff_full, rhs)
+            err_top = _max_col_rel_residual(diff_full[:d, :], rhs)
+            err_bot = _max_col_rel_residual(diff_full[d:, :], rhs)
+            err_bare = _max_col_rel_residual(A[:d, :d] @ bare - J_tr, J_tr)
 
         arrays_finite = all(
             bool(np.all(np.isfinite(arr)))
-            for arr in (Y, Z, bare, forces, torque, R, R_bare, R_extra)
+            for arr in (Y, Z, bare, forces, torque, R_raw, R_bare_raw, R_extra)
         )
         scalars_finite = all(
             math.isfinite(val)
@@ -1053,13 +1263,14 @@ class DenseRpyMobilityCpu:
             and err_lt < _CERTIFIED_RESIDUAL_MAX
             and err_bare < _CERTIFIED_RESIDUAL_MAX
             and zero_pad_err < 1.0e-12
-            and float(np.linalg.eigvalsh(R).min()) > 0.0
         ):
             raise RpyMobilityError(
                 "Coupled spin factor certification failed: "
                 f"err_full={err_full:.3e}, err_lt={err_lt:.3e}, err_bare={err_bare:.3e}, "
                 f"min_diag_L={min_diag_L:.3e}, min_diag_LS={min_diag_LS:.3e}"
             )
+        R = _certify_spd_invertible(R_raw, "Coupled spin resistance matrix R")
+        R_bare = _certify_spd_invertible(R_bare_raw, "Bare translational resistance matrix R_bare")
 
         return {
             "Y": Y,
@@ -1115,7 +1326,7 @@ class DenseRpyMobilityCpu:
                     raise RpyMobilityError(f"Block {b} Cholesky failed: {exc}") from exc
                 F_block[a0:a1, :] = sla.cho_solve(cb, J_probe[a0:a1, :], check_finite=False)
                 app0[a0:a1, :] = Mb @ F_block[a0:a1, :]
-            res_block = float(np.max(np.abs(app0 - J_probe)))
+            res_block = _max_col_rel_residual(app0 - J_probe, J_probe)
 
             # Full Cholesky factor L of untouched M
             try:
@@ -1139,7 +1350,7 @@ class DenseRpyMobilityCpu:
             app1 = np.empty_like(J_probe, order="F")
             app1[:lead_dim, :] = M[:lead_dim, :lead_dim] @ F_lead[:lead_dim, :]
             app1[lead_dim:, :] = M[lead_dim:, lead_dim:] @ F_lead[lead_dim:, :]
-            res_lead = float(np.max(np.abs(app1 - J_probe)))
+            res_lead = _max_col_rel_residual(app1 - J_probe, J_probe)
 
             # Stage 3: full coupled solves
             F_full = np.asfortranarray(
@@ -1150,19 +1361,14 @@ class DenseRpyMobilityCpu:
             )
 
             form_12 = np.ascontiguousarray(F_full.T @ (app1 - M @ F_lead), dtype=np.float64)
-            res_full = float(np.max(np.abs(M @ F_full - J_probe)))
-            res_all = float(np.max(np.abs(M @ F_all - J_all)))
+            res_full = _max_col_rel_residual(M @ F_full - J_probe, J_probe)
+            res_all = _max_col_rel_residual(M @ F_all - J_all, J_all)
 
-            def _sym(A_in: np.ndarray) -> np.ndarray:
-                return np.ascontiguousarray(0.5 * (A_in + A_in.T), dtype=np.float64)
+            R_block_raw = J_probe.T @ F_block
+            R_lead_raw = J_probe.T @ F_lead
+            R_full_raw = J_probe.T @ F_full
+            R_all_raw = J_all.T @ F_all
 
-            R_block = _sym(J_probe.T @ F_block)
-            R_lead = _sym(J_probe.T @ F_lead)
-            R_full = _sym(J_probe.T @ F_full)
-            R_all = _sym(J_all.T @ F_all)
-
-        j_probe_peak = max(1.0, float(np.max(np.abs(J_probe))))
-        j_all_peak = max(1.0, float(np.max(np.abs(J_all))))
         rcond, norm1_M = _hager_higham_rcond_cpu(M, cho_full)
         arrays_finite = all(
             bool(np.all(np.isfinite(arr)))
@@ -1171,10 +1377,10 @@ class DenseRpyMobilityCpu:
                 F_lead,
                 F_full,
                 F_all,
-                R_block,
-                R_lead,
-                R_full,
-                R_all,
+                R_block_raw,
+                R_lead_raw,
+                R_full_raw,
+                R_all_raw,
                 form_01,
                 form_12,
             )
@@ -1186,14 +1392,29 @@ class DenseRpyMobilityCpu:
             and math.isfinite(norm1_M)
             and norm1_M > 0.0
             and all(math.isfinite(r) for r in (res_block, res_lead, res_full, res_all))
-            and max(res_block, res_lead, res_full) < _CERTIFIED_RESIDUAL_MAX * j_probe_peak
-            and res_all < _CERTIFIED_RESIDUAL_MAX * j_all_peak
+            and max(res_block, res_lead, res_full, res_all) < _CERTIFIED_RESIDUAL_MAX
         ):
             raise RpyMobilityError(
                 f"CPU ordered_block_resolve certification failed (rcond={rcond!r}, "
+                f"res_block={res_block:.3e}, res_lead={res_lead:.3e}, "
                 f"res_full={res_full:.3e}, res_all={res_all:.3e}, "
                 f"arrays_finite={arrays_finite})"
             )
+        R_block = _certify_spd_invertible(R_block_raw, "Ordered block resistance R_block")
+        R_lead = _certify_spd_invertible(R_lead_raw, "Ordered block resistance R_lead")
+        R_full = _certify_spd_invertible(R_full_raw, "Ordered block resistance R_full")
+        R_all = _certify_spd_invertible(R_all_raw, "Ordered block resistance R_all")
+        for lbl, R_r, R_s in (
+            ("R_block", R_block_raw, R_block),
+            ("R_lead", R_lead_raw, R_lead),
+            ("R_full", R_full_raw, R_full),
+            ("R_all", R_all_raw, R_all),
+        ):
+            eq_rec = _equilibrated_reciprocity_err(R_r, R_s)
+            if not (math.isfinite(eq_rec) and eq_rec < _CERTIFIED_RESIDUAL_MAX):
+                raise RpyMobilityError(
+                    f"CPU ordered_block_resolve {lbl} reciprocity failed: {eq_rec:.3e}"
+                )
 
         return {
             "F_block": F_block,
@@ -1825,14 +2046,7 @@ class DenseRpyMobilityGpu:
         J_tr = _validate_jac(jac_tr, d, name="jac_tr")
         n_tr = int(J_tr.shape[1])
 
-        spin_arr = np.asarray(spin, dtype=np.float64)
-        if spin_arr.ndim != 2 or spin_arr.shape[0] != m or spin_arr.shape[1] < n_tr:
-            raise ValueError(
-                f"spin must have shape ({m}, n_tot) with n_tot >= {n_tr}, got {spin_arr.shape}"
-            )
-        if not np.all(np.isfinite(spin_arr)):
-            raise ValueError("spin contains non-finite values")
-        spin_f = np.asfortranarray(spin_arr, dtype=np.float64)
+        spin_f = _validate_spin_for_coupled_factors(spin, m, n_tr)
         n_tot = int(spin_f.shape[1])
 
         Y = np.empty((d, n_tr), dtype=np.float64, order="F")
@@ -1878,13 +2092,11 @@ class DenseRpyMobilityGpu:
             float(v) for v in stats
         )
         with np.errstate(over="ignore", invalid="ignore"):
-            R = np.ascontiguousarray(0.5 * (R_raw + R_raw.T), dtype=np.float64)
-            R_bare = np.ascontiguousarray(0.5 * (R_bare_raw + R_bare_raw.T), dtype=np.float64)
             R_extra = np.ascontiguousarray(0.5 * (R_extra_raw + R_extra_raw.T), dtype=np.float64)
 
         arrays_finite = all(
             bool(np.all(np.isfinite(arr)))
-            for arr in (Y, Z, bare, forces, torque, R, R_bare, R_extra)
+            for arr in (Y, Z, bare, forces, torque, R_raw, R_bare_raw, R_extra)
         )
         scalars_finite = all(
             math.isfinite(val)
@@ -1908,13 +2120,16 @@ class DenseRpyMobilityGpu:
             and err_lt < _CERTIFIED_RESIDUAL_MAX
             and err_bare < _CERTIFIED_RESIDUAL_MAX
             and zero_pad_err < 1.0e-12
-            and float(np.linalg.eigvalsh(R).min()) > 0.0
         ):
             raise RpyMobilityError(
                 "GPU coupled spin factor certification failed: "
                 f"err_full={err_full:.3e}, err_lt={err_lt:.3e}, err_bare={err_bare:.3e}, "
                 f"min_diag_L={min_diag_L:.3e}, min_diag_LS={min_diag_LS:.3e}"
             )
+        R = _certify_spd_invertible(R_raw, "GPU coupled spin resistance matrix R")
+        R_bare = _certify_spd_invertible(
+            R_bare_raw, "GPU bare translational resistance matrix R_bare"
+        )
 
         return {
             "Y": Y,
@@ -1995,19 +2210,14 @@ class DenseRpyMobilityGpu:
                 f"cells_rpy_ordered_block_resolve failed ({rc}): {decode_rpy_error(rc)}"
             )
 
-        def _sym(A_in: np.ndarray) -> np.ndarray:
-            return np.ascontiguousarray(0.5 * (A_in + A_in.T), dtype=np.float64)
-
         with np.errstate(over="ignore", invalid="ignore"):
-            R_block = _sym(J_probe.T @ F_block)
-            R_lead = _sym(J_probe.T @ F_lead)
-            R_full = _sym(J_probe.T @ F_full)
-            R_all = _sym(J_all.T @ F_all)
+            R_block_raw = J_probe.T @ F_block
+            R_lead_raw = J_probe.T @ F_lead
+            R_full_raw = J_probe.T @ F_full
+            R_all_raw = J_all.T @ F_all
         form01_c = np.ascontiguousarray(form01, dtype=np.float64)
         form12_c = np.ascontiguousarray(form12, dtype=np.float64)
 
-        j_probe_peak = max(1.0, float(np.max(np.abs(J_probe))))
-        j_all_peak = max(1.0, float(np.max(np.abs(J_all))))
         res_all, res_block, res_lead, res_full, rcond, norm1_M = (float(v) for v in stats)
         arrays_finite = all(
             bool(np.all(np.isfinite(arr)))
@@ -2016,10 +2226,10 @@ class DenseRpyMobilityGpu:
                 F_lead,
                 F_full,
                 F_all,
-                R_block,
-                R_lead,
-                R_full,
-                R_all,
+                R_block_raw,
+                R_lead_raw,
+                R_full_raw,
+                R_all_raw,
                 form01_c,
                 form12_c,
             )
@@ -2031,14 +2241,29 @@ class DenseRpyMobilityGpu:
             and math.isfinite(norm1_M)
             and norm1_M > 0.0
             and all(math.isfinite(r) for r in (res_all, res_block, res_lead, res_full))
-            and max(res_block, res_lead, res_full) < _CERTIFIED_RESIDUAL_MAX * j_probe_peak
-            and res_all < _CERTIFIED_RESIDUAL_MAX * j_all_peak
+            and max(res_block, res_lead, res_full, res_all) < _CERTIFIED_RESIDUAL_MAX
         ):
             raise RpyMobilityError(
                 f"GPU ordered_block_resolve certification failed (rcond={rcond!r}, "
+                f"res_block={res_block:.3e}, res_lead={res_lead:.3e}, "
                 f"res_full={res_full:.3e}, res_all={res_all:.3e}, "
                 f"arrays_finite={arrays_finite})"
             )
+        R_block = _certify_spd_invertible(R_block_raw, "GPU ordered block resistance R_block")
+        R_lead = _certify_spd_invertible(R_lead_raw, "GPU ordered block resistance R_lead")
+        R_full = _certify_spd_invertible(R_full_raw, "GPU ordered block resistance R_full")
+        R_all = _certify_spd_invertible(R_all_raw, "GPU ordered block resistance R_all")
+        for lbl, R_r, R_s in (
+            ("R_block", R_block_raw, R_block),
+            ("R_lead", R_lead_raw, R_lead),
+            ("R_full", R_full_raw, R_full),
+            ("R_all", R_all_raw, R_all),
+        ):
+            eq_rec = _equilibrated_reciprocity_err(R_r, R_s)
+            if not (math.isfinite(eq_rec) and eq_rec < _CERTIFIED_RESIDUAL_MAX):
+                raise RpyMobilityError(
+                    f"GPU ordered_block_resolve {lbl} reciprocity failed: {eq_rec:.3e}"
+                )
 
         return {
             "F_block": F_block,

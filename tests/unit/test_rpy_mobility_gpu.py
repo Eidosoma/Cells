@@ -230,6 +230,34 @@ class TestRpyConfigAndGuards:
             with pytest.raises(ValueError, match="Frobenius norm"):
                 op.resistance(xyz, radii, np.zeros_like(jac))
 
+            # Single zero-norm motion column among nonzero columns rejected
+            jac_zero_col = jac.copy()
+            jac_zero_col[:, 1] = 0.0
+            with pytest.raises(ValueError, match="zero-norm"):
+                op.resistance(xyz, radii, jac_zero_col)
+            jac_aug_zero_col = np.ones((3 * len(xyz) + len(tan), 3), dtype=np.float64)
+            jac_aug_zero_col[:, 2] = 0.0
+            with pytest.raises(ValueError, match="zero-norm"):
+                op.joint_resistance(xyz, radii, tan, jac_aug_zero_col, angular_scale=0.08)
+            spin_valid = np.ones((len(tan), jac.shape[1]), dtype=np.float64)
+            with pytest.raises(ValueError, match="zero-norm"):
+                op.coupled_spin_factors(
+                    xyz, radii, tan, jac_zero_col, spin_valid, angular_scale=0.08
+                )
+            spin_zero_tail = np.ones((len(tan), jac.shape[1] + 2), dtype=np.float64)
+            spin_zero_tail[:, -1] = 0.0
+            with pytest.raises(ValueError, match="zero-norm"):
+                op.coupled_spin_factors(xyz, radii, tan, jac, spin_zero_tail, angular_scale=0.08)
+            with pytest.raises(ValueError, match="zero-norm"):
+                op.ordered_block_resolve(
+                    xyz,
+                    radii,
+                    grp,
+                    np.array([0, 9, 3 * len(xyz)], dtype=np.int32),
+                    jac_zero_col,
+                    jac,
+                )
+
             # Invalid coupling / copies / group_ids / precision
             with pytest.raises(ValueError, match="coupling"):
                 op.mobility(xyz, radii, coupling=3)
@@ -445,6 +473,22 @@ class TestRpyPhysicsCpu:
             assert rel_G < 1.0e-14
             assert rel_D < 1.0e-14
 
+            # Extreme-overlap sep/a = 1e-10 cancellation-free accuracy check
+            a_eff = tail_radius if torque_radius is None else torque_radius
+            xyz_tiny = np.array([[0.0, 0.0, 0.0], [1.0e-10 * a_eff, 0.0, 0.0]], dtype=np.float64)
+            rad_tiny = np.array([tail_radius, tail_radius], dtype=np.float64)
+            tan_tiny = np.array([[0.6, 0.8, 0.0], [0.28, 0.96, 0.0]], dtype=np.float64)
+            G_t, D_t = op.axial_blocks(xyz_tiny, rad_tiny, tan_tiny, torque_radius=torque_radius)
+            G_t_ref, D_t_ref = gauss_legendre_split_shell_rpy_reference(
+                xyz_tiny, rad_tiny, tan_tiny, eta=eta, torque_radius=torque_radius, n_quad=32
+            )
+            scale_Gt = max(
+                float(np.max(np.abs(G_t))),
+                (1.0 / (8.0 * math.pi * eta * (a_eff**3))) * (1.0e-10 * a_eff),
+            )
+            assert float(np.max(np.abs(G_t - G_t_ref)) / scale_Gt) < 1.0e-14
+            assert float(np.max(np.abs(D_t - D_t_ref)) / np.max(np.abs(D_t))) < 1.0e-14
+
             # Verify joint_mobility is symmetric SPD and joint_resistance matches exact residual
             s_a = 0.09 if torque_radius is None else torque_radius
             M_aug = op.joint_mobility(
@@ -536,10 +580,10 @@ class TestRpyPhysicsCpu:
             assert diff_01 / scale_r < 1.0e-13
             assert diff_12 / scale_r < 1.0e-13
 
-            assert out["res_block"] < 1.0e-13 * float(np.max(np.abs(jac_probe)))
-            assert out["res_lead"] < 1.0e-13 * float(np.max(np.abs(jac_probe)))
-            assert out["res_full"] < 1.0e-13 * float(np.max(np.abs(jac_probe)))
-            assert out["res_all"] < 1.0e-13 * float(np.max(np.abs(jac_all)))
+            assert out["res_block"] < 1.0e-13
+            assert out["res_lead"] < 1.0e-13
+            assert out["res_full"] < 1.0e-13
+            assert out["res_all"] < 1.0e-13
 
             # Full resistance matches standalone resistance()
             res_direct = op.resistance(xyz, radii, jac_all)
@@ -570,6 +614,102 @@ class TestRpyPhysicsCpu:
                 op.resistance(xyz, radii, J_huge, group_ids=grp)
             with pytest.raises(RpyMobilityError):
                 op.coupled_spin_factors(xyz, radii, tan, J_huge, spin_huge, angular_scale=0.08)
+
+    def test_single_sphere_singular_and_near_singular_resistance_refused_cpu(self) -> None:
+        """Near-singular/redundant J must fail closed; well-conditioned control passes cleanly."""
+        xyz1 = np.zeros((1, 3), dtype=np.float64)
+        rad1 = np.array([0.05], dtype=np.float64)
+        tan1 = np.array([[0.0, 0.0, 1.0]], dtype=np.float64)
+
+        with DenseRpyMobilityCpu(RpyConfig(eta=1.0e-3)) as op:
+            for eps in (0.0, 1.0e-9):
+                J_bad = np.array(
+                    [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 0.0, eps]], dtype=np.float64
+                )
+                J_aug_bad = np.vstack([J_bad, np.zeros((1, 3), dtype=np.float64)])
+                spin_zero = np.zeros((1, 3), dtype=np.float64)
+                spin_extra = np.array([[0.0, 0.0, 0.0, 1.0]], dtype=np.float64)
+
+                with pytest.raises(RpyMobilityError, match="invertibility"):
+                    op.resistance(xyz1, rad1, J_bad)
+                with pytest.raises(RpyMobilityError, match="invertibility"):
+                    op.joint_resistance(xyz1, rad1, tan1, J_aug_bad, angular_scale=0.05)
+                with pytest.raises(RpyMobilityError, match="invertibility"):
+                    op.coupled_spin_factors(xyz1, rad1, tan1, J_bad, spin_zero, angular_scale=0.05)
+                with pytest.raises(RpyMobilityError, match="invertibility"):
+                    op.coupled_spin_factors(xyz1, rad1, tan1, J_bad, spin_extra, angular_scale=0.05)
+
+            # Well-conditioned control with 1e-4 z passes and is cleanly invertible
+            J_ok = np.array(
+                [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 0.0, 1.0e-4]], dtype=np.float64
+            )
+            J_aug_ok = np.vstack([J_ok, np.zeros((1, 3), dtype=np.float64)])
+            spin_ok = np.array([[0.0, 0.0, 0.0, 1.0]], dtype=np.float64)
+
+            res = op.resistance(xyz1, rad1, J_ok)
+            jres = op.joint_resistance(xyz1, rad1, tan1, J_aug_ok, angular_scale=0.05)
+            sp = op.coupled_spin_factors(xyz1, rad1, tan1, J_ok, spin_ok, angular_scale=0.05)
+            for R in (res.R, jres.R, sp["R"], sp["R_bare"]):
+                inv_err = float(np.max(np.abs(R @ np.linalg.inv(R) - np.eye(R.shape[0]))))
+                assert inv_err < 1.0e-6
+
+            # Ordered block resolve also refuses near-singular jac_probe / jac_all
+            xyz2 = np.array([[0.0, 0.0, 0.0], [0.5, 0.0, 0.0]], dtype=np.float64)
+            rad2 = np.array([0.05, 0.05], dtype=np.float64)
+            cuts2 = np.array([0, 3, 6], dtype=np.int32)
+            J_probe_bad = np.vstack([J_bad, J_bad])
+            J_all_ok = np.eye(6, dtype=np.float64)[:, :3]
+            with pytest.raises(RpyMobilityError, match="invertibility"):
+                op.ordered_block_resolve(xyz2, rad2, None, cuts2, J_probe_bad, J_all_ok)
+            with pytest.raises(RpyMobilityError, match="invertibility"):
+                op.ordered_block_resolve(xyz2, rad2, None, cuts2, J_all_ok, J_probe_bad)
+
+    def test_extreme_overlap_per_column_residual_never_masked_cpu(self) -> None:
+        """Adding a large easy motion column must never mask a bad column's residual on CPU."""
+        rad2 = np.array([1.0, 1.0], dtype=np.float64)
+        tan2 = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+        j_opp = np.array([[1.0], [0.0], [0.0], [-1.0], [0.0], [0.0]], dtype=np.float64)
+        j_easy = np.array([[1.0e8], [0.0], [0.0], [1.0e8], [0.0], [0.0]], dtype=np.float64)
+        J_comb = np.hstack([j_opp, j_easy])
+        cuts = np.array([0, 3, 6], dtype=np.int32)
+
+        with DenseRpyMobilityCpu(RpyConfig(eta=1.0e-3)) as op:
+            # Extreme overlap where FP64 opposing solve violates residual gate: both alone
+            # and combined with 1e8 easy motion must fail closed consistently.
+            xyz_ext = np.array([[0.0, 0.0, 0.0], [1.0e-10, 0.0, 0.0]], dtype=np.float64)
+            J_aug_opp = np.vstack([j_opp, np.zeros((2, 1), dtype=np.float64)])
+            J_aug_comb = np.vstack([J_comb, np.zeros((2, 2), dtype=np.float64)])
+            spin_opp = np.zeros((2, 1), dtype=np.float64)
+            spin_comb = np.zeros((2, 2), dtype=np.float64)
+
+            with pytest.raises(RpyMobilityError):
+                op.resistance(xyz_ext, rad2, j_opp)
+            with pytest.raises(RpyMobilityError):
+                op.resistance(xyz_ext, rad2, J_comb)
+            with pytest.raises(RpyMobilityError):
+                op.joint_resistance(xyz_ext, rad2, tan2, J_aug_opp, angular_scale=1.0)
+            with pytest.raises(RpyMobilityError):
+                op.joint_resistance(xyz_ext, rad2, tan2, J_aug_comb, angular_scale=1.0)
+            with pytest.raises(RpyMobilityError):
+                op.coupled_spin_factors(xyz_ext, rad2, tan2, j_opp, spin_opp, angular_scale=1.0)
+            with pytest.raises(RpyMobilityError):
+                op.coupled_spin_factors(xyz_ext, rad2, tan2, J_comb, spin_comb, angular_scale=1.0)
+            with pytest.raises(RpyMobilityError):
+                op.ordered_block_resolve(xyz_ext, rad2, None, cuts, J_comb, J_comb)
+
+            # Moderate overlap control: both columns achieve < 1e-8 per-column residual
+            xyz_mod = np.array([[0.0, 0.0, 0.0], [1.0e-5, 0.0, 0.0]], dtype=np.float64)
+            M_mod = op.mobility(xyz_mod, rad2)
+            r_alone = op.resistance(xyz_mod, rad2, j_opp)
+            r_comb = op.resistance(xyz_mod, rad2, J_comb)
+            assert r_comb.rel_residual < 1.0e-8
+            for col in range(J_comb.shape[1]):
+                col_res = float(
+                    np.linalg.norm((M_mod @ r_comb.forces - J_comb)[:, col])
+                    / np.linalg.norm(J_comb[:, col])
+                )
+                assert col_res < 1.0e-8
+            assert abs(r_comb.R[0, 0] - r_alone.R[0, 0]) / r_alone.R[0, 0] < 1.0e-10
 
 
 # ===========================================================================
@@ -756,11 +896,21 @@ class TestToolchainMathLibDiscovery:
 )
 class TestDenseRpyMobilityGpuLive:
     def test_compile_zero_warnings_and_ptxas_diagnostics(self, tmp_path: Path) -> None:
-        so_path, diag = compile_rpy_mobility_library(fmad=False, cache_dir=tmp_path)
-        assert so_path.is_file()
-        assert diag is not None
-        assert len(diag.kernels) >= 6
-        assert "warning:" not in diag.raw_log.lower()
+        for fmad in (False, True):
+            so_path, diag = compile_rpy_mobility_library(
+                fmad=fmad, cache_dir=tmp_path / f"fmad_{int(fmad)}"
+            )
+            assert so_path.is_file()
+            assert diag is not None
+            assert len(diag.kernels) >= 6
+            assert "warning:" not in diag.raw_log.lower()
+            for kernel in diag.kernels:
+                assert kernel.spill_stores_bytes == 0, (
+                    f"fmad={fmad} {kernel.name} spill_stores={kernel.spill_stores_bytes}B"
+                )
+                assert kernel.spill_loads_bytes == 0, (
+                    f"fmad={fmad} {kernel.name} spill_loads={kernel.spill_loads_bytes}B"
+                )
 
     def test_cpu_gpu_parity_all_four_operator_families(self, tmp_path: Path) -> None:
         xyz, radii, tan, grp = _make_mixed_cluster(6, 12, tail_radius=0.08)
@@ -885,6 +1035,8 @@ class TestDenseRpyMobilityGpuLive:
                 f"GPU rcond={bg['rcond']:.6e} vs dpocon={rcond_lapack:.6e}"
             )
             assert abs(bg["norm1_M"] - bc["norm1_M"]) / bc["norm1_M"] < 1.0e-14
+            for rkey in ("res_block", "res_lead", "res_full", "res_all"):
+                assert bg[rkey] < 1.0e-13
 
     def test_planted_fault_forced_ir_to_fp64_fallback(self, tmp_path: Path) -> None:
         """Planted fault 1: max_ir_iters=0 forces fail-closed FP64 Dpotrf recovery."""
@@ -1092,3 +1244,142 @@ class TestDenseRpyMobilityGpuLive:
                 )
                 assert rc == 0
                 assert not math.isfinite(float(stats[3]))  # res_full must be NaN/inf, never 0.0
+
+    def test_planted_fault_single_sphere_singular_resistance_gpu(self, tmp_path: Path) -> None:
+        """Live GPU refuses near-singular/redundant J & zero columns; accepts 1e-4 z control."""
+        xyz1 = np.zeros((1, 3), dtype=np.float64)
+        rad1 = np.array([0.05], dtype=np.float64)
+        tan1 = np.array([[0.0, 0.0, 1.0]], dtype=np.float64)
+        grp1 = np.zeros(1, dtype=np.int32)
+
+        cfg = RpyConfig(eta=1.0e-3, fmad=False)
+        with DenseRpyMobilityGpu(cfg, cache_dir=tmp_path) as gpu:
+            for eps in (0.0, 1.0e-9):
+                J_bad = np.array(
+                    [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 0.0, eps]], dtype=np.float64
+                )
+                J_aug_bad = np.vstack([J_bad, np.zeros((1, 3), dtype=np.float64)])
+                spin_zero = np.zeros((1, 3), dtype=np.float64)
+                spin_extra = np.array([[0.0, 0.0, 0.0, 1.0]], dtype=np.float64)
+
+                for prec in ("mixed_ir", "fp64"):
+                    with pytest.raises(RpyMobilityError, match="invertibility"):
+                        gpu.resistance(xyz1, rad1, J_bad, precision=prec)
+                    with pytest.raises(RpyMobilityError, match="invertibility"):
+                        gpu.joint_resistance(
+                            xyz1, rad1, tan1, J_aug_bad, angular_scale=0.05, precision=prec
+                        )
+                with pytest.raises(RpyMobilityError, match="invertibility"):
+                    gpu.coupled_spin_factors(xyz1, rad1, tan1, J_bad, spin_zero, angular_scale=0.05)
+                with pytest.raises(RpyMobilityError, match="invertibility"):
+                    gpu.coupled_spin_factors(
+                        xyz1, rad1, tan1, J_bad, spin_extra, angular_scale=0.05
+                    )
+
+            # Zero-norm column rejected in Python guard AND in direct C ABI (rc == -2)
+            J_zcol = np.asfortranarray(
+                np.array([[1.0, 0.0], [0.0, 0.0], [0.0, 0.0]], dtype=np.float64)
+            )
+            with pytest.raises(ValueError, match="zero-norm"):
+                gpu.resistance(xyz1, rad1, J_zcol)
+            R_buf = np.empty((2, 2), dtype=np.float64, order="F")
+            F_buf = np.empty((3, 2), dtype=np.float64, order="F")
+            st_buf = np.zeros(3, dtype=np.float64)
+            rc_z = gpu._dll.cells_rpy_resistance(
+                gpu._ensure_open(),
+                1,
+                2,
+                float(cfg.eta),
+                xyz1.ctypes.data_as(ct.POINTER(ct.c_double)),
+                rad1.ctypes.data_as(ct.POINTER(ct.c_double)),
+                grp1.ctypes.data_as(ct.POINTER(ct.c_int)),
+                2,
+                1,
+                J_zcol.ctypes.data_as(ct.POINTER(ct.c_double)),
+                1,
+                int(cfg.max_ir_iters),
+                float(cfg.ir_tol),
+                float(cfg.fallback_tol),
+                R_buf.ctypes.data_as(ct.POINTER(ct.c_double)),
+                F_buf.ctypes.data_as(ct.POINTER(ct.c_double)),
+                st_buf.ctypes.data_as(ct.POINTER(ct.c_double)),
+            )
+            assert rc_z == -2
+
+            # Well-conditioned 1e-4 z control passes cleanly and is invertible
+            J_ok = np.array(
+                [[1.0, 0.0, 1.0], [0.0, 1.0, 1.0], [0.0, 0.0, 1.0e-4]], dtype=np.float64
+            )
+            J_aug_ok = np.vstack([J_ok, np.zeros((1, 3), dtype=np.float64)])
+            spin_ok = np.array([[0.0, 0.0, 0.0, 1.0]], dtype=np.float64)
+            for prec in ("mixed_ir", "fp64"):
+                res = gpu.resistance(xyz1, rad1, J_ok, precision=prec)
+                jres = gpu.joint_resistance(
+                    xyz1, rad1, tan1, J_aug_ok, angular_scale=0.05, precision=prec
+                )
+                for R in (res.R, jres.R):
+                    inv_err = float(np.max(np.abs(R @ np.linalg.inv(R) - np.eye(R.shape[0]))))
+                    assert inv_err < 1.0e-6
+            sp = gpu.coupled_spin_factors(xyz1, rad1, tan1, J_ok, spin_ok, angular_scale=0.05)
+            for R in (sp["R"], sp["R_bare"]):
+                inv_err = float(np.max(np.abs(R @ np.linalg.inv(R) - np.eye(R.shape[0]))))
+                assert inv_err < 1.0e-6
+
+    def test_planted_fault_extreme_overlap_per_column_residual_gpu(self, tmp_path: Path) -> None:
+        """Live GPU per-column residual never masks bad opposing column behind large easy column."""
+        rad2 = np.array([1.0, 1.0], dtype=np.float64)
+        tan2 = np.array([[0.0, 1.0, 0.0], [0.0, 0.0, 1.0]], dtype=np.float64)
+        j_opp = np.array([[1.0], [0.0], [0.0], [-1.0], [0.0], [0.0]], dtype=np.float64)
+        j_easy = np.array([[1.0e8], [0.0], [0.0], [1.0e8], [0.0], [0.0]], dtype=np.float64)
+        J_comb = np.hstack([j_opp, j_easy])
+        J_aug_opp = np.vstack([j_opp, np.zeros((2, 1), dtype=np.float64)])
+        J_aug_comb = np.vstack([J_comb, np.zeros((2, 2), dtype=np.float64)])
+        spin_opp = np.zeros((2, 1), dtype=np.float64)
+        spin_comb = np.zeros((2, 2), dtype=np.float64)
+        cuts = np.array([0, 3, 6], dtype=np.int32)
+
+        cfg = RpyConfig(eta=1.0e-3, fmad=False)
+        with (
+            DenseRpyMobilityCpu(cfg) as cpu,
+            DenseRpyMobilityGpu(cfg, cache_dir=tmp_path) as gpu,
+        ):
+            # 1) Unsolvable extreme overlap (sep = 1e-10): both alone and combined fail closed
+            xyz_ext = np.array([[0.0, 0.0, 0.0], [1.0e-10, 0.0, 0.0]], dtype=np.float64)
+            for prec in ("mixed_ir", "fp64"):
+                with pytest.raises(RpyMobilityError):
+                    gpu.resistance(xyz_ext, rad2, j_opp, precision=prec)
+                with pytest.raises(RpyMobilityError):
+                    gpu.resistance(xyz_ext, rad2, J_comb, precision=prec)
+                with pytest.raises(RpyMobilityError):
+                    gpu.joint_resistance(
+                        xyz_ext, rad2, tan2, J_aug_opp, angular_scale=1.0, precision=prec
+                    )
+                with pytest.raises(RpyMobilityError):
+                    gpu.joint_resistance(
+                        xyz_ext, rad2, tan2, J_aug_comb, angular_scale=1.0, precision=prec
+                    )
+            with pytest.raises(RpyMobilityError):
+                gpu.coupled_spin_factors(xyz_ext, rad2, tan2, j_opp, spin_opp, angular_scale=1.0)
+            with pytest.raises(RpyMobilityError):
+                gpu.coupled_spin_factors(xyz_ext, rad2, tan2, J_comb, spin_comb, angular_scale=1.0)
+            with pytest.raises(RpyMobilityError):
+                gpu.ordered_block_resolve(xyz_ext, rad2, None, cuts, J_comb, J_comb)
+
+            # 2) FP32-hard / FP64-solvable overlap (sep = 1e-5, 1e-6): mixed_ir MUST NOT mask
+            # column 0 behind 1e8*j_easy; triggers FP64 fallback and achieves < 1e-8 on EVERY col.
+            for sep in (1.0e-5, 1.0e-6):
+                xyz_mod = np.array([[0.0, 0.0, 0.0], [sep, 0.0, 0.0]], dtype=np.float64)
+                M_mod = cpu.mobility(xyz_mod, rad2)
+                r_cpu_alone = cpu.resistance(xyz_mod, rad2, j_opp)
+                for prec in ("mixed_ir", "fp64"):
+                    r_g = gpu.resistance(xyz_mod, rad2, J_comb, precision=prec)
+                    assert r_g.rel_residual < 1.0e-8
+                    if prec == "mixed_ir":
+                        assert r_g.used_fp64_fallback is True
+                    for col in range(J_comb.shape[1]):
+                        col_res = float(
+                            np.linalg.norm((M_mod @ r_g.forces - J_comb)[:, col])
+                            / np.linalg.norm(J_comb[:, col])
+                        )
+                        assert col_res < 1.0e-8
+                    assert abs(r_g.R[0, 0] - r_cpu_alone.R[0, 0]) / r_cpu_alone.R[0, 0] < 1.0e-10
