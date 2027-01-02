@@ -558,6 +558,19 @@ surfaces in a picture where it was 77, the sheet 8 for 43, *E. coli* 8 for 34, a
 three.js sets up twice itself. No change of the 3D picture was found (29 December 2026): 112 views at each of the three levels, held still, have every
 pixel of it as before, but for the last step of one fade, which ends in one of two ways before and after. The tables below are from before it.
 
+**What stands on the card** (1 January 2027; `slim`, `src/core/shadow.js`; `src/core/settled/contact.js`). three.js gives a lamp's shadow a colour picture of four
+bytes a pixel beside its depth, which nobody reads: it now has one byte, as the Cell view's own lamps have (`src/core/key_shade.js`). The contact shade was kept as four
+numbers and is one, and the depth nobody asked of it is gone. No picture is changed by either. Pictures on the card in a window of 1440 by 900, in MB, before and after:
+
+| | Standard | High | Film |
+|---|---|---|---|
+| Machines, the shelf | 115 and 89 | 268 and 192 | 447 and 320 |
+| Proteins | 146 and 108 | | 327 and 238 |
+| Scope, the human's cell | 66 and 40 | 228 and 170 | 330 and 227 |
+
+Standard's numbers are those of a page that came down from High (Machines) or from Film (Proteins). What Machines had sent for the levels above Standard is now let go whole as well: a
+shape that is drawn only as part of another was never told to the card itself, so its lists stayed behind, 7.6 MB for each time Film was chosen (`letGo`, `src/core/uneven.js`).
+
 **Contact shade on the benches and shelves above Standard, and their lamps' shadows, ask far less of the card** (30 December 2026;
 `src/core/fine_shade.js`, `src/core/shadow_patches.js`). On a bench at Film contact shade took three quarters of a frame. Every pixel looked at 48 places
 round it, and those lay up to 90 pixels off, where a card finds few of them in its texture memory: the same reads took 1.9 ms from a small picture and 4.5
