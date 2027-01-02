@@ -281,7 +281,7 @@ At least one term is positive unless both forces vanish. For a larger system the
 
 The [reader](../checks/swept_clearance.py) checks the eight inequalities as rational numbers. For a lower clearance L, diameter D and padding p on each wire, set r = L + D + 2p. Require r ≤ 0 or r² ≤ w · w. For an upper clearance U, require U + D ≥ 0 **and** (U + D)² ≥ w · w. The sign check prevents a negative radius from passing after squaring. The upper test uses an attainable distance without padding.
 
-In the [intersection case](../PROGRESS.md#d607-clearance) the two points agree exactly, yet the computed support is 2⁻⁵². Shortening the projection direction cannot remove an additive dot-product error at zero. The [retry proof](../claims/swept-segment-clearance.md) allows separate errors on both candidates before taking their maximum.
+In the [D607 intersection case](../PROGRESS.md#d607-clearance) the two points agree exactly, yet the computed support was 2⁻⁵². The [D614 replay](../PROGRESS.md#d614-clearance) returned zero. Shortening the projection direction cannot remove an additive dot-product error at zero. The [retry proof](../claims/swept-segment-clearance.md) allows separate errors on both candidates before taking their maximum.
 
 <a id="swept-filters"></a>
 

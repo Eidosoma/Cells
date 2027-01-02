@@ -6,6 +6,8 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
+[D614 wire clearance, two-site mobility and FR-67](#d614)
+
 [D610 withdrawal decisions and exact packet settlement](#d610)
 
 [D609 wire selection, relative motion and transport history](#d609)
@@ -43,6 +45,28 @@ cells_python=${CELLS_PYTHON:-python}
 For an engine in a different clean checkout or frozen snapshot, point `PYTHONPATH` at that tree's `src` directory and root in that order. Keep the driver and its data together. Use absolute paths if changing directories.
 
 ## By engine revision
+
+<a id="d614"></a>
+
+### D614 clearance, two-site mobility and tube transport
+
+Use the [CPU environment](#environment) and the [D614 engine and readers](https://github.com/Eidosoma/Cells/tree/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa). Each command below should exit 0. The [clearance checks](#d609) use unchanged rational bounds and the [mobility check](#d607) keeps the same relative tolerance.
+
+```bash
+"$cells_python" -B checks/swept_clearance.py             # 9/9
+"$cells_python" -B checks/swept_clearance.py --bounds    # 36/36
+"$cells_python" -B checks/swept_clearance.py --filters   # 22/22
+"$cells_python" -B checks/pair_mobility.py               # 36/36 and coincident centers refused
+for section in pressure solvability bridge carriage gradients pulse pins walls endpoints \
+    debits cycle loads products remainders counterflow coupled paired signed
+do
+    "$cells_python" -B checks/tube_network.py "$section" || exit 1
+done
+"$cells_python" -B checks/tube_bench.py host
+"$cells_python" -B checks/tube_bench.py sealed
+```
+
+For the [1,062 tube checks](../PROGRESS.md#d614-guard), sum `passed` and `total` across the 18 network and two bench reports. Then run the [seven D610 commands](#d610) separately on D614. Keep the five reports that exit 1. The [guard](../PROGRESS.md#d614-guard) predicts whether the donor concentration passes. A correct prediction of a miss still leaves the concentration check failed. Compare [default and exact settlement](../PROGRESS.md#d614-history) over every prefix.
 
 <a id="d610"></a>
 
