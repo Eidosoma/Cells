@@ -6,6 +6,8 @@ Run commands from `lean/`, including the ones on this page. Start with [the envi
 
 ## Find a replay
 
+[D610 withdrawal decisions and exact packet settlement](#d610)
+
 [D609 wire selection, relative motion and transport history](#d609)
 
 [D607 tube histories, mobility and clearance, binding sensitivity and catalyst heat](#d607)
@@ -42,6 +44,26 @@ For an engine in a different clean checkout or frozen snapshot, point `PYTHONPAT
 
 ## By engine revision
 
+<a id="d610"></a>
+
+### D610 withdrawals and repeated transfers
+
+Use the [environment](#environment), [D610 host](https://github.com/Eidosoma/Cells/tree/97dbe70e050bdad1c8cfe025395ed735f0c14312) and [readers](https://github.com/Eidosoma/Cells/tree/7431f7e22b39f1da8d71304e3eea0e50bd98279c/lean/checks). Run the commands individually. Five deliberately return 1 to expose the [remaining failures](../PROGRESS.md#d610-guard).
+
+```bash
+"$cells_python" -B checks/tube_guard.py                     # 428/428 predictions, exit 0
+"$cells_python" -B checks/tube_history.py --exact-settlement # 14,354/14,354 steps, exit 0
+"$cells_python" -B checks/tube_history.py                   # 11,715/14,354 steps, exit 1
+"$cells_python" -B checks/tube_network.py conditioning      # 14/16, exit 1
+"$cells_python" -B checks/tube_network.py split             # 14/36, exit 1
+"$cells_python" -B checks/tube_drain.py                     # 36/54, exit 1
+"$cells_python" -B checks/tube_outlets.py                   # 54/72, exit 1
+```
+
+In `tube_guard.py`, match `existing` by suite and zero-based index to each original report. The [reader](../checks/tube_guard.py#L118) forecasts both modes before running either. `reserve` checks the host refusal and input preservation. On admission, `inside`, `low` and `high` describe donor concentration. `enclosure: unresolved` requires the [midpoint calculation](EXAMPLES.md#tube-guard). Each prediction is scored against the observed word, even if the concentration itself fails. `volume_close` compares liquid independently. The reference is the binary64 starting ratio with relative tolerance 2 × 10⁻¹³ and zero absolute tolerance. The older conditioning and split cases have targets ≥ 1 µM, so their 2 × 10⁻¹⁴ µM absolute floor cannot change a verdict.
+
+For [exact history](../PROGRESS.md#d610-history), keep the flag on throughout and carry the returned fractions forward. Each round trip reloads numerator and denominator pairs and hexadecimal volumes every 31 steps. Check `certified_turn_steps == steps` per trip. The junction uses a separate transport table.
+
 <a id="d609"></a>
 
 ### D609 selection, clearance and transport
@@ -57,7 +79,7 @@ Use the [environment](#environment), [D609 engine](https://github.com/Eidosoma/C
 
 - [Bounds](../PROGRESS.md#d609-clearance) include both wire orders at three scales, contact, motion, padding and well-separated controls. The lower test charges diameter and twice the padding. The upper test charges diameter only. All comparisons use exact squares of the represented inputs.
 - [Filters](EXAMPLES.md#swept-filters) use pairs strictly inside the active layer. Expect one evaluated box with and without planes and one retry when planes are enabled. A skipped pair has no finite upper witness (`upper` is null). Inspect `leaf_pairs`, `evaluated_boxes` and `checks.speed`. The squared speed ceiling must cover the largest exact relative endpoint displacement squared over the unit interval.
-- [Transport](../PROGRESS.md#d609-history) uses the default settlement rule. For an engine supporting `exact_settlement=True`, run `"$cells_python" -B checks/tube_history.py --exact-settlement` separately. Check `certified_turn_steps` against `steps` for each round trip. Every 31 steps the reader restores exact numerator and denominator pairs and hexadecimal volumes. The junction uses its own transport table.
+- [Transport](../PROGRESS.md#d609-history) uses the default settlement rule. The [opt-in comparison](#d610) starts at D610.
 
 <a id="d607"></a>
 

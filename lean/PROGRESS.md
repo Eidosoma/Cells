@@ -2,6 +2,32 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+## D610 · What exact packet settlement fixes
+
+[Host revision](https://github.com/Eidosoma/Cells/tree/97dbe70e050bdad1c8cfe025395ed735f0c14312) · [Frozen readers](https://github.com/Eidosoma/Cells/tree/7431f7e22b39f1da8d71304e3eea0e50bd98279c/lean/checks) · [CPU commands](docs/CPU_REPLAYS.md#d610)
+
+<a id="d610-history"></a>
+
+**Repeated transfers.** The [history reader](checks/tube_history.py) checked every step of four round trips and a separate 16-step junction. On the longest trip default settlement passed 5,553/8,192 steps, then finished with the correct total despite the [earlier drift](#d607-history). With `exact_settlement=True` throughout, all 14,338 round-trip steps passed the [packet identity](docs/EXAMPLES.md#tube-packets), including 462 reloads across the four trips. Both modes passed the 16 junction steps. In that test the exact sums of the accepted packets still differed from the independent transport table by up to 3.58 × 10⁻¹⁷ amol in total. The table uses the ideal transfers.
+
+<a id="d610-guard"></a>
+
+**Single withdrawals.** The [new reader](checks/tube_guard.py) predicts the donor result from the proposed individual packets and endpoint volume before calling the host. The counts below apply to **each** settlement mode. Each suite includes the original direction and ordering variants.
+
+| Existing inputs | Reserve refused | Within tolerance | Too low | Too high |
+| --- | ---: | ---: | ---: | ---: |
+| [One port](#fr67-conditioning) | 6 | 8 | 0 | 2 |
+| [One edge](#fr67-split) | 0 | 14 | 8 | 14 |
+| [3 pL donor](#fr67-drain) | 18 | 18 | 6 | 12 |
+| [Two receivers](#fr67-outlets) | 27 | 27 | 0 | 18 |
+| **Total** | **51** | **67** | **14** | **46** |
+
+All 60 concentration misses used an explicit cap of 1. With 2⁻⁵⁰ pL left from 1 pL, the same prescribed flow preserved 1 µM but gave 1.375 µM for an initial 1.5 µM. Exact settlement keeps every accepted packet, including its original rounding error. All six earlier JSON reports matched the unmodified D610 readers byte for byte.
+
+**Decision accuracy.** The [interval test](docs/EXAMPLES.md#tube-guard) decided every admitted case above. Of 16 additional port inputs per mode, six needed the midpoint test. Three of those met tolerance and three exceeded it. Six two-edge inputs per mode also needed the midpoint test. In three of these six, rounding the stock before division changed the verdict. Two changes favored default settlement and one favored exact settlement. In the latter case the concentration passed while the stored volume missed its own tolerance.
+
+The reader passed **428/428 predictions**. These count 178 existing inputs, 16 port inputs, six parallel-flow inputs and two controls in each of two modes, plus 24 rounding checks. The controls cover zero stock and a solute debit that exceeds its reserve while the liquid debit fits. The [concentration](claims/tube-layer-carriage.md#numerical-comparison) and [default history](claims/tube-passive-history.md#numerical-comparison) comparisons remain failed. These are synthetic CPU results.
+
 ## D609 · Clearance before and after pair selection
 
 [Engine](https://github.com/Eidosoma/Cells/tree/aaadb9fa568e1e4b9940510782acf62ff94c61fd) · [Readers](https://github.com/Eidosoma/Cells/tree/bfc1d70e287cd84a00963cf6d7a24c2674de953e/lean/checks) · [CPU commands and expected exits](docs/CPU_REPLAYS.md#d609)
