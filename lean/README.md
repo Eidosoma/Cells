@@ -44,6 +44,8 @@ The [nearby directions](docs/EXAMPLES.md#binding-tilt) show why checking only th
 
 #### Pressure, volume and transport over time
 
+The [pressure bounds](docs/EXAMPLES.md#tube-bounds) apply separately to each passive component. On [D614](PROGRESS.md#d614-wall), all 12 pressure cases passed. Four long steps missed the final volume by **0.00379 pL** even though the reported rate met its tolerance. Multiplying the rate error by the step length exposes the discrepancy.
+
 The [FR-67 CPU replay](PROGRESS.md#fr67-host) covers **1,014 checks** from a single tube to a [two-loop network with two moving walls](PROGRESS.md#fr67-paired). A [sealed vessel](PROGRESS.md#fr67-sealed) with one wall and no injections must keep its volume even when the static pressure rounds. In [48 coupled cases](PROGRESS.md#fr67-coupled), a stationary pool sends 3 amol and receives 0.5 amol. Its withdrawal limit depends on the full 3 amol. The [flow](claims/tube-pressure-flow.md), [wall](claims/tube-wall-work.md), [layer](claims/tube-layer-carriage.md) and [reserve](claims/tube-donor-reserve.md) claims separate these numerical checks from experimental evidence.
 
 The [48 signed-input checks](PROGRESS.md#fr67-signed) passed. The separate [near-dry test](PROGRESS.md#fr67-conditioning) exposed two concentration errors. Withdrawing nearly all the liquid at a cap of 1 left **1.25 µM** from a uniform 1 µM solution. The default cap of 0.90 refused both steps.
@@ -54,11 +56,11 @@ The [two-receiver check](PROGRESS.md#fr67-outlets) holds both receivers’ liqui
 
 The [reversal test](PROGRESS.md#d610-history) starts two chambers at the same concentration. Each withdrawal uses less than 0.002% of the donor in the longest run. Default settlement first misses at step 2,777. Reversing the flow hides the drift by the end. On D610, keeping `exact_settlement=True` at every step preserves the [packet sums](docs/EXAMPLES.md#tube-packets) through all 8,192 steps and 264 reloads of this run.
 
-**Can a proposed withdrawal keep the donor concentration accurate?** The [decision rule](docs/EXAMPLES.md#tube-guard) checks stock and volume together. At the same tiny remaining volume, one solution stayed at 1 µM and another fell from 1.5 to 1.375 µM. [Both settlement modes](PROGRESS.md#d610-guard) still miss 60 of the 127 admitted single-step cases at the specified tolerance. The new check predicts which ones. It leaves the engine's acceptance policy unchanged.
+**Can a proposed withdrawal keep the donor concentration accurate?** The [decision rule](docs/EXAMPLES.md#tube-guard) checks stock and volume together. At the same tiny remaining volume, one solution stayed at 1 µM and another fell from 1.5 to 1.375 µM. On [D614](PROGRESS.md#d614-guard) all 47 withdrawals admitted at the default 0.90 cap met tolerance. At cap 1, 60 of 80 missed in both settlement modes. [Exact settlement](PROGRESS.md#d614-history) preserved all 14,354 steps of the separate history test.
 
 #### Motion and contact
 
-The CPU passed all 36 [two-site mobility checks](claims/two-site-mobility.md). The [D609 clearance replay](PROGRESS.md#d609-clearance) found four overlaps that the solver evaluated and reported as separated. In four more cases it skipped the overlapping pair before computing the distance. The [exact test](docs/EXAMPLES.md#swept-segments) checks both bounds and [how pairs are selected](docs/EXAMPLES.md#swept-filters).
+The [D614 CPU replay](PROGRESS.md#d614-clearance) passed all 67 straight-wire clearance cases and all 36 [two-site mobility checks](claims/two-site-mobility.md). On [D609](PROGRESS.md#d609-clearance) the solver reported four overlaps as separated and skipped four others. The [exact test](docs/EXAMPLES.md#swept-segments) checks both bounds and [how pairs are selected](docs/EXAMPLES.md#swept-filters). The clearance inputs have zero acceleration.
 
 <details>
 <summary>Other comparisons against independent references</summary>
@@ -192,6 +194,7 @@ python3 -B checks/tube_bench.py reference
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D614 wire clearance, two-site mobility and FR-67](docs/CPU_REPLAYS.md#d614)
 - [D610 withdrawal decisions and exact packet settlement](docs/CPU_REPLAYS.md#d610)
 - [D609 clearance, motion and transport history](docs/CPU_REPLAYS.md#d609)
 - [D607 tube histories, mobility, clearance, binding and heat](docs/CPU_REPLAYS.md#d607)

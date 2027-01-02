@@ -42,6 +42,114 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d614-wall": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "c78d68134a6661e78ad58fd8a38abea339b438f0",
+      "sources": {
+        "Wall load and midpoint storage coefficient": "src/cells/models/tube_network.py#L90-L132",
+        "Component pressures and signed flows": "src/cells/models/tube_network.py#L225-L319",
+        "Positivity and rate certification at the original loads": "src/cells/models/tube_network.py#L321-L374",
+        "Stored volume and work": "src/cells/models/tube_network.py#L380-L422"
+      },
+      "record_inputs": {
+        "Passive pressure limits, endpoint propagation and long-step example": "lean/CellsProofs/Tissue/TubeBounds.lean",
+        "Residual bounds on the exact rate": "lean/CellsProofs/Tissue/TubeCertificate.lean#L64-L99",
+        "D614 CPU command and refusal rule": "lean/docs/CPU_REPLAYS.md#d614-wall"
+      },
+      "driver": "lean/checks/tube_network.py",
+      "record": "lean/PROGRESS.md#d614-wall"
+    },
+    "d614-clearance": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "1e874615736eca076885d3bec18e0b8317ea86c3",
+      "sources": {
+        "Wire endpoints and coordinates": "src/cells/execution/cuda_fused/swept_clearance.py#L504-L549",
+        "Endpoint differences and corner projections": "src/cells/execution/cuda_fused/swept_clearance.py#L779-L939",
+        "Swept radii, boxes and pair selection": "src/cells/execution/cuda_fused/swept_clearance.py#L1176-L1322",
+        "Corner distances, active speed and separating plane": "src/cells/execution/cuda_fused/swept_clearance.py#L1323-L1535"
+      },
+      "record_inputs": {
+        "Swept distance, corner witness and retry bound": "lean/CellsProofs/Transport/SweptClearance.lean",
+        "D614 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d614"
+      },
+      "driver": "lean/checks/swept_clearance.py",
+      "record": "lean/PROGRESS.md#d614-clearance"
+    },
+    "d614-mobility": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "1e874615736eca076885d3bec18e0b8317ea86c3",
+      "sources": {
+        "Translational coupling by separation": "src/cells/execution/cuda_fused/rpy_mobility.py#L778-L904",
+        "CPU Cholesky solve and resistance projection": "src/cells/execution/cuda_fused/rpy_mobility.py#L1061-L1100",
+        "Column residuals and resistance certification": "src/cells/execution/cuda_fused/rpy_mobility.py#L369-L541"
+      },
+      "record_inputs": {
+        "Two-site power and projection through a Jacobian": "lean/CellsProofs/Transport/PairMobility.lean",
+        "D614 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d614"
+      },
+      "driver": "lean/checks/pair_mobility.py",
+      "record": "lean/PROGRESS.md#d614-mobility"
+    },
+    "d614-guard": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "1e874615736eca076885d3bec18e0b8317ea86c3",
+      "sources": {
+        "Signed volume rates": "src/cells/models/tube_network.py#L212-L223",
+        "Exact input ratios": "src/cells/models/tube_network.py#L43-L48",
+        "Rounded packets, concentration and gross reserves": "src/cells/models/tube_transport.py#L77-L122",
+        "Settlement from the individual packets": "src/cells/models/tube_transport.py#L165-L183",
+        "Endpoint volumes, layer packets and concentration readout": "src/cells/models/tube_transport.py#L269-L373"
+      },
+      "record_inputs": {
+        "Relative tolerance without an absolute floor": "lean/checks/tube_drain.py#L16-L18",
+        "Single donor and split layer fixtures": "lean/checks/tube_network.py#L1641-L1767",
+        "Mixed chamber with edge or outlet": "lean/checks/tube_drain.py",
+        "Parallel outlets and two receivers": "lean/checks/tube_outlets.py",
+        "Concentration bounds, rounding test and worked examples": "lean/CellsProofs/Tissue/TubeGuard.lean",
+        "D614 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d614"
+      },
+      "driver": "lean/checks/tube_guard.py",
+      "record": "lean/PROGRESS.md#d614-guard"
+    },
+    "d614-history": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "1e874615736eca076885d3bec18e0b8317ea86c3",
+      "sources": {
+        "Signed volume rates": "src/cells/models/tube_network.py#L212-L223",
+        "Exact input ratios": "src/cells/models/tube_network.py#L43-L48",
+        "Rounded packets, concentration and gross reserves": "src/cells/models/tube_transport.py#L77-L122",
+        "Settlement from the individual packets": "src/cells/models/tube_transport.py#L165-L183",
+        "Endpoint volumes, layer packets and concentration readout": "src/cells/models/tube_transport.py#L269-L373"
+      },
+      "record_inputs": {
+        "Relative tolerance without an absolute floor": "lean/checks/tube_drain.py#L16-L18",
+        "Exact packet history and stock balance": "lean/CellsProofs/Tissue/TubeHistory.lean",
+        "Internal cancellation and single-step bound": "lean/CellsProofs/Tissue/TubeTransport.lean",
+        "D614 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d614"
+      },
+      "driver": "lean/checks/tube_history.py",
+      "record": "lean/PROGRESS.md#d614-history"
+    },
     "d610-guard": {
       "kind": "engine",
       "models": [],
@@ -12692,11 +12800,12 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d614-history",
           "d610-history",
           "d607-history",
           "d609-history"
         ],
-        "result": "Default settlement on [D610](../PROGRESS.md#d610-history) passed 11,715/14,354 steps. With exact packet settlement throughout, all 14,354 steps passed, including 462 reloads. The four round trips met the exact packet identities on all 14,338 steps. Both modes passed the 16-step junction.\n\nThe [D607](../PROGRESS.md#d607-history) and [D609](../PROGRESS.md#d609-history) default replays passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix."
+        "result": "Default settlement on [D610](../PROGRESS.md#d610-history) and [D614](../PROGRESS.md#d614-history) passed 11,715/14,354 steps. With exact packet settlement throughout, all 14,354 steps passed, including 462 reloads. The four round trips met the exact packet identities on all 14,338 steps. Both modes passed the 16-step junction.\n\nThe [D607](../PROGRESS.md#d607-history) and [D609](../PROGRESS.md#d609-history) default replays passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix."
       },
       "biology": {
         "status": "open",
@@ -12738,9 +12847,10 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d614-mobility",
           "d607-mobility"
         ],
-        "result": "All [36 D607 CPU cases](../PROGRESS.md#d607-mobility) passed for nine geometries in two orientations and both site orders. Independent scalar inverses gave matrix and force discrepancies below 3.46 × 10⁻¹⁵ relative to the largest reference entry. Site and generalized power agreed within 1.85 × 10⁻¹⁶ relative. The limit was 2 × 10⁻¹³. Coincident centers were refused. These checks cover the dense CPU solver only."
+        "result": "All 36 CPU cases passed on [D607](../PROGRESS.md#d607-mobility) and [D614](../PROGRESS.md#d614-mobility) for nine geometries in two orientations and both site orders. Independent scalar inverses gave matrix and force discrepancies below 3.46 × 10⁻¹⁵ relative to the largest reference entry. Site and generalized power agreed within 1.85 × 10⁻¹⁶ relative. The limit was 2 × 10⁻¹³. Coincident centers were refused. These checks cover the dense CPU solver only."
       },
       "biology": {
         "status": "open",
@@ -12790,12 +12900,13 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d614-clearance",
           "d607-clearance",
           "d609-clearance"
         ],
-        "result": "[D609 on CPU](../PROGRESS.md#d609-clearance) repeated the [D607 failures](../PROGRESS.md#d607-clearance) at 5/9. The separate bounds check passed 24/36. Twelve upper clearances were too low. The selection and motion check passed 12/22. Four overlapping pairs were skipped before projection and six relative speed ceilings were zero despite nonzero motion. The [rational witness](../docs/EXAMPLES.md#swept-segments) establishes the exact minimum for each input. These checks cover only the CPU evaluator."
+        "result": "All [67 D614 CPU cases](../PROGRESS.md#d614-clearance) passed. The original nine, 36 bounds checks and 22 selection and motion checks use straight wires with zero acceleration. The CPU evaluated all four previously skipped overlaps and covered the six tiny relative speeds. These checks isolate the wires from capsule and anchor contact.\n\n[D609 on CPU](../PROGRESS.md#d609-clearance) repeated the [D607 failures](../PROGRESS.md#d607-clearance) at 5/9. The separate bounds check passed 24/36. Twelve upper clearances were too low. The selection and motion check passed 12/22. Four overlapping pairs were skipped before projection and six relative speed ceilings were zero despite nonzero motion. The [rational witness](../docs/EXAMPLES.md#swept-segments) establishes the exact minimum for each input. These checks cover only the CPU evaluator."
       },
       "biology": {
         "status": "open",
@@ -15846,7 +15957,7 @@
       "id": "tube-pressure-flow",
       "category": "tissue-and-conservation",
       "title": "Pressure solvability, unique edge flows and liquid power",
-      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique.\n\nTotal storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.\n\nWith fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.\n\nFor a standpipe of area S feeding a linear conductor of area A, length L and hydraulic conductivity K, the product RC equals (S/A)(L/K). The sum of positive wall rate corrections is bounded by the positive residual sum on the component. Negation gives the lower bound. With one wall and no pressure port the exact rate is the total prescribed injection. With zero injection at every node of that component, the wall stays at its original volume, its pressure equals its load and every internal discharge vanishes.",
+      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique.\n\nTotal storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.\n\nWith fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.\n\nFor a standpipe of area S feeding a linear conductor of area A, length L and hydraulic conductivity K, the product RC equals (S/A)(L/K). The sum of positive wall rate corrections is bounded by the positive residual sum on the component. Negation gives the lower bound. With one wall and no pressure port the exact rate is the total prescribed injection. With zero injection at every node of that component, the wall stays at its original volume, its pressure equals its load and every internal discharge vanishes.\n\nIn a component with no imposed injections, every pressure lies between the lowest and highest local port, gauge and reduced wall pressures. Given an enclosure [lo, hi] for the true wall rate, a positive lower endpoint volume guarantees a positive final volume. For reported rate r and step h the error in volume before storage is at most h max(|lo − r|, |hi − r|). Add the final rounding allowance to bound the stored error.",
       "assumptions": [
         "The finite graph may contain parallel edges and isolated nodes. Each edge has conductance g > 0 and carries Q = g times the tail-to-head pressure drop. The positive quadratic form concerns pressure changes with all pressure ports held fixed.",
         "Each free node has a fixed injection. A rigid node has zero storage. A wall stores at rate k times pressure above a fixed load, with k = 1/(η + h/(2C)) for positive step h and compliance C and nonnegative drag η. Solvability of the linear equations leaves positive final volumes and floating-point resolution to separate checks.",
@@ -15856,7 +15967,9 @@
         "All edges share one time-dependent factor multiplying fixed positive conductances. At each node the integrated injection vanishes or the factor-weighted pressure integral equals a common reference. Each node returns to its initial storage.",
         "For the standpipe only, use a fixed outlet reference, positive water head H and weight per volume w. Excess pressure is wH, storage per unit pressure is S/w, and steady discharge is KAH/L. All dimensions and K are positive.",
         "For the [rate enclosure](../docs/EXAMPLES.md#tube-certificate), the approximate pressure honors every pin. Recompute residuals at the original loads over a closed set of nodes, taking the pin residual as zero. For the exact sum, only the distinguished wall may have a nonzero storage coefficient. The isolated wall witness has zero injection and zero drag.",
-        "The one-wall static result requires a closed component with no pressure port, one strictly positive storage coefficient and zero injection at every node. Other components can be driven. A zero sum of nonzero injections alone permits internal flow."
+        "The one-wall static result requires a closed component with no pressure port, one strictly positive storage coefficient and zero injection at every node. Other components can be driven. A zero sum of nonzero injections alone permits internal flow.",
+        "For the [pressure limits](../docs/EXAMPLES.md#tube-bounds), include every edge incident to the component. Fix a gauge in each floating component. Conductances are positive, wall weights are nonnegative and the free nodes in the component have zero applied injection. Other components may be driven.",
+        "For the volume bound, start at V pL, use h > 0 seconds and express rates in pL/s with a positive sign for filling. Require V + h lo > 0. To certify a relative tolerance, compare the propagated error to that tolerance times max(V, V + hr). Bound rounding of the stored result separately."
       ],
       "uses": [
         "reservoir-face-balance"
@@ -15902,7 +16015,13 @@
           "CellsProofs.Tissue.TubeCertificate.sealed_witness": "lean/CellsProofs/Tissue/TubeCertificate.lean",
           "CellsProofs.Tissue.TubeSealed.anchor": "lean/CellsProofs/Tissue/TubeSealed.lean",
           "CellsProofs.Tissue.TubeSealed.no_circulation": "lean/CellsProofs/Tissue/TubeSealed.lean",
-          "CellsProofs.Tissue.TubeSealed.quiescent": "lean/CellsProofs/Tissue/TubeSealed.lean"
+          "CellsProofs.Tissue.TubeSealed.quiescent": "lean/CellsProofs/Tissue/TubeSealed.lean",
+          "CellsProofs.Tissue.TubeBounds.ceiling": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.passive_range": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.end_bound": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.stored_bound": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.long_step_volume": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.long_step_decision": "lean/CellsProofs/Tissue/TubeBounds.lean"
         },
         "about": [],
         "sources": {
@@ -15925,16 +16044,21 @@
           "Mathlib Finset.single_le_sum, imported to bound one correction by the sum of positive parts": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L163",
           "Mathlib Finset.sum_eq_single_of_mem, imported with only one storage term": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L302-L305",
           "Local proof of the anchor pressure, zero circulation and static volume": "https://github.com/Eidosoma/Cells/blob/ba41b57aff7fed6fe81bb7e399345b2888d49c74/lean/CellsProofs/Tissue/TubeSealed.lean#L20-L73",
-          "Mathlib Finset.sum_eq_zero_iff_of_nonneg, imported for each nonnegative edge power": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145-L151"
+          "Mathlib Finset.sum_eq_zero_iff_of_nonneg, imported for each nonnegative edge power": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145-L151",
+          "Mathlib Finset.sum_eq_zero_iff_of_nonpos, imported to show every excess node has zero net outflow": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L156-L159",
+          "Local proof of the pressure limits and volume bound from the rate enclosure": "https://github.com/Eidosoma/Cells/blob/58537a1e49b563e07e14ac5cefc92201a8e30c56/lean/CellsProofs/Tissue/TubeBounds.lean#L27-L165",
+          "Midpoint wall relaxation identity imported from the local network proof": "https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/lean/CellsProofs/Tissue/TubeNetwork.lean#L169-L181",
+          "Local specialization to a long step with a small pressure difference": "https://github.com/Eidosoma/Cells/blob/58537a1e49b563e07e14ac5cefc92201a8e30c56/lean/CellsProofs/Tissue/TubeBounds.lean#L170-L197"
         }
       },
       "numerical": {
-        "status": "checked",
+        "status": "failed",
         "comparisons": [
+          "d614-wall",
           "fr67-v1-network",
           "fr67-v1-bench"
         ],
-        "result": "The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 106/106 checks of conductance, reference pressures, work and flow. These include the [disconnected network](../PROGRESS.md#fr67-pressure-existence), [five-edge bridge](../PROGRESS.md#fr67-bridge) and both edge orientations. The [sealed check](../PROGRESS.md#fr67-sealed) went from 8/12 on the submitted solver to 12/12. At 58.7 mL, rounding the pressure gave a loose bound on the rate. The host now uses the exact zero rate only after checking the static conditions. A pressure port, second wall, applied injection and exact depletion remain separate controls."
+        "result": "The [D614 wall check](../PROGRESS.md#d614-wall) passed 20/24 CPU cases. All 12 pressure tests and eight long-step controls passed. In four synthetic cases a pressure difference of ±2⁻⁴⁴ Pa vanished at a 1024 Pa offset. A zero rate met the absolute tolerance but missed the final volume by about 0.00379 pL after 10¹² s. The energy residual was zero.\n\nThe [v1 CPU replay](../PROGRESS.md#fr67-host) passed 106/106 checks of conductance, reference pressures, work and flow. These include the [disconnected network](../PROGRESS.md#fr67-pressure-existence), [five-edge bridge](../PROGRESS.md#fr67-bridge) and both edge orientations. The [sealed check](../PROGRESS.md#fr67-sealed) went from 8/12 on the submitted solver to 12/12. At 58.7 mL, rounding the pressure gave a loose bound on the rate. The host now uses the exact zero rate only after checking the static conditions. A pressure port, second wall, applied injection and exact depletion remain separate controls."
       },
       "biology": {
         "status": "mixed",
@@ -16399,6 +16523,7 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d614-guard",
           "d610-guard",
           "d603-tube-outlets",
           "d603-tube-drain",
@@ -16407,7 +16532,7 @@
           "fr67-v1-bench",
           "fr67-v1-conditioning"
         ],
-        "result": "On [D610](../PROGRESS.md#d610-guard), both settlement modes missed the concentration tolerance in the same 60 cases, all at cap 1. Across 178 original inputs, the host refused 51. Of the 127 admitted, 67 met tolerance, 46 were too high and 14 too low. A separate diagnostic predicted all 428 outcomes, including 24 rounding checks. It leaves the host unchanged.\n\nThe [D603 outlet comparison](../PROGRESS.md#fr67-outlets) passed 54/72 cases. With the same liquid gains at both receivers, changing the split of two parallel flows changed the nearly empty donor from 0.625 to 0.46875 µM. All 18 misses used cap 1. All 27 admitted default-cap cases met the budgets, and the 27 refusals followed the packet rule.\n\nOn [D603](../PROGRESS.md#fr67-drain), 18 ordinary withdrawals preserved uniform concentration. The default cap refused 18 near-empty withdrawals. Raising the cap to 1 admitted all 18 and all missed the concentration target. Nine also missed the remaining volume. A separate calculation kept both concentrations within tolerance for all 36 admitted cases by forming the small volume and retained amount directly.\n\nIn the [D602 mixed edge test](../PROGRESS.md#fr67-split), both settled amounts matched the rounded face packets on all 36 transfers. Only 14 preserved the uniform concentration. A separate control retaining both volume and solute product remainders passed 36/36 within tolerance.\n\nIn the [near-dry stress test](../PROGRESS.md#fr67-conditioning), two accepted steps returned **1.25 µM** instead of 1 µM. Both used a cap of 1, leaving 2⁻⁵² or 2⁻⁵³ pL. The default 0.90 cap refused those steps. All ten accepted stocks matched the rounded packet reference and the six expected refusals matched. The [signed input replay](../PROGRESS.md#fr67-signed) passed 48/48. The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 36/36 uniform, gradient and [pulse reversal](../PROGRESS.md#fr67-pulse) cases, 160/160 [cycle steps](../PROGRESS.md#fr67-cycle) and 48/48 [counterflow checks](../PROGRESS.md#fr67-counterflow). With [two moving chambers](../PROGRESS.md#fr67-paired), the total went from 130 to 132.625 amol in all 48 layouts. The 3 amol supply and 0.375 amol removal account for this change. The [bench check](../docs/CPU_REPLAYS.md#tube-bench) uses an artificial uniform tracer. A measured peak speed alone leaves the two layer discharges undetermined."
+        "result": "On [D610](../PROGRESS.md#d610-guard) and [D614](../PROGRESS.md#d614-guard), both settlement modes missed the concentration tolerance in the same 60 cases, all at cap 1. Across 178 original inputs, the host refused 51. Of the 127 admitted, 67 met tolerance, 46 were too high and 14 too low. A separate diagnostic predicted all 428 outcomes, including 24 rounding checks. It leaves the host unchanged.\n\nThe [D603 outlet comparison](../PROGRESS.md#fr67-outlets) passed 54/72 cases. With the same liquid gains at both receivers, changing the split of two parallel flows changed the nearly empty donor from 0.625 to 0.46875 µM. All 18 misses used cap 1. All 27 admitted default-cap cases met the budgets, and the 27 refusals followed the packet rule.\n\nOn [D603](../PROGRESS.md#fr67-drain), 18 ordinary withdrawals preserved uniform concentration. The default cap refused 18 near-empty withdrawals. Raising the cap to 1 admitted all 18 and all missed the concentration target. Nine also missed the remaining volume. A separate calculation kept both concentrations within tolerance for all 36 admitted cases by forming the small volume and retained amount directly.\n\nIn the [D602 mixed edge test](../PROGRESS.md#fr67-split), both settled amounts matched the rounded face packets on all 36 transfers. Only 14 preserved the uniform concentration. A separate control retaining both volume and solute product remainders passed 36/36 within tolerance.\n\nIn the [near-dry stress test](../PROGRESS.md#fr67-conditioning), two accepted steps returned **1.25 µM** instead of 1 µM. Both used a cap of 1, leaving 2⁻⁵² or 2⁻⁵³ pL. The default 0.90 cap refused those steps. All ten accepted stocks matched the rounded packet reference and the six expected refusals matched. The [signed input replay](../PROGRESS.md#fr67-signed) passed 48/48. The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 36/36 uniform, gradient and [pulse reversal](../PROGRESS.md#fr67-pulse) cases, 160/160 [cycle steps](../PROGRESS.md#fr67-cycle) and 48/48 [counterflow checks](../PROGRESS.md#fr67-counterflow). With [two moving chambers](../PROGRESS.md#fr67-paired), the total went from 130 to 132.625 amol in all 48 layouts. The 3 amol supply and 0.375 amol removal account for this change. The [bench check](../docs/CPU_REPLAYS.md#tube-bench) uses an artificial uniform tracer. A measured peak speed alone leaves the two layer discharges undetermined."
       },
       "biology": {
         "status": "open",

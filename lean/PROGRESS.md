@@ -2,6 +2,34 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+## D614 · Wire clearance, two-site mobility and tube networks
+
+[Engine and readers](https://github.com/Eidosoma/Cells/tree/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa) · [CPU replay commands](docs/CPU_REPLAYS.md#d614)
+
+<a id="d614-wall"></a>
+
+**A small rate error over a long step.** A [new reader](https://github.com/Eidosoma/Cells/blob/4cfcebb1725a3b07f8867d71d8ebdae1246e4b3f/lean/checks/tube_network.py#L614-L687) passed 20/24 CPU cases on [D614](https://github.com/Eidosoma/Cells/tree/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa). All 12 disconnected networks met the [component pressure bounds](docs/EXAMPLES.md#tube-bounds) and the independent balance equations. All eight long-step controls with zero load difference or zero pressure offset passed.
+
+The four misses use a 1 pL chamber, a 10¹² s step and a 1024 Pa common offset. The active pressure is ±2⁻⁴⁴ Pa. Each sign is tested in both edge orientations. The host returned 1 pL and zero energy residual throughout these four cases. The [exact midpoint volumes](docs/EXAMPLES.md#tube-bounds) are about 0.99621044 pL for positive active pressure and 1.00378956 pL for negative active pressure. All four reported rates meet the rate tolerance, while the volumes exceed their error budget. [Commands and refusal rule](docs/CPU_REPLAYS.md#d614-wall)
+
+<a id="d614-clearance"></a>
+
+**Wire clearance.** The [same rational tests](docs/EXAMPLES.md#swept-segments) that exposed the [D609 failures](#d609-clearance) passed on D614. The original nine cases, 36 bounds checks and 22 selection and motion checks all passed. The support at the exact intersection fell from 2⁻⁵² to zero. The CPU evaluated all four formerly skipped overlaps. In all six cases where subtraction had erased a relative speed of 2⁻⁵⁵, the computed ceiling now covers that speed.
+
+These 67 cases use straight segments and zero acceleration. The reader requires positive capsule and anchor margins to isolate the wires. Curved paths, tight body margins and GPU execution are outside this comparison.
+
+<a id="d614-mobility"></a>
+
+**Two-site mobility.** All 36 [dense CPU cases](docs/EXAMPLES.md#two-site-mobility) passed again and the solver refused coincident centers. The largest matrix or force discrepancy was below 3.46 × 10⁻¹⁵ relative to the largest reference entry. The relative power difference was below 1.85 × 10⁻¹⁶. Both limits were 2 × 10⁻¹³. The cases cover nine geometries, two orientations and both site orders. They leave general many-site conditioning open.
+
+<a id="d614-guard"></a>
+
+**FR-67 withdrawals.** The [original 1,014 checks](#fr67-host) and [48 signed-input cases](#fr67-signed) passed. The [guard](#d610-guard) predicted all 428 outcomes, including the concentration errors. In each settlement mode the default 0.90 cap refused 51 withdrawals and all 47 it admitted met tolerance. At cap 1 the host admitted 80, of which 20 passed, 14 read low and 46 read high. Those counts cover the same 178 inputs in each mode.
+
+<a id="d614-history"></a>
+
+**FR-67 repeated transfers.** Default settlement passed 11,715 of 14,354 steps. The longest round trip first missed at step 2,777. Keeping `exact_settlement=True` throughout passed all 14,354 steps, including 462 reloads. The seven reports for [withdrawals and histories](docs/CPU_REPLAYS.md#d610) reproduced the D610 results byte for byte. Preserving a sequence of rounded packets cannot undo rounding within any one packet.
+
 ## D610 · What exact packet settlement fixes
 
 [Host revision](https://github.com/Eidosoma/Cells/tree/97dbe70e050bdad1c8cfe025395ed735f0c14312) · [Frozen readers](https://github.com/Eidosoma/Cells/tree/7431f7e22b39f1da8d71304e3eea0e50bd98279c/lean/checks) · [CPU commands](docs/CPU_REPLAYS.md#d610)

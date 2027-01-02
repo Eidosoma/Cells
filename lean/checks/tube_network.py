@@ -611,6 +611,82 @@ def endpoints():
                 )
 
 
+def wall_bounds():
+    """A local pressure range and a long step with a sub-ulp load."""
+    from cells.models.tube_network import Edge, Network, Wall
+
+    # In one component a wall with load b and unit storage coefficient
+    # satisfies p = b + u, u = -2p. Elsewhere injection s between pins
+    # 1 and 0 gives 2p = 1 + s. Only zero-injection components are passive.
+    for b, s, sign in product((-3.0, 3.0), (-10.0, 0.0, 10.0), (-1, 1)):
+        edges = ((0, 1, 2), (2, 3, 1), (3, 4, 1))
+        net = Network(5, tuple(Edge(i, j, g) if sign > 0 else Edge(j, i, g) for i, j, g in edges))
+        row = dict(case="components", load_Pa=b, injection_pL_s=s, orientation=sign)
+        try:
+            step = net.step(
+                2.0,
+                {1: Wall(10, 10, 1, active=b)},
+                pressure={0: 0, 2: 1, 4: 0},
+                injection=(0, 0, 0, s, 0),
+            )
+        except ValueError as exc:
+            yield dict(row, refused=str(exc), passed=False)
+            continue
+        p = step.flow.pressure
+        measured = dict(wall=p[1], middle=p[3], rate=step.flow.rate[1], volume=step.volume[1])
+        expected = dict(wall=b / 3, middle=(1 + s) / 2, rate=-2 * b / 3, volume=10 - 4 * b / 3)
+        result = compare(row["case"], measured, expected)
+        result["range_ok"] = min(0, b) <= p[1] <= max(0, b) and ((0 <= p[3] <= 1) == (s == 0))
+        result["passed"] = result["passed"] and result["range_ok"]
+        yield row | result
+
+    # The common offset cancels before computing the independent rate.
+    # Keep g as the exact input word. At 1024 Pa both signs of 2^-44
+    # disappear from the rounded load. A zero rate passes the rate test
+    # alone, but retaining the initial 1 pL misses the volume tolerance.
+    h, c, g = 10**12, 10**11, Fraction(0.1)
+    tol = Fraction(1e-10)
+    for pin, a, sign in product((0.0, 1024.0), (0.0, -(2.0**-44), 2.0**-44), (-1, 1)):
+        u = -Fraction(a) / (1 / g + Fraction(h, 2 * c))
+        end = 1 + h * u
+        lost = a != 0 and pin + a == pin
+        row = dict(
+            case="long_step",
+            orientation=sign,
+            pin_Pa=pin,
+            active_Pa=a,
+            exact_rate_pL_s=str(u),
+            exact_volume_pL=str(end),
+            unresolved_allowed=lost and abs(u) < tol < abs(end - 1),
+        )
+        edge = Edge(0, 1, float(g)) if sign > 0 else Edge(1, 0, float(g))
+        try:
+            step = Network(2, (edge,)).step(
+                h, {1: Wall(1, 1, c, exterior=pin, active=a)}, pressure={0: pin}
+            )
+        except ValueError as exc:
+            ok = row["unresolved_allowed"] and str(exc) == "unresolved wall pressure balance"
+            yield dict(row, refused=str(exc), passed=ok)
+            continue
+        rate = Fraction(step.flow.rate[1])
+        trial = 1 + h * rate
+        volume = step.volume[1]
+        checks = dict(
+            pin=step.flow.pressure[0] == pin,
+            rate=abs(rate - u) <= tol * max(1, abs(rate)),
+            volume=abs(trial - end) <= tol * max(1, trial),
+            rounding=volume in (float(trial), 1 + float(h * rate)),
+        )
+        yield dict(
+            row,
+            rate_pL_s=float(rate),
+            volume_pL=volume,
+            energy_residual_fJ=step.residual,
+            checks=checks,
+            passed=all(checks.values()),
+        )
+
+
 def withdrawal(kind, rates, order):
     """Every permutation preserves the physical graph and recipient of each rate."""
     from cells.models.tube_network import Edge, Network
@@ -1777,6 +1853,7 @@ def main():
         "pins": pin_checks,
         "walls": wall_checks,
         "endpoints": endpoints,
+        "wall-bounds": wall_bounds,
         "debits": debit_checks,
         "cycle": cycles,
         "loads": load_decays,

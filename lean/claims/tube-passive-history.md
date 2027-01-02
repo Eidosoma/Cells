@@ -31,9 +31,15 @@ Uses [Transport in equal-volume core and rim layers](tube-layer-carriage.md)
 
 ## Numerical comparison
 
-**Failed.** Default settlement on [D610](../PROGRESS.md#d610-history) passed 11,715/14,354 steps. With exact packet settlement throughout, all 14,354 steps passed, including 462 reloads. The four round trips met the exact packet identities on all 14,338 steps. Both modes passed the 16-step junction.
+**Failed.** Default settlement on [D610](../PROGRESS.md#d610-history) and [D614](../PROGRESS.md#d614-history) passed 11,715/14,354 steps. With exact packet settlement throughout, all 14,354 steps passed, including 462 reloads. The four round trips met the exact packet identities on all 14,338 steps. Both modes passed the 16-step junction.
 
 The [D607](../PROGRESS.md#d607-history) and [D609](../PROGRESS.md#d609-history) default replays passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix.
+
+**Engine**
+
+[Signed volume rates](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/models/tube_network.py#L212-L223) · [Exact input ratios](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/models/tube_network.py#L43-L48) · [Rounded packets, concentration and gross reserves](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/models/tube_transport.py#L77-L122) · [Settlement from the individual packets](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/models/tube_transport.py#L165-L183) · [Endpoint volumes, layer packets and concentration readout](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/models/tube_transport.py#L269-L373) · [Relative tolerance without an absolute floor](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/checks/tube_drain.py#L16-L18) · [Exact packet history and stock balance](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/CellsProofs/Tissue/TubeHistory.lean) · [Internal cancellation and single-step bound](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/CellsProofs/Tissue/TubeTransport.lean) · [D614 CPU commands and interpretation](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/docs/CPU_REPLAYS.md#d614) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/checks/tube_history.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/PROGRESS.md#d614-history)
+
+[Tested engine d040b9ea7e9e](https://github.com/Eidosoma/Cells/commit/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa) · [Evidence checkpoint 1e874615736e](https://github.com/Eidosoma/Cells/commit/1e874615736eca076885d3bec18e0b8317ea86c3)
 
 **Engine**
 
