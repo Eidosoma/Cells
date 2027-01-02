@@ -12,8 +12,8 @@
 //         torque-torque (D) coupling blocks for the trailing m <= n sites.
 //   - Certified dense SPD resistance solve (M F = J, R = copies * J^T F):
 //       * Pure FP64 mode: cusolverDnDpotrf + Dpotrs + cublasDgemm on a working
-//         copy d_M_work while keeping d_M untouched for exact FP64 residual
-//         certification ||d_M @ F - J||_F / ||J||_F.
+//         copy d_M_work while keeping d_M untouched for exact per-column FP64
+//         residual certification max_c ||(d_M @ F - J)[:, c]||_2 / ||J[:, c]||_2.
 //       * Mixed-precision iterative refinement mode: FP32 Spotrf preconditioner
 //         with exact FP64 cublasDgemm residuals against untouched d_M, plus
 //         automatic fail-closed fallback to exact FP64 Dpotrf whenever Spotrf
@@ -48,7 +48,7 @@ constexpr size_t PINNED_STAGING_THRESHOLD_DOUBLES = 65536;
 // Error code mapping matching decode_rpy_error() in rpy_mobility.py:
 //    0           : Success
 //   -1           : Invalid handle, null pointer, or invalid dimension/parameter
-//   -2           : Invalid (zero or non-finite) RHS norm
+//   -2           : Invalid (zero or non-finite) RHS column norm
 //   -3           : Invalid coupling mode or cyclic copy count
 //   -4           : Invalid block_cuts partition
 //    1           : Non-positive or non-finite radius detected on device
@@ -120,6 +120,12 @@ __device__ __forceinline__ void atomicMaxDouble(double* addr, double val) {
         );
         if (old == assumed) break;
     }
+}
+
+__device__ __forceinline__ double max_abs_nan_sticky(double a, double b) {
+    if (isnan(a)) return a;
+    if (isnan(b)) return b;
+    return (a > b) ? a : b;
 }
 
 // ============================================================================
@@ -418,8 +424,10 @@ __global__ void k_axial_rpy_fp64(
     } else if (r <= fabs(a - b)) {
         coeff = (a > b) ? rr : 0.0;
     } else {
-        const double h = a - b + r;
-        coeff = rr * h * h * (b * b + 2.0 * b * (a + r) - 3.0 * (a - r) * (a - r))
+        const double h = (a - b) + r;
+        const double q = (b - a) + r;
+        const double p = (a + b) - r;
+        coeff = rr * h * h * (3.0 * p * q + 2.0 * b * h)
               / (16.0 * b * r * r2);
     }
     col[3 * j + 0] = coeff * (dy * vz - dz * vy);
@@ -516,8 +524,10 @@ __global__ void k_axial_rpy_into_aug_fp64(
     } else if (r <= fabs(a - b)) {
         coeff = (a > b) ? rr : 0.0;
     } else {
-        const double h = a - b + r;
-        coeff = rr * h * h * (b * b + 2.0 * b * (a + r) - 3.0 * (a - r) * (a - r))
+        const double h = (a - b) + r;
+        const double q = (b - a) + r;
+        const double p = (a + b) - r;
+        coeff = rr * h * h * (3.0 * p * q + 2.0 * b * h)
               / (16.0 * b * r * r2);
     }
     const double g0 = angular_scale * coeff * (dy * vz - dz * vy);
@@ -632,15 +642,202 @@ __global__ void k_block_max_abs_fp64(
     atomicMaxDouble(out_max, v);
 }
 
-__global__ void k_block_sq_norm_fp64(
-    int rows, int cols, int ld, const double* __restrict__ A_col, double* __restrict__ out_sq
+// Validate that every column of J_col[rows, cols] has strictly positive finite max-abs.
+__global__ void k_validate_rhs_cols_fp64(
+    int rows, int cols, int ld, const double* __restrict__ J_col, int* __restrict__ err_flag
 ) {
-    const int r = blockIdx.x * blockDim.x + threadIdx.x;
-    const int c = blockIdx.y * blockDim.y + threadIdx.y;
-    if (r >= rows || c >= cols) return;
-    const double v =
-        A_col[static_cast<size_t>(r) + static_cast<size_t>(ld) * static_cast<size_t>(c)];
-    atomicAdd(out_sq, v * v);
+    const int col = blockIdx.x;
+    if (col >= cols) return;
+    const double* cptr = J_col + static_cast<size_t>(ld) * static_cast<size_t>(col);
+    double local_max = 0.0;
+    for (int i = threadIdx.x; i < rows; i += blockDim.x) {
+        local_max = max_abs_nan_sticky(local_max, fabs(cptr[i]));
+    }
+    __shared__ double s_max[256];
+    s_max[threadIdx.x] = local_max;
+    __syncthreads();
+    for (int s = 128; s > 0; s >>= 1) {
+        if (threadIdx.x < s) {
+            s_max[threadIdx.x] = max_abs_nan_sticky(s_max[threadIdx.x], s_max[threadIdx.x + s]);
+        }
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) {
+        const double col_max = s_max[0];
+        if (!isfinite(col_max) || !(col_max > 0.0)) {
+            atomicExch(err_flag, -2);
+        }
+    }
+}
+
+// Exact max_c (||R[:, c]||_2 / ||B[:, c]||_2) with scaled 2-norms, sticky NaN, and
+// fail-closed +inf if ||B[:, c]||_2 == 0 or ||R[:, c]||_2 == inf.
+__global__ void k_max_col_rel_res_fp64(
+    int rows_r,
+    int rows_b,
+    int cols,
+    int ld_r,
+    const double* __restrict__ R_col,
+    int ld_b,
+    const double* __restrict__ B_col,
+    double* __restrict__ out_max
+) {
+    const int col = blockIdx.x;
+    if (col >= cols) return;
+    const double* rptr = R_col + static_cast<size_t>(ld_r) * static_cast<size_t>(col);
+    const double* bptr = B_col + static_cast<size_t>(ld_b) * static_cast<size_t>(col);
+
+    double local_sr = 0.0;
+    for (int i = threadIdx.x; i < rows_r; i += blockDim.x) {
+        local_sr = max_abs_nan_sticky(local_sr, fabs(rptr[i]));
+    }
+    double local_sb = 0.0;
+    for (int i = threadIdx.x; i < rows_b; i += blockDim.x) {
+        local_sb = max_abs_nan_sticky(local_sb, fabs(bptr[i]));
+    }
+
+    __shared__ double s_r[256];
+    __shared__ double s_b[256];
+    s_r[threadIdx.x] = local_sr;
+    s_b[threadIdx.x] = local_sb;
+    __syncthreads();
+    for (int s = 128; s > 0; s >>= 1) {
+        if (threadIdx.x < s) {
+            s_r[threadIdx.x] = max_abs_nan_sticky(s_r[threadIdx.x], s_r[threadIdx.x + s]);
+            s_b[threadIdx.x] = max_abs_nan_sticky(s_b[threadIdx.x], s_b[threadIdx.x + s]);
+        }
+        __syncthreads();
+    }
+
+    const double sr = s_r[0];
+    const double sb = s_b[0];
+    __syncthreads();
+
+    if (isnan(sr) || isnan(sb) || isinf(sb)) {
+        if (threadIdx.x == 0) {
+            atomicMaxDouble(out_max, __longlong_as_double(0x7ff8000000000000LL));
+        }
+        return;
+    }
+    if (isinf(sr) || !(sb > 0.0)) {
+        if (threadIdx.x == 0) {
+            atomicMaxDouble(out_max, __longlong_as_double(0x7ff0000000000000LL));
+        }
+        return;
+    }
+    if (sr == 0.0) {
+        return;
+    }
+
+    double local_sum_r = 0.0;
+    for (int i = threadIdx.x; i < rows_r; i += blockDim.x) {
+        const double v = rptr[i] / sr;
+        local_sum_r += v * v;
+    }
+    double local_sum_b = 0.0;
+    for (int i = threadIdx.x; i < rows_b; i += blockDim.x) {
+        const double v = bptr[i] / sb;
+        local_sum_b += v * v;
+    }
+
+    s_r[threadIdx.x] = local_sum_r;
+    s_b[threadIdx.x] = local_sum_b;
+    __syncthreads();
+    for (int s = 128; s > 0; s >>= 1) {
+        if (threadIdx.x < s) {
+            s_r[threadIdx.x] += s_r[threadIdx.x + s];
+            s_b[threadIdx.x] += s_b[threadIdx.x + s];
+        }
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) {
+        const double ratio = (sr / sb) * sqrt(s_r[0] / s_b[0]);
+        atomicMaxDouble(out_max, ratio);
+    }
+}
+
+// Exact max_c (||(A - B)[:, c]||_2 / ||B[:, c]||_2) with scaled 2-norms, sticky NaN,
+// and fail-closed +inf if ||B[:, c]||_2 == 0 or ||(A - B)[:, c]||_2 == inf.
+__global__ void k_max_col_diff_rel_res_fp64(
+    int rows,
+    int cols,
+    int ld_a,
+    const double* __restrict__ A_col,
+    int ld_b,
+    const double* __restrict__ B_col,
+    double* __restrict__ out_max
+) {
+    const int col = blockIdx.x;
+    if (col >= cols) return;
+    const double* aptr = A_col + static_cast<size_t>(ld_a) * static_cast<size_t>(col);
+    const double* bptr = B_col + static_cast<size_t>(ld_b) * static_cast<size_t>(col);
+
+    double local_sr = 0.0;
+    double local_sb = 0.0;
+    for (int i = threadIdx.x; i < rows; i += blockDim.x) {
+        const double bv = bptr[i];
+        const double rv = aptr[i] - bv;
+        local_sr = max_abs_nan_sticky(local_sr, fabs(rv));
+        local_sb = max_abs_nan_sticky(local_sb, fabs(bv));
+    }
+
+    __shared__ double s_r[256];
+    __shared__ double s_b[256];
+    s_r[threadIdx.x] = local_sr;
+    s_b[threadIdx.x] = local_sb;
+    __syncthreads();
+    for (int s = 128; s > 0; s >>= 1) {
+        if (threadIdx.x < s) {
+            s_r[threadIdx.x] = max_abs_nan_sticky(s_r[threadIdx.x], s_r[threadIdx.x + s]);
+            s_b[threadIdx.x] = max_abs_nan_sticky(s_b[threadIdx.x], s_b[threadIdx.x + s]);
+        }
+        __syncthreads();
+    }
+
+    const double sr = s_r[0];
+    const double sb = s_b[0];
+    __syncthreads();
+
+    if (isnan(sr) || isnan(sb) || isinf(sb)) {
+        if (threadIdx.x == 0) {
+            atomicMaxDouble(out_max, __longlong_as_double(0x7ff8000000000000LL));
+        }
+        return;
+    }
+    if (isinf(sr) || !(sb > 0.0)) {
+        if (threadIdx.x == 0) {
+            atomicMaxDouble(out_max, __longlong_as_double(0x7ff0000000000000LL));
+        }
+        return;
+    }
+    if (sr == 0.0) {
+        return;
+    }
+
+    double local_sum_r = 0.0;
+    double local_sum_b = 0.0;
+    for (int i = threadIdx.x; i < rows; i += blockDim.x) {
+        const double bv = bptr[i];
+        const double vr = (aptr[i] - bv) / sr;
+        const double vb = bv / sb;
+        local_sum_r += vr * vr;
+        local_sum_b += vb * vb;
+    }
+
+    s_r[threadIdx.x] = local_sum_r;
+    s_b[threadIdx.x] = local_sum_b;
+    __syncthreads();
+    for (int s = 128; s > 0; s >>= 1) {
+        if (threadIdx.x < s) {
+            s_r[threadIdx.x] += s_r[threadIdx.x + s];
+            s_b[threadIdx.x] += s_b[threadIdx.x + s];
+        }
+        __syncthreads();
+    }
+    if (threadIdx.x == 0) {
+        const double ratio = (sr / sb) * sqrt(s_r[0] / s_b[0]);
+        atomicMaxDouble(out_max, ratio);
+    }
 }
 
 __global__ void k_col_abs_sum_max_fp64(
@@ -661,16 +858,6 @@ __global__ void k_col_abs_sum_max_fp64(
         __syncthreads();
     }
     if (threadIdx.x == 0) atomicMaxDouble(out_max, sdata[0]);
-}
-
-__global__ void k_sub_vec_max_abs_fp64(
-    size_t count,
-    const double* __restrict__ a,
-    const double* __restrict__ b,
-    double* __restrict__ out_max
-) {
-    const size_t idx = static_cast<size_t>(blockIdx.x) * blockDim.x + threadIdx.x;
-    if (idx < count) atomicMaxDouble(out_max, fabs(a[idx] - b[idx]));
 }
 
 __global__ void k_sign_vec_fp64(
@@ -1129,6 +1316,65 @@ struct RpyWorkspace {
 };
 
 // ============================================================================
+// Per-Column RHS Validation & Exact Per-Column Relative Residual Helpers
+// ============================================================================
+
+static int validate_rhs_cols_ctx(
+    RpyWorkspace* ctx, int rows, int cols, int ld, const double* d_J_col
+) {
+    if (rows <= 0 || cols <= 0 || ld < rows) return -1;
+    CHECK_CUDA(cudaMemset(ctx->d_err, 0, sizeof(int)));
+    k_validate_rhs_cols_fp64<<<static_cast<unsigned>(cols), 256>>>(
+        rows, cols, ld, d_J_col, ctx->d_err
+    );
+    CHECK_CUDA(cudaGetLastError());
+    int h_err = 0;
+    CHECK_CUDA(cudaMemcpy(&h_err, ctx->d_err, sizeof(int), cudaMemcpyDeviceToHost));
+    return h_err;
+}
+
+static int compute_max_col_rel_res_ctx(
+    RpyWorkspace* ctx,
+    int rows_r,
+    int rows_b,
+    int cols,
+    int ld_r,
+    const double* d_R_col,
+    int ld_b,
+    const double* d_B_col,
+    double* out_val
+) {
+    if (rows_r <= 0 || rows_b <= 0 || cols <= 0 || ld_r < rows_r || ld_b < rows_b) return -1;
+    CHECK_CUDA(cudaMemset(ctx->d_scalar0, 0, sizeof(double)));
+    k_max_col_rel_res_fp64<<<static_cast<unsigned>(cols), 256>>>(
+        rows_r, rows_b, cols, ld_r, d_R_col, ld_b, d_B_col, ctx->d_scalar0
+    );
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaMemcpy(out_val, ctx->d_scalar0, sizeof(double), cudaMemcpyDeviceToHost));
+    return 0;
+}
+
+static int compute_max_col_diff_rel_res_ctx(
+    RpyWorkspace* ctx,
+    int rows,
+    int cols,
+    int ld_a,
+    const double* d_A_col,
+    int ld_b,
+    const double* d_B_col,
+    double* out_val
+) {
+    if (rows <= 0 || cols <= 0 || ld_a < rows || ld_b < rows) return -1;
+    CHECK_CUDA(cudaMemset(ctx->d_scalar0, 0, sizeof(double)));
+    k_max_col_diff_rel_res_fp64<<<static_cast<unsigned>(cols), 256>>>(
+        rows, cols, ld_a, d_A_col, ld_b, d_B_col, ctx->d_scalar0
+    );
+    CHECK_CUDA(cudaGetLastError());
+    CHECK_CUDA(cudaMemcpy(out_val, ctx->d_scalar0, sizeof(double), cudaMemcpyDeviceToHost));
+    return 0;
+}
+
+// ============================================================================
 // Core Certified Dense SPD Resistance Solver (Untouched d_M Residual Gate)
 // ============================================================================
 
@@ -1149,9 +1395,8 @@ static int solve_spd_dense_ctx(
     const size_t nJ = static_cast<size_t>(dim) * static_cast<size_t>(nrhs);
     if (nJ > static_cast<size_t>(INT_MAX)) return -1;
 
-    double j_norm = 0.0;
-    CHECK_CUBLAS(cublasDnrm2(ctx->cublas, static_cast<int>(nJ), ctx->d_J, 1, &j_norm));
-    if (!(j_norm > 0.0) || !std::isfinite(j_norm)) return -2;
+    const int rc_rhs = validate_rhs_cols_ctx(ctx, dim, nrhs, dim, ctx->d_J);
+    if (rc_rhs != 0) return rc_rhs;
 
     const double one = 1.0, minus_one = -1.0, zero = 0.0;
     double rel_res = 1.0;
@@ -1205,12 +1450,14 @@ static int solve_spd_dense_ctx(
                             &one, ctx->d_Res, dim
                         )
                     );
-                    double r_norm = 0.0;
-                    CHECK_CUBLAS(
-                        cublasDnrm2(ctx->cublas, static_cast<int>(nJ), ctx->d_Res, 1, &r_norm)
+                    const int rc_res = compute_max_col_rel_res_ctx(
+                        ctx, dim, dim, nrhs, dim, ctx->d_Res, dim, ctx->d_J, &rel_res
                     );
-                    rel_res = r_norm / j_norm;
-                    if (std::isfinite(rel_res) && rel_res < ir_tol) {
+                    if (rc_res != 0) return rc_res;
+                    if (!std::isfinite(rel_res)) {
+                        break;
+                    }
+                    if (rel_res < ir_tol) {
                         solved = true;
                         break;
                     }
@@ -1229,7 +1476,7 @@ static int solve_spd_dense_ctx(
                     );
                     CHECK_CUDA(cudaGetLastError());
                 }
-                if (!solved) {
+                if (!solved && std::isfinite(rel_res)) {
                     k_copy_f64<<<static_cast<unsigned>((nJ + 255) / 256), 256>>>(
                         nJ, ctx->d_J, ctx->d_Res
                     );
@@ -1240,11 +1487,10 @@ static int solve_spd_dense_ctx(
                             &one, ctx->d_Res, dim
                         )
                     );
-                    double r_norm = 0.0;
-                    CHECK_CUBLAS(
-                        cublasDnrm2(ctx->cublas, static_cast<int>(nJ), ctx->d_Res, 1, &r_norm)
+                    const int rc_res = compute_max_col_rel_res_ctx(
+                        ctx, dim, dim, nrhs, dim, ctx->d_Res, dim, ctx->d_J, &rel_res
                     );
-                    rel_res = r_norm / j_norm;
+                    if (rc_res != 0) return rc_res;
                     if (std::isfinite(rel_res) && rel_res <= fallback_tol) {
                         solved = true;
                     }
@@ -1294,11 +1540,10 @@ static int solve_spd_dense_ctx(
                 &one, ctx->d_Res, dim
             )
         );
-        double r_norm = 0.0;
-        CHECK_CUBLAS(
-            cublasDnrm2(ctx->cublas, static_cast<int>(nJ), ctx->d_Res, 1, &r_norm)
+        const int rc_res = compute_max_col_rel_res_ctx(
+            ctx, dim, dim, nrhs, dim, ctx->d_Res, dim, ctx->d_J, &rel_res
         );
-        rel_res = r_norm / j_norm;
+        if (rc_res != 0) return rc_res;
     }
 
     CHECK_CUBLAS(
@@ -1775,6 +2020,11 @@ int cells_rpy_coupled_spin_factors(
     );
     CHECK_CUDA(cudaGetLastError());
 
+    rc = validate_rhs_cols_ctx(ctx, d, n_tr, d, ctx->d_J_tr);
+    if (rc != 0) return rc;
+    rc = validate_rhs_cols_ctx(ctx, tot, n_tot, tot, ctx->d_J);
+    if (rc != 0) return rc;
+
     // Exact FP64 Cholesky L of untouched d_M into d_M_work
     rc = ctx->ensure_dpotrf_work(tot);
     if (rc != 0) return rc;
@@ -1940,19 +2190,8 @@ int cells_rpy_coupled_spin_factors(
         );
     }
 
-    // Exact untouched-M residual diagnostics
-    double rhs_norm = 0.0, fields_norm = 0.0, j_norm = 0.0, sp_norm = 0.0;
-    CHECK_CUBLAS(cublasDnrm2(ctx->cublas, static_cast<int>(nRhs), ctx->d_J, 1, &rhs_norm));
-    CHECK_CUBLAS(cublasDnrm2(ctx->cublas, static_cast<int>(nRhs), ctx->d_Res, 1, &fields_norm));
-    CHECK_CUBLAS(cublasDnrm2(ctx->cublas, static_cast<int>(nJtr), ctx->d_J_tr, 1, &j_norm));
-    CHECK_CUDA(cudaMemset(ctx->d_scalar0, 0, sizeof(double)));
-    k_block_sq_norm_fp64<<<dim3((m + 15) / 16, (n_tot + 15) / 16), b16>>>(
-        m, n_tot, tot, ctx->d_J + d, ctx->d_scalar0
-    );
-    CHECK_CUDA(cudaMemcpy(&sp_norm, ctx->d_scalar0, sizeof(double), cudaMemcpyDeviceToHost));
-    sp_norm = std::sqrt(sp_norm);
-
-    // err_lt = ||L^T @ applied - fields||_F / max(1, ||fields||_F)
+    // Exact untouched-M per-column relative residual diagnostics
+    // err_lt = max_c ||(L^T @ applied - fields)[:, c]||_2 / ||fields[:, c]||_2
     CHECK_CUBLAS(
         cublasDtrmm(
             ctx->cublas, CUBLAS_SIDE_LEFT, CUBLAS_FILL_MODE_LOWER, CUBLAS_OP_T,
@@ -1963,11 +2202,13 @@ int cells_rpy_coupled_spin_factors(
     CHECK_CUBLAS(
         cublasDaxpy(ctx->cublas, static_cast<int>(nRhs), &minus_one, ctx->d_Res, 1, ctx->d_chk, 1)
     );
-    double lt_diff = 0.0;
-    CHECK_CUBLAS(cublasDnrm2(ctx->cublas, static_cast<int>(nRhs), ctx->d_chk, 1, &lt_diff));
-    const double err_lt = lt_diff / std::max(1.0, fields_norm);
+    double err_lt = 0.0;
+    rc = compute_max_col_rel_res_ctx(
+        ctx, tot, tot, n_tot, tot, ctx->d_chk, tot, ctx->d_Res, &err_lt
+    );
+    if (rc != 0) return rc;
 
-    // err_full, err_top, err_bot against untouched ctx->d_M
+    // err_full, err_top, err_bot per column against untouched ctx->d_M and ||rhs[:, c]||_2
     k_copy_f64<<<static_cast<unsigned>((nRhs + 255) / 256), 256>>>(nRhs, ctx->d_J, ctx->d_chk);
     CHECK_CUBLAS(
         cublasDgemm(
@@ -1975,25 +2216,21 @@ int cells_rpy_coupled_spin_factors(
             tot, n_tot, tot, &one, ctx->d_M, tot, ctx->d_F, tot, &minus_one, ctx->d_chk, tot
         )
     );
-    double full_diff = 0.0;
-    CHECK_CUBLAS(cublasDnrm2(ctx->cublas, static_cast<int>(nRhs), ctx->d_chk, 1, &full_diff));
-    const double err_full = full_diff / std::max(1.0, rhs_norm);
-
-    CHECK_CUDA(cudaMemset(ctx->d_scalar0, 0, sizeof(double)));
-    CHECK_CUDA(cudaMemset(ctx->d_scalar1, 0, sizeof(double)));
-    k_block_sq_norm_fp64<<<dim3((d + 15) / 16, (n_tot + 15) / 16), b16>>>(
-        d, n_tot, tot, ctx->d_chk, ctx->d_scalar0
+    double err_full = 0.0, err_top = 0.0, err_bot = 0.0;
+    rc = compute_max_col_rel_res_ctx(
+        ctx, tot, tot, n_tot, tot, ctx->d_chk, tot, ctx->d_J, &err_full
     );
-    k_block_sq_norm_fp64<<<dim3((m + 15) / 16, (n_tot + 15) / 16), b16>>>(
-        m, n_tot, tot, ctx->d_chk + d, ctx->d_scalar1
+    if (rc != 0) return rc;
+    rc = compute_max_col_rel_res_ctx(
+        ctx, d, tot, n_tot, tot, ctx->d_chk, tot, ctx->d_J, &err_top
     );
-    double sq_top = 0.0, sq_bot = 0.0;
-    CHECK_CUDA(cudaMemcpy(&sq_top, ctx->d_scalar0, sizeof(double), cudaMemcpyDeviceToHost));
-    CHECK_CUDA(cudaMemcpy(&sq_bot, ctx->d_scalar1, sizeof(double), cudaMemcpyDeviceToHost));
-    const double err_top = std::sqrt(sq_top) / std::max(1.0, j_norm);
-    const double err_bot = std::sqrt(sq_bot) / std::max(1.0, sp_norm);
+    if (rc != 0) return rc;
+    rc = compute_max_col_rel_res_ctx(
+        ctx, m, tot, n_tot, tot, ctx->d_chk + d, tot, ctx->d_J, &err_bot
+    );
+    if (rc != 0) return rc;
 
-    // err_bare = ||M[0:d, 0:d] @ bare - J_tr||_F / max(1, ||J_tr||_F)
+    // err_bare = max_c ||(M[0:d, 0:d] @ bare - J_tr)[:, c]||_2 / ||J_tr[:, c]||_2
     k_copy_f64<<<static_cast<unsigned>((nJtr + 255) / 256), 256>>>(nJtr, ctx->d_J_tr, ctx->d_chk);
     CHECK_CUBLAS(
         cublasDgemm(
@@ -2001,9 +2238,11 @@ int cells_rpy_coupled_spin_factors(
             d, n_tr, d, &one, ctx->d_M, tot, ctx->d_bare, d, &minus_one, ctx->d_chk, d
         )
     );
-    double bare_diff = 0.0;
-    CHECK_CUBLAS(cublasDnrm2(ctx->cublas, static_cast<int>(nJtr), ctx->d_chk, 1, &bare_diff));
-    const double err_bare = bare_diff / std::max(1.0, j_norm);
+    double err_bare = 0.0;
+    rc = compute_max_col_rel_res_ctx(
+        ctx, d, d, n_tr, d, ctx->d_chk, d, ctx->d_J_tr, &err_bare
+    );
+    if (rc != 0) return rc;
 
     if (out_stats) {
         out_stats[0] = err_lt;
@@ -2085,6 +2324,11 @@ int cells_rpy_ordered_block_resolve(
     );
     CHECK_CUDA(cudaMemcpy(ctx->d_Jr, h_J_probe_col, nJp * sizeof(double), cudaMemcpyHostToDevice));
     CHECK_CUDA(cudaMemcpy(ctx->d_J, h_J_all_col, nJa * sizeof(double), cudaMemcpyHostToDevice));
+
+    rc = validate_rhs_cols_ctx(ctx, dim, n_probe, dim, ctx->d_Jr);
+    if (rc != 0) return rc;
+    rc = validate_rhs_cols_ctx(ctx, dim, n_all, dim, ctx->d_J);
+    if (rc != 0) return rc;
 
     // 1. Assemble full translational mobility M into ctx->d_M (kept untouched)
     dim3 b16(16, 16);
@@ -2191,7 +2435,7 @@ int cells_rpy_ordered_block_resolve(
     // 6. Exact untouched-M residuals & bilinear contrast forms
     const double one = 1.0, minus_one = -1.0, zero = 0.0;
 
-    // 6a. res_all = max |M @ F_all - J_all|
+    // 6a. res_all = max_c ||(M @ F_all - J_all)[:, c]||_2 / ||J_all[:, c]||_2
     k_copy_f64<<<static_cast<unsigned>((nJa + 255) / 256), 256>>>(nJa, ctx->d_J, ctx->d_diff);
     CHECK_CUBLAS(
         cublasDgemm(
@@ -2199,12 +2443,11 @@ int cells_rpy_ordered_block_resolve(
             dim, n_all, dim, &one, ctx->d_M, dim, ctx->d_F, dim, &minus_one, ctx->d_diff, dim
         )
     );
-    CHECK_CUDA(cudaMemset(ctx->d_scalar0, 0, sizeof(double)));
-    k_block_max_abs_fp64<<<dim3((dim + 15) / 16, (n_all + 15) / 16), b16>>>(
-        dim, n_all, dim, ctx->d_diff, ctx->d_scalar0
-    );
     double res_all = 0.0;
-    CHECK_CUDA(cudaMemcpy(&res_all, ctx->d_scalar0, sizeof(double), cudaMemcpyDeviceToHost));
+    rc = compute_max_col_rel_res_ctx(
+        ctx, dim, dim, n_all, dim, ctx->d_diff, dim, ctx->d_J, &res_all
+    );
+    if (rc != 0) return rc;
 
     // 6b. d_app0 = M^(0) @ F0 -> res_block
     for (int b = 0; b < n_blocks; ++b) {
@@ -2219,12 +2462,11 @@ int cells_rpy_ordered_block_resolve(
             )
         );
     }
-    CHECK_CUDA(cudaMemset(ctx->d_scalar0, 0, sizeof(double)));
-    k_sub_vec_max_abs_fp64<<<static_cast<unsigned>((nJp + 255) / 256), 256>>>(
-        nJp, ctx->d_app0, ctx->d_Jr, ctx->d_scalar0
-    );
     double res_block = 0.0;
-    CHECK_CUDA(cudaMemcpy(&res_block, ctx->d_scalar0, sizeof(double), cudaMemcpyDeviceToHost));
+    rc = compute_max_col_diff_rel_res_ctx(
+        ctx, dim, n_probe, dim, ctx->d_app0, dim, ctx->d_Jr, &res_block
+    );
+    if (rc != 0) return rc;
 
     // 6c. form01 = F1^T @ (M^(0) F0 - M^(1) F0)
     CHECK_CUBLAS(
@@ -2277,12 +2519,11 @@ int cells_rpy_ordered_block_resolve(
             dim, ctx->d_F1 + lead_dim, dim, &zero, ctx->d_app1 + lead_dim, dim
         )
     );
-    CHECK_CUDA(cudaMemset(ctx->d_scalar0, 0, sizeof(double)));
-    k_sub_vec_max_abs_fp64<<<static_cast<unsigned>((nJp + 255) / 256), 256>>>(
-        nJp, ctx->d_app1, ctx->d_Jr, ctx->d_scalar0
-    );
     double res_lead = 0.0;
-    CHECK_CUDA(cudaMemcpy(&res_lead, ctx->d_scalar0, sizeof(double), cudaMemcpyDeviceToHost));
+    rc = compute_max_col_diff_rel_res_ctx(
+        ctx, dim, n_probe, dim, ctx->d_app1, dim, ctx->d_Jr, &res_lead
+    );
+    if (rc != 0) return rc;
 
     // 6e. form12 = F2^T @ (M^(1) F1 - M F1)
     CHECK_CUBLAS(
@@ -2317,12 +2558,11 @@ int cells_rpy_ordered_block_resolve(
             dim, n_probe, dim, &one, ctx->d_M, dim, ctx->d_F2, dim, &zero, ctx->d_app2, dim
         )
     );
-    CHECK_CUDA(cudaMemset(ctx->d_scalar0, 0, sizeof(double)));
-    k_sub_vec_max_abs_fp64<<<static_cast<unsigned>((nJp + 255) / 256), 256>>>(
-        nJp, ctx->d_app2, ctx->d_Jr, ctx->d_scalar0
-    );
     double res_full = 0.0;
-    CHECK_CUDA(cudaMemcpy(&res_full, ctx->d_scalar0, sizeof(double), cudaMemcpyDeviceToHost));
+    rc = compute_max_col_diff_rel_res_ctx(
+        ctx, dim, n_probe, dim, ctx->d_app2, dim, ctx->d_Jr, &res_full
+    );
+    if (rc != 0) return rc;
 
     // 7. Hager-Higham 1-norm ||M^{-1}||_1 estimator on GPU using L in d_M_work
     k_const_vec_fp64<<<(dim + 255) / 256, 256>>>(dim, 1.0 / static_cast<double>(dim), ctx->d_x);
