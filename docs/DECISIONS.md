@@ -4568,6 +4568,15 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
 - **`pack_fields.py` small-field time grouping approved (for future viewer branch):**
   - Approved `visualizer/tools/pack_fields.py` grouping consecutive saved times of small grid fields into shared resource files up to `1 MiB` (preserving separate resources per pyramid level, disjoint per-chunk `byte_offset`/`byte_length`/`row_start`/`row_count`/`time_min_s`/`time_max_s`/`value_min`/`value_max`, existing per-time `4 MiB` brick grouping whenever one saved time exceeds `1 MiB`, and updated grouping prose in `SPATIAL_REPLAY.md` / `FIELDS.md`).
 
+## D613: `PROGRESS.md` refreshed through D612 (`081f229a5` → `5ab8016e7`)
+
+2027-01-02.
+
+- **Docs refresh (`docs-progress-refresh-d612-20270102`, `081f229a5` → gated merge `5ab8016e7`, `1` file, `+0` pytest IDs):**
+  - Updates `PROGRESS.md` Active Tracks, dated entries (D607–D612), Lean inventory (`229` claims, `75/75` laws, `40/40` operators, `224` checked / `5` failed), visualizer status (through Head 38), and Test Suite Baseline (`324` Tier-1 / `253` Tier-2 / `114` Tier-3 = `691` files, `12,705` pytest IDs, green `nightly/20270102`), with `16/16` links and `165/165` SHAs verified.
+  - **Lane A scope-selected stack gate (`/mnt/workspaces/Cells/stack-d613-progress-d612-20270102/out`, `CHECKS=tiers SELECT=auto`):** `done = 0`: `prelock` `7/7` (`163 s`, `12705 == 12705` `+0` IDs), `tiers 1+2` **`121/121` scope-selected** (`114` ran + `7` reused, `0` changed, `452 s`), privacy scan `0/0/0/0`.
+
+
 
 
 
