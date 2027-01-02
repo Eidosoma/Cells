@@ -24,8 +24,8 @@
 //            (WORK/<id>/results.txt), and WORK/<id>/pictures/index.html shows the pictures, for the eye.
 // stage      makes the release of main's head, as the remote has it, the same way. Where it is the newest candidate staged
 //            again, the site's check is the short one (tools/lib/site_passed.mjs). The public page does not change.
-// publish    asks for the day the owner agreed, which goes on record, and not the owner's words; a day before the release was staged
-//            is no agreement to it. The pointer moves only from the release it named when the release was staged. The tag is
+// publish    asks for the day the owner agreed, which goes on record, and not the owner's words; a day before the candidate was staged
+//            (or the release, where it is not the candidate again) is no agreement to it. The pointer moves only from the release it named when the release was staged. The tag is
 //            made only after the public page has answered with the release (tools/check_public.mjs).
 // An id is used once. The unlisted page's pointer is never touched: tools/stage_site.mjs --unlisted moves it.
 
@@ -52,10 +52,10 @@ async function part(head, name, job) {
   return found;
 }
 
-/** The site's check as a part says it. */
-const siteSays = (record) => {
+/** The site's check as a part says it; `why`, the reason it was the whole one where the short one was asked for. */
+const siteSays = (record, why = "") => {
   const failed = record.rows.filter((row) => !row.ok);
-  return { ok: record.ended && record.rows.length > 0 && !failed.length, says: `${record.rows.length - failed.length} of ${record.rows.length} rows, ${record.whole ? "the whole check" : "the short check"}${record.whole && record.why ? ` (${record.why})` : ""}, ${(record.seconds / 60).toFixed(0)} min`, faults: failed.map((row) => row.name), passed_over: [], twice: [] };
+  return { ok: record.ended && record.rows.length > 0 && !failed.length, says: `${record.rows.length - failed.length} of ${record.rows.length} rows, ${record.whole ? "the whole check" : "the short check"}${why && ` (${why})`}, ${(record.seconds / 60).toFixed(0)} min`, faults: failed.map((row) => row.name), passed_over: [], twice: [] };
 };
 
 async function check(settings, id, branch) {
@@ -117,13 +117,15 @@ async function stage(settings, id) {
   await stageHead(settings, head);
   const standing = await checkOf(settings, id);
   const record = standing ?? (await checkSite(settings, head, { passed: path.join(workOf(settings, candidate), "site-check", "site-check.json"), say }));
-  const result = siteSays(record), pointer = await pointerOf(settings);
+  const result = siteSays(record, record.whole ? record.why : ""), pointer = await pointerOf(settings);
   if (!result.ok) {
     say(`\n${id} is staged and NOT GOOD: ${result.says}\n${result.faults.map((row) => `  ${row}`).join("\n")}\nNothing is public. Its faults are mended in another head, with another candidate.`);
     return false;
   }
   const next = await releaseOf(settings, id), now = pointer && (await releaseOf(settings, pointer));
-  await writeJson(path.join(head.work, "ready.json"), { id, commit: head.commit, candidate, pointer, staged: next.date, check: result.says });
+  // What the owner can have agreed to: the candidate, where the release is the candidate again, and otherwise this release alone.
+  const seen = record.whole ? id : candidate;
+  await writeJson(path.join(head.work, "ready.json"), { id, commit: head.commit, candidate, pointer, seen, since: (await releaseOf(settings, seen)).date, check: result.says });
   const page = [
     `${id} is staged and checked: ${result.says}`, `  ${head.commit}`,
     ...(record.whole ? [`  It is not ${candidate} again: the tests and the browser set that ${candidate} passed were not run on this head.`] : []), "",
@@ -142,17 +144,20 @@ async function publish(settings, id, { agreed, what }) {
   if (!RELEASE.test(id ?? "")) refuse("publish takes a release's id: v78");
   const work = workOf(settings, id), ready = (await readJson(path.join(work, "ready.json"))) ?? refuse(`${id} is not staged: node tools/release.mjs stage ${id}`);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(agreed ?? "") || Number.isNaN(Date.parse(agreed))) refuse("publish takes the day the owner agreed: --agreed 2027-01-02");
-  if (agreed < ready.staged) refuse(`the owner agreed on ${agreed}, and ${id} was staged on ${ready.staged}: that was no agreement to this release`);
+  if (agreed < ready.since) refuse(`the owner agreed on ${agreed}, and ${ready.seen} was staged on ${ready.since}: that was no agreement to this release`);
   if (agreed > today()) refuse(`${agreed} is still to come`);
   if (!what?.trim() || what.length > 1000) refuse('publish takes what the release brings, for the tag and the record: --what "one line"');
   if (/\/(?:home|mnt|tmp|Users)\/|@|[0-9a-f]{8}-[0-9a-f]{4}-/.test(what)) refuse("--what goes on public record: no path of a machine, no address, no secret id");
   const held = (await checkOf(settings, id)) ?? refuse(`${id} has no check that it passed as it stands now: node tools/release.mjs stage ${id}`);
-  const before = await readJson(path.join(work, "published.json")), done = before?.moved ? before : { ...before, id, agreed, what: what.trim(), left: ready.pointer }, keep = () => writeJson(path.join(work, "published.json"), done);
-  const pointer = await pointerOf(settings), tag = `viewer-${id}`, tree = await treeAt(settings, path.join(work, "tree"), ready.commit);
-  if (pointer !== (done.moved ? id : ready.pointer)) refuse(`the pointer names ${pointer}, and not ${done.moved ? id : ready.pointer} as when ${id} was staged: stage it again and look at what will change`);
-  if (!done.tagged) holdTagFree(settings, tag);
+  const before = await readJson(path.join(work, "published.json")), pointer = await pointerOf(settings), tag = `viewer-${id}`;
+  // Where the pointer names this release already, an earlier call moved it and stopped later: this one goes on from there.
+  const moved = before && pointer === id, done = moved ? { ...before, moved: before.moved ?? new Date().toISOString() } : { ...before, id, agreed, what: what.trim(), left: ready.pointer };
+  const keep = () => writeJson(path.join(work, "published.json"), done), tree = await treeAt(settings, path.join(work, "tree"), ready.commit);
+  if (!moved && pointer !== ready.pointer) refuse(`the pointer names ${pointer}, and not ${ready.pointer} as when ${id} was staged: stage it again and look at what will change`);
+  if (!moved && !done.tagged) holdTagFree(settings, tag);
 
-  if (!done.moved) {
+  if (!moved) {
+    await keep(); // which release it takes the place of, known before the pointer moves
     await movePointer(settings, id, path.join(work, "root-before"), say);
     done.moved = new Date().toISOString();
     await keep();
@@ -166,13 +171,18 @@ async function publish(settings, id, { agreed, what }) {
     return false;
   }
   await keep();
-  if (!done.tagged) tagRelease(settings, tag, ready.commit, `Viewer ${id}, public since ${done.moved.slice(0, 10)}\n\n${what.trim()}\n`);
+  try {
+    if (!done.tagged) tagRelease(settings, tag, ready.commit, `Viewer ${id}, public since ${done.moved.slice(0, 10)}\n\n${done.what}\n`);
+  } catch (error) {
+    say(`\n${id} is public and answers as it should, and its tag is not at the remote: ${error.message}\nNothing is on record yet. The same command goes on from here.`);
+    return false;
+  }
   done.tagged = tag;
   await keep();
   const date = done.moved.slice(0, 10), release = await releaseOf(settings, id);
-  const entry = { id, date, agreed, previous: done.left, tag, viewer_revision: ready.commit, engine_revision: release.engine.revision, site_check: `${held.rows.length} of ${held.rows.length} rows${held.whole ? "" : `, the short check after ${ready.candidate}'s whole one`}`, note: what.trim() };
+  const entry = { id, date, agreed: done.agreed, previous: done.left, tag, viewer_revision: ready.commit, engine_revision: release.engine.revision, site_check: `${held.rows.length} of ${held.rows.length} rows${held.whole ? "" : `, the short check after ${ready.candidate}'s whole one`}`, note: done.what };
   await writeRecord(settings, (versions) => [entry, ...versions.filter((one) => one.id !== id)]);
-  const note = [`# Viewer ${id}, public since ${date}`, "", what.trim(), "", `- Commit ${ready.commit}, tag ${tag}, in place of ${done.left ?? "nothing"}.`, `- Checks: ${ready.check}; before it the candidate ${ready.candidate} (its page: results.txt in its folder).`, `- The public page: ${done.asked}.`, ...(done.left ? changeOf(settings, await releaseOf(settings, done.left), release).slice(0, 4).map((line) => `- ${line.trim()}`) : []), "", "Still to do: commit artifacts.json.", ""].join("\n");
+  const note = [`# Viewer ${id}, public since ${date}`, "", done.what, "", `- Commit ${ready.commit}, tag ${tag}, in place of ${done.left ?? "nothing"}.`, `- Checks: ${ready.check}; before it the candidate ${ready.candidate} (its page: results.txt in its folder).`, `- The public page: ${done.asked}.`, ...(done.left ? changeOf(settings, await releaseOf(settings, done.left), release).slice(0, 4).map((line) => `- ${line.trim()}`) : []), "", "Still to do: commit artifacts.json.", ""].join("\n");
   await writeFile(path.join(work, "note.md"), note);
   for (const one of [id, ready.candidate]) await dropTree(settings, path.join(workOf(settings, one), "tree"));
   say(`\n${id} is public. The tag ${tag} is pushed, the record written (commit artifacts.json), and a draft of the note stands at ${path.join(work, "note.md")}`);

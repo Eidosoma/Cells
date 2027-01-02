@@ -36,8 +36,10 @@ export async function headOf(settings, id, branch, otherwise) {
   const commit = git(repository, ["rev-parse", "--verify", `${revision}^{commit}`], { may: true }) ?? refuse(`Git knows no ${revision}`);
   if (head && head.commit !== commit) refuse(`${id} is of ${head.commit.slice(0, 12)}, and ${branch} is ${commit.slice(0, 12)}: another commit takes another id`);
   if (!head) {
-    const used = existsSync(folderOf(settings, id)) ? "it stands in the site's r/" : git(repository, ["rev-parse", "-q", "--verify", `refs/tags/viewer-${id}`], { may: true }) ? "its tag is there" : (await recordOf(settings)).site.versions.some((one) => one.id === id) ? "it is on record in artifacts.json" : null;
-    if (used) refuse(`${id} was used before (${used}): an id is used once`);
+    for (const one of new Set([id, CANDIDATE.exec(id)?.[1] ?? id])) { // a candidate's own, and that of the release it is for
+      const used = existsSync(folderOf(settings, one)) ? "it stands in the site's r/" : git(repository, ["rev-parse", "-q", "--verify", `refs/tags/viewer-${one}`], { may: true }) ? "its tag is there" : (await recordOf(settings)).site.versions.some((version) => version.id === one) ? "it is on record in artifacts.json" : null;
+      if (used) refuse(`${one} was used before (${used}): an id is used once`);
+    }
     await mkdir(work, { recursive: true });
     head = { id, commit, of: revision, began: new Date().toISOString() };
     await writeJson(file, head);

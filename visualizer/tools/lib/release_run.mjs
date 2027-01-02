@@ -131,7 +131,7 @@ export const browserEnv = (tree, profiles) => ({ CHROME: path.join(tree, "tools"
  */
 export async function onCard(settings, command, options, { others = othersOnCard, step = 10_000, say = console.log } = {}) {
   const { reserved, quiet_seconds, load } = settings.card;
-  const taken = () => others()[0] ?? (existsSync(reserved) ? "the card is reserved" : null);
+  const taken = () => (others().length ? "another's work is on the card" : existsSync(reserved) ? "the card is reserved" : null);
   let since = Date.now(), said = false;
   while (Date.now() - since < quiet_seconds * 1000) {
     const why = taken() ?? (Number(readFileSync("/proc/loadavg", "utf8").split(" ")[0]) < load ? null : "the machine is busy");

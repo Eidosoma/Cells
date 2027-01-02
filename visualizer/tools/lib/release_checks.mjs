@@ -24,7 +24,7 @@ async function testFiles(settings, { tree, folder, files, engine }) {
     const tries = (before?.tries ?? 0) + 1, log = path.join(folder, `${name}.${tries}.log`);
     const { code, seconds } = await start(settings, [process.execPath, "--test", "--test-reporter=spec", `tests/${name}.test.mjs`], { cwd: tree, env, log }).over;
     const text = await readFile(log, "utf8"), count = (word) => Number(new RegExp(`^ℹ ${word} (\\d+)$`, "m").exec(text)?.[1] ?? 0);
-    const rows = (mark) => [...new Set([...text.matchAll(new RegExp(`^\\s*${mark} (.*)$`, "gm"))].map((row) => row[1].slice(0, 200)))];
+    const rows = (mark) => [...new Set([...text.matchAll(new RegExp(`^\\s*${mark} (.*)$`, "gm"))].map((row) => row[1].replace(/ \([\d.]+ms\)/, "").slice(0, 300)))];
     found[name] = { ok: code === 0 && count("tests") > 0, code, tests: count("tests"), failed: rows("✖").filter((row) => row !== "failing tests:"), skipped: rows("﹣"), seconds, tries, log };
     await writeFile(file, JSON.stringify(found[name], null, 1));
   });

@@ -53,6 +53,7 @@ test("an id is used once, and its commit is asked of Git", async () => {
   await assert.rejects(headOf(settings, "v8", "main"), refused(/stands in the site/));
   await assert.rejects(headOf(settings, "v7", "main"), refused(/on record/));
   await assert.rejects(headOf(settings, "v6", "main"), refused(/its tag is there/));
+  await assert.rejects(headOf(settings, "v7-c3", "main"), refused(/v7 was used before/));
   await assert.rejects(headOf(settings, "v10-c1", git("rev-parse", "HEAD").slice(0, 12)), refused(/typed by hand/));
   assert.ok(!existsSync(at("work/v8")) && !existsSync(at("work/v10-c1")), "nothing is left of a refused id");
   const head = await headOf(settings, "v10-c1", "main");
@@ -72,12 +73,12 @@ test("a release is public only with the owner's day, its own check and the point
   };
   const say = ["--what", "a line"];
   publish(/not staged/, "--agreed", day, ...say);
-  await json(at("work/v9/ready.json"), { id: "v9", commit: git("rev-parse", "main"), candidate: "v9-c1", pointer: "v8", staged: day });
+  await json(at("work/v9/ready.json"), { id: "v9", commit: git("rev-parse", "main"), candidate: "v9-c1", pointer: "v8", seen: "v9", since: day });
   publish(/the day the owner agreed/, ...say);
   publish(/no agreement to this release/, "--agreed", "2027-01-04", ...say);
   publish(/still to come/, "--agreed", later, ...say);
   const today = new Date().toISOString().slice(0, 10);
-  await json(at("work/v9/ready.json"), { id: "v9", commit: git("rev-parse", "main"), candidate: "v9-c1", pointer: "v8", staged: today });
+  await json(at("work/v9/ready.json"), { id: "v9", commit: git("rev-parse", "main"), candidate: "v9-c1", pointer: "v8", seen: "v9", since: today });
   publish(/what the release brings/, "--agreed", today);
   publish(/no path of a machine/, "--agreed", today, "--what", `from /${"home"}/someone`);
   publish(/no check that it passed/, "--agreed", today, ...say);

@@ -995,7 +995,7 @@ things stand on the machine, in the form of `tools/release.settings.example.json
    candidate staged again, the site's check is the short one (above); otherwise it is the whole one, and says why. It ends with a page on what
    will change for a visitor, and nothing is public.
 3. **Publish**, with the owner's word only: `node tools/release.mjs publish vNN --agreed DAY --what "one line"`. It refuses without the
-   day, or with a day before the staging; without a check that this very release passed; and where the pointer names another
+   day, or with a day before the candidate (or a release that is not the candidate again) was staged; without a check that this very release passed; and where the pointer names another
    release than when it was staged. It keeps the root's files, moves the pointer, and asks the public address (`tools/check_public.mjs`:
    bytes, headers, and each view opened once in a browser). Only when that is good are the release's commit tagged `viewer-vNN`, that one tag
    pushed, the entry written in `artifacts.json` (to be committed) and a draft of the note made.
