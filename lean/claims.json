@@ -42,6 +42,27 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d614-wall": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "c78d68134a6661e78ad58fd8a38abea339b438f0",
+      "sources": {
+        "Wall load and midpoint storage coefficient": "src/cells/models/tube_network.py#L90-L132",
+        "Component pressures and signed flows": "src/cells/models/tube_network.py#L225-L319",
+        "Positivity and rate certification at the original loads": "src/cells/models/tube_network.py#L321-L374",
+        "Stored volume and work": "src/cells/models/tube_network.py#L380-L422"
+      },
+      "record_inputs": {
+        "Passive pressure limits, endpoint propagation and long-step example": "lean/CellsProofs/Tissue/TubeBounds.lean",
+        "Residual bounds on the exact rate": "lean/CellsProofs/Tissue/TubeCertificate.lean#L64-L99",
+        "D614 CPU command and refusal rule": "lean/docs/CPU_REPLAYS.md#d614-wall"
+      },
+      "driver": "lean/checks/tube_network.py",
+      "record": "lean/PROGRESS.md#d614-wall"
+    },
     "d614-clearance": {
       "kind": "engine",
       "models": [],
@@ -15936,7 +15957,7 @@
       "id": "tube-pressure-flow",
       "category": "tissue-and-conservation",
       "title": "Pressure solvability, unique edge flows and liquid power",
-      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique.\n\nTotal storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.\n\nWith fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.\n\nFor a standpipe of area S feeding a linear conductor of area A, length L and hydraulic conductivity K, the product RC equals (S/A)(L/K). The sum of positive wall rate corrections is bounded by the positive residual sum on the component. Negation gives the lower bound. With one wall and no pressure port the exact rate is the total prescribed injection. With zero injection at every node of that component, the wall stays at its original volume, its pressure equals its load and every internal discharge vanishes.",
+      "statement": "For linear midpoint walls a pressure solution exists exactly when each component with no pressure port or compliant wall has zero net injection. Pressures are unique exactly when every component has a port or a wall. Otherwise only the pressure origin of each floating component is free. Edge discharges, wall rates and pressure-port flows remain unique.\n\nTotal storage rate equals net port inflow. Pressure power left after storage equals the nonnegative sum of Q²/g over edges. In the five-edge bridge it splits into steady through-flow and a term proportional to the square of the storage rate.\n\nWith fixed relative conductances, a cycle that restores storage has zero integrated flow on every edge under the stated boundary conditions. Changing the conductance split between two equal-pressure ports can move liquid over a cycle.\n\nFor a standpipe of area S feeding a linear conductor of area A, length L and hydraulic conductivity K, the product RC equals (S/A)(L/K). The sum of positive wall rate corrections is bounded by the positive residual sum on the component. Negation gives the lower bound. With one wall and no pressure port the exact rate is the total prescribed injection. With zero injection at every node of that component, the wall stays at its original volume, its pressure equals its load and every internal discharge vanishes.\n\nIn a component with no imposed injections, every pressure lies between the lowest and highest local port, gauge and reduced wall pressures. Given an enclosure [lo, hi] for the true wall rate, a positive lower endpoint volume guarantees a positive final volume. For reported rate r and step h the error in volume before storage is at most h max(|lo − r|, |hi − r|). Add the final rounding allowance to bound the stored error.",
       "assumptions": [
         "The finite graph may contain parallel edges and isolated nodes. Each edge has conductance g > 0 and carries Q = g times the tail-to-head pressure drop. The positive quadratic form concerns pressure changes with all pressure ports held fixed.",
         "Each free node has a fixed injection. A rigid node has zero storage. A wall stores at rate k times pressure above a fixed load, with k = 1/(η + h/(2C)) for positive step h and compliance C and nonnegative drag η. Solvability of the linear equations leaves positive final volumes and floating-point resolution to separate checks.",
@@ -15946,7 +15967,9 @@
         "All edges share one time-dependent factor multiplying fixed positive conductances. At each node the integrated injection vanishes or the factor-weighted pressure integral equals a common reference. Each node returns to its initial storage.",
         "For the standpipe only, use a fixed outlet reference, positive water head H and weight per volume w. Excess pressure is wH, storage per unit pressure is S/w, and steady discharge is KAH/L. All dimensions and K are positive.",
         "For the [rate enclosure](../docs/EXAMPLES.md#tube-certificate), the approximate pressure honors every pin. Recompute residuals at the original loads over a closed set of nodes, taking the pin residual as zero. For the exact sum, only the distinguished wall may have a nonzero storage coefficient. The isolated wall witness has zero injection and zero drag.",
-        "The one-wall static result requires a closed component with no pressure port, one strictly positive storage coefficient and zero injection at every node. Other components can be driven. A zero sum of nonzero injections alone permits internal flow."
+        "The one-wall static result requires a closed component with no pressure port, one strictly positive storage coefficient and zero injection at every node. Other components can be driven. A zero sum of nonzero injections alone permits internal flow.",
+        "For the [pressure limits](../docs/EXAMPLES.md#tube-bounds), include every edge incident to the component. Fix a gauge in each floating component. Conductances are positive, wall weights are nonnegative and the free nodes in the component have zero applied injection. Other components may be driven.",
+        "For the volume bound, start at V pL, use h > 0 seconds and express rates in pL/s with a positive sign for filling. Require V + h lo > 0. To certify a relative tolerance, compare the propagated error to that tolerance times max(V, V + hr). Bound rounding of the stored result separately."
       ],
       "uses": [
         "reservoir-face-balance"
@@ -15992,7 +16015,13 @@
           "CellsProofs.Tissue.TubeCertificate.sealed_witness": "lean/CellsProofs/Tissue/TubeCertificate.lean",
           "CellsProofs.Tissue.TubeSealed.anchor": "lean/CellsProofs/Tissue/TubeSealed.lean",
           "CellsProofs.Tissue.TubeSealed.no_circulation": "lean/CellsProofs/Tissue/TubeSealed.lean",
-          "CellsProofs.Tissue.TubeSealed.quiescent": "lean/CellsProofs/Tissue/TubeSealed.lean"
+          "CellsProofs.Tissue.TubeSealed.quiescent": "lean/CellsProofs/Tissue/TubeSealed.lean",
+          "CellsProofs.Tissue.TubeBounds.ceiling": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.passive_range": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.end_bound": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.stored_bound": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.long_step_volume": "lean/CellsProofs/Tissue/TubeBounds.lean",
+          "CellsProofs.Tissue.TubeBounds.long_step_decision": "lean/CellsProofs/Tissue/TubeBounds.lean"
         },
         "about": [],
         "sources": {
@@ -16015,16 +16044,21 @@
           "Mathlib Finset.single_le_sum, imported to bound one correction by the sum of positive parts": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L161-L163",
           "Mathlib Finset.sum_eq_single_of_mem, imported with only one storage term": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L302-L305",
           "Local proof of the anchor pressure, zero circulation and static volume": "https://github.com/Eidosoma/Cells/blob/ba41b57aff7fed6fe81bb7e399345b2888d49c74/lean/CellsProofs/Tissue/TubeSealed.lean#L20-L73",
-          "Mathlib Finset.sum_eq_zero_iff_of_nonneg, imported for each nonnegative edge power": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145-L151"
+          "Mathlib Finset.sum_eq_zero_iff_of_nonneg, imported for each nonnegative edge power": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L145-L151",
+          "Mathlib Finset.sum_eq_zero_iff_of_nonpos, imported to show every excess node has zero net outflow": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L156-L159",
+          "Local proof of the pressure limits and volume bound from the rate enclosure": "https://github.com/Eidosoma/Cells/blob/58537a1e49b563e07e14ac5cefc92201a8e30c56/lean/CellsProofs/Tissue/TubeBounds.lean#L27-L165",
+          "Midpoint wall relaxation identity imported from the local network proof": "https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/lean/CellsProofs/Tissue/TubeNetwork.lean#L169-L181",
+          "Local specialization to a long step with a small pressure difference": "https://github.com/Eidosoma/Cells/blob/58537a1e49b563e07e14ac5cefc92201a8e30c56/lean/CellsProofs/Tissue/TubeBounds.lean#L170-L197"
         }
       },
       "numerical": {
-        "status": "checked",
+        "status": "failed",
         "comparisons": [
+          "d614-wall",
           "fr67-v1-network",
           "fr67-v1-bench"
         ],
-        "result": "The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 106/106 checks of conductance, reference pressures, work and flow. These include the [disconnected network](../PROGRESS.md#fr67-pressure-existence), [five-edge bridge](../PROGRESS.md#fr67-bridge) and both edge orientations. The [sealed check](../PROGRESS.md#fr67-sealed) went from 8/12 on the submitted solver to 12/12. At 58.7 mL, rounding the pressure gave a loose bound on the rate. The host now uses the exact zero rate only after checking the static conditions. A pressure port, second wall, applied injection and exact depletion remain separate controls."
+        "result": "The [D614 wall check](../PROGRESS.md#d614-wall) passed 20/24 CPU cases. All 12 pressure tests and eight long-step controls passed. In four synthetic cases a pressure difference of ±2⁻⁴⁴ Pa vanished at a 1024 Pa offset. A zero rate met the absolute tolerance but missed the final volume by about 0.00379 pL after 10¹² s. The energy residual was zero.\n\nThe [v1 CPU replay](../PROGRESS.md#fr67-host) passed 106/106 checks of conductance, reference pressures, work and flow. These include the [disconnected network](../PROGRESS.md#fr67-pressure-existence), [five-edge bridge](../PROGRESS.md#fr67-bridge) and both edge orientations. The [sealed check](../PROGRESS.md#fr67-sealed) went from 8/12 on the submitted solver to 12/12. At 58.7 mL, rounding the pressure gave a loose bound on the rate. The host now uses the exact zero rate only after checking the static conditions. A pressure port, second wall, applied injection and exact depletion remain separate controls."
       },
       "biology": {
         "status": "mixed",

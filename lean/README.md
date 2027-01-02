@@ -24,9 +24,9 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 27 of 27 | 27 checked | 24 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 46 of 46 | 45 checked · 1 failed | 25 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 70 of 70 | 68 checked · 2 failed | 39 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 70 of 70 | 67 checked · 3 failed | 39 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
-| **All topics** | 75 of 75 | 229 of 229 | 225 checked · 4 failed | 150 |
+| **All topics** | 75 of 75 | 229 of 229 | 224 checked · 5 failed | 150 |
 
 [Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 81 of 229 claims. Across 119 comparisons, two independent studies support the stated assumption in 66 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
@@ -43,6 +43,8 @@ On [D602](PROGRESS.md#d602-binding), all 18 reconstructed ligand totals met the 
 The [nearby directions](docs/EXAMPLES.md#binding-tilt) show why checking only the sign can miss the problem. All three stored matrices have individually nearest entries. Their projections are positive in 24 of 27 readings, yet only six meet the magnitude tolerance. Evaluating the scalar response from the binding forms passes 27 of 27.
 
 #### Pressure, volume and transport over time
+
+The [pressure bounds](docs/EXAMPLES.md#tube-bounds) apply separately to each passive component. On [D614](PROGRESS.md#d614-wall), all 12 pressure cases passed. Four long steps missed the final volume by **0.00379 pL** even though the reported rate met its tolerance. Multiplying the rate error by the step length exposes the discrepancy.
 
 The [FR-67 CPU replay](PROGRESS.md#fr67-host) covers **1,014 checks** from a single tube to a [two-loop network with two moving walls](PROGRESS.md#fr67-paired). A [sealed vessel](PROGRESS.md#fr67-sealed) with one wall and no injections must keep its volume even when the static pressure rounds. In [48 coupled cases](PROGRESS.md#fr67-coupled), a stationary pool sends 3 amol and receives 0.5 amol. Its withdrawal limit depends on the full 3 amol. The [flow](claims/tube-pressure-flow.md), [wall](claims/tube-wall-work.md), [layer](claims/tube-layer-carriage.md) and [reserve](claims/tube-donor-reserve.md) claims separate these numerical checks from experimental evidence.
 
