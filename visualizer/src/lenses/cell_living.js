@@ -122,6 +122,9 @@ export function within(object, reach) {
   ball.radius = Math.max(ball.radius, reach + ball.center.length());
 }
 
+/** Whether anything of a crowd is in the picture: its zone is, and where it is drawn as dots some are left and can be seen on this screen (`cutDots`, cell_dress.js). */
+const isSeen = ({ zone, object }) => zone.fade > 0.01 && (!object || (object.geometry.drawRange.count !== 0 && object.material.visible));
+
 class Dots extends Crowd {
   constructor(walkers, object, reach, place = null) {
     super(walkers);
@@ -564,7 +567,7 @@ class Marked {
     for (let n = 0; n < many; n++) at.set(eye(trail.at[3 * n], trail.at[3 * n + 1], trail.at[3 * n + 2], one), 3 * n);
     const [x, y, w] = eye(...this.spot(), one);
     at.set(one, 3 * many);
-    const there = crowd.zone.fade > 0.3 && crowd.drawn(k), size = crowd.half(k, u) * (eye.scale / w), round = Math.max(there ? DOT : 3, size), least = [Infinity, Infinity], most = [-Infinity, -Infinity];
+    const there = crowd.zone.fade > 0.3 && crowd.drawn(k) && isSeen(crowd), size = crowd.half(k, u) * (eye.scale / w), round = Math.max(there ? DOT : 3, size), least = [Infinity, Infinity], most = [-Infinity, -Infinity];
     for (let n = 0, i = 0; n <= many; n++, i += 3) if (at[i + 2] > 0) for (let d = 0; d < 2; d++) {
       const wide = n < many ? AROUND : Math.max(7, round) + AROUND;
       least[d] = Math.min(least[d], at[i + d] - wide);
@@ -701,7 +704,7 @@ export class Living {
     const { roaming, lens } = this;
     if (!this.alone || !this.on || !roaming || roaming !== this.sets.get(lens.cells[lens.sizeMode]) || lens.finery?.shade?.due || this.nearest?.changed) return null;
     if (lens.stage.numbers.shimmer.value > 0 && !this.shimmerStands) return null; // every picture is whole there, so nothing is asked of any
-    const crowds = roaming.crowds.filter(({ zone }) => zone.fade > 0.01);
+    const crowds = roaming.crowds.filter((crowd) => isSeen(crowd) || crowd === this.marked?.crowd);
     return crowds.every(({ things }) => things) ? [...new Set(crowds.flatMap(({ things }) => things))] : null;
   }
 
@@ -775,7 +778,7 @@ export class Living {
       const page = Math.min(real, MOST) / 1000, dt = page * this.clock, least = (0.25 * this.near) / STOP / cell.frame.u, { level, rig: { distance } } = lens.stage, hurried = distance !== this.from, few = level === "standard" ? 1 : 2;
       this.from = distance;
       if (page > 0 && this.wanted) this.sight(set, cell.frame.u);
-      for (const crowd of set.crowds) if (crowd.zone.fade > 0.01 && crowd.object?.geometry.drawRange.count !== 0) crowd.step(dt, page, this.shutter, least, hurried, few); // what is not drawn stands meanwhile
+      for (const crowd of set.crowds) if (isSeen(crowd)) crowd.step(dt, page, this.shutter, least, hurried, few); // what is not drawn stands meanwhile
       this.marked?.step(dt, page, least);
     }
     const led = this.marked?.follow(Math.min(real, MOST) / 1000) ?? false;

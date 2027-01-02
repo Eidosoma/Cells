@@ -33,6 +33,7 @@ import { readTissueColours } from "../ui/tissue_styles.js";
 import { mountPartStyles } from "../ui/tissue_part.js";
 import { experimentCredit, paperUrl } from "../ui/experiment_paper.js";
 import { h, svg } from "../ui/dom.js";
+import { isPhone } from "../core/border.js";
 
 export const CELL_ID = "tissue:"; // a cell of a run: `tissue:<arm>:<cell index>`
 const PITCH = 10; // the scene's unit is the view's micrometre; where a view gives no geometry, cells stand 10 apart
@@ -273,12 +274,12 @@ export class TissueLineLens {
   /** Whether the window is a phone's held upright: held sideways, a small one (from 640 px, as styles.js has it) is laid out as every low window is. */
   upright() {
     const { width, height } = this.stage;
-    return width < 760 && !(width >= 640 && height <= LOW);
+    return isPhone(width) && !(width >= 640 && height <= LOW);
   }
 
   /** The arm drawn alone: a chosen cell's, while its panel stands beside the picture on a small phone held sideways, which leaves no room for the others; else null. */
   alone() {
-    return this.selected && this.stage.width < 760 && !this.upright() && this.stage.insets?.right > 0 ? this.selected.arm : null;
+    return this.selected && isPhone(this.stage.width) && !this.upright() && this.stage.insets?.right > 0 ? this.selected.arm : null;
   }
 
   /** The room the picture has: the stage less the cards on the left, a panel or chart on the right, the bar above and the timeline below. */
@@ -288,10 +289,10 @@ export class TissueLineLens {
     // The page leaves room at the left and the right only on a wide window (src/ui/viewer.js, renderPanel).
     // On a narrow window the panel's sheet lies over the picture's foot: the layout keeps the room it had without it.
     // With a panel beside a small phone's picture, a chosen cell's tissue has what is left; without one the layout keeps its room.
-    const small = stage.width < 760 && !narrow, only = this.alone();
+    const small = isPhone(stage.width) && !narrow, only = this.alone();
     const right = small && !only ? 0 : stage.insets?.right || 0, bottom = narrow ? 0 : stage.insets?.bottom || 0, left = narrow ? 0 : only ? (stage.height > LOWEST ? 108 : 0) : stage.insets?.left || 0; // beside the legend's title, which stands there but in the lowest window (styles.js)
-    // Under 760 px the folded card's line stands under the bar, however the phone is held.
-    const top = stage.width < 760 ? 116 : 70, foot = (narrow ? 180 : small ? 89 : 104) + (stage.edges?.bottom || 0), margin = only ? 8 : narrow ? 10 : 16;
+    // On a phone's page the folded card's line stands under the bar, however the phone is held.
+    const top = isPhone(stage.width) ? 116 : 70, foot = (narrow ? 180 : small ? 89 : 104) + (stage.edges?.bottom || 0), margin = only ? 8 : narrow ? 10 : 16;
     return { width: Math.max(120, stage.width - left - (narrow ? 0 : right) - 2 * margin), height: Math.max(120, stage.height - top - foot - bottom), top, foot, left, right, bottom, margin, narrow };
   }
 
@@ -319,7 +320,7 @@ export class TissueLineLens {
     this.narrow = narrow;
     const only = (this.only = this.alone());
     // In the lowest window the words that the card holds too give way to the cells.
-    const lowest = low && this.stage.width < 760 && this.stage.height <= LOWEST;
+    const lowest = low && isPhone(this.stage.width) && this.stage.height <= LOWEST;
     this.leftToLegend = []; // what a run past its record's end shows, where its words found no room on the picture
     const palette = this.stage?.palette || {};
     this.ink.set(palette.fg || "#12283a");
@@ -377,7 +378,7 @@ export class TissueLineLens {
     const credit = creditWords ? made("tissue-credit", [creditWords]) : null;
     for (const block of blocks) {
       const { group } = block;
-      if (block.role === "main" && group.caption) block.caption = made("tissue-caption", [((only || lowest) && this.standing()) || group.caption], { maxWidth: Math.min(roomWidth - (this.stage.width < 760 && low && !only ? 140 : 0), 640) }); // on a small phone held sideways the source stands beside it, in a column
+      if (block.role === "main" && group.caption) block.caption = made("tissue-caption", [((only || lowest) && this.standing()) || group.caption], { maxWidth: Math.min(roomWidth - (isPhone(this.stage.width) && low && !only ? 140 : 0), 640) }); // on a small phone held sideways the source stands beside it, in a column
       else if (block.role === "main" && (this.door() || this.standing())) {
         // From the line: the sheet's door, small, at the picture's top right (its caption is in the card's block). Where the
         // bar's stamp may not show the line's standing (it is hidden on a phone, and shortened under its first words on a
@@ -1760,7 +1761,7 @@ export class TissueLineLens {
 
   /** The room across the card for a drawing, in pixels: a phone's card, and any other window's. */
   cardWidth() {
-    return this.stage?.width < 760 ? 192 : 244;
+    return isPhone(this.stage?.width) ? 192 : 244;
   }
 
   /**
@@ -1956,7 +1957,7 @@ export class TissueLineLens {
   introParts(line) {
     const intro = line.entry.tissue?.intro;
     if (!intro?.items?.length) return null;
-    const shown = this.stage?.width < 760 ? intro.shown_narrow ?? 1 : intro.shown ?? intro.items.length;
+    const shown = isPhone(this.stage?.width) ? intro.shown_narrow ?? 1 : intro.shown ?? intro.items.length;
     const said = (item) => h("p", { class: "tissue-intro-says" }, item.says, " ", this.sourceLink(item));
     return h(
       "section",

@@ -1,0 +1,19 @@
+{
+  "format": "cells.visualizer.release_settings@1",
+  "repository": "/path/to/a/checkout/of/this/repository",
+  "remote": "origin",
+  "main": "main",
+  "work": "/path/to/work",
+  "cache": "/path/to/cache",
+  "site": "/path/to/site",
+  "public": "https://viewer.example.org/",
+  "node_modules": "/path/to/node_modules",
+  "runs": "/path/to/the/run/files",
+  "python": "/path/to/the/engine/environment/bin/python",
+  "engine": "/path/to/an/engine/checkout",
+  "inputs": { "EVIDENCE": "/path/to/the/frozen/evidence" },
+  "limits": ["nice", "-n", "10"],
+  "tests_at_once": 4,
+  "browsers_at_once": 4,
+  "card": { "reserved": "/path/to/gpu.reserved", "quiet_seconds": 180, "load": 20 }
+}

@@ -10,6 +10,7 @@
 // The readout carries its own few rules of style, so that it adds nothing to the page's.
 
 import { EFFECTS, STEPS } from "./look.js";
+import { PHONE_PAGE } from "./border.js";
 
 const STYLE = `
 .look-trial { position: absolute; right: max(16px, env(safe-area-inset-right, 0px)); top: 64px; z-index: 5; width: 280px; max-width: calc(100% - 32px);
@@ -23,7 +24,7 @@ const STYLE = `
 .look-trial label { display: flex; align-items: center; gap: 7px; padding: 2px 0; cursor: pointer; }
 .look-trial input { margin: 0; accent-color: var(--accent); }
 .look-trial .says { margin: 6px 0 0; color: var(--muted); }
-@media (max-width: 760px) { .look-trial, .has-panel .look-trial { top: auto; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(200px + env(safe-area-inset-bottom, 0px)); } }
+@media ${PHONE_PAGE} { .look-trial, .has-panel .look-trial { top: auto; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(200px + env(safe-area-inset-bottom, 0px)); } }
 `;
 
 const el = (name, props = {}, ...children) => {
@@ -110,7 +111,7 @@ export class LookTrial {
     else if (look.step) words.push(`This device stepped down: ${STEPS[look.step].id}.`);
     else words.push("If a moving picture stays under 25 frames a second, the device gives up contact shade first, then the rest.");
     if (look.rich && this.stage.decoration.still) words.push("The drift and the shimmer are still: this device asks for less motion.");
-    else if (look.rich && !this.stage.decoration.moving) words.push("The drift and the shimmer are held still while something else moves.");
+    else if (look.rich && !this.stage.decoration.moving) words.push("The drift and the shimmer are held still: something else moves, or the page was asked to stand (still=1).");
     this.says.textContent = words.join(" ");
   }
 

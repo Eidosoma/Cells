@@ -13,6 +13,8 @@
 // Orange and blue stay apart under every common colour-vision deficiency; neither is a status
 // colour, and a cell's state is also written as the driver's letter where it is chosen.
 
+import { WIDE_PAGE } from "../core/border.js";
+
 export const TISSUE_COLOURS = {
   light: { below: ["#f6c095", "#e8853f", "#a14a0c"], between: "#cdd2d8", above: ["#8cb8ef", "#4a8ee0", "#174a8f"], frame: "#8a9aab", ground: "#ffffff", molecules: ["#0f9a87", "#7c55d0", "#c23b86"] },
   dark: { below: ["#743a10", "#c96a26", "#f6b98a"], between: "#444b53", above: ["#1c4f94", "#3c82d4", "#a9cdf5"], frame: "#5b6f84", ground: "#101d29", molecules: ["#2cc7b2", "#a58cf0", "#ea6fb4"] },
@@ -75,7 +77,7 @@ export const tissueCss = `
 .tissue-door .tissue-door-title { font-weight: 600; font-size: 13.5px; }
 .tissue-door .tissue-door-sub { color: var(--muted); font-size: 12px; line-height: 1.35; }
 .tissue-back { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0; font: inherit; font-size: 12.5px; color: var(--accent); background: var(--bg-raised); border: 1px solid var(--line); border-radius: 999px; padding: 6px 12px; min-height: 36px; cursor: pointer; }
-@media (min-width: 760px) { .tissue-way-back { white-space: nowrap; min-height: 30px; padding: 4px 12px; font-size: 12px; } }
+@media ${WIDE_PAGE} { .tissue-way-back { white-space: nowrap; min-height: 30px; padding: 4px 12px; font-size: 12px; } }
 .tissue-back:hover { border-color: var(--accent); }
 .tissue-back:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .tissue-says { margin: 8px 0 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 12.5px; line-height: 1.4; }
@@ -192,7 +194,7 @@ export const tissueCss = `
 [class*="label-tissue"], .view:has(.tissue-intro), .tissue-slots, .tissue-walk, .tissue-switch, .tissue-intro, cells-panel:has(.tissue-switch) { font-variant-ligatures: no-contextual; }
 /* On a wide window the tissue's long heading folds to one line in its card (in full under the pointer), so that "What you
    are looking at" comes up nearer the card's fold; the picture's head line and the list's row name it too. */
-@media (min-width: 760px) {
+@media ${WIDE_PAGE} {
   .view:has(.tissue-intro) > .card-title { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .view:has(.tissue-intro) > .card-title:hover { white-space: normal; }
 }

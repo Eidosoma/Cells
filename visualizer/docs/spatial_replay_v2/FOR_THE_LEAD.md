@@ -1892,3 +1892,42 @@ One push over the thirty-sixth head. It needs a gate and a merge, and no decisio
 **What it gains is not shown yet.** The card's time for a partly drawn picture is between about a quarter and four fifths of a whole one's. But this machine's browser shows as many pictures a second with it as without, for it puts its page together in software. So no gain in pictures a second is claimed.
 
 **Not checked**: Safari and Firefox, a real phone, a page the browser freezes, and frame times in a browser that puts its page together on the graphics card. After a lost graphics context the level falls to Standard, as it does at head 35.
+
+### The thirty-eighth head: lighter pictures, replays that keep up, and one command for a release, 2 January 2027
+
+One push over the thirty-seventh head. It needs a gate that reads the watched files below, and a merge; there is no decision to take. Everything is under `visualizer/`. No engine file, no law, no status and no saved run changes. `package.json` and its lock are as at head 35.
+
+**Watched files**: `schema/SPATIAL_REPLAY.md` (one passage), `src/spatial/package.js`, `grid_reader.js`, `arrays.js`, `resolver.js` and `exchange_reader.js` (there a word in a comment alone); and `tests/spatial_replay.test.mjs`, whose rows now hold the order and the words of the check with four files on their way, in any order of arrival and with files changed, missing, short and long; the store's budget where a check ends, is stopped or fails with files still coming; and that a row read for the check is not read again for the picture. What they change:
+
+- **Several files at once.** The whole check may have up to four data files on their way (`verify`'s `atOnce`; 1 unless the page asks). It takes them in the order it always did, so the codes, the words and their order are the same whichever file comes first: old and new reader were held against each other over five plans of faults in two packages, the answers coming in random order.
+- **A kept file is hashed once.** A file the browser had kept was held to its digest by the resolver and then by the store again. The store now takes the resolver's word for those very bytes, once (`holdTo` in `arrays.js`). Their length is still checked, and a file that is fetched is hashed by the store as before.
+- **Rows stay while there is room.** A field's rows that no row left to check needs were let go at once; they now stay while the store is within its budget, so that a page that comes to them finds them read.
+- **The page has the thread between a track's arrays too**, and an array's chunks are joined once.
+- **The contract's passage**, in "The reader's whole check": the store holds beyond its budget "only the run's other data files and the files of the rows it is reading" before; now "only the run's other data files, the files of the rows it is reading and, where the page lets it ask for several files at once, at most 16 MiB of those it reads next". And a row's files, before "letting go of them", now "stay while the store is within its budget, and past it they are let go".
+- Gone, with no user left: `verifyGrids`, `gridRangesWrong` and `rowBytesOf` in `grid_reader.js`; `gridCheck` does the work.
+
+**What else it holds.**
+
+- **Replays.** A field's next saved rows are read before the playhead gets there. The whole cells are built in turns of 8 ms, and a run's check waits for them, ten seconds at most (`VIEWER_AND_PACKAGER.md`, section 18.29). Where the site says that there were too many requests, its word on how long to wait is kept, and the page goes on by itself.
+- **Scope.** Less is kept on the graphics card; the view is come back to without the page standing still; `still=1` rests. In a cell drawn to scale the free ribosomes, until now cut away by a threshold, are seen (their ink 0.7, where it was 0.4), and other parts' dots step back where one is chosen and no longer vanish.
+- **A slowness mended**: a thing lent as a prototype, to have a shader made ahead of time, made each later picture cost the page's script more (`likeness` in `src/core/making.js`). It is in the public page today.
+- **One border** between the phone's page and the wide window's, 760 px, in `src/core/border.js`.
+- **One command for a release**, `tools/release.mjs` (`check`, `stage`, `publish`, `back`; `HOSTING_AND_API.md`, section 10). A browser check makes the page's script once for a run. A release that is its candidate staged again is checked only in what is new. `artifacts.json` holds the public releases since v58.
+
+**Shared files it changes**: in `src/core/`, `making.js`, `shadow.js`, `shadow_patches.js`, `key_shade.js`, `passes.js`, `uneven.js`, `look_trial.js`, `labels.js`, `settled/contact.js`; new, `border.js`. In `src/ui/`, for the border alone, `viewer.js`, `styles.js`, `about.js`, `atlas_nav.js`, `landing.js`, `protein_key.js`, `origin_styles.js` and `tissue_styles.js`.
+
+**How it was checked.**
+
+- **The Node release set**: 1,334 rows in 95 files, 1,328 passed, none failed, 6 not run, the same six as at head 37.
+- **The files of rows that read the engine, against main's own engine at `97dbe70e0`**, merged on trial with the head: 458 rows, 451 passed, none failed, 7 not run, the same seven as at head 37.
+- **The browser's release set and the site's check** run on this very commit, so their results cannot stand in it: they are in the message that hands the head over.
+- **Pictures of Scope and Machines against the saved ones of the heads before**: of 174 at Standard and Film, 15 differ in the 3D picture. 14 are large cells drawn to scale, whose faint dots are now seen. The other is the machine under the magnifier in *E. coli*, which comes to rest in one of two pictures at most 2 of 255 apart; taken twice more from head 37 and from this head, all four are the same.
+- **Replays against head 37**, nine views: the 3D scene is the same to the pixel in all nine. On the page as photographed, five of them differ in up to 383 pixels at the rounded corners of cards and buttons, by at most 5 of 255. What makes them differ was not found; painted afresh they are the same.
+- **A package of 976 data files under the site's limit** of 600 requests a minute: one pause, two files refused, and the check done by itself after about 80 s.
+- **Faults were planted** for each new row, and found.
+
+**Times**, on this machine with other work on it, so only old beside new: the whole cells and the field of the two demonstrations are there no later than before, and the whole check ends sooner (7 s where it was 10 to 11 for the tank, 8 where it was 15 for the swimmers). A living human cell to scale at High costs the page's script and the card about a third less a picture.
+
+**Not met**: the check and the building are to hold the page for 50 ms at most at a time. The longest stretch of the check is now 34 to 112 ms (130 to 488 before), of the building 58 to 112, once 184.
+
+**Not checked**: a Mac, Safari and Firefox, a real phone. While a run's check waits out the site's count of requests, up to a minute, the card does not say so; only a package of more than some 600 files meets that.

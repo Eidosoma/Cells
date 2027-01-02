@@ -44,6 +44,7 @@ import { HOST_DEFAULTS, UUID_V4, hostProfile, readHost, unlistedIdOf } from "../
 import { filesBlock as pageFilesBlock } from "../src/core/files.js";
 import { checkUnlisted, newUnlisted, rootRefusal } from "../tools/unlisted_experiment.mjs";
 import { LIST_FORMAT, makeSitePackages, readPackageList } from "../tools/lib/site_packages.mjs";
+import { CHECK_FORMAT, wholeCheckNeeded } from "../tools/lib/site_passed.mjs";
 import { listedPackages } from "../src/ui/landing.js";
 import { listPackages } from "../tools/serve.mjs";
 
@@ -375,6 +376,65 @@ test("the pointer step checks the release, copies its root.html over the pointer
     const gone = await snapshot(site);
     assert.ok(ROOT_FILES.every((name) => !(name in gone)), "none of the root files of the release before is left");
     assert.match(oldSaid.join("\n"), /v0 holds no robots\.txt, sitemap\.xml, llms\.txt[\s\S]*removed robots\.txt, sitemap\.xml, llms\.txt from the site's root[\s\S]*the pointer left v3 and names v0/);
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test("a candidate that passed the whole check and is staged again needs the short one alone; a changed or a missing object, a changed page or file of the viewer, a failed row, a check cut short and a candidate of another head each bring the whole back, in words", async () => {
+  const { folder, staged, three, site } = await setUp();
+  const TREE = "1".repeat(40), recordOf = (id) => path.join(site, "r", id, "release.json");
+  // The viewer's files as the staging names them: this checkout's own may hold changes while the test runs, and has no name then.
+  const nameTree = async (id, tree = TREE) => {
+    await chmod(recordOf(id), 0o644);
+    const release = JSON.parse(await readFile(recordOf(id), "utf8"));
+    release.viewer.tree = tree;
+    await writeFile(recordOf(id), JSON.stringify(release));
+    return sha(await readFile(recordOf(id)));
+  };
+  try {
+    await stageRelease({ staged, site, id: "v8-c1", three, log: quiet, date: "2027-01-01", compress: true });
+    await stageRelease({ staged, site, id: "v8", three, log: quiet, date: "2027-01-02" });
+    const passed = { format: CHECK_FORMAT, release: "v8-c1", release_sha256: await nameTree("v8-c1"), viewer_tree: TREE, whole: true, ended: true, rows: [{ name: "a row", ok: true }] };
+    await nameTree("v8");
+    const ask = (change = {}, { id = "v8", tree = TREE } = {}) => wholeCheckNeeded({ site, id, record: { ...passed, ...change }, tree });
+    assert.equal(await ask(), null, "the same page, staged again on another day, needs the short check alone");
+    // The record: whole, to its end, with no failed row, of a release that stands as it was checked.
+    assert.match(await ask({ rows: [{ name: "a row", ok: true }, { name: "the page opened", ok: false }] }), /had 1 row that failed \(the page opened\)/);
+    assert.match(await ask({ rows: [] }), /had no rows/);
+    assert.match(await ask({ whole: false }), /did not run every row/);
+    assert.match(await ask({ ended: false }), /did not run every row/);
+    assert.match(await ask({ format: "cells.visualizer.site_check@1" }), /does not say which release/);
+    assert.match(await ask({ release: "v7-c1" }), /v7-c1 no longer stands/);
+    assert.match(await ask({ release_sha256: sha("another") }), /is not the release that was checked/);
+    assert.match(await ask({}, { id: "v8-c1" }), /is of v8-c1 itself/);
+    // The viewer's files: the release's, those of the check that passed, and those of the check that asks.
+    for (const change of [() => ask({ viewer_tree: "2".repeat(40) }), () => ask({}, { tree: null }), async () => (await nameTree("v8", "2".repeat(40)), ask())]) assert.match(await change(), /the viewer's files are not the same/);
+    await nameTree("v8");
+    // Another head's candidate: a file the page fetches is another, and its page with it.
+    await writeFile(path.join(staged, "runs/sheet--a.json"), '{"format":"cells.visualizer.replay@1","run":"sheet--b"}');
+    await stageRelease({ staged, site, id: "v9", three, log: quiet, date: "2027-01-02" });
+    await nameTree("v9");
+    assert.match(await ask({}, { id: "v9" }), /the store's objects are not v8-c1's: .* 1 of them other \(runs\/sheet--a\.json\)/);
+    // A page of the release changed in what is neither its name nor its date, its own list made to agree.
+    const list = JSON.parse(await readFile(recordOf("v8"), "utf8")), page = path.join(site, "r/v8/root.html"), as = await readFile(page, "utf8");
+    await chmod(page, 0o644);
+    await writeFile(page, as.replace("</head>", "<!-- more --></head>"));
+    const more = await readFile(page);
+    await writeFile(recordOf("v8"), JSON.stringify({ ...list, files: list.files.map((file) => (file.path === "root.html" ? { ...file, bytes: more.length, sha256: sha(more) } : file)) }));
+    assert.match(await ask(), /root\.html differs from v8-c1's in more than the release's name and date/);
+    await writeFile(page, as);
+    await writeFile(recordOf("v8"), JSON.stringify(list));
+    assert.equal(await ask(), null);
+    // An object of the store changed where it stands, and one gone.
+    const object = inStore(site, objectOf(list, "runs/sheet--a.json").address), was = await readFile(object);
+    await chmod(object, 0o644);
+    await writeFile(object, "{}");
+    assert.match(await ask(), /v8-c1 is not what its release\.json lists: .*sheet--a/);
+    await rm(object);
+    assert.match(await ask(), /sheet--a\.json is listed and not there/);
+    await writeFile(object, was);
+    assert.equal(await ask(), null);
   } finally {
     await rm(folder, { recursive: true, force: true });
   }

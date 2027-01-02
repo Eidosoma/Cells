@@ -8,6 +8,7 @@ import { fitView } from "./laws_marks.js";
 import { atlasControls } from "./laws_atlas_controls.js";
 import { emit } from "../ui/dom.js";
 import { LawsLens } from "./laws.js";
+import { isPhone } from "../core/border.js";
 
 const titles = { atlas: "Family atlas", wiring: "Exploded model", compare: "Model comparison" };
 const angles = { atlas: [0.28, 0.88], wiring: [-0.33, 1.16], compare: [-0.58, 1.29] };
@@ -194,7 +195,7 @@ export class LawsAtlasLens {
   }
   isPortrait() {
     const { width, height, insets = {} } = this.stage;
-    return width < 760 && width < (height - (insets.bottom || 0)) * 0.83;
+    return isPhone(width) && width < (height - (insets.bottom || 0)) * 0.83;
   }
   roomChanged() {
     if (!this.active) return;

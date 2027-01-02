@@ -221,7 +221,7 @@ merged into it. An exchange between bodies and a field (`field_exchange@1`) is t
   a grid requires `field_grid@1`, so that its one code stays `field.epoch`; and the row of an epoch given on a grid,
   refused by name until now, holds its capability. Two rows left the schemas' list, since the schemas now let a grid and
   a field's members pass. The tools' validator holds a field's values in its pass over the view (`check_on_fields`); the
-  reader's in its whole check (`verifyGrids`), behind the same gates.
+  reader's in its whole check (`gridCheck`), behind the same gates.
 - **Bricks, wired.** A field track's values and mask, each level's and a grid's `present` may give `bricks` at the play
   level, the name table's `bricked_roles`; the layout's check of step 4 is called by both validators in place of the
   refusal by name, its `rows` fault said as `chunk.rows` and its `bytes` fault as `chunk.length`, every other as
@@ -685,7 +685,8 @@ against new, at no difference). What changed, in the reader alone:
   grid's 364 values and the exchange's 3,900: no difference.
 - **Each data file is read once by the check,** and the row asked for first once for the check and the picture
   together: a file of fields' rows is read with its rows (its digest and every check of its rows at once), the others
-  first; a row's files are unpinned once no row left needs them, and let go but those of a row asked for first, which
+  first; a row's files are unpinned once no row left needs them, and stay while the store is within its budget (since 2
+  January 2027: before, they were let go at once); past it they are let go, but those of a row asked for first, which
   the page then reads held (its budget lets go of them in turn). Counted by the resolver's own calls, after one read of
   the field's saved times made first, the same way for both readers (by the measuring script, not the check):
   `field-grid`'s run `solved`, 28 data files, 67 fetches in its check (2 files once, 15 twice, 5 three times, 5 four
@@ -694,7 +695,8 @@ against new, at no difference). What changed, in the reader alone:
   `field-grid`'s 28 data files fetched once by the check, and none for the picture. A data file's problem is said where
   the check has always said it, among the others in the index's order.
 - **The store's budget is the page's** throughout: the check no longer sets it to no limit. It holds beyond it only
-  the run's data files that are not fields' rows, and the files of the rows it is reading, each pinned
+  the run's data files that are not fields' rows, the files of the rows it is reading and, where the page lets it ask
+  for several at once (`atOnce`), at most 16 MiB of those that come next, each pinned
   (`ArrayStore.pin`) so that the page's own reads never evict them; when it ends, is stopped or fails it unpins them,
   and lets go of what it alone fetched while the store holds more than its budget.
 - **A data file let go all the same is read again,** before the arrays in it are read on: the same bytes, checked as

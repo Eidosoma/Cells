@@ -8,6 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { setFlagsFromString } from "node:v8";
 import * as THREE from "three";
 import { ROOT } from "../tools/lib/build_page.mjs";
 import { LEAST, declaredSizes } from "../tools/lib/seen_text.mjs";
@@ -15,7 +16,7 @@ import { LEVELS, GRADES, GROUNDS, RULES, CHOICES, Quality, ruledOut, pixelsFor, 
 import { GpuTimer } from "../src/core/gpu_timer.js";
 import { OrbitRig } from "../src/core/controls.js";
 import { finer, finerTimes } from "../src/core/finer.js";
-import { Look } from "../src/core/look.js";
+import { Decoration, Look } from "../src/core/look.js";
 import { lookNumbers } from "../src/core/materials.js";
 import { Stage } from "../src/core/stage.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
@@ -37,6 +38,10 @@ import { showZone } from "../src/lenses/cell_dress.js";
 import { proteinKey, proteinPanel } from "../src/lenses/protein_words.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
 import { PROTEINS_LEVELS } from "../src/lenses/proteins_levels.js";
+
+setFlagsFromString("--allow-natives-syntax");
+/** Whether V8 holds two things as of one kind: its own word. */
+const sameKind = new Function("one", "other", "return %HaveSameMap(one, other)");
 
 const text = (file) => readFileSync(path.join(ROOT, file), "utf8");
 
@@ -379,7 +384,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
   for (const id of ["human", "ecoli", "thalecress"]) {
     const grounds = [], drawn = [];
     // A renderer that draws nothing and says what it was asked to.
-    const renderer = { autoClear: true, getContext: () => ({ getExtension: () => ({}) }), getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, setRenderTarget() {}, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, render: (what) => drawn.push(what) };
+    const renderer = { autoClear: true, getContext: () => ({ getExtension: () => ({}) }), getPixelRatio: () => lens.ratio, getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, setRenderTarget() {}, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, render: (what) => drawn.push(what) };
     const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 50000), sun = new THREE.DirectionalLight(0xffffff, 1.2), rig = { distance: 1, target: new THREE.Vector3(), limits: {} };
     sun.position.set(55, 100, 80);
     const palette = (dark) => ({ dark, bioMembrane: "#3fc7ab", bioCyto: "#8fb8c4" });
@@ -411,6 +416,8 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       lens.root.traverse((object) => all.push([object, object.material, object.geometry, object.castShadow, object.receiveShadow, object.visible]));
       return { all, light: [sun.castShadow, ...sun.position, sun.color.getHex(), ...lens.fill.position], hooks: stage.beforeDraw.size };
     };
+    // And V8 still has them in as few kinds as they were: a thing lent as a prototype is one of its own from then on, and every later picture's walk over them is slower for it (`likeness`, core/making.js).
+    const kinds = () => now().all.flatMap(([object, , shape]) => (shape ? [object, shape] : [object])).reduce((found, one) => (found.some((other) => sameKind(other, one)) ? found : [...found, one]), []).length, few = kinds();
     const before = now(), finery = new CellFinery(lens), dress = () => (finery.dress(), finery.light()), frame = () => ((drawn.length = 0), stage.beforeDraw.forEach((callback) => callback()), drawn.length);
     const whole = (what) => {
       const { all, ...rest } = now(), { all: was, ...had } = before;
@@ -507,10 +514,30 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
         dress();
         assert.ok(finery.row === look && [...finery.worn.values()].every((material, index) => material === made[index]));
       }
+      // The view left: all of it off, and what is large on the card gone. On the way back it is put on with nothing made anew, and the light's pictures are drawn with the first.
+      finery.leave();
+      whole("left");
+      assert.ok(grounds.at(-1)[0] === null && finery.kits.size && [...finery.kits.values()].every(({ shade, gel }) => !shade.target && !(gel?.target.width > 2)), id);
+      dress();
+      assert.ok(finery.row === look && finery.worn.size === made.length && [...finery.worn.values()].every((material, index) => material === made[index]) && frame() === lamps + sides && finery.shade.target, `${id} at ${level}: back`);
       // The other of the two sizes: the gel and the shadows in the cell drawn there.
       lens.sizeMode = "real";
       dress();
       assert.ok(finery.zone.mode === "real" && finery.wall && frame() === lamps + sides);
+      // Its dots, faint and a few pixels wide. Ribosomes are there on every screen. What the cut leaves nothing of is not drawn. While another part is chosen each cloud keeps its pixels and is fainter: until now all went out. And a surface worn over one is cut as it is.
+      const clouds = lens.zones.filter(({ mode }) => mode !== "schematic").flatMap(({ parts }) => parts.flatMap((part) => part.materials.filter(({ isPointsMaterial }) => isPointsMaterial).map((material) => ({ part, material }))));
+      for (const ratio of [1, 2, 3]) for (const dim of [false, true]) {
+        lens.ratio = ratio;
+        for (const { part } of clouds) part.dim = dim;
+        for (const zone of lens.zones) showZone(zone, 1);
+        const without = clouds.filter(({ material }) => !material.visible).map(({ material: { userData: { hue } } }) => hue);
+        assert.equal(without.sort().join(), { 1: "bioCyto,bioFuel", 2: "bioCyto", 3: "" }[ratio], `${id} at ${level}, ${ratio} pixels to one of the page's`);
+        assert.ok(lens.zones.every(({ parts }) => parts.every((part) => part.materials.every(({ isPointsMaterial, alphaTest, visible }) => isPointsMaterial || (visible && !alphaTest)))), "and nothing but dots is cut, also of what gives way with them");
+        for (const { material } of clouds) {
+          const { alphaTest, opacity, userData: { base, byShape } } = material;
+          assert.ok(Math.abs(alphaTest / opacity - 0.35 / (byShape ? 1 : base)) < 1e-9 && opacity === base * (dim ? 0.14 : 1) && (finery.worn.get(material)?.alphaTest ?? alphaTest) === alphaTest, `${id} at ${level}: ${material.userData.hue}`);
+        }
+      }
       lens.sizeMode = "schematic";
       dress();
       // Of a cell just built, all that it is to wear is made in pieces; putting it on then makes nothing (cell_hold.js).
@@ -529,6 +556,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
     stage.level = "standard";
     dress();
     whole("taken off");
+    assert.ok(kinds() < few + 6, `${id}: ${few} kinds of things, and now ${kinds()}`); // a field written for the first time makes one or two
     assert.deepEqual([finery.worn.size, finery.shade, finery.gel], [0, null, null]);
     if (lens.sheet) sheetDressed(id, lens, finery, drawn);
   }
@@ -571,7 +599,7 @@ function otherSizeWaits(id, lens) {
 function proteinsComeLater(lens, drawnAtOnce, far) {
   const { stage } = lens, had = { meanwhile: stage.meanwhile, reducedMotion: stage.reducedMotion, invalidate: stage.invalidate, renderer: stage.renderer, look: stage.look }, listed = [];
   let frames = 0; // asked for
-  Object.assign(stage, { look: new Look(), reducedMotion: true, renderer: { getContext: () => ({ isContextLost: () => true }) }, invalidate: () => (frames += 1), meanwhile: (pieces) => (listed.push(pieces), Object.assign(() => listed.splice(listed.indexOf(pieces), 1), { first: (share) => (pieces.share = share) })) });
+  Object.assign(stage, { look: new Look(), reducedMotion: true, renderer: { getContext: () => ({ isContextLost: () => true }), getPixelRatio: () => 1 }, invalidate: () => (frames += 1), meanwhile: (pieces) => (listed.push(pieces), Object.assign(() => listed.splice(listed.indexOf(pieces), 1), { first: (share) => (pieces.share = share) })) });
   const opened = Object.assign(Object.create(CellLens.prototype), lens, { sizeMode: "real", root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), onPanel: () => (opened.told = true) });
   opened.bodies = new Bodies(opened);
   opened.build(true);
@@ -692,6 +720,36 @@ function sheetDressed(id, lens, finery, drawn) {
     finery.dress();
     sheetFinery.dress();
     assert.ok(sheetFinery.kit && !sheetFinery.due && !same());
+    // Left and come back to: the same, and its light's pictures, let go meanwhile, drawn with the first.
+    for (const one of [sheetFinery, finery]) one.leave();
+    assert.ok(same() && !sheetFinery.shade.target, `${id} at ${level}: left`);
+    finery.dress();
+    assert.ok(!sheetFinery.due && sheetFinery.unlit);
+    sheetFinery.dress();
+    drawn.length = 0;
+    root.visible = true;
+    sheetFinery.follow();
+    assert.ok(!same() && drawn.length === sheetFinery.shade.places.length, `${id} at ${level}: ${drawn.length} pictures`);
+    // Or ahead, one after another, where nobody has come to it yet: the first picture then has none to draw.
+    sheetFinery.leave();
+    sheetFinery.dress();
+    for (const piece of sheetFinery.making(level)) void piece;
+    drawn.length = 0;
+    sheetFinery.follow();
+    assert.ok(!sheetFinery.unlit && sheetFinery.kit && !drawn.length, `${id} at ${level}: ${drawn.length} still to draw`);
+  }
+  // Out of sight it is kept for as long as the page is to be drawn above Standard.
+  for (const [active, reached, choice, goes] of [[true, "standard", "rich", 0], [false, "film", "rich", 0], [false, "standard", "rich", 3], [false, "high", "plain", 3]]) {
+    let gone = 0;
+    const kept = { letGo: () => (gone += 1) };
+    CellLens.prototype.undress.call({ active, stage: { quality: { level: reached }, look: { choice } }, sheetFinery: kept, finery: kept, bodies: kept });
+    assert.equal(gone, goes, `${active} ${reached} ${choice}`);
+  }
+  // The page's colours changed meanwhile: it is come back to at the stop it was left at, wherever that other view's camera stands.
+  for (const active of [false, true]) {
+    const left = { active, activeStop: "cell", zones: [], bodies: { tint() {} }, light() {}, refresh() {}, fades: () => (left.activeStop = "tissue") };
+    CellLens.prototype.applyPalette.call(left, {});
+    assert.equal(left.activeStop, active ? "tissue" : "cell");
   }
   sheetFinery.strip();
   finery.strip();
@@ -746,6 +804,13 @@ test("a living cell (`living=1`): who has one, how it says its time, and its roa
     const living = Object.assign(new Living(lens, livingAsked("?living=1")), { roaming, alone: true });
     living.sets.set(schematic, roaming);
     assert.equal(Boolean(living.movers), named, `${level}, shimmer ${shimmer}`);
+    // A cloud of dots of which this screen shows nothing does not walk, and nobody asks where it is; but one of its own that was pressed is drawn, and goes on.
+    const walked = [], crowds = [["seen", 1, true, 9], ["cut", 1, false, 9], ["none left", 1, true, 0], ["far", 0, true, 9]].map(([name, fade, visible, count]) => ({ zone: { fade }, object: { geometry: { drawRange: { count } }, material: { visible } }, things: [name], step: () => walked.push(name) }));
+    Object.assign(roaming, { crowds, ready: true });
+    Object.assign(schematic, { frame: { u: 1 } });
+    Object.assign(stage, { camera: { fov: 35 }, height: 900, rig: { distance: 50 } });
+    Object.assign(living, { sight() {} }).step(16);
+    assert.deepEqual([walked, named && living.movers, named && Object.assign(living, { marked: { crowd: crowds[1] } }).movers], [["seen"], named && ["seen"], named && ["seen", "cut"]]);
   }
   // The road, on the human cell's own stops: at each mark it looks where the stop does, a distance and its place are one, and the nearer mark is never out of the window.
   const at = (id, distance, ...target) => ({ id, distance, target: new THREE.Vector3(...target) });
@@ -993,10 +1058,22 @@ test("a size chosen before it is drawn: the one shown stands and moves on until 
   }
   assert.ok(!waits.waiting);
   // The proteins that the page's first picture did not wait for (`crowdOf`): it is drawn, stands while they are put in their places, and moves on with them.
-  Object.assign(lens, { zones: [{ mode: lens.sizeMode, fade: 1 }], animate() {}, flux: { frame: () => false, still: () => false }, crowdDue: { pieces: [], crowd: { part: { grow: () => true } } } });
+  const poses = [];
+  lens.stage.rig.instant = false;
+  Object.assign(lens, { zones: [{ mode: lens.sizeMode, fade: 1 }], animate: (...at) => poses.push(at), flux: { frame: () => false, still: () => false }, crowdDue: { pieces: [], crowd: { part: { grow: () => true } } } });
   const moves = [lens.update(16, 0), lens.update(16, 0)];
   lens.crowdDue.pieces = null;
   assert.deepEqual([...moves, lens.update(16, 0)], [true, false, true]);
+  // In a picture asked to stand (`still=1`) all is in its first place and the page rests, as with less motion. A living cell that stands has a pose of its own, and rests too; of one that stands by its switch the same is asked.
+  poses.length = 0;
+  const living = { stands: true, step: () => true }, rests = (instant, reducedMotion, one) => (Object.assign(lens, { living: one, clock: 3, resting: 2, crowdDue: null }), (lens.stage.rig.instant = instant), (lens.stage.reducedMotion = reducedMotion), [lens.update(16, 0), ...poses.splice(0).flat()]);
+  assert.deepEqual([rests(true, false), rests(false, true), rests(true, false, { ...living, stands: false }), rests(true, false, living), rests(false, false, living)], [[false, 0.35], [false, 0.35], [false, 0.35], [false, 3, 2], [false, 3, 2]]);
+  assert.equal(rests(false, false)[0], true);
+  // And the look's own drift and shimmer are held from its first picture on, so that two pictures of one address stand at one moment; another view has them as before.
+  const named = (...names) => Object.fromEntries(names.map((name) => [name, () => {}]));
+  const shown = Object.assign(Object.create(CellLens.prototype), { built: true, root: null, bodies: named("settle", "rest", "leave"), flux: named("shine"), stagePlayer: named("pause"), labels: named("clear"), finery: named("leave"), sheetFinery: named("leave") }, named("dress", "redress", "enter", "refresh", "showNow", "leaveSheet", "leaveSize", "settleColours"));
+  shown.stage = { rig: { instant: true }, look: {}, scene: named("add", "remove"), sun: new THREE.DirectionalLight(), decoration: new Decoration(), ...named("dress", "applyPalette") };
+  assert.deepEqual([shown.activate(), shown.stage.decoration.tick(16), shown.deactivate(), shown.stage.decoration.tick(16), Object.assign(shown.stage.rig, { instant: false }) && shown.activate(), shown.stage.decoration.tick(16)], [undefined, false, undefined, true, undefined, true]);
   lens.leaveSize();
 });
 

@@ -12,8 +12,8 @@
 //   nothing can be kept, it shows again on the next visit). Opening About closes it too. On a wide window it takes the
 //   first band under the bar where it covers nothing the page has put over the picture and none of the names the view
 //   shows (placeIntro): it yields to them, never they to it, so every view draws what it drew without it. It stands under
-//   every card and every name, and waits out of sight where no band is free, on a window narrower than 760 px or a phone's
-//   held sideways (a phone has no such band under its bar), where no 3D is drawn, and while a panel or a sheet is open.
+//   every card and every name, and waits out of sight where no band is free, on a phone's page or on a
+//   phone held sideways (a phone has no such band under its bar), where no 3D is drawn, and while a panel or a sheet is open.
 // - **The site's text without script** (tools/stage_site.mjs, the element `cells-text`) and **its cover** (`cells-cover`,
 //   what a visitor with script sees while the page loads) are put away once the page has drawn.
 //
@@ -27,6 +27,7 @@
 
 import { h, svg, formatDate } from "./dom.js";
 import { forgetKept, keptNow } from "../lenses/spatial_keep.js";
+import { PHONE_PAGE, isPhone } from "../core/border.js";
 
 export const ABOUT_FORMAT = "cells.visualizer.about@1";
 /** The address's name for the panel (`#about`): no view has this id (tests/stage_site.test.mjs holds it). */
@@ -329,7 +330,7 @@ export class AboutPart {
     // A phone has no band under its bar that is not a card's or a view's own: there the line waits (the bar's About is the way
     // in), nor has a phone held sideways, where the band found was the picture itself. So it does where no 3D is drawn: the page's note
     // on that lies over the whole picture and would take its presses.
-    const phone = viewer.offsetWidth < 760 || (viewer.offsetWidth < 1280 && viewer.offsetHeight <= 540);
+    const phone = isPhone(viewer.offsetWidth) || (viewer.offsetWidth < 1280 && viewer.offsetHeight <= 540);
     const open = Boolean(viewer.state.selected) || Boolean(viewer.state.about) || phone || !viewer.stage;
     let spot = null;
     if (!open) {
@@ -446,7 +447,7 @@ export const ABOUT_CSS = /* css */ `
 .about-views .about-text { margin-top: 1px; }
 .about-head h2:focus { outline: none; }
 .about-head h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-@media (max-width: 759px) {
+@media ${PHONE_PAGE} {
   /* Pressed with a thumb, as every button of the bar (44 px), also while the bar's squeeze keeps the name out of sight. */
   .brand-button { min-width: 44px; min-height: 44px; align-items: center; }
   /* With About in the bar the tabs' row is narrower and scrolls further; the browser scrolls it by whole pixels, so at the

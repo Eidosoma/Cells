@@ -36,6 +36,7 @@
 // The lens applies a package's hints only where its maker asks (`on`): the page does (src/ui/viewer.js); a lens made by
 // other code (the Node tests of other parts of the view) opens every package as the viewer's own opening.
 
+import { isPhone } from "../core/border.js";
 import { h } from "../ui/dom.js";
 import { mountStyles } from "../ui/entry_views.js";
 import { drawnLeft, exchangeLeft, openingLeft, selectLeft, seriesLeft, trailsLeft, viewDeclares } from "../spatial/presentation.js";
@@ -57,8 +58,6 @@ export const OWN_OPENING = "viewer";
 export const TRAIL_MODE = "last";
 /** A way of drawing a field, in the card's words. */
 const WAY_WORDS = Object.freeze({ slice: "a slice", level: "a level surface", volume: "a volume" });
-/** The page's width at and under which it lays its cards out for a phone, and the bench lies over the picture (spatial_workbench.js, room). */
-const NARROW = 760;
 const NOUNS = { runs: "the runs", time: "the time", preset: "the camera", centre: "the part kept in the middle", colour: "the colour", field: "the field", exchange: "what moved", trails: "the trails", select: "the part chosen", charts: "the charts" };
 
 /**
@@ -322,7 +321,7 @@ export class HintChoice {
         const read = bench.setCharts(forms, "hint");
         // On a phone's window the bench would lie over the picture and the card the hint has just set: there its charts
         // wait on the bench, a press away (the card's door says how many), as the visitor opens them.
-        const narrow = (bench.frame()?.offsetWidth ?? Infinity) <= NARROW;
+        const narrow = isPhone(bench.frame()?.offsetWidth);
         if (narrow) bench.open = false;
         applied.charts = read.charts.length ? `${read.charts.length === 1 ? "one chart" : `${read.charts.length} charts`} on the workbench${narrow ? ", a press away on a phone's window" : ""}` : null;
         if (!applied.charts) for (const words of read.breaches) listed.push(words); // never so: the reader held each chart to the one form

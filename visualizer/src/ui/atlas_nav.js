@@ -10,6 +10,7 @@
 // The lens gives what they show (ProteinLens.ownChrome().nav) and does what they ask; this draws them.
 
 import { h } from "./dom.js";
+import { isPhone, isWide } from "../core/border.js";
 
 const number = (n) => Number(n).toLocaleString("en-US");
 const SIDE_SWATCH = { outside: "own-side-outside", in: "own-side-in", inside: "own-side-inside", "not known": "own-unknown" };
@@ -73,7 +74,7 @@ function drawTrail(viewer, lens, nav, box) {
   }
   // Where the steps do not fit, the middle ones give way to "…" (its title names them), the first and the last stay whole.
   // On a phone no word is cut: after the middle, words give way from a step's end (fitCrumbsPhone).
-  requestAnimationFrame(() => (viewer.clientWidth < 760 ? fitCrumbsPhone(crumbs) : fitCrumbs(crumbs)));
+  requestAnimationFrame(() => (isPhone(viewer.offsetWidth) ? fitCrumbsPhone(crumbs) : fitCrumbs(crumbs)));
 }
 
 /**
@@ -168,7 +169,7 @@ function makeSearch(viewer, lens, nav) {
   const choose = (found) => {
     close();
     input.blur();
-    if (viewer.atlasNav?.findOpen && viewer.clientWidth < 760) toggleFind(viewer, viewer.atlasNav, false);
+    if (viewer.atlasNav?.findOpen && isPhone(viewer.offsetWidth)) toggleFind(viewer, viewer.atlasNav, false);
     lens.reveal(found);
   };
   const row = (found, label, where) =>
@@ -225,7 +226,7 @@ function makeSearch(viewer, lens, nav) {
 
 /** On a phone the map's rows show no names: a press on a row, or the keyboard on it, says the shelf's name beside it for a while. */
 function sayRow(viewer, button, row) {
-  if (viewer.clientWidth >= 760) return;
+  if (isWide(viewer.offsetWidth)) return;
   const box = viewer.atlasNav;
   if (!box.say) {
     box.say = h("p", { class: "atlas-say", role: "status", "aria-live": "polite", hidden: true });

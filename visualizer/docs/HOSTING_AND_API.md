@@ -390,8 +390,9 @@ The standalone file (`npm run export -- --standalone`) is a third target already
 **Recommendation.** A site release rests on the same gate as an artifact publish and on the same
 staged folder. Its read-back is a listing of the release's folder compared file by file with the
 staged folder, plus a check of headers on one file of each kind through the CDN; only then does
-the pointer move. Each release and each move of the pointer is recorded in `artifacts.json`, beside
-the artifact's versions.
+the pointer move. Each release that the pointer moves to is recorded in `artifacts.json`, beside
+the artifact's versions, and its commit tagged (those of v61 to v77 were recorded from their tags
+on 1 January 2027).
 
 ### A release, step by step
 
@@ -828,9 +829,10 @@ as that release is kept.
 
 ### Tags, and what a tag can and cannot give back
 
-Each published version is tagged `viewer-vNN`, an annotated tag on the commit that records the
-version in `artifacts.json`; `viewer-v48` is the first. **A tag marks the viewer's code and its
-record, not a folder that can be rebuilt from the repository alone:** the run files are made from
+Each published version is tagged `viewer-vNN`, an annotated tag on the commit the release was made of (up to v60,
+on the commit that recorded it); `viewer-v48` is the first. Its message says the day and what the version brings, and the version's entry in
+`artifacts.json` follows in a later commit. **A tag marks the viewer's code, not a folder that can be rebuilt
+from the repository alone:** the run files are made from
 the engine's saved evidence, which is not in git (section 2, "One fact shapes every option"). So
 going back to a release the site no longer keeps means staging it again, on a machine that has
 that evidence, from the tag's code. If that should ever be needed without the evidence, the
@@ -936,7 +938,12 @@ certificates or accounts.
   opens the root page and `/r/<id>/` at three addresses each in headless Chrome, and holds five things: no request to
   another host, no missing file, no console error, the host profile read, and a tab press that keeps the address. It
   records bytes as sent beside raw. Where a release carries replay packages, it holds them too, with faults planted
-  (section 11).
+  (section 11). A release is staged twice: as a candidate before the merge on main, and under its own name after it. With
+  `--passed RECORD`, the candidate's own `site-check.json`, the second is checked only in what is new (its own files, its
+  pages' words and headers, one opening each of the root page and its own), where it is the candidate again: the same
+  objects of the store, the same pages but for the name and the date, and the same files of the viewer, each read from the
+  site's folder and not from the record (`tools/lib/site_passed.mjs`): 45 rows in 66 seconds beside 279 rows in 16
+  minutes (2 January 2027, one run of each on one machine). Otherwise it runs every row, and says why.
 - **What the site says of itself** (20 November 2026, for Version 53). Each release's `index.html` and `root.html` carry,
   from the About words the staged page carries (`data/site/about.json`, which the staging holds equal to the tracked file),
   a title and a description; `https://cells.eidosoma.ai/` as canonical (`SITE` in `tools/stage_site.mjs`, the one place the
@@ -976,19 +983,29 @@ certificates or accounts.
   into `/r/v49/`, and its viewer reads no profile (9 of the check's 42 checks). A release staged from a page exported
   with this round's viewer passes all 42.
 
-**A release, step by step:**
+**A release, step by step** (`tools/release.mjs`, since January 2027; its settings are a file outside Git that says where
+things stand on the machine, in the form of `tools/release.settings.example.json`):
 
-1. **Stage.** Run the gate and `npm run stage -- --new out/publish-vNN` as for the artifact. Then make the replay
-   packages the site's list names, `node tools/make_site_packages.mjs --out out/site-packages-vNN` (section 11), and run
-   `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json --packages out/site-packages-vNN`
-   (`--no-packages` for a release that carries none: one of the two is asked for).
-2. **Check.** Run `node tools/check_site.mjs --site SITE --id vNN` (45 s). On the server, read
-   `/r/vNN/` back and check the headers of one file of each kind.
-3. **Pointer.** Run `node tools/stage_site.mjs --site SITE --id vNN --release`, which checks the release against its
-   `release.json` first and says which release it left. A rollback is the same command with an older id.
-4. **Record** a `site` entry in `artifacts.json`: the id, the date, the commit, the engine revision, the staged folder,
-   the check's result and the release the pointer left.
-5. **Tag** the recording commit `viewer-vNN` and push the tag. Then `--retain 3 --remove`.
+1. **Check** a head under a candidate's id, `node tools/release.mjs check vNN-c1`. In a clean tree of that commit: every Node test
+   file by itself; the files that read the engine, on main with the head merged on trial; the browser's release set, which waits
+   for a free graphics card and gives way to another's work on it. When all of it is good, the site is staged from the same tree
+   (the page exported, the packages of the site's list made, `tools/stage_site.mjs` into `SITE/r/vNN-c1/` and the store) and the
+   whole of `tools/check_site.mjs` run on it, and its views are photographed beside the public release's for the eye
+   (`tools/check_pictures.mjs`). One page of results, `results.txt`, names what is at fault, what was run twice and what
+   was passed over. A second call runs only what has no good result yet.
+2. **Stage** the release once the head is merged, `node tools/release.mjs stage vNN`: main's head, made the same way, and refused
+   where its viewer is not the candidate's (the tests were not run on it). Where it is the candidate staged again, the site's check is the short one (above); otherwise it is the whole one, and says why. It ends with a page on what
+   will change for a visitor, and nothing is public.
+3. **Publish**, with the owner's word only: `node tools/release.mjs publish vNN --agreed DAY --what "one line"`. It refuses without the
+   day, or with a day before the candidate (or a release that is not the candidate again) was staged; without a check that this very release passed; and where the pointer names another
+   release than when it was staged. It keeps the root's files, moves the pointer, and asks the public address (`tools/check_public.mjs`:
+   bytes, headers, and each view opened once in a browser). Only when that is good are the release's commit tagged `viewer-vNN`, that one tag
+   pushed, the entry written in `artifacts.json` (to be committed) and a draft of the note made.
+4. **Back**, if it must be: `node tools/release.mjs back` moves the pointer to the release that the last one took the place of, and the
+   record says so. The tag stays.
+
+An id is used once: one that stands in `r/`, has a tag or is on record is refused. The pointer of the unlisted page is no part of a release
+and is held to be as it was. Old releases are taken away by hand, `node tools/stage_site.mjs --site SITE --retain 3 --remove`.
 
 **Still the owner's:** the machine, the container (from `deploy/` or another server, in the form with its own
 certificate: decision 11), pinning the images, DNS, opening the ports, and making the site public. **Still open:** the

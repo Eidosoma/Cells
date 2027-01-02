@@ -197,7 +197,7 @@ export class Finery {
     const { stage, root } = this.lens;
     this.liquid.off();
     this.undress(root);
-    for (const made of this.wavy.values()) letGo(made);
+    for (const [from, made] of this.wavy) letGo(made, from);
     for (const made of [...this.worn.values(), ...[...this.smooth.values()].flatMap((list) => [...list.values()]), this.room]) made?.dispose();
     this.worn.clear();
     this.smooth.clear();
@@ -223,7 +223,7 @@ export class Finery {
         this.worn.delete(had.plain);
       }
       if (had.wavy) {
-        letGo(had.wavy);
+        letGo(had.wavy, had.smoother || had.geometry);
         this.wavy.delete(had.smoother || had.geometry);
       }
       if (had.smoother) {

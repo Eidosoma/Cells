@@ -4,7 +4,130 @@
     "site": {
       "title": "Cells",
       "url": "https://cells.eidosoma.ai/",
+      "note": "Newest first. v61 to v77 were written here on 1 January 2027 from their tags: the day, the commit, what each was, and the engine revision its map states. What a tag does not say is left out, a check's result among it.",
       "versions": [
+        {
+          "id": "v77",
+          "date": "2027-01-01",
+          "previous": "v76",
+          "tag": "viewer-v77",
+          "viewer_revision": "109847e9ff3fa99e0b9390e4f2a0598d13546523",
+          "engine_revision": "3073b34e3",
+          "site_check": "278 of 278 rows",
+          "note": "At High and Film the living cell redraws only the part of the picture that moved (by living=1)."
+        },
+        {
+          "id": "v76",
+          "date": "2027-01-01",
+          "tag": "viewer-v76",
+          "viewer_revision": "8ab4f8d2ae836f846aa2670234a664a45507df1e",
+          "engine_revision": "3073b34e3",
+          "note": "The living cell (by living=1) travels: molecules and ions walk through the cell at five speeds, and one can be chosen and followed with its trail."
+        },
+        {
+          "id": "v75",
+          "date": "2026-12-30",
+          "tag": "viewer-v75",
+          "viewer_revision": "4f3d947a5ebccc0293dba32607281cc4a6ece953",
+          "engine_revision": "3073b34e3",
+          "note": "three.js 0.188 in the light of 0.170; a faster contact shade; 28 more machine shapes; E. coli to scale with its counted proteins; the frog's life as one changing form; a living cell by living=1; the phones' layouts."
+        },
+        {
+          "id": "v74",
+          "date": "2026-12-29",
+          "tag": "viewer-v74",
+          "viewer_revision": "dd343ada67f3e734679027cc1c6676d0a89d7bcc",
+          "engine_revision": "3073b34e3",
+          "note": "A lost list of replays is asked for again."
+        },
+        {
+          "id": "v73",
+          "date": "2026-12-29",
+          "tag": "viewer-v73",
+          "viewer_revision": "ecc4c687d9b81e12ee1897fbe08792a8bf449979",
+          "engine_revision": "3073b34e3",
+          "note": "The same pictures with less waiting."
+        },
+        {
+          "id": "v72",
+          "date": "2026-12-28",
+          "tag": "viewer-v72",
+          "viewer_revision": "57473c11175158dce02cca9c7838252b15d6d77b",
+          "engine_revision": "3073b34e3",
+          "note": "The sheet of cells, an organ and a whole body at every quality level, and zooming in that leads to the cells."
+        },
+        {
+          "id": "v71",
+          "date": "2026-12-27",
+          "tag": "viewer-v71",
+          "viewer_revision": "9b65f8a884cfda16458f9ad872213987bf32786d",
+          "engine_revision": "3073b34e3",
+          "note": "The Proteins tab drawn anew: every protein its own body, the ones that belong to a unit of Cells in that unit's published structure, shelves that come to the middle when pressed, and a close-up of a protein in its membrane."
+        },
+        {
+          "id": "v70",
+          "date": "2026-12-26",
+          "tag": "viewer-v70",
+          "viewer_revision": "efc5b0a51fd1d67c8ea7bd52e3432c49c6c97e12",
+          "engine_revision": "3073b34e3",
+          "note": "Larger text, no word of the page under 12 px in any view or window, and a tissue line and tissue sheet that zoom out no further than their whole picture."
+        },
+        {
+          "id": "v69",
+          "date": "2026-12-26",
+          "tag": "viewer-v69",
+          "viewer_revision": "dad398df63ecbe33f13cbf1be13f90ca10357443",
+          "engine_revision": "3073b34e3",
+          "note": "The engine and laws refresh at main 3073b34e3: a third declared machine, the quinol oxidase, with its line on the bench's cytochrome bo3; the coupled membrane model said one way; cell growth and division into slots on a GPU, each with its condition."
+        },
+        {
+          "id": "v68",
+          "date": "2026-12-25",
+          "tag": "viewer-v68",
+          "viewer_revision": "3d1e0f2a0f19d6c70cc2a1b5f74f4c59d4b12342",
+          "engine_revision": "a50fe0086",
+          "note": "Three quality levels for the picture, chosen by the page or by hand; richer shelves on the Machines bench; the Cell view at High and Film, with light from one side, soft shadows and a clear gel; JCVI-syn3A to scale, filled with its own proteins by their estimated copies, each with its name; a change of level that no longer holds the page still; the engine and laws refresh at main a50fe0086."
+        },
+        {
+          "id": "v67",
+          "date": "2026-12-24",
+          "tag": "viewer-v67",
+          "viewer_revision": "46dd9403276bfe5e54f9fc2bab35ee5183eb961d",
+          "engine_revision": "d2118347b",
+          "note": "A replay of many bodies opens without holding the page; the engine and laws refresh at main d2118347b, the first declared machine in it; shapes at a size in hand where the Machines benches and shelves had flat cards, and a shelf of cell structures for E. coli, M. pneumoniae and JCVI-syn3A; what a browser keeps of public replays held to its bound across tabs; a borrowed size that says whose it is before any number."
+        },
+        {
+          "id": "v66",
+          "date": "2026-12-22",
+          "tag": "viewer-v66",
+          "viewer_revision": "914b2ece6b27af0eefd06fac71ef38b94d46db2b",
+          "engine_revision": "2409504c2",
+          "note": "The site's files at addresses made of their content, so that what does not change between releases stays in a reader's cache; a public replay's data kept in the browser; the Lean project's 189 claims with their results; the volume-surface exchange and the triangulated membrane on the map beside the engine's standing; less work at each frame of a replay."
+        },
+        {
+          "id": "v64",
+          "date": "2026-12-18",
+          "tag": "viewer-v64",
+          "viewer_revision": "bf8df76f0f7756b3e45ce05c5e92e3a981c96e17",
+          "engine_revision": "fc66f4a23",
+          "note": "The Engine map's and Scope's legend in the map's own words (In routine use, Implemented and guarded, Registered pass or judgement), saying whose reading it is, with a guard that refuses a legend word of the engine's vocabulary; four parts of the map show the engine's standing record beside the map's reading."
+        },
+        {
+          "id": "v63",
+          "date": "2026-12-17",
+          "tag": "viewer-v63",
+          "viewer_revision": "6611baf1679cdc5e0e1ecf532c83b7842bce47f2",
+          "engine_revision": "7b27e564f",
+          "note": "The engine's standing record read by one resolver on the Laws cards and the Machines panels; the Lean proofs piece by piece; the Machines bench's larger parts; Scope's statuses level with the record."
+        },
+        {
+          "id": "v61",
+          "date": "2026-12-16",
+          "tag": "viewer-v61",
+          "viewer_revision": "80b91d5ee0bc65f462185403ebbfb09f0ee59465",
+          "engine_revision": "6c43294dd",
+          "note": "Replay packages of the spatial replay, a field read in depth, the experiments card with its choices first, and the Machines bench to scale."
+        },
         {
           "id": "v60-plausible",
           "date": "2026-11-30",

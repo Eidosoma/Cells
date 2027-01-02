@@ -166,13 +166,19 @@ export class KeyShade {
     this.drawn = asked;
   }
 
+  /** The lamps' pictures let go, large as they are, to be drawn when they are next looked at. What casts, and what it is drawn with, stays. */
+  drop() {
+    this.target?.depthTexture.dispose();
+    this.target?.dispose();
+    this.target = this.uniforms.uKeyMap.value = null;
+    this.asked += 1;
+  }
+
   dispose() {
     this.renderer.domElement?.removeEventListener?.("webglcontextrestored", this.again);
     this.casters.clear();
     for (const material of this.faces.values()) material.dispose();
     this.faces.clear();
-    this.target?.depthTexture.dispose();
-    this.target?.dispose();
-    this.target = this.uniforms.uKeyMap.value = null;
+    this.drop();
   }
 }

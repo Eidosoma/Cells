@@ -251,6 +251,11 @@ export class Gel {
     this.body.visible = this.zone.fade > 0.01;
   }
 
+  /** The picture of its two sides let go, as large as the canvas: `follow` makes it that again. */
+  drop() {
+    if (this.sides) this.target.setSize(2, 2);
+  }
+
   empty() {
     if (!this.sides) return;
     this.body.removeFromParent();

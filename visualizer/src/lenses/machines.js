@@ -27,6 +27,7 @@ import { loadShape, buildShape, fineShape, sameShape } from "./machine_shape.js"
 import { layoutOf, bodiesAt, membraneOf, partOfChain, shelfOf, CARD, TRAY, BENCH, UNIT_NM, SHELF } from "./machines_layout.js";
 import { MACHINES_LEVELS, Finery } from "./machines_levels.js";
 import { organelleModels, simpleModel, placeModel, scaleFor, drawnSize, paintModel, MODELS as SHELF_MODELS, SIMPLE } from "./machines_shelf.js";
+import { isPhone, isWide } from "../core/border.js";
 
 /** The look this view asks of the stage (core/look.js), as the Laws library's: natural colours under filmic light. */
 export const MACHINES_LOOK = { rich: true, filmic: true, exposure: 1.04, contact: true, reach: 0.5, shade: 0.55 };
@@ -221,6 +222,7 @@ export class MachinesLens {
       if (child.userData.keep) continue;
       child.traverse((object) => {
         object.geometry?.dispose?.();
+        if (object.isInstancedMesh) object.dispose(); // its copies' places and colours on the card
         if (object.material && object.material.map) object.material.map.dispose();
         if (object.material?.userData?.own) object.material.dispose();
       });
@@ -661,7 +663,7 @@ export class MachinesLens {
     if (!entry) return this.shelfView() || this.benchView();
     const box = new THREE.Box3(new THREE.Vector3(entry.x - entry.w / 2, 0, entry.z - entry.d / 2), new THREE.Vector3(entry.x + entry.w / 2, entry.h, entry.z + entry.d / 2));
     // On a phone, where a sheet takes the lower half, a loupe held there is framed by itself: the speck and the lens, the organelle behind them.
-    if (this.loupe?.organelle === id && this.loupeBox && (this.stage.width || 1600) < 760) return this.fitOnScreen(this.loupeBox.clone().expandByScalar(this.loupeInfo?.radius || 60), 0.08);
+    if (this.loupe?.organelle === id && this.loupeBox && isPhone(this.stage.width || 1600)) return this.fitOnScreen(this.loupeBox.clone().expandByScalar(this.loupeInfo?.radius || 60), 0.08);
     if (this.loupe?.organelle === id && this.loupeBox) box.union(this.loupeBox);
     box.expandByScalar(Math.max(entry.w, entry.h) * 0.12);
     return this.fitOnScreen(box, 0.08);
@@ -728,7 +730,7 @@ export class MachinesLens {
       for (const body of bodiesAt(entry.shape, 1)) items.push({ id: entry.id, group: entry.group, entry, body, offset });
     }
     this.outlineItems = items;
-    if (this.outlines) this.root.remove(this.outlines);
+    if (this.outlines) this.root.remove(this.outlines), this.outlines.dispose();
     // Coarser than a chosen machine's bodies: seen from the opening view, a few pixels across; and coarser still on a bench
     // of many bodies, so that the machines' outlines stay within about 30,000 triangles. A filament's stretch (16 December
     // 2026) is drawn at the detail the bench's other machines have and does not count towards it: its hundreds of units
@@ -1558,7 +1560,7 @@ export class MachinesLens {
     const width = stage.width || 1600, height = stage.height || 1000, fov = stage.camera?.fov || 34;
     // On a wide window the scale rail stands at the right of the picture (beside a panel too): what is framed keeps clear of it.
     // (With a panel open the rail folds behind the page's button beside it, and takes no room from the picture.)
-    const rail = this.organelles?.length && width >= 761 && !stage.insets?.right ? 230 : 0;
+    const rail = this.organelles?.length && isWide(width) && !stage.insets?.right ? 230 : 0;
     const right = (stage.insets?.right || 0) + rail;
     const seen = Math.max(0.2, (height - bottom) / height);
     const narrowed = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * seen) * 180) / Math.PI;
@@ -1765,7 +1767,7 @@ export class MachinesLens {
     if (!items.length || !bounds || this.benchChoice()) return;
     // On a phone the bench's back edge stands under the bar: one name only, at the bench's front, within reach of a thumb,
     // the first organelle with how many more stand on the shelf.
-    if ((this.stage.width || 1600) < 760) {
+    if (isPhone(this.stage.width || 1600)) {
       const first = items[0], bars = this.barsWords(first, true).split(",")[0], says = bars.includes(" and ") ? this.sizeShort(first, true) : bars; // a width and a length in few words: the whole name fits
       // A long bench on a small phone (E. coli's at 360 px) ends at the page's scale bar: the name then stands under the bar, not across it.
       const lift = ({ y, height }) => {
@@ -1784,7 +1786,7 @@ export class MachinesLens {
   /** The picture's free width in pixels: the screen less the cards and the panel beside it, and the rail on a wide window. */
   freeWidth() {
     const { left = 0, right = 0 } = this.stage.insets || {}, width = this.stage.width || 1600;
-    return Math.max(120, width - left - right - (width >= 761 && !right ? 230 : 0));
+    return Math.max(120, width - left - right - (isWide(width) && !right ? 230 : 0));
   }
 
   /** The bench as a small marked tray, at the shelf's stop and the small organelles': a way down to it. */
@@ -1824,7 +1826,7 @@ export class MachinesLens {
 
   /** At the small organelles' stop: each named on its plank, the shelf's named above them (a way up), and the bench's mark (a way down). */
   smallLabels(labels) {
-    const small = this.shelf.layout.small, phone = (this.stage.width || 1600) < 760;
+    const small = this.shelf.layout.small, phone = isPhone(this.stage.width || 1600);
     this.plankNames(labels, "small", this.viewFor(this.stopViews().small));
     const large = this.shelfOrder().filter((item) => this.plankOf(item.id) === "shelf");
     // The shelf's names above the small organelles' plank, at its back edge and as high as its tallest, clear of their names.
@@ -1837,7 +1839,7 @@ export class MachinesLens {
 
   /** At the shelf's stop: each organelle's name, the small organelles named before it (a way down to each), the bench's mark, and the loupe's words. */
   shelfLabels(labels) {
-    const phone = (this.stage.width || 1600) < 760, layout = this.shelf.layout;
+    const phone = isPhone(this.stage.width || 1600), layout = this.shelf.layout;
     this.plankNames(labels, "shelf", this.viewFor(this.shelfView()));
     this.benchMark(labels, phone ? 6 : 44, this.viewFor(this.shelfView())); // on a wide window lifted clear of the hint line at the picture's foot; on a phone low, where it would cover the small organelles above the bench
     const small = this.shelfOrder().filter((item) => this.plankOf(item.id) === "small");

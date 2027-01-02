@@ -25,6 +25,7 @@ import { entryCardId, eventEntries, listOf, sourceWords } from "./spatial_modell
 import { exchangesWith } from "./spatial_exchange.js";
 import { EATEN } from "./spatial_eaten.js";
 import { LINK_LEAVES } from "./spatial_link.js";
+import { PHONE_PAGE } from "../core/border.js";
 
 /** The reader's budget for a field shown, in MiB (spatial_field_grid.js, BUDGET). */
 const BUDGET_MIB = 256;
@@ -1407,7 +1408,7 @@ const CHOICE_STYLES = `
 .sp-unlisted-line{position:relative}
 .sp-unlisted-line>.sp-link-copy{position:absolute;top:3px;right:0}
 .sp-unlisted-line>.sp-unlisted>summary{padding-right:66px}
-@media (max-width: 760px){.sp-unlisted-line>.sp-link-copy{top:0}}
+@media ${PHONE_PAGE}{.sp-unlisted-line>.sp-link-copy{top:0}}
 .sp-unlisted{font-size:12px;line-height:1.35}
 .sp-unlisted>summary{cursor:pointer;font-weight:650}
 .sp-unlisted>p{margin:4px 0 0}
@@ -1428,7 +1429,7 @@ const CHOICE_STYLES = `
 .sp-title-whole{margin:0;font-weight:650}
 .view-card:has(> .sp-controls) .card-title{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .view .sp-fold .sp-models-list,.view .sp-fold .sp-problems{max-height:none;overflow:visible}
-@media (max-width: 760px){.sp-choices .sp-choice.sp-inline{grid-template-columns:minmax(0,1fr)}.view-card:has(> .sp-controls){width:min(calc(100vw - 32px),380px)}}
+@media ${PHONE_PAGE}{.sp-choices .sp-choice.sp-inline{grid-template-columns:minmax(0,1fr)}.view-card:has(> .sp-controls){width:min(calc(100vw - 32px),380px)}}
 `;
 
 export const CARD_STYLES = `

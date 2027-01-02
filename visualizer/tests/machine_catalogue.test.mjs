@@ -2290,6 +2290,10 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
     const { lens, stage } = lensFor(species);
     lens.ensureShelf().root.visible = true;
     const before = drawn(lens), thinned = !lens.shelf.whole;
+    // What is drawn goes to the card list by list; three.js listens from then on, and frees a shape's lists with that shape.
+    const listsOf = (geometry) => [geometry.index, ...Object.values(geometry.attributes)].filter(Boolean), sent = new Set(), freed = new Set(), frees = ({ target }) => listsOf(target).forEach((list) => freed.add(list));
+    const send = (rows) => rows.forEach(([, geometry]) => geometry && (geometry.addEventListener("dispose", frees), listsOf(geometry).forEach((list) => (sent.add(list), freed.delete(list)))));
+    send(before);
     for (const [level, row] of Object.entries(MACHINES_LEVELS)) {
       raise(lens, level);
       lens.ensureShelf().root.visible = true;
@@ -2298,6 +2302,7 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
       // With room for a chosen machine's finer copy besides, the largest there may be.
       assert.ok(cost.draws + 1 <= row.ceiling.draws && cost.triangles + FINE_BUDGET.triangles <= row.ceiling.triangles, `${species} at ${level}: ${JSON.stringify(cost)}`);
       const now = drawn(lens);
+      send(now);
       if (!thinned) {
         assert.equal(now.length, before.length);
         // A round shape may be drawn smoother: made of the same numbers, more segments apart.
@@ -2348,6 +2353,8 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
     }
     raise(lens, "standard");
     lens.ensureShelf().root.visible = true;
+    const kept = new Set(drawn(lens).flatMap(([, geometry]) => (geometry ? listsOf(geometry) : [])));
+    assert.ok([...sent].every((list) => freed.has(list) !== kept.has(list)), `${species}: of all that the levels sent to the card what Standard draws is there, and nothing else`);
     if (species === "human") {
       // The feeling of being in a liquid is off on the shelves; asked for by the address it lies on the organelles alone.
       const hazed = () => drawn(lens).flatMap(([, , material]) => [material].flat()).filter((material) => material?.fog === true);
@@ -2367,6 +2374,12 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
     assert.doesNotMatch(JSON.stringify(lens.chrome().legend.note), /gloss/);
     if (lens.layout.scale) assert.equal(lens.plaques.at(-1).tone, "soft");
     assert.ok(stage.sun.castShadow === false && !stage.scene.children.some((object) => object.isDirectionalLight && object !== stage.sun), "and no lamp is left behind");
+    // A bench laid out anew lets go of the places and colours that the copies on the old one had on the card.
+    const copies = [], gone = new Set(), stays = new Set();
+    lens.root.traverse((object) => object.isInstancedMesh && (copies.push(object), object.addEventListener("dispose", ({ target }) => gone.add(target))));
+    lens.build();
+    lens.root.traverse((object) => stays.add(object));
+    assert.ok(gone.size > 0 && copies.every((object) => gone.has(object) !== stays.has(object)), `${species}: ${copies.length} groups of copies, ${gone.size} let go`);
   }
   // What faces up, and what faces the visitor, takes from sun and sky together what it takes at Standard, in both themes.
   const from = new THREE.Vector3(33, 120, 131), up = new THREE.Vector3(0, 1, 0), front = new THREE.Vector3(0, 0, 1), ground = 0.42;

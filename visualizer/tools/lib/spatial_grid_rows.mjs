@@ -267,7 +267,8 @@ export async function gridRows(t) {
   await picture("spatial-grid-coarser");
 
   // ---- 5. Bricks read and awaited: a late read never paints over the playhead. With the reads made slow, the playhead
-  // goes to 0.75 s (whose rows are not held) and at once back to 0.5 s (whose are): once every read has ended, the picture
+  // goes to 0.75 s (whose rows are let go of first, as the rows either side of a playhead at rest are read: RowsAhead) and
+  // at once back to 0.5 s (whose are held): once every read has ended, the picture
   // is 0.5 s's, each pixel the reader's own then.
   await open(`${SOLVED}&time=0.5`);
   const away = [0.75, 1, 0.25];
@@ -275,7 +276,7 @@ export async function gridRows(t) {
   const lateRead = async () => {
     const far = away[round++ % away.length];
     // The store's own hook slows each read (the reader's `store.delay`), so that a read ends after the playhead moved on.
-    await evaluate(`(() => { const store = ${LENS}.arms[0].run.store; store.delay = () => new Promise((done) => setTimeout(done, 1200)); ${LENS}.seek(${far}, "at"); ${LENS}.seek(0.5, "at"); return true; })()`);
+    await evaluate(`(() => { const run = ${LENS}.arms[0].run, store = run.store, filesAt = (time) => run.fieldNeeds("solved-level", time, { side: "at", level: 0, box: null }).resources; store.delay = () => new Promise((done) => setTimeout(done, 1200)); const own = filesAt(0.5); for (const name of filesAt(${far})) if (!own.includes(name)) store.release(name); ${LENS}.seek(${far}, "at"); ${LENS}.seek(0.5, "at"); return true; })()`);
     await atRest();
     await until(`!${F}.busy`, 20000);
     await evaluate(`(() => { ${LENS}.arms[0].run.store.delay = null; return true; })()`);
@@ -288,7 +289,8 @@ export async function gridRows(t) {
   await caught("a read painted when it ends, whatever the playhead (the time it was asked for)", lateRead, `(() => { const guest = ${LENS}.arms[0].scene.field, source = guest.source; source.realRequest = source.request; guest.realOnRead = guest.onRead; guest.onRead = () => {}; source.request = function (wanted) { const read = source.realRequest.call(this, wanted); read.then(() => { this.key = null; this.textures.forEach((held) => held && (held.rowKey = null)); this.draw(wanted); ${LENS}.stage.invalidate?.(); }); return read; }; return true; })()`, `(() => { const guest = ${LENS}.arms[0].scene.field, source = guest.source; source.request = source.realRequest; guest.onRead = guest.realOnRead; ${redraw} return true; })()`);
 
   // ---- 6. The reader's budget: what is held stays flat over a long play. Played through the run three times, the
-  // reader keeps no more than the playhead's rows each time, and the store holds no more on the third time than the first.
+  // reader keeps no more than the playhead's rows and those read ahead of it each time, and the store holds no more on the
+  // third time than the first.
   await open(`${SOLVED}%3Bdrawn%3Dslice%2Bvolume&time=0`);
   const flatRead = async () => {
     // Nothing held to begin with: the store and the reader's kept set emptied, so that every row is read again.
@@ -297,10 +299,10 @@ export async function gridRows(t) {
     for (let round = 0; round < 3; round += 1)
       for (const time of [0, 0.125, 0.25, 0.375, 0.5, 0.625, 0.75, 0.875, 1]) {
         await seek(time);
-        kept.push(await evaluate(`(() => { const run = ${LENS}.arms[0].run; return [run.fieldHeld("solved-level").resources.length, run.store.held().bytes]; })()`));
+        kept.push(await evaluate(`(() => { const run = ${LENS}.arms[0].run; const held = run.fieldHeld("solved-level").resources, source = ${LENS}.arms[0].scene.field.source, wanted = new Set([...source.ahead.names, ...source.ahead.coming.keys()]); source.keeps(source.want(${LENS}.arms[0].scene.field.epoch, ${time}, "at"), wanted); return [held.length, run.store.held().bytes, held.filter((name) => !wanted.has(name)).length]; })()`));
       }
     const first = kept.slice(0, 9), last = kept.slice(18);
-    return Math.max(...last.map((one) => one[0])) <= Math.max(...first.map((one) => one[0])) && Math.max(...last.map((one) => one[1])) <= Math.max(...first.map((one) => one[1])) && Math.max(...kept.map((one) => one[0])) < 3 * Math.min(...kept.map((one) => one[0]).filter(Boolean));
+    return kept.every((one) => one[2] === 0) && Math.max(...last.map((one) => one[0])) <= Math.max(...first.map((one) => one[0])) && Math.max(...last.map((one) => one[1])) <= Math.max(...first.map((one) => one[1])) && Math.max(...kept.map((one) => one[0])) < 3 * Math.min(...kept.map((one) => one[0]).filter(Boolean));
   };
   check("grids: 6. what the reader keeps for the field stays flat over a long play: the rows no longer needed are let go", await flatRead());
   await caught("rows no longer needed kept (nothing let go)", flatRead, `(() => { const run = ${LENS}.arms[0].run; run.realRelease = run.releaseField; run.releaseField = (id, options = {}) => (options.keep ? undefined : run.realRelease(id, options)); return true; })()`, `(() => { const run = ${LENS}.arms[0].run; run.releaseField = run.realRelease; return true; })()`);
@@ -771,8 +773,8 @@ export async function gridRows(t) {
   check("grids: 16. while the field's rows are read, the picture drawn last is said with the time it is of, on the card and in the legend", timeSaid(unheld), JSON.stringify(unheld.frames.filter((one) => one.field === "stale").slice(0, 3)));
   // A field keeps up with the play a read behind (VIEWER_AND_PACKAGER.md, section 19.11): each row read slower than the
   // play passes a saved time (0.8 s a read; a saved time every 0.25 s of the run, played from 0 s at half speed: one
-  // every 0.5 s), the read in
-  // flight is not stopped by each new time, and what it read is drawn, said with its time: over the play the picture
+  // every 0.5 s) and none read ahead (RowsAhead, set aside here: it would hide the lag), the read in flight is not stopped
+  // by each new time, and what it read is drawn, said with its time: over the play the picture
   // shown moves on (at least two times it is of, each later than the one before, none past the playhead), never standing
   // at the first. Planted: the read in flight stopped at each new saved time (the rule before), so that none ever ends.
   const keepUp = () =>
@@ -787,6 +789,7 @@ export async function gridRows(t) {
       for (const name of bodies_) files.delete(name);
       for (const name of files) run.store.release(name);
       run.store.delay = (name) => (files.has(name) ? new Promise((done) => setTimeout(done, 800)) : null);
+      source.ahead.read = () => {};
       const frames = [], began = performance.now();
       lens.player.speed = 0.5;
       lens.player.play();

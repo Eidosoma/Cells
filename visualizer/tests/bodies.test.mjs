@@ -140,7 +140,7 @@ test("the way out in every species: the outline until the figure has come, then 
   // A renderer that draws nothing.
   const properties = new WeakMap(), renderer = {
     autoClear: true, info: { programs: [] }, toneMapping: 0, properties: { get: (thing) => properties.get(thing) ?? (properties.set(thing, {}), properties.get(thing)) }, getContext: () => ({ getExtension: () => ({}), isContextLost: () => false }),
-    getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, setRenderTarget() {}, render() {}, compile() {}, initTexture() {}, clear() {},
+    getPixelRatio: () => 1, getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, setRenderTarget() {}, render() {}, compile() {}, initTexture() {}, clear() {},
   };
   globalThis.document = page;
   globalThis.fetch = async (address) => (asked.push(address), { ok: !address.includes("broken"), status: 404, arrayBuffer: async () => file.buffer.slice(file.byteOffset, file.byteOffset + file.length) });
@@ -206,6 +206,25 @@ test("the way out in every species: the outline until the figure has come, then 
         for (const { name, own, pressed } of bodies.stops) if (own) assert.ok(pressed.group.visible && pressed.group.userData.pick === `scale.${name}` && pressed.shape === bodies.figure.worn.shape, `${id} ${name}: what is pressed is what is seen`);
       }
       assert.equal(asked.length, 2, `${id}: High and Film are drawn from one file: ${asked}`);
+      // The view left: the figure keeps what it wears but for its large pictures, and its first picture on the way back is whole. Of Standard's choice meanwhile it keeps nothing above that.
+      const { figure } = bodies, { worn, shade } = figure;
+      assert.ok(shade.target && worn.span.stop.width > 4, id);
+      bodies.leave();
+      assert.ok(figure.worn === worn && figure.dresses.size === 3 && !shade.target && worn.span.stop.width === 4, `${id}: left`);
+      bodies.settle();
+      draw();
+      assert.ok(figure.worn === worn && shade.target && !shade.due && worn.span.stop.width > 4, `${id}: back`);
+      // Where the cell is come back to, its lamps are drawn before it is seen.
+      bodies.leave();
+      go(distanceOf("cell"));
+      for (let k = 0; k < 400 && figure.left; k++) await new Promise((resolve) => setTimeout(resolve, 5));
+      assert.ok(shade.target && !shade.due && worn.span.stop.width === 4, `${id}: ahead`);
+      go(distanceOf("organ"));
+      bodies.leave();
+      bodies.letGo();
+      assert.deepEqual([[...figure.dresses.values()].map(({ level }) => level), figure.shade], [["standard"], null], id);
+      bodies.settle();
+      for (let k = 0; k < 400 && figure.worn?.level !== "film"; k++) await new Promise((resolve) => setTimeout(resolve, 5));
       // Beside the page's cards a body stands whole, and an organ as far as it can without giving way to the body; where they cover nothing, a stop has its own place.
       const own = { ...stage, aspect: camera.aspect }, spoken = new Set(), plain = (name) => lens.stopView.call({ stage }, lens.currentStops.find((one) => one.id === name));
       for (const [width, height, right] of [[1280, 800, 0], [1920, 1080, 0], [1100, 800, 392], [1280, 800, 392], [1440, 900, 392], [1000, 700, 392]]) {

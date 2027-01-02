@@ -36,19 +36,21 @@
 // whether the page's own font had arrived, and how long it took. The command ends with 0
 // only when every scenario passed.
 //
-// Before the scenarios start, the page is built once, so that the files of the species'
-// proteins are made by one process and not by several at once. The replays the layer checks
-// read must be there already (README, "Experiment replays"): the command says so if not.
+// Before the scenarios start, the files of the species' proteins are made, by one process and not by several at once, and the
+// page's script is made once for the run, into DIR: it is most of what a page costs the local server at each opening. The
+// scenarios' servers take it only where it is what their own tree would make (tools/lib/build_page.mjs, keepScript); each log
+// and the summary say how often it was taken and how often one was made anew. It is removed when the run ends. The replays the
+// layer checks read must be there already (README, "Experiment replays"): the command says so if not.
 //
 // --suite FILE runs the scenarios a JSON file lists instead of these (each `{ name, tool, args, env, minutes, alone }`,
 // its tool a path of its own): the runner's own test (tests/check_all_measures.test.mjs) holds its rules so, on made-up
 // scenarios, with no page built.
 
 import { spawn, execFileSync } from "node:child_process";
-import { createWriteStream, readFileSync } from "node:fs";
+import { createWriteStream, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { buildPage, DEFAULT_RUNS, ROOT } from "./lib/build_page.mjs";
+import { DEFAULT_RUNS, DEFAULT_SCENE, keepScript, proteinFiles, ROOT } from "./lib/build_page.mjs";
 import { BROWSER_CPUS, places } from "./lib/browser_lock.mjs";
 import { changedLines } from "./lib/git_state.mjs";
 import { measuresIn } from "./lib/measures.mjs";
@@ -288,31 +290,53 @@ if (needs && !(runs.includes(DEV) && runs.includes(EXAMPLE))) {
   console.error("the replays are not made, or lack the development run or the example: see README, \"Experiment replays\" (two calls of npm run adapt:runs)");
   process.exit(2);
 }
-// One build of the page, so that the species' proteins are written once and not by every scenario at its start.
-if (!MADE) await buildPage({});
+// The species' proteins written once, and not by every scenario at its start; and the page's script, for the run's own pages (its
+// file's name holds this process, so that no two runs share one).
+const KEPT = path.join(out, `.page-script.${process.pid}.json`);
+process.once("exit", () => rmSync(KEPT, { force: true }));
+if (!MADE) await proteinFiles(JSON.parse(await readFile(DEFAULT_SCENE, "utf8")));
+const keeping = !MADE && (await keepScript(KEPT));
+const slots = places().length;
+const jobs = Math.max(1, Math.min(Number(value("--jobs", slots)) || slots, slots));
+const results = new Map();
+// Those that hold a time bound, for after the others (the head of this file says why).
+const apart = chosen.filter((item) => item.alone);
+// Asked to stop, the run stops what it started, each scenario with its browser, writes the results it has (summary.json,
+// `stopped`) and then ends; a scenario it stopped has no result, and is run by the next call (tools/release.mjs).
+const running = new Set();
+let stopping = false, began = Date.now();
+for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, () => {
+  stopping = true;
+  const under = [...running];
+  for (const stop of under) stop("SIGTERM");
+  setTimeout(() => {
+    for (const stop of under) stop("SIGKILL");
+    writeFileSync(path.join(out, "summary.json"), JSON.stringify({ ...summaryOf(chosen.map((item) => results.get(item.name)).filter(Boolean)), stopped: true }, null, 1) + "\n");
+    process.exit(130);
+  }, under.length ? 4000 : 0);
+});
 // The spatial check's packages, made once for all its parts (they only read them): what a part costs to start is then its
 // browser and its servers alone. The fixtures are written and packed here, one process at a time.
 if (chosen.some((item) => item.env?.SPATIAL_PACKAGES)) {
   const making = spawn(process.execPath, [path.join(ROOT, "tools", "check_spatial.mjs"), "--packages", SPATIAL_PACKAGES], { cwd: ROOT, env: process.env, stdio: ["ignore", "pipe", "pipe"] });
+  const stop = (signal) => making.kill(signal);
+  running.add(stop);
   let said = "";
   making.stdout.on("data", (chunk) => (said += chunk));
   making.stderr.on("data", (chunk) => (said += chunk));
   const code = await new Promise((resolve) => making.on("close", resolve));
+  running.delete(stop);
+  if (stopping) await new Promise(() => {}); // the command ends in a moment (above)
   if (code !== 0) {
     console.error(`the spatial check's packages could not be made:\n${said.slice(-2000)}`);
     process.exit(2);
   }
 }
-const slots = places().length;
-const jobs = Math.max(1, Math.min(Number(value("--jobs", slots)) || slots, slots));
 console.log(`${chosen.length} scenarios on ${revision ?? "an unknown revision"}${dirty ? " (with uncommitted changes)" : ""}, ${jobs} at a time, the ${RELEASE ? "release" : "routine"} set; logs in ${path.relative(process.cwd(), out) || "."}`);
 
 // ---------------------------------------------------------------- the scenarios, a few at a time
-const began = Date.now();
-const results = new Map();
+began = Date.now();
 const waiting = chosen.filter((item) => !item.alone).sort((a, b) => (b.minutes || 1) - (a.minutes || 1));
-// Those that hold a time bound, for after the others (the head of this file says why).
-const apart = chosen.filter((item) => item.alone);
 // Beside others: while more than one scenario runs at once. A measure over its bound there sends its scenario to the alone
 // phase (the head of this file says why); alone, after the others, or with one scenario at a time, every bound is held.
 const BESIDE = jobs > 1 && waiting.length > 1;
@@ -326,6 +350,8 @@ function run(item, attempt = 1) {
     // In a group of its own, so that a scenario over its time is stopped with the Chrome it started.
     const env = { ...process.env, ...(item.env || {}), CELLS_CHECK_SET: RELEASE ? "release" : "routine", CELLS_CHECK_SCENARIO: item.name };
     delete env.CELLS_MEASURES; // set only here, never left over from the shell
+    delete env.CELLS_PAGE_KEPT; // so is this
+    if (keeping) env.CELLS_PAGE_KEPT = KEPT;
     if (BESIDE && !item.alone && !item.sent) env.CELLS_MEASURES = "beside";
     const child = spawn(process.execPath, [path.resolve(ROOT, "tools", item.tool), ...(item.args || [])], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"], detached: true });
     child.stdout.pipe(stream, { end: false });
@@ -336,6 +362,7 @@ function run(item, attempt = 1) {
         process.kill(-child.pid, signal);
       } catch {} // the group has ended
     };
+    running.add(stop);
     // First asked to end, so that the check gives its place and its profile back; then ended.
     const limit = setTimeout(() => {
       over = true;
@@ -344,6 +371,7 @@ function run(item, attempt = 1) {
     }, LIMIT_MS);
     child.on("close", async (code) => {
       clearTimeout(limit);
+      running.delete(stop);
       if (over) stop("SIGKILL"); // whatever of its browser is left
       stream.end();
       let text = "";
@@ -369,6 +397,8 @@ function run(item, attempt = 1) {
         beside: env.CELLS_MEASURES === "beside",
         // Each bound on time the scenario held (tools/lib/measures.mjs): its value, unit and bound, and whether it stood within.
         measures: measuresIn(text),
+        // How often its pages took the run's own script, and how often one was made anew (tools/lib/build_page.mjs, keepScript).
+        script: scriptIn(text),
         // The rows it left to the release set (tools/lib/check_tiers.mjs, forRelease).
         for_release: [...text.matchAll(/^release  (.*?): kept for the release check/gm)].map((match) => match[1]),
       });
@@ -394,6 +424,12 @@ function bothTimes(first, again) {
   });
 }
 
+/** How often a scenario's pages took the run's own script and how often one was made anew, or null where its log does not say (it builds no page itself). */
+function scriptIn(text) {
+  const found = text.match(/^script  the run's own (\d+), made anew (\d+)$/m);
+  return found ? { kept: Number(found[1]), anew: Number(found[2]) } : null;
+}
+
 /** The notes of a scenario's log that say something was skipped. */
 function passedOver(text) {
   return [...text.matchAll(/^note\s+(.*\bskipped\b.*)$/gm)].map((match) => match[1].slice(0, 300));
@@ -402,6 +438,7 @@ function passedOver(text) {
 async function worker() {
   for (let item = waiting.shift(); item; item = waiting.shift()) {
     let result = await run(item);
+    if (stopping) await new Promise(() => {}); // the command ends in a moment (above)
     const ok = result.exit === 0 && result.checks !== null && result.passed === result.checks;
     // Every check held beside others but a measure over its bound: judged again alone, after the others.
     const over = result.measures.filter((one) => one.deferred);
@@ -427,8 +464,37 @@ if (apart.length) {
 }
 
 // ---------------------------------------------------------------- what passed
+function good(result) {
+  return result.exit === 0 && result.checks !== null && result.passed === result.checks;
+}
+/** The run's summary, of the scenarios that have a result. */
+function summaryOf(list) {
+  const bad = list.filter((result) => !good(result));
+  return {
+    format: "cells.visualizer.check_all@1",
+    revision,
+    clean: dirty === "",
+    started: new Date(began).toISOString(),
+    seconds: Math.round((Date.now() - began) / 1000),
+    jobs,
+    places: places(),
+    scenarios: list,
+    passed: list.length - bad.length - list.filter((result) => good(result) && result.skipped).length,
+    skipped: list.filter((result) => good(result) && result.skipped).map((result) => result.name),
+    failed: bad.map((result) => result.name),
+    alone: apart.map((item) => item.name),
+    // The scenarios a measure over its bound beside others sent to the alone phase: each measure's value both times, and the result alone.
+    sent_alone: list.filter((result) => result.sent_alone).map((result) => ({ name: result.name, passed: good(result), measures: result.both })),
+    checks: { passed: list.reduce((sum, result) => sum + (result.passed || 0), 0), of: list.reduce((sum, result) => sum + (result.checks || 0), 0) },
+    // The set run, and what it left to the release set: scenarios (of those --only chose) and rows.
+    set: RELEASE ? "release" : "routine",
+    for_release: {
+      scenarios: RELEASE ? [] : (MADE || SUITE).filter((item) => item.release && (!only || only.test(item.name))).map((item) => item.name),
+      rows: list.flatMap((result) => (result.for_release || []).map((row) => `${result.name}: ${row}`)),
+    },
+  };
+}
 const list = chosen.map((item) => results.get(item.name));
-const good = (result) => result.exit === 0 && result.checks !== null && result.passed === result.checks;
 const bad = list.filter((result) => !good(result));
 // The spatial check's parts that ran, their rows held against the whole's at a known head: every row in exactly one part,
 // none twice and none lost (tools/lib/spatial_parts.mjs, rowsAccount). A row lost or said twice fails the command; a row
@@ -447,30 +513,11 @@ if (spatialRan.length) {
   for (const row of account.twice.slice(0, 5)) console.log(`      twice: ${row.slice(0, 200)}`);
   for (const [part, row] of account.new.slice(0, 5)) console.log(`      new in ${part}: ${row.slice(0, 200)}`);
 }
-const summary = {
-  format: "cells.visualizer.check_all@1",
-  revision,
-  clean: dirty === "",
-  started: new Date(began).toISOString(),
-  seconds: Math.round((Date.now() - began) / 1000),
-  jobs,
-  places: places(),
-  scenarios: list,
-  passed: list.length - bad.length - list.filter((result) => good(result) && result.skipped).length,
-  skipped: list.filter((result) => good(result) && result.skipped).map((result) => result.name),
-  failed: bad.map((result) => result.name),
-  alone: apart.map((item) => item.name),
-  // The scenarios a measure over its bound beside others sent to the alone phase: each measure's value both times, and the result alone.
-  sent_alone: list.filter((result) => result.sent_alone).map((result) => ({ name: result.name, passed: good(result), measures: result.both })),
-  checks: { passed: list.reduce((sum, result) => sum + (result.passed || 0), 0), of: list.reduce((sum, result) => sum + (result.checks || 0), 0) },
-  spatial_rows: spatialRows,
-  // The set run, and what it left to the release set: scenarios (of those --only chose) and rows.
-  set: RELEASE ? "release" : "routine",
-  for_release: {
-    scenarios: RELEASE ? [] : (MADE || SUITE).filter((item) => item.release && (!only || only.test(item.name))).map((item) => item.name),
-    rows: list.flatMap((result) => (result.for_release || []).map((row) => `${result.name}: ${row}`)),
-  },
-};
+// The page's script: how often the run's own was taken, and where one was made anew.
+const anew = list.filter((result) => result.script?.anew);
+if (keeping) console.log(`the page's script: made once, taken ${list.reduce((sum, result) => sum + (result.script?.kept ?? 0), 0)} times; made anew ${anew.reduce((sum, result) => sum + result.script.anew, 0)} times${anew.length ? ` (${anew.map((result) => result.name).join(", ")})` : ""}`);
+else if (!MADE) console.log("the page's script: none kept (a source changed while it was made); made at every opening");
+const summary = { ...summaryOf(list), spatial_rows: spatialRows };
 await writeFile(path.join(out, "summary.json"), JSON.stringify(summary, null, 1) + "\n");
 const minutes = (summary.seconds / 60).toFixed(1);
 if (bad.length) console.log(`${bad.length} of ${list.length} scenarios did not pass (${bad.map((result) => result.name).join(", ")}); ${summary.checks.passed} of ${summary.checks.of} checks passed; ${minutes} minutes`);

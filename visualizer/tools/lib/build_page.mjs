@@ -3,6 +3,7 @@
 
 import { build, transform, version as esbuildVersion } from "esbuild";
 import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -408,7 +409,12 @@ const SKELETON_HEAD =
  * and a view standing alone (tools/build_view_page.mjs) are both made by it. It imports the file that three.js's own
  * asks for as well, and takes nothing from it: the browser then asks for both at once and not for one after the other.
  */
-export async function bundle(entry, { three = THREE_CDN } = {}) {
+export async function bundle(entry, options) {
+  return (await bundled(entry, options)).text;
+}
+
+/** The same with the files it was made of (`inputs`, by their paths from this folder). */
+async function bundled(entry, { three = THREE_CDN } = {}) {
   const made = await build({
     entryPoints: [entry],
     // Each module's path is written from this folder, wherever the build is started from: the same script from the same files.
@@ -417,6 +423,7 @@ export async function bundle(entry, { three = THREE_CDN } = {}) {
     format: "esm",
     target: "es2022",
     write: false,
+    metafile: true,
     minify: false,
     banner: { js: threeBeside(three).slice(1).map((address) => `import ${JSON.stringify(address)};`).join("\n") },
     legalComments: "inline", // what a module says of its licence (`/*!`, `@license`) stays where it says it; none did on 28 December 2026
@@ -437,7 +444,7 @@ export async function bundle(entry, { three = THREE_CDN } = {}) {
   // No module of the page is named by a path that leaves the folder it is built in, or by a path from the machine's root.
   const outside = text.match(/^\/\/ (?:\.\.\/|\/|[A-Za-z]:[\\/]).*$/m);
   if (outside) throw new Error(`the page's script names a file outside the folder it is built in: ${outside[0].slice(0, 200)}`);
-  return text.replaceAll("</script", "<\\/script");
+  return { text: text.replaceAll("</script", "<\\/script"), inputs: Object.keys(made.metafile.inputs) };
 }
 
 /**
@@ -454,6 +461,46 @@ export async function minified(script, { notice = "" } = {}) {
 }
 /** The bundler that wrote a page's script, by its version: another may write the same code in other bytes. */
 export const BUNDLER = `esbuild ${esbuildVersion}`;
+
+// The page's script, and the one kept for a run of the browser check. The local server builds its page at every opening, and four
+// fifths of that is this script, the same each time: a run of the check (check_all.mjs) makes it once (keepScript) and names its file
+// to the scenarios it starts (CELLS_PAGE_KEPT). The kept script goes into a page only where it is what this tree would make now: every
+// file it was made of holds the same bytes here, it asks for the same three.js, is written as short, and by the same bundler. Anything
+// else is made anew. Scene, cards, runs and data are read at every opening as ever.
+/** What else says which files the script is made of: three.js's package names the add-on files its imports lead to. */
+const NAMES_FILES = ["package.json", "node_modules/three/package.json"];
+/** One hash over files of this folder: their paths and their bytes. */
+async function hashOf(names) {
+  const hash = createHash("sha256");
+  for (const [k, bytes] of (await Promise.all(names.map((name) => readFile(path.join(ROOT, name)).catch(() => null)))).entries()) hash.update(`${names[k]}\0${bytes ? bytes.length : "not there"}\0`).update(bytes ?? "");
+  return hash.digest("hex");
+}
+/** How the script of a page is asked for: its three.js, whether as the site's visitors get it, and its bundler. */
+const askedFor = (three) => JSON.stringify([three, process.env.CELLS_PAGE_SCRIPT === "served", BUNDLER]);
+async function makeScript(three) {
+  const { text, inputs } = await bundled(path.join(ROOT, "src", "main.js"), { three });
+  // CELLS_PAGE_SCRIPT=served: the script as the site's visitors get it, so that any check of the local page can be run on that (docs/HOSTING_AND_API.md, section 12).
+  return { script: process.env.CELLS_PAGE_SCRIPT === "served" ? await minified(text) : text, inputs: [...NAMES_FILES, ...inputs] };
+}
+/** Make the page's script into `file`, for the pages other processes build while CELLS_PAGE_KEPT names it. A file changed while it was made: none is kept. */
+export async function keepScript(file, { three = THREE_LOCAL } = {}) {
+  const began = Date.now(), { script, inputs } = await makeScript(three);
+  const files = await hashOf(inputs), changed = await Promise.all(inputs.map((name) => stat(path.join(ROOT, name)).then((found) => found.ctimeMs, () => 0)));
+  if (Math.max(...changed) > began - 50) return false;
+  await writeFile(file, JSON.stringify({ asked: askedFor(three), inputs, files, script }));
+  return true;
+}
+/** How often this process took the kept script, and how often it made one: said at its end, so that a run that never takes it is seen. */
+let taken = null;
+async function pageScript(three) {
+  if (!process.env.CELLS_PAGE_KEPT) return (await makeScript(three)).script;
+  if (!taken) process.once("exit", () => console.log(`script  the run's own ${taken.kept}, made anew ${taken.anew}`));
+  taken ??= { kept: 0, anew: 0 };
+  const kept = await readFile(process.env.CELLS_PAGE_KEPT, "utf8").then(JSON.parse).catch(() => null);
+  const same = kept !== null && kept.asked === askedFor(three) && kept.files === (await hashOf(kept.inputs));
+  taken[same ? "kept" : "anew"]++;
+  return same ? kept.script : (await makeScript(three)).script;
+}
 
 /** The Laws library's list (schema/LAWS_LIBRARY.md), carried in the scene as `laws`: the view is offered only with it. */
 export const DEFAULT_LAWS = path.join(ROOT, "data", "laws", "pieces.json");
@@ -643,9 +690,7 @@ export function publishedReplays(index, scene, listing = null) {
  * packageParts); else it is read from `runsDir`, as `published` says.
  */
 export async function buildPage({ scenePath = DEFAULT_SCENE, preparedScene, three = THREE_CDN, runsDir = DEFAULT_RUNS, inlineRuns = false, published = false, hideExperiments = false, proteinsDir = DEFAULT_PROTEINS, membersDir = DEFAULT_MEMBERS, machinesDir = DEFAULT_MACHINES, lawsPath = DEFAULT_LAWS, lawPortPath = DEFAULT_LAW_PORT, cataloguePath = DEFAULT_CATALOGUE, aboutPath = DEFAULT_ABOUT, cardsPath = DEFAULT_CARDS, stillsDir = DEFAULT_STILLS, replays: made = undefined } = {}) {
-  const plain = await bundle(path.join(ROOT, "src", "main.js"), { three });
-  // CELLS_PAGE_SCRIPT=served: the script as the site's visitors get it, so that any check of the local page can be run on that (docs/HOSTING_AND_API.md, section 12).
-  const script = process.env.CELLS_PAGE_SCRIPT === "served" ? await minified(plain) : plain;
+  const script = await pageScript(three);
   const prepared = preparedScene ?? splitUnitEvidence(JSON.parse(await readFile(scenePath, "utf8")));
   const data = { ...prepared.scene };
   if (lawsPath && !data.laws && (await modified(lawsPath)) !== null) data.laws = JSON.parse(await readFile(lawsPath, "utf8"));

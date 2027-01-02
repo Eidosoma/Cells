@@ -455,7 +455,7 @@ try {
       await click(cell.x, cell.y);
       check("experiments: clicking a cell selects it", (await selected()) === cell.id, `${cell.id} -> ${await selected()}`);
       check("experiments: the panel charts that cell's voltage", await evaluate(`Boolean(${VIEWER}.shadowRoot.querySelector("cells-panel cells-trace .trace-plot"))`));
-      // Beside a timeline, on a window over 760 px wide, the panel's body takes what the panel leaves it, not the height of its
+      // Beside a timeline, on a wide window, the panel's body takes what the panel leaves it, not the height of its
       // words (src/ui/styles.js: the browser then lays a long panel out once at a change, not twice); the sheet of a
       // narrower one takes its height from its words. Read with all but the body's first part hidden, so that the words are
       // shorter than the panel. Planted: the body as tall as its words on the wide window; the wide window's rule on the sheet.
@@ -472,12 +472,12 @@ try {
         })()`);
       const fills = (read) => read.words > 0 && read.under === 0 && !read.scrolls && read.body > read.words + 100, holds = (read) => read.words > 0 && !read.scrolls && read.body >= read.words && read.body < read.words + 40;
       const wideBody = await bodyRead(), wideFault = await bodyRead("cells-panel > .panel-body { flex: 0 1 auto !important; }");
-      await page("Emulation.setDeviceMetricsOverride", { width: 760, height: 800, deviceScaleFactor: 1, mobile: false });
+      await page("Emulation.setDeviceMetricsOverride", { width: 759, height: 800, deviceScaleFactor: 1, mobile: false });
       await sleep(1200);
       const sheetBody = await bodyRead(), sheetFault = await bodyRead("cells-panel > .panel-body { flex: 1 1 0 !important; }");
       await page("Emulation.setDeviceMetricsOverride", { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false });
       await sleep(1200);
-      check("experiments: the body of the panel beside the timeline fills the panel however few its words, and a sheet's, at 760 px, is as tall as its words (planted: each the other's way)", fills(wideBody) && holds(sheetBody) && !fills(wideFault) && !holds(sheetFault), JSON.stringify({ wideBody, wideFault, sheetBody, sheetFault }));
+      check("experiments: the body of the panel beside the timeline fills the panel however few its words, and a sheet's, at 759 px, is as tall as its words (planted: each the other's way)", fills(wideBody) && holds(sheetBody) && !fills(wideFault) && !holds(sheetFault), JSON.stringify({ wideBody, wideFault, sheetBody, sheetFault }));
       await clear();
 
       // The timeline: play moves the playhead, a click on the track jumps to that time.

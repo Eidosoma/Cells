@@ -1259,10 +1259,10 @@ page can be published to any link, or to a new one (the user, 18 November 2026).
    files to publish beside it: the runs (`runs/`), the species' own proteins
    (`proteins/<species>/`), the catalogue, the machines' shapes, the assembly's files, and
    the landing's cards and stills (`cards.json`, `stills/`). The files that hold a run's
-   parts together are written by the export into `out/cells-architecture.runs/`. On 19
-   November 2026 (Version 50) that is 467 files (169 MB with the page): 341 of 112 runs,
-   78 of proteins, 22 shapes, 8 of the catalogue, 2 of the assembly, 1 machine, the cards
-   and 14 stills.
+   parts together are written by the export into `out/cells-architecture.runs/`. On 1
+   January 2027 (viewer v77) that is 509 files and the page: 326 of runs, 89 of proteins,
+   62 shapes, 14 stills, 10 of the catalogue, 4 models, 2 of the cards, 1 machine and the
+   Lean claims.
 2. `npm run stage -- --new out/publish-NAME` lays the export out as the artifact is, in a
    folder that is kept as the record of what was published, and writes the list of each
    upload (`tools/stage_publish.py`). A publish takes at most 255 files and 64 MB, and one
@@ -1293,26 +1293,26 @@ page can be published to any link, or to a new one (the user, 18 November 2026).
    also searched for a path of the build's machine (`/home/`, `/mnt/`, `/Users/`): the build
    refuses to write one, and the page-build test holds it.
 
-**A site of its own.** The page will also be served at `cells.eidosoma.ai`, beside the
-artifact. `docs/HOSTING_AND_API.md` (19 November 2026) reviews how, and how an API for the
+**A site of its own.** The page is public at `cells.eidosoma.ai`; the newest
+release on record stands first in `artifacts.json`, under `site`. `docs/HOSTING_AND_API.md` (19 November 2026) reviews how, and how an API for the
 page's data could come in stages; its section 9 records what the owner then decided: the site
 is served from a container on a machine of the project's own, set up by the owner; releases
 are marked by these tags; the site serves three.js and the fonts itself; and the API's only
-user, for now, is the viewer. A tag marks the code and the record, not a folder that can be
+user, for now, is the viewer. A tag marks the code the release was made of, not a folder that can be
 rebuilt from the repository alone (the run files are made from the frozen evidence, below).
-A site release is made from the same staged folder, which it only reads (section 10 of that
-document):
+A site release is made by one command, in four steps of which none begins the next:
 
-- `node tools/make_site_packages.mjs --out out/site-packages-vNN` makes the replay packages the
-  site's list names (`data/site/packages.json`), and
-  `node tools/stage_site.mjs --staged out/publish-vNN --site SITE --id vNN --compress --files out/cells-architecture.files.json --packages out/site-packages-vNN`
-  writes `SITE/r/vNN/` once: the page wrapped, its `root.html`, the files, three.js and the
-  fonts (`vendor/fonts/`), the replay packages under `packages/` (section 11 of that document),
-  `release.json` and compressed copies; with `--bodies DIR` also the ready-made shapes of organs and bodies
-  (`tools/lib/body_files.mjs`), made into DIR where it does not hold them yet, in under a minute;
-- `node tools/check_site.mjs --site SITE --id vNN` holds that a visit asks no other host;
-- `node tools/stage_site.mjs --site SITE --id vNN --release` moves the pointer;
-- the release is recorded in `artifacts.json` and the commit tagged, then `--retain 3 --remove`.
+- `node tools/release.mjs check vNN-c1` holds a head to everything (every Node test, the files that read the engine on
+  main with the head merged on trial, the browser's release set), stages it as a candidate and runs the site's whole
+  check on it; one page says what was found;
+- `node tools/release.mjs stage vNN` stages main's head as the release, checks it, says what will change, and stops;
+- `node tools/release.mjs publish vNN --agreed DAY --what "one line"`, run only with the owner's word, moves the pointer, asks
+  the public page, tags the release's commit, and writes the record here and a draft of the note;
+- `node tools/release.mjs back` moves the pointer to the release before.
+
+Where things stand on a machine is said in a file outside Git (`tools/release.settings.example.json`). The steps it is
+made of can be run by themselves, `tools/make_site_packages.mjs`, `tools/stage_site.mjs`, `tools/check_site.mjs` and
+`tools/check_public.mjs`; each says its own options at its head, and section 10 of that document the whole way.
 
 Each release's pages carry the site's own head: the About words' title and description,
 `https://cells.eidosoma.ai/` as canonical (the one place `tools/stage_site.mjs` states the
@@ -1525,7 +1525,7 @@ Ideas kept for after the basics (the user, 14 November 2026):
   colours`): every side stands at least 3 : 1 against the page in both themes. Colour is
   never the only cue: position and form say the side too. The ramps were sampled as drawn
   on Syn3A only.
-- On a phone (a window under 760 px) the picture comes first: the bar keeps to one row
+- On a phone (a window under 760 px: `src/core/border.js`) the picture comes first: the bar keeps to one row
   (where its words would not fit, its switches tighten and the page's name is put out of
   sight, still read out); the Protein atlas's, the Laws library's and a model system's cards fold to one line that
   a press opens (a model system's line names it, with the rail's button beside it, or under
@@ -1541,8 +1541,8 @@ Ideas kept for after the basics (the user, 14 November 2026):
   the time and the speed are in reach whatever is open (`check_spatial.mjs` presses each
   with a finger). Not right
   there yet: at 360 by 780 the opened origin card covers the picture's line "No law of
-  Cells computes…" until it is folded (the example's mark stands in the opened card); at
-  exactly 760 px the cards do not fold; under 360 px the bar wraps to two rows; on a wide
+  Cells computes…" until it is folded (the example's mark stands in the opened card);
+  under 360 px the bar wraps to two rows; on a wide
   window the hint still shows through a timeline. Not a pixel of
   a window 760 px wide or more changed but the bar's band while the origin view is shown
   (13 wide pictures of the other views compared before and after with the canvas hidden,
@@ -1631,7 +1631,7 @@ Ideas kept for after the basics (the user, 14 November 2026):
   open the view's card folds behind another; the legend's title and the look's switch then
   stand on the panel's top edge. The open legend is tall there and scrolls; a card that
   scrolls inside itself shows a shade along the edge that has more beyond it.
-- An upright tablet and a phone held sideways (761 to 1023 px wide, or up to 1279 px wide
+- An upright tablet and a phone held sideways (760 to 1023 px wide, or up to 1279 px wide
   and no taller than 540) have no room for a card at each side: with a panel open the
   cards at the left fold behind the line a phone has for them, the timeline takes the
   width they leave, and the bar keeps to one row, its stamp left to About. In a window so

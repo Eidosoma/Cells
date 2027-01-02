@@ -7,6 +7,7 @@ import { StatusMaterials, STATUS_ORDER, formOf, roundedSlab, linkCurve, glyphSpr
 import { disposeTree } from "../core/stage.js";
 import { fitView } from "./shelves_view.js";
 import { paintedTexture } from "../core/painted.js";
+import { isWide } from "../core/border.js";
 
 const NODE = { w: 3.7, d: 2.4, gapX: 0.85, gapZ: 0.95 };
 const PLATE_PAD = 1.5;
@@ -365,7 +366,7 @@ export class StackLens {
   /** Whether the window has little room beside its cards or under its bar: an upright tablet, a phone held sideways (styles.js has the same widths). */
   tight() {
     const { width, height } = this.stage;
-    return height <= 540 ? width >= 640 && width < 1280 : width > 760 && width < 1024;
+    return height <= 540 ? width >= 640 && width < 1280 : isWide(width) && width < 1024;
   }
 
   /** The page has laid out its cards, which it does after the view opens: in a tight window the stack is framed again in what they leave, unless it has been moved since. */

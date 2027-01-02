@@ -951,8 +951,8 @@ try {
     // first and its long words folded, section 20.12, the card is short, and a bar let go stands in its place under it.)
     check("a planted fault is caught: the note pinned before the colour bar, the bar let go out of view", orderPlanted.note && orderPlanted.position === "sticky" && !(orderPlanted.barPosition === "sticky" && orderPlanted.barSeen), JSON.stringify(orderPlanted));
     // The replay's bar clears the left column in every layout a wide window has: as opened, with the charts open, with a
-    // part's panel open, and with both, at this window's size and at the narrowest that is still wide (761 pixels; at 760
-    // and under the page takes the phone's layout): its play button wholly seen, inside the bar, right of the column, and
+    // part's panel open, and with both, at this window's size and at the narrowest that is still wide (760 pixels:
+    // src/core/border.js): its play button wholly seen, inside the bar, right of the column, and
     // what a press at its middle and about it meets. Planted: the bar where it stood before the column (268
     // pixels from the left), found where the card reaches the foot.
     const barClear = (plant = "") => evaluate(`(async () => {
@@ -980,12 +980,12 @@ try {
       return found;
     })()`);
     const bars = [];
-    for (const [width, height] of [[WIDTH, HEIGHT], [761, 800]]) {
+    for (const [width, height] of [[WIDTH, HEIGHT], [760, 800]]) {
       await page("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: 1, mobile: false });
       await atRest();
       bars.push({ width, layouts: await barClear() });
     }
-    check("the replay's bar clears the left column, its play button wholly seen and pressable, as opened, with the charts open, with a part's panel open and with both, wide and at the narrowest wide window (761 pixels)", bars.every((one) => one.layouts.length === 8 && one.layouts.every((layout) => layout.clear)), JSON.stringify(bars));
+    check("the replay's bar clears the left column, its play button wholly seen and pressable, as opened, with the charts open, with a part's panel open and with both, wide and at the narrowest wide window (760 pixels)", bars.every((one) => one.layouts.length === 8 && one.layouts.every((layout) => layout.clear)), JSON.stringify(bars));
     const barBefore = await barClear(`bar.style.left = "268px";`);
     await evaluate(`(${VIEWER}.shadowRoot.querySelector("cells-timeline").style.left = "", true)`);
     await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });

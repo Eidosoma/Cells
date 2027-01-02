@@ -450,8 +450,13 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   assert.deepEqual([slow.model.levelId, stage.afterRender.size], ["far", 1], "asked again in the same frame, it still waits");
   for (const drawn of [...stage.afterRender]) drawn(); // that frame is drawn
   assert.deepEqual([slow.model.levelId, bodies.owing, stage.afterRender.size], ["far", true, 0], "not built in the frame's own task");
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  const ended = async () => { for (let n = 0; n < 200 && (bodies.owing || bodies.building); n += 1) await new Promise((resolve) => setTimeout(resolve, 5)); };
+  await ended();
   assert.deepEqual([slow.model.levelId, slow.model.built, bodies.owing, frames], ["near", ["silhouette", "whole"], false, 2], "built in a task of its own, shown, and one more frame asked for, to draw it");
+  // A run's check waits while it is built, and until the frame that draws it (BodyChoice.forming; spatial_checks.js, `stands`).
+  const forming = [bodies.forming];
+  for (const drawn of [...stage.afterRender]) drawn();
+  assert.deepEqual([...forming, bodies.forming, stage.afterRender.size], [true, false, 0]);
   // And the body drawn at it in that frame, with the camera and the time still (nothing judges the levels again).
   assert.equal(slow.model.bodyLevel[0], slow.model.level, "the body at the level it asked for once it is built");
   slow.fit(seen);
@@ -462,8 +467,12 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   alone.model.root.visible = true;
   alone.fit(seen);
   assert.equal(alone.model.levelId, "near");
-  // A layer that gives its work in pieces (BodyModel.buildNext): a piece a task, the page free between them, and nothing of
-  // the level shown, nor the lens at rest, before the last; a scene let go half built is owed no more, and builds no more.
+  // A layer that gives its work in pieces (BodyModel.buildNext): as many a task as its slice has room for (here none: a piece
+  // a task), the page free between them, and nothing of the level shown, nor the lens at rest, before the last; a scene let go
+  // half built is owed no more, and builds no more.
+  const { slice } = BodyChoice;
+  assert.equal(slice, 8);
+  BodyChoice.slice = 0;
   class InPieces extends WithMachine {
     *buildLayer(name) {
       for (const k of name === "whole" ? [1, 2, 3] : [0]) {
@@ -485,22 +494,29 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   // Seen a little smaller meanwhile, within the give of the level it asked for (100 pixels, less a tenth): the level is still
   // asked for, as it is of a body drawn at it already.
   const smaller = { ...seen, pixelsPerUnit: () => 95 / 2500 };
-  const task = () => new Promise((resolve) => setTimeout(resolve, 0)), pieces = inPieces(), steps = [];
-  for (let n = 0; n < 9 && bodies.owing; n += 1) {
+  // What is done as each turn begins: turns are given by messages, and Node may bring several before its next timer.
+  const before = (work) => (bodies.build = function () { work(); return BodyChoice.prototype.build.call(this); });
+  const pieces = inPieces(), steps = [];
+  before(() => {
     pieces.fit(smaller); // a frame drawn between two pieces asks again, and starts nothing twice
     steps.push([pieces.model.levelId, pieces.model.built.length - 1]);
-    await task();
-  }
+  });
+  await ended();
   assert.deepEqual(steps, [["far", 0], ["far", 1], ["far", 2], ["far", 3]], "a piece a task, the first level drawn until all are built");
   assert.deepEqual([pieces.model.levelId, pieces.model.bodyLevel[0], pieces.model.built, bodies.owing], ["near", 1, ["silhouette 0", "whole 1", "whole 2", "whole 3"], false], "then shown at once");
   bodies.drop(rod);
   const left = inPieces();
-  await task();
+  let turn = 0;
+  before(() => (turn += 1) === 2 && bodies.drop(rod));
+  await ended();
+  assert.deepEqual([left.model.built.length, bodies.owing, bodies.building, turn], [2, false, null, 2], "let go with one piece of three built: the lens owes nothing, and no turn is to come");
+  delete bodies.build;
+  BodyChoice.slice = 1000;
+  const quick = inPieces();
+  await ended();
+  assert.deepEqual([quick.model.levelId, quick.model.built.length, bodies.owing], ["near", 4, false], "small pieces: as many a task as there is room for");
   bodies.drop(rod);
-  assert.deepEqual([left.model.built.length, bodies.owing], [2, false], "let go with one piece of three built: the lens owes nothing");
-  await task();
-  await task();
-  assert.equal(left.model.built.length, 2, "and nothing more of it is built");
+  BodyChoice.slice = slice;
   // Built where it stands (no view to build it later), whole at once, whatever was built of it before.
   const once = new InPieces({ params: {}, bindings });
   once.setLevel(0);
@@ -542,7 +558,7 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   model.dispose();
 });
 
-// What an opening builds, counted and not timed: each form of cell (bodies of one length and width) once, a task each, and
+// What an opening builds, counted and not timed: each form of cell (bodies of one length and width) once, in small pieces, and
 // of each of its drawings one set of the pieces' matrices and colours, however many bodies of that form are drawn whole. And
 // what is let go gives back all it put on the graphics card, half built or whole.
 test("bodies of several lengths are built a form at a time, each form's pieces placed once for all its bodies, and let go whole", async () => {
@@ -551,13 +567,17 @@ test("bodies of several lengths are built a form at a time, each form's pieces p
   const bindings = [1, 1.1, 1, 1.2, 1.1].map((times) => ({ ...own, body: { ...own.body, capsule: { ...capsule, length: capsule.length * times } } })), model = new RodBacterium({ params: choice.params, bindings });
   const whole = () => model.layers.get("whole").groups[0], disposed = new Set(), hears = (item) => (item.addEventListener("dispose", () => disposed.add(item)), item);
   model.setLevel(0);
-  const built = [];
-  for (let k = 0; k < 9 && !model.buildNext(1); k += 1) built.push([model.levelId, whole().visible, model.forms.map((form) => form.wholeSets.map((set) => set.length > 0))]);
-  assert.deepEqual(built, [
-    ["far", false, [[true, true], [false, false], [false]]],
-    ["far", false, [[true, true], [true, true], [false]]],
-    ["far", false, [[true, true], [true, true], [true]]],
-  ], "a form a piece, none shown");
+  const built = [], drawings = () => model.forms.map((form) => form.wholeSets.map((set) => set.length)), sum = () => drawings().flat().reduce((a, b) => a + b, 0);
+  let before = 0, most = 0, pieces = 0;
+  for (; !model.buildNext(1) && pieces < 999; pieces += 1) {
+    most = Math.max(most, sum() - before);
+    before = sum();
+    const now = JSON.stringify([model.levelId, whole().visible, drawings().map((form) => form.some(Boolean))]);
+    if (now !== built.at(-1)) built.push(now);
+  }
+  assert.deepEqual(built.map((now) => JSON.parse(now)), [0, 1, 2, 3].map((n) => ["far", false, [n > 0, n > 1, n > 2]]), "a form after another, none shown");
+  // One part of one body's cell a piece, in each of its drawings (detailOf: four at most). A whole form was one piece, tens of them.
+  assert.ok(most <= 4 && pieces > 100, `${most} drawings in one piece, ${pieces} pieces`);
   model.setLevel(1);
   assert.deepEqual([model.levelId, whole().visible], ["whole", true]);
   // The threads' centrelines in the bundle, once the motors are read: three.js's own way of a point asked for none (30,060 before).
@@ -585,13 +605,15 @@ test("bodies of several lengths are built a form at a time, each form's pieces p
   model.dispose();
   assert.ok(meshes.length > 50 && placings.length > 8, `${meshes.length} meshes, ${placings.length} textures`);
   assert.deepEqual([meshes.filter((item) => !disposed.has(item)).length, placings.filter((item) => !disposed.has(item.texture)).length], [0, 0], "nothing left for the browser to clear");
-  // Left half built, the same.
-  const half = new RodBacterium({ params: choice.params, bindings }), some = [];
-  half.setLevel(0);
-  half.buildNext(1);
-  half.root.traverse((object) => object.isInstancedMesh && some.push(hears(object), hears(object.geometry)));
-  half.dispose();
-  assert.ok(some.length > 50 && some.every((item) => disposed.has(item)), "a model let go with one form of three built");
+  // Left half built, the same, wherever it stopped: in the first form's own parts, between two drawings of a body's cell, and past the first form.
+  for (const [pieces, least] of [[20, 1], [60, 20], [100, 50]]) {
+    const half = new RodBacterium({ params: choice.params, bindings }), some = [];
+    half.setLevel(0);
+    for (let k = 0; k < pieces; k += 1) half.buildNext(1);
+    half.root.traverse((object) => object.isInstancedMesh && some.push(hears(object), hears(object.geometry)));
+    half.dispose();
+    assert.ok(!half.has(1) && some.length >= least && some.every((item) => disposed.has(item)), `a model let go after ${pieces} pieces, ${some.length} things made`);
+  }
 });
 
 test("many turning parts: 96 of them placed for a frame with nothing made, and a frame's cost that of the parts alone", () => {

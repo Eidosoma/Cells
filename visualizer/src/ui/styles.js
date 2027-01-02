@@ -1,6 +1,8 @@
 // Styles for everything inside <cells-viewer>. Colours and fonts come from the page's
 // tokens (see page.css); this sheet defines none of its own.
 
+import { PHONE_PAGE, WIDE_PAGE } from "../core/border.js";
+
 export const css = /* css */ `
 :host { display: block; position: relative; overflow: hidden; color: var(--fg); font-family: var(--font-body); font-size: 14px; line-height: 1.45; }
 * { box-sizing: border-box; }
@@ -60,7 +62,7 @@ canvas { display: block; width: 100%; height: 100%; outline-offset: -4px; }
    (ui/viewer.js). */
 .labels { --label: 12px; --label-px: 1px; --label-least: 12px; }
 .labels.is-large { --label: clamp(14px, calc(14px + (100vw - 1440px) * 3 / 1120), 17px); --label-px: calc(var(--label) / 11.5); }
-@media (max-width: 759px) { .labels.is-large { --label: 13px; } }
+@media ${PHONE_PAGE} { .labels.is-large { --label: 13px; } }
 .label { position: absolute; left: 0; top: 0; white-space: nowrap; pointer-events: auto; touch-action: none; user-select: none; will-change: transform; transition: opacity .16s ease; }
 .labels .label.is-off { opacity: 0; pointer-events: none; }
 .label-part { font-size: var(--label); font-weight: 500; line-height: 1.2; padding: calc(2 * var(--label-px)) calc(6 * var(--label-px)); border-radius: 5px; color: var(--fg); background: color-mix(in srgb, var(--bg) 80%, transparent); }
@@ -92,9 +94,9 @@ button.label-district { pointer-events: auto; cursor: pointer; }
 button.label-district:hover { background: var(--bg-raised); box-shadow: 0 0 0 1px var(--line); }
 .label-scale { font-family: var(--font-display); font-size: calc(13 * var(--label-px)); font-weight: 600; color: var(--fg); padding: calc(3 * var(--label-px)) calc(9 * var(--label-px)); border-radius: 999px; border: 1px dashed var(--ghost); background: color-mix(in srgb, var(--bg) 82%, transparent); }
 .label-note { font-size: max(var(--label-least), calc(11 * var(--label-px))); color: var(--muted); font-style: italic; pointer-events: none; }
-@media (max-width: 759px) { .label-note { max-width: min(300px, calc(100% - 16px)); white-space: normal; text-wrap: pretty; text-align: center; } }
+@media ${PHONE_PAGE} { .label-note { max-width: min(300px, calc(100% - 16px)); white-space: normal; text-wrap: pretty; text-align: center; } }
 /* Beside an open panel a long sentence about an organ or a body has two lines or three, where one would run across it. */
-@media (min-width: 760px) and (max-width: 1439px) { .has-panel .label-beside { max-width: calc(258 * var(--label-px)); white-space: normal; text-wrap: balance; text-align: center; } }
+@media ${WIDE_PAGE} and (max-width: 1439px) { .has-panel .label-beside { max-width: calc(258 * var(--label-px)); white-space: normal; text-wrap: balance; text-align: center; } }
 
 /* ---------------------------------------------------------------- top bar */
 .bar { position: absolute; inset: 0 0 auto 0; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; padding-block: 12px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
@@ -145,7 +147,7 @@ cells-legend { position: absolute; left: max(16px, env(safe-area-inset-left, 0px
    first line down (::before); where the column is scrolled to its end the block stands in its place under the card,
    covering none of it. */
 .cards-left { display: contents; }
-@media (min-width: 761px) {
+@media ${WIDE_PAGE} {
   .frame .cards-left { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; position: absolute; z-index: 0; left: calc(max(16px, env(safe-area-inset-left, 0px)) - 2px); top: 63px; bottom: calc(16px + env(safe-area-inset-bottom, 0px)); overflow-x: hidden; overflow-y: auto; overscroll-behavior: contain; pointer-events: none; padding: 1px 2px 0; scrollbar-width: thin; scroll-padding-bottom: var(--cards-foot, 0px); }
   .frame.has-back .cards-left { top: 105px; }
   .frame .cards-left > .view.card, .frame .cards-left > cells-legend.card { position: relative; inset: auto; flex: none; max-height: none; overflow: visible; pointer-events: auto; }
@@ -217,7 +219,7 @@ cells-panel { position: absolute; top: 64px; right: max(16px, env(safe-area-inse
    its bottom, and its body then takes what they leave, not the height of its words, for which the browser would lay all of a
    long panel's words out twice, without a scroll bar and with one, each time one of them changes. A phone's sheet takes its
    height from its words, and keeps to it. */
-@media (min-width: 761px) { .has-timeline cells-panel > .panel-body { flex: 1 1 0; } }
+@media ${WIDE_PAGE} { .has-timeline cells-panel > .panel-body { flex: 1 1 0; } }
 .panel-plain { font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
 .panel-note { font-size: 13px; color: var(--muted); padding-left: 10px; border-left: 2px solid var(--line); overflow-wrap: anywhere; }
 .panel-detail { font-size: 12.5px; color: var(--muted); font-family: var(--font-mono); line-height: 1.5; overflow-wrap: anywhere; }
@@ -276,7 +278,7 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
    view's scale) folds it, while a panel is open, behind the page's own button. */
 .picks { display: contents; }
 .graphics-pick { position: relative; pointer-events: auto; }
-@media (min-width: 761px) {
+@media ${WIDE_PAGE} {
   .picks { display: flex; flex-flow: row-reverse wrap; gap: 8px; position: absolute; z-index: 2; top: max(68px, calc(var(--bar-height, 0px) + 6px)); right: max(16px, env(safe-area-inset-right, 0px)); pointer-events: none; }
   .has-panel .picks { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 376px); max-width: calc(100% - 392px - 292px); }
   .frame.rail-beside-panel.has-panel .rail-toggle, .graphics-toggle { display: flex; flex: none; align-items: center; gap: 12px; padding: 0 14px; min-height: 44px; font-weight: 500; white-space: nowrap; pointer-events: auto; }
@@ -290,16 +292,16 @@ cells-index { position: absolute; top: 64px; left: max(16px, env(safe-area-inset
    no panel, it may stand beside the look's switch (graphicsPlace), its list opening upward; in the narrowest, beside a panel, there is no room for it. */
 .look-row { position: relative; }
 .look-row .graphics-pick { position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%); } /* the scale bar's box keeps its width */
-@media (min-width: 761px) and (max-width: 1239px) {
+@media ${WIDE_PAGE} and (max-width: 1239px) {
   .graphics-toggle { position: relative; min-height: 32px; padding: 0 9px; gap: 7px; }
   .graphics-more { display: none; }
   .graphics-toggle.is-noted .graphics-now::after { position: absolute; top: -2px; right: -2px; width: 9px; height: 9px; }
   .frame:not(.has-panel) .picks { top: max(64px, calc(var(--bar-height, 0px) + 2px)); }
 }
-@media (min-width: 761px) and (max-width: 1099px) { .has-panel .graphics-pick { display: none; } }
+@media ${WIDE_PAGE} and (max-width: 1099px) { .has-panel .graphics-pick { display: none; } }
 /* A species' own proteins have their trail in the row under the bar: where the two would meet, the choices stand under it. */
-@media (min-width: 761px) and (max-width: 1429px) { .frame.has-trail:not(.has-panel) .picks { top: max(116px, calc(var(--bar-height, 0px) + 54px)); } }
-@media (min-width: 761px) and (max-width: 1829px) { .frame.has-trail.has-panel .picks { top: max(116px, calc(var(--bar-height, 0px) + 54px)); } }
+@media ${WIDE_PAGE} and (max-width: 1429px) { .frame.has-trail:not(.has-panel) .picks { top: max(116px, calc(var(--bar-height, 0px) + 54px)); } }
+@media ${WIDE_PAGE} and (max-width: 1829px) { .frame.has-trail.has-panel .picks { top: max(116px, calc(var(--bar-height, 0px) + 54px)); } }
 .graphics-list { position: absolute; top: calc(100% + 6px); right: 0; width: max-content; min-width: 100%; max-width: 230px; display: grid; gap: 2px; padding: 6px; }
 .look-row .graphics-list { top: auto; bottom: calc(100% + 6px); }
 .graphics-list[hidden] { display: none; }
@@ -566,11 +568,11 @@ cells-timeline.is-stages.has-names .tl-track { margin-bottom: 12px; container-ty
 @container (max-width: 230px) { .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
 .has-stages .caveat { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
 /* In Scope the look's note stands at the right of the foot, up to 266 px from the edge: the strip ends before it (at 1280 px it ran under the note's first words). */
-@media (min-width: 761px) { .has-stages cells-timeline { right: 280px; } }
-@media (max-width: 760px) { cells-timeline.is-stages .tl-stop { width: 44px; height: 44px; top: -6px; margin-left: -22px; } cells-timeline.is-stages .tl-stop::before { left: 17px; top: 17px; } cells-timeline.is-stages .tl-stop:hover::before, cells-timeline.is-stages .tl-stop:focus-visible::before { left: 16px; top: 16px; } }
+@media ${WIDE_PAGE} { .has-stages cells-timeline { right: 280px; } }
+@media ${PHONE_PAGE} { cells-timeline.is-stages .tl-stop { width: 44px; height: 44px; top: -6px; margin-left: -22px; } cells-timeline.is-stages .tl-stop::before { left: 17px; top: 17px; } cells-timeline.is-stages .tl-stop:hover::before, cells-timeline.is-stages .tl-stop:focus-visible::before { left: 16px; top: 16px; } }
 /* On a phone the strip takes the foot: the picture's words stand just above it and the scale bar above them, and the look's own notes
    fold while the strip shows, so that the foot is about as tall as it is without a strip (the legend keeps what moves at rest and what is scenery). */
-@media (max-width: 760px) { .has-stages .caveat { bottom: calc(var(--over) + 2px); } .has-stages .look-note { display: none; } .has-stages .scalebar { bottom: calc(var(--over) + 58px); } }
+@media ${PHONE_PAGE} { .has-stages .caveat { bottom: calc(var(--over) + 2px); } .has-stages .look-note { display: none; } .has-stages .scalebar { bottom: calc(var(--over) + 58px); } }
 .tl-judged { stroke: var(--fg); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .tl-invalid { fill: var(--st-unstated); }
 .tl-flag { position: absolute; top: -3px; transform: translateX(-50%); padding: 0 4px; border-radius: 4px; font-size: 12px; font-weight: 600; letter-spacing: .03em; color: var(--fg); background: color-mix(in srgb, var(--bg-raised) 90%, transparent); pointer-events: none; white-space: nowrap; }
@@ -599,22 +601,22 @@ cells-timeline.is-choosing { z-index: 4; }
 .tl-about, .tl-leave { flex: none; padding: 0; border: 0; background: none; font-size: 12px; font-weight: 600; color: var(--accent-text, var(--accent)); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .tl-about[hidden], .tl-leave[hidden] { display: none; }
 /* The way back to the stages stands under the pace, on the read-out's line. For a finger there is no room for it at 44 px: it is in the card that "What is known" opens (life_play.js, panel). */
-@media (min-width: 761px) and (not (pointer: coarse)) {
+@media ${WIDE_PAGE} and (not (pointer: coarse)) {
   cells-timeline.has-about:has(.tl-leave:not([hidden])) { row-gap: 0; }
   cells-timeline.has-about:has(.tl-leave:not([hidden])) > :not(.tl-speeds, .tl-speed, .tl-leave) { grid-row: 1 / span 2; }
   .tl-leave { grid-column: -2; grid-row: 2; align-self: end; }
   cells-timeline.has-about .tl-speed { justify-self: end; }
 }
-@media (max-width: 760px), (pointer: coarse) { .tl-leave { display: none; } }
-@media (min-width: 761px) and (pointer: coarse) { .tl-about { padding: 14px 6px; margin: -14px -6px; } }
+@media ${PHONE_PAGE}, (pointer: coarse) { .tl-leave { display: none; } }
+@media ${WIDE_PAGE} and (pointer: coarse) { .tl-about { padding: 14px 6px; margin: -14px -6px; } }
 /* A drawn life (has-about, set where its view gives onRead) has more stops than the strips that only stand: where their names would meet, the one shown keeps its own. */
 @container (max-width: 440px) { cells-timeline.is-stages.has-about .tl-stop:not([aria-current]) .tl-stop-name { display: none; } }
-@media (min-width: 761px) { .has-panel cells-timeline.is-stages.has-about { right: 392px; } } /* an open card is wider than the look's note */
+@media ${WIDE_PAGE} { .has-panel cells-timeline.is-stages.has-about { right: 392px; } } /* an open card is wider than the look's note */
 /* In a narrow window, or beside an open card, the words need the room of the previous and the next: the stops are pressed themselves. */
 @media (max-width: 1120px) { cells-timeline.is-stages.has-about .tl-step { display: none; } cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
 @media (max-width: 1500px) { .has-panel cells-timeline.is-stages.has-about .tl-step { display: none; } .has-panel cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; } }
 /* Where the words and their button need more than one line, the name under the dot, which the words begin with, gives its line to them: the age is not cut off. */
-@media (min-width: 761px) and (max-width: 1300px) {
+@media ${WIDE_PAGE} and (max-width: 1300px) {
   .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-stop-name { display: none; }
   .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-track { margin-bottom: 0; }
   .has-stages:not(.has-panel) cells-timeline.is-stages.has-about .tl-line { display: block; line-height: 1.3; font-size: 12px; }
@@ -629,7 +631,7 @@ cells-timeline.is-choosing { z-index: 4; }
   .has-panel cells-timeline.is-stages.has-about .tl-read::after { content: "\\00a0  "; }
 }
 /* On a phone it takes the strip's whole width for the track, so that each stop has its 44 px, and the buttons and the words stand below it. The picture's words and the scale bar stand that much higher. */
-@media (max-width: 760px) {
+@media ${PHONE_PAGE} {
   .tl-about { padding: 14px 6px; margin: -14px -6px; }
   cells-timeline.is-stages.has-about { grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 10px; }
   cells-timeline.is-stages.has-about .tl-body { display: contents; }
@@ -716,7 +718,7 @@ cells-trace { display: grid; gap: 4px; }
 .species-option.is-type { padding-left: 22px; }
 .species-option.is-type .species-option-name { font-weight: 500; }
 /* On a narrow window the rail's button stands under the bar, however many rows it takes (the viewer sets --bar-height). */
-@media (max-width: 760px) { .frame .rail-toggle { top: max(68px, calc(var(--bar-height, 0px) + 8px)); } .frame .rail { top: max(118px, calc(var(--bar-height, 0px) + 58px)); } }
+@media ${PHONE_PAGE} { .frame .rail-toggle { top: max(68px, calc(var(--bar-height, 0px) + 8px)); } .frame .rail { top: max(118px, calc(var(--bar-height, 0px) + 58px)); } }
 .species-option.is-active { background: color-mix(in srgb, var(--fg) 9%, transparent); }
 /* The species in view carries a tick after its name. */
 .species-option[aria-selected="true"] .species-option-name::after { content: ""; display: inline-block; width: 4px; height: 8px; margin: 0 0 1px 9px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(45deg); }
@@ -747,10 +749,10 @@ cells-trace { display: grid; gap: 4px; }
 .with-species[data-tight="2"] .stamp { display: none; }
 /* A model system shown in the Experiments tab's place: its stamp is shortened clear of the card at the left. On a phone no
    stamp is shown, and the bar's end holds only the List, which stays whole. */
-@media (min-width: 760px) { .tab-example .bar-end { max-width: calc(100% - 300px); overflow: hidden; } }
+@media ${WIDE_PAGE} { .tab-example .bar-end { max-width: calc(100% - 300px); overflow: hidden; } }
 /* The same line in the first tab's place (a model system shown in the Cell view's): in a window too narrow for both it pushed the List and
    About past the window's edge. Those two keep their room, and the line is shortened, in every view. */
-@media (min-width: 760px) { .bar-end { max-width: calc(100% - 300px); } .bar-end > .pill-button { flex: none; } }
+@media ${WIDE_PAGE} { .bar-end { max-width: calc(100% - 300px); } .bar-end > .pill-button { flex: none; } }
 .tab-example .stamp, .bar-end > .stamp { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 /* Over an example's picture, which may be dark where the bar stands (a replay's field), the stamp stands on the plate the
    page's other words over the picture have (.label-region), so that it can be read. */
@@ -758,7 +760,7 @@ cells-trace { display: grid; gap: 4px; }
 /* A part of an example shown there (the tissue line): its pictures and their heads reach up to the bar, so the bar stays on
    one line and the stamp is shortened where the line is short, its first words (the part's standing) kept. A phone shows
    no stamp and its row of tabs scrolls, as everywhere. */
-@media (min-width: 760px) {
+@media ${WIDE_PAGE} {
   .tab-part { flex-wrap: nowrap; }
   .tab-part .bar-end { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; }
   .tab-part .switch, .tab-part .brand, .tab-part .pill-button { flex: none; }
@@ -826,7 +828,7 @@ cells-trace { display: grid; gap: 4px; }
 /* ---------------------------------------------------------------- a finger's press */
 /* On a phone, and on any screen pressed with a finger (a tablet, a phone on its side), a thing to press is at least 44 px in its
    smaller dimension. The names on the picture are the exception: they stand for their parts, and the List gives every part as a row to press. */
-@media (max-width: 760px), (pointer: coarse) {
+@media ${PHONE_PAGE}, (pointer: coarse) {
   .switch { padding: 0; }
   .switch button { min-height: 44px; }
   .pill-button, .icon-button, .legend-toggle, .rail-toggle, .view-toggle, .species-pick, .species-state, .run-select, .index-search, .atlas-find, .tl-speed, .tl-speed-step, .legend-item, .rail button, .run-row, .exp-row, .index-row { min-height: 44px; }
@@ -863,7 +865,7 @@ cells-trace { display: grid; gap: 4px; }
 .frame.has-keys .atlas-results { max-height: calc(100dvh - var(--keys, 0px) - 224px); }
 
 /* ---------------------------------------------------------------- narrow screens */
-@media (max-width: 760px) {
+@media ${PHONE_PAGE} {
   .card-notice { font-size: 12px; padding: 4px 7px; }
   .card-open { font-size: 12px; }
   .card-marks { display: none; }
@@ -953,7 +955,7 @@ cells-trace { display: grid; gap: 4px; }
 }
 /* A low phone, or one whose browser keeps its bars in sight: a panel over a replay leaves the picture and its words their room, and the
    look's few words are left to a taller one. */
-@media (max-width: 760px) and (max-height: 700px) {
+@media ${PHONE_PAGE} and (max-height: 700px) {
   .has-timeline cells-panel { max-height: 45%; }
   .frame .look-note { display: none; }
 }
@@ -1040,7 +1042,7 @@ cells-trace { display: grid; gap: 4px; }
 .atlas-seg { display: block; height: 100%; }
 .atlas-seg-outside { background: var(--own-outside); } .atlas-seg-in { background: var(--own-in); } .atlas-seg-inside { background: var(--own-inside); }
 .atlas-seg-unknown { background: repeating-linear-gradient(90deg, var(--ghost) 0 2px, transparent 2px 4px); }
-@media (max-width: 760px) {
+@media ${PHONE_PAGE} {
   /* On a phone the trail is one row under the bar: the arrow back, the step you are at, and a button that opens the search over it. */
   .atlas-trail { left: max(16px, env(safe-area-inset-left, 0px)); right: max(16px, env(safe-area-inset-right, 0px)); top: 64px; padding: 0 4px; gap: 4px; }
   .has-panel .atlas-trail { right: max(16px, env(safe-area-inset-right, 0px)); }
@@ -1072,12 +1074,11 @@ cells-trace { display: grid; gap: 4px; }
 }
 
 /* ---------------------------------------------------------------- a phone, its second pass (17 November 2026)
-   Below 760 px only: the phone block above also takes a window 760 px wide, and what is added here leaves that window as it was.
    The picture first: a view's card folds to one line, the trail stays on one line and never cuts a word, the atlas's caveat
    stands in the legend's sheet, the map of the stack says a shelf's name when a bar is pressed, and the bar keeps to one row.
    Nothing here lies over the canvas with a backdrop blur (see .card). */
 .atlas-say { display: none; }
-@media (max-width: 759px) {
+@media ${PHONE_PAGE} {
   /* The bar on one row. Every switch is at least 44 px wide as well as tall; where the words would still wrap the bar (a model
      system's longer name, the stand-in font), the viewer squeezes it in steps (viewer.js fitBar, data-squeeze). */
   .switch button, .bar-end .pill-button { min-width: 44px; }
@@ -1135,7 +1136,7 @@ cells-trace { display: grid; gap: 4px; }
    An upright tablet, and a phone held sideways. The bar keeps to one row: its mark is said by About and by the picture. The timeline
    takes what the cards at the left leave, with the scale bar over it. With a panel open those cards fold behind the line a phone has
    for them, and the timeline takes their room too: beside both it kept its play button alone. */
-@media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
+@media ${WIDE_PAGE} and (max-width: 1023px), ${WIDE_PAGE} and (max-width: 1279px) and (max-height: 540px) {
   .frame .bar .stamp { display: none; }
   .frame cells-timeline { right: max(16px, env(safe-area-inset-right, 0px)); max-width: none; }
   .frame.has-timeline:not(.has-panel) .scalebar { bottom: calc(26px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
@@ -1151,7 +1152,7 @@ cells-trace { display: grid; gap: 4px; }
 }
 /* A phone held sideways: the Scale's strip starts under the bar and scrolls where it is the longer, and the look's switch stands
    beside the scale bar, not between it and the strip; its few words are left to a taller window. */
-@media (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
+@media ${WIDE_PAGE} and (max-width: 1279px) and (max-height: 540px) {
   .frame .rail { top: 64px; transform: none; gap: 0; padding: 4px 6px; max-height: calc(100% - 64px - 56px - env(safe-area-inset-bottom, 0px)); overflow-y: auto; overscroll-behavior: contain; }
   .frame.has-timeline .rail { max-height: calc(100% - 64px - 24px - env(safe-area-inset-bottom, 0px) - var(--strip, 74px)); }
   .frame.has-stages .rail { max-height: calc(100% - 64px - 76px - env(safe-area-inset-bottom, 0px) - var(--strip, 74px)); } /* over the scale bar too, which stands on the strip of life stages */
@@ -1171,19 +1172,19 @@ cells-trace { display: grid; gap: 4px; }
 /* Where one road leads through all the scales (lenses/cell_road_styles.js) the Scale's card is folded in a window at most 500 px high. Its button, and
    beside it the choice of a quality level where that has no look's switch to stand at, stands under the bar at the right, where the card stands in other
    views: at the foot it lay on the look's switch. The card opens at the left of the buttons, from the bar to the foot. */
-@media (min-width: 761px) and (max-width: 1279px) and (max-height: 500px) {
+@media ${WIDE_PAGE} and (max-width: 1279px) and (max-height: 500px) {
   .frame:not(.has-panel):has(.rail.has-road:not([hidden])) .picks { --edge: max(16px, env(safe-area-inset-right, 0px)); top: 64px; bottom: auto; right: var(--edge); }
   .frame:has(.rail.has-road:not([hidden])) .picks .graphics-list { top: calc(100% + 6px); bottom: auto; }
   .frame.rail-open:not(.has-panel) .rail.has-road { top: 64px; right: calc(max(16px, env(safe-area-inset-right, 0px)) + 146px); max-height: calc(100% - 72px - env(safe-area-inset-bottom, 0px)); }
   .frame.rail-open:not(.has-panel):has(.picks .graphics-pick:not([hidden])) .rail.has-road { right: calc(max(16px, env(safe-area-inset-right, 0px)) + 318px); }
 }
 /* In such a window, and on a phone, the levels are taller than the card: they scroll, and the switch of the motion stays in sight under them. */
-@media (max-width: 760px), (max-height: 500px) {
+@media ${PHONE_PAGE}, (max-height: 500px) {
   .frame .rail.has-road { gap: 0; padding: 4px 6px; }
   .frame .rail.has-road .rail-motion { position: sticky; bottom: -4px; z-index: 1; margin: 4px 0 -4px; padding-bottom: 4px; background: var(--bg-raised); }
 }
 /* With a panel open the words on how to turn the picture stand in the middle of what it leaves: they ran under it. */
-@media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) { .frame.has-panel .hint { left: calc(50% - 188px); transform: translateX(-50%); } }
+@media ${WIDE_PAGE} and (max-width: 1023px), ${WIDE_PAGE} and (max-width: 1279px) and (max-height: 540px) { .frame.has-panel .hint { left: calc(50% - 188px); transform: translateX(-50%); } }
 /* Between those and a wide window: a replay's bar keeps to one row too, its mark shortened (on two, List and About stood on the picture,
    and under an open panel), and the scale bar stands over the timeline, whose end its words reached (the strip of life stages ends before them). */
 @media (min-width: 1024px) and (max-width: 1279px) and (min-height: 541px) {
@@ -1193,15 +1194,15 @@ cells-trace { display: grid; gap: 4px; }
   .frame.has-timeline:not(.has-panel, .has-stages) .scalebar { bottom: calc(26px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
 }
 /* The list, opened, ends where the timeline starts, whose play button it covered; and over the timeline, where that has the whole width. */
-@media (min-width: 761px) and (max-width: 1279px) { .frame.has-timeline cells-index { width: 276px; } }
-@media (min-width: 761px) and (max-width: 1023px), (min-width: 761px) and (max-width: 1279px) and (max-height: 540px) {
+@media ${WIDE_PAGE} and (max-width: 1279px) { .frame.has-timeline cells-index { width: 276px; } }
+@media ${WIDE_PAGE} and (max-width: 1023px), ${WIDE_PAGE} and (max-width: 1279px) and (max-height: 540px) {
   .frame.has-panel.has-timeline cells-index { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); }
 }
 /* ---------------------------------------------------------------- a small phone held sideways
-   Under 761 px a window folds its cards behind lines, as a phone does; held sideways it is too low for a panel over its foot. The panel
+   A phone's page folds its cards behind lines; held sideways it is too low for a panel over its foot. The panel
    is a column at its right, --side what it takes, and what stood on the sheet's top edge stands at the left of it, at the foot. With no
    panel the legend's title stands in a replay's own row, beside its timeline. (viewer.js, sidePanel, has the same widths.) */
-@media (min-width: 640px) and (max-width: 759px) and (max-height: 540px) {
+@media (min-width: 640px) and ${PHONE_PAGE} and (max-height: 540px) {
   .frame.has-panel { --low: calc(12px + env(safe-area-inset-bottom, 0px)); --column: clamp(272px, 44%, 340px); --side: calc(var(--column) + max(12px, env(safe-area-inset-right, 0px)) + 8px); }
   .frame cells-panel { top: calc(var(--bar-height, 56px) + 8px); left: auto; right: max(12px, env(safe-area-inset-right, 0px)); bottom: calc(12px + env(safe-area-inset-bottom, 0px)); width: var(--column); max-height: none; border-radius: 12px; padding-bottom: 0; }
   .frame.has-panel :is(cells-timeline, .scalebar, .atlas-trail, .landing) { right: var(--side); }
@@ -1231,13 +1232,13 @@ cells-trace { display: grid; gap: 4px; }
 }
 /* A strip of life stages on a phone this low: the picture's words, for which the scale bar and the look's switch leave a line over the strip, stand in the
    legend here, so the two stand on the strip itself, beside the legend's title. The taller strip of a drawn life had put them up to the bar. */
-@media (max-width: 759px) and (max-height: 540px) { .frame.has-stages.caveat-in-legend:not(.has-panel) .scalebar { bottom: calc(var(--foot) + 4px); } }
+@media ${PHONE_PAGE} and (max-height: 540px) { .frame.has-stages.caveat-in-legend:not(.has-panel) .scalebar { bottom: calc(var(--foot) + 4px); } }
 /* Lower still, where the browser's own bar takes of the window: beside an open panel a replay's words need the room of the legend's title. */
-@media (min-width: 640px) and (max-width: 759px) and (max-height: 350px) { .frame.has-panel.has-timeline:not(.has-stages) cells-legend { display: none; } }
+@media (min-width: 640px) and ${PHONE_PAGE} and (max-height: 350px) { .frame.has-panel.has-timeline:not(.has-stages) cells-legend { display: none; } }
 /* The way back to all experiments is taller for a finger: the cards start under it. */
-@media (min-width: 761px) and (pointer: coarse) { .frame.has-back .cards-left { top: 116px; } }
+@media ${WIDE_PAGE} and (pointer: coarse) { .frame.has-back .cards-left { top: 116px; } }
 /* And so is the strip of life stages, whose top edge the picture's words stood under. */
-@media (min-width: 761px) and (pointer: coarse) { .frame.has-stages .caveat { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); } }
+@media ${WIDE_PAGE} and (pointer: coarse) { .frame.has-stages .caveat { bottom: calc(24px + env(safe-area-inset-bottom, 0px) + var(--strip, 74px)); } }
 /* ---------------------------------------------------------------- the origin-of-life view, a phone's third pass (17 November 2026)
    A view whose picture reaches the page's top edge (the origin view's water and free molecules: lineage.js drawsUnderBar) gives
    the bar's words a ground at every width: a fade of the page's own ground inside the bar's box, solid behind the words and gone
@@ -1245,7 +1246,7 @@ cells-trace { display: grid; gap: 4px; }
    words stand at 4.5 : 1 or more over the view's darkest head in pale water, and over white in dark. A painted gradient costs
    no frame; a backdrop blur halved the frame rate through Vulkan. */
 .bar-ground .bar { background: linear-gradient(to bottom, color-mix(in srgb, var(--bg) 94%, transparent) 0, color-mix(in srgb, var(--bg) 94%, transparent) 65%, transparent); }
-@media (max-width: 759px) {
+@media ${PHONE_PAGE} {
   /* A model system's card, opened, shows its choices (the composition's form, the similarity), which a phone keeps from other cards:
      each its name over its select, which takes the card's width and so its words. */
   .model-card .view .card-marks { display: grid; grid-template-columns: minmax(0, 1fr); gap: 2px; }

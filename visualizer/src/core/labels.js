@@ -5,6 +5,7 @@
 //              the way a textbook figure is labelled. Used when a lens gives a frame.
 
 import * as THREE from "../three.js";
+import { isPhone } from "./border.js";
 
 const SVG = "http://www.w3.org/2000/svg";
 const COLUMN_GAP = 30; // from the subject's edge to the label column
@@ -307,7 +308,7 @@ export class LabelLayer {
     // The chosen part's name does not lie over what else must stay (what the picture says of a layer): it steps down
     // below it, its tick then pointing up at its point. Other words that must stay (a close-up's) keep their places.
     // On a phone, where the view's folded line and its buttons stand across the picture's head, it steps down below them too.
-    const kept = [], heads = width < 760 ? [{ left: 0, top: -1e4, right: width, bottom: this.keepClear.top }, ...cards.filter((card) => card.bottom < this.stage.height / 2)] : [];
+    const kept = [], heads = isPhone(width) ? [{ left: 0, top: -1e4, right: width, bottom: this.keepClear.top }, ...cards.filter((card) => card.bottom < this.stage.height / 2)] : [];
     for (const label of labels) {
       if (label.callout) {
         label.element.classList.remove("is-callout");

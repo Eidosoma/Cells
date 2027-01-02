@@ -3,9 +3,13 @@
 // shaders/GTAOShader.js, shaders/PoissonDenoiseShader.js): three.js took it out in r188. Its shaders are whole; of the pass itself what
 // core/passes.js uses was kept: the caller draws the depth and the facing, and lays the shade over the picture.
 //
+// The shade is one number for each pixel, and is kept as one (1 January 2027; three.js kept it three times over, with a fourth number and a
+// depth that nobody read). It is made three numbers again where it is read, by a factor of one that only the card knows (`grey`): told that the
+// three are the same, the shader's compiler adds a grey's weights up beforehand and rounds otherwise, in one pixel of some three million.
+//
 // Copyright 2010-2024 three.js authors, MIT licence (settled/LICENSE).
 
-import { AddEquation, Color, CustomBlending, DataTexture, DstAlphaFactor, DstColorFactor, HalfFloatType, Matrix4, NoBlending, RGBAFormat, RepeatWrapping, ShaderMaterial, UniformsUtils, UnsignedByteType, Vector2, Vector3, WebGLRenderTarget, ZeroFactor } from "three";
+import { AddEquation, Color, CustomBlending, DataTexture, DstAlphaFactor, DstColorFactor, HalfFloatType, Matrix4, NoBlending, RGBAFormat, RedFormat, RepeatWrapping, ShaderMaterial, UniformsUtils, UnsignedByteType, Vector2, Vector3, WebGLRenderTarget, ZeroFactor } from "three";
 import { FullScreenQuad, Pass } from "three/addons/postprocessing/Pass.js";
 import { SimplexNoise } from "three/addons/math/SimplexNoise.js";
 
@@ -255,7 +259,7 @@ const GTAOBlendShader = {
 
 		void main() {
 			vec4 texel = texture2D( tDiffuse, vUv );
-			gl_FragColor = vec4(mix(vec3(1.), texel.rgb, intensity), texel.a);
+			gl_FragColor = vec4(mix(vec3(1.), texel.rrr, intensity), texel.a);
 		}`
 
 };
@@ -366,7 +370,8 @@ const PoissonDenoiseShader = {
 		'depthPhi': { value: 5. },
 		'normalPhi': { value: 5. },
 		'radius': { value: 4. },
-		'index': { value: 0 }
+		'index': { value: 0 },
+		'grey': { value: new Vector3( 1, 1, 1 ) }
 	},
 
 	vertexShader: /* glsl */`
@@ -393,6 +398,7 @@ const PoissonDenoiseShader = {
 		uniform float normalPhi;
 		uniform float radius;
 		uniform int index;
+		uniform vec3 grey;
 
 		#include <common>
 		#include <packing>
@@ -471,7 +477,7 @@ const PoissonDenoiseShader = {
 			vec4 sampleTexel = textureLod(tDiffuse, sampleUv, 0.0);
 			float sampleDepth = getDepth(sampleUv);
 			vec3 sampleNormal = getViewNormal(sampleUv);
-			vec3 neighborColor = sampleTexel.rgb;
+			vec3 neighborColor = sampleTexel.r * grey;
 			vec3 viewPosSample = getViewPosition(sampleUv, sampleDepth);
 
 			float normalDiff = dot(viewNormal, sampleNormal);
@@ -494,7 +500,7 @@ const PoissonDenoiseShader = {
 				return;
 			}
 			vec4 texel = textureLod(tDiffuse, vUv, 0.0);
-			vec3 center = texel.rgb;
+			vec3 center = texel.r * grey;
 			vec3 viewPos = getViewPosition(vUv, depth);
 
 			vec2 noiseResolution = vec2(textureSize(tNoise, 0));
@@ -504,7 +510,7 @@ const PoissonDenoiseShader = {
     		mat2 rotationMatrix = mat2(noiseVec.x, -noiseVec.y, noiseVec.x, noiseVec.y);
 
 			float totalWeight = 1.0;
-			vec3 denoised = texel.rgb;
+			vec3 denoised = texel.r * grey;
 			for (int i = 0; i < SAMPLES; i++) {
 				vec3 sampleDir = poissonDisk[i];
 				vec2 offset = rotationMatrix * (sampleDir.xy * (1. + sampleDir.z * (radius - 1.)) / resolution);
@@ -575,7 +581,7 @@ export class GTAOPass extends Pass {
 		this.gtaoNoiseTexture = generateMagicSquareNoise();
 		this.pdNoiseTexture = this.generateNoise();
 
-		this.gtaoRenderTarget = new WebGLRenderTarget( this.width, this.height, { type: HalfFloatType } );
+		this.gtaoRenderTarget = new WebGLRenderTarget( this.width, this.height, { format: RedFormat, type: HalfFloatType, depthBuffer: false } );
 		this.pdRenderTarget = this.gtaoRenderTarget.clone();
 
 		this.gtaoMaterial = new ShaderMaterial( {

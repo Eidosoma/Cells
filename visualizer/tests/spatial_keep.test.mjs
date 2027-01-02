@@ -329,7 +329,10 @@ test("the keep refused: a put the browser refuses, a Cache Storage that will not
   const shared = new Map([[`${KEEP_PREFIX}${H1}`, new Map([[`https://keep.invalid/sha256/${digest}`, { bytes: bytesOf(96, 9), headers: [["x-cells-bytes", "96"]] }], ["https://keep.invalid/record", { bytes: new TextEncoder().encode(JSON.stringify({ format: KEEP_FORMAT, bytes: 96, opened: 1 })), headers: [] }]])]]);
   const index = { resources: { "data/a.bin": { byte_length: 96, sha256: digest } }, arrays: {} };
   const first = packageKeep(H1, { caches: cacheStorage(shared) });
-  await new ArrayStore({ index, file: "runs/one/replay.json", resolver: httpResolver("/r/store/p/demo", { fetch, keep: first }) }).read("data/a.bin");
+  const store1 = new ArrayStore({ index, file: "runs/one/replay.json", resolver: httpResolver("/r/store/p/demo", { fetch, keep: first }) });
+  await store1.read("data/a.bin");
+  assert.equal(store1.keeping, 96, "handed on while it is being kept");
+  await allKept(store1);
   assert.deepEqual(fetched, ["/r/store/p/demo/runs/one/data/a.bin"], "the wrong copy was not given: the file was fetched");
   assert.deepEqual([first.account().found, first.account().letGo, first.account().stored], [1, 1, 1]);
   const second = packageKeep(H1, { caches: cacheStorage(shared) });
@@ -337,7 +340,23 @@ test("the keep refused: a put the browser refuses, a Cache Storage that will not
   await store2.read("data/a.bin");
   assert.equal(fetched.length, 1, "the next visit fetches nothing");
   assert.deepEqual([...new Uint8Array(store2.resources.get("data/a.bin").buffer)], [...right]);
+  // A browser slow to keep: a read waits for it once more than 16 MiB are on their way there, and is given then.
+  const nine = new Uint8Array(9 << 20), large = { byte_length: nine.length, sha256: await sha256(nine.buffer) }, slow = [], had = [];
+  const resolver = { keeps: true, read: async () => nine.slice().buffer, kept: () => new Promise((resolve) => slow.push(resolve)) };
+  const store3 = new ArrayStore({ index: { resources: { a: large, b: large }, arrays: {} }, file: "runs/one/replay.json", resolver });
+  const reads = ["a", "b"].map((name) => store3.read(name).then(() => had.push(name)));
+  for (let k = 0; k < 200 && slow.length < 2; k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.deepEqual([had.length, slow.length], [1, 2], "the first given, the second waits");
+  for (const done of slow) done();
+  await Promise.all(reads);
+  await allKept(store3);
 });
+
+/** Until the page's keep has every file a store handed it. */
+async function allKept(store) {
+  for (let k = 0; k < 400 && store.keeping; k += 1) await new Promise((resolve) => setTimeout(resolve, 5));
+  assert.equal(store.keeping, 0);
+}
 
 /** The bytes of the files (not the records) a store holds under a prefix: what is there, whatever any page says of it. */
 const heldBytes = (store, prefix = KEEP_PREFIX) => [...store].filter(([name]) => name.startsWith(prefix)).reduce((sum, [, entries]) => sum + [...entries].filter(([address]) => address.includes("/sha256/")).reduce((part, [, found]) => part + found.bytes.byteLength, 0), 0);
@@ -614,6 +633,7 @@ async function readData(resolver, data, times = 1) {
   for (let k = 0; k < times; k += 1) {
     const store = new ArrayStore({ index: { resources, arrays: {} }, file: "runs/one/replay.json", resolver });
     for (const name of Object.keys(resources)) await store.read(name);
+    await allKept(store);
     for (const [name, bytes] of Object.entries(data)) assert.deepEqual([...new Uint8Array(store.resources.get(name.slice("runs/one/".length)).buffer)], [...bytes], name);
   }
 }

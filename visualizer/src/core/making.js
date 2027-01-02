@@ -18,8 +18,15 @@ export const PIECES_MS = 16;
 /** How many shaders are on their way at once: more would have the card make nothing but shaders, and the picture that stands would stutter. */
 const ABREAST = 3;
 
-/** `object` as it would be in another surface and another shape: three.js reads from it what kind of thing it is, and the object itself is not touched. */
-export const asIf = (object, material, geometry = object.geometry) => Object.create(object, { material: { value: material, writable: true }, geometry: { value: geometry } });
+/**
+ * A thing of the same kind with the same fields: what they hold is shared, not copied. Never `Object.create(thing)`: an object that has served as a prototype has
+ * a hidden class of its own from then on, and whatever walks over many such reads each of them anew. 300 meshes that had been lent so once took 950 us to
+ * walk, where it was 8, for as long as the page stood (2 January 2027). What three.js defines so that it is not copied is left out: an object's number and its two view matrices, which only drawing reads.
+ */
+export const likeness = (thing, more) => Object.assign(Object.create(Object.getPrototypeOf(thing)), thing, more);
+
+/** `object` as it would be in another surface and another shape: three.js reads from it what kind of thing it is, and the object itself is not touched. It is as the object was when it was asked for. */
+export const asIf = (object, material, geometry = object.geometry) => likeness(object, { material, geometry });
 
 /** Lists of pieces taken in turns, so that where one waits for the card another goes on. */
 export function* together(...lists) {

@@ -29,6 +29,7 @@
 // itself, but the lens reads no angle of its parts for their sharpness and nothing it sweeps is shown or placed.
 
 import * as T from "../three.js";
+import { isPhone } from "../core/border.js";
 import { focalOf } from "../core/focal.js";
 import { bindRun, placeNamed, placeOf } from "../bodies/binding.js";
 import { MOST_BEADS, PLACE_DISPLAYS, signedOf } from "../bodies/body_model.js";
@@ -62,10 +63,10 @@ const PINNED_AT = 150;
  * them inside the window), and are held lower by that much more, so that the upper line stays clear of the page's controls.
  */
 const WRAPS_UNDER = 664, WRAPPED_LOWER = 29;
-/** On a window narrower than this the page's controls take a second row, which ends this far under the bar (viewer.js, styles.js). */
-const TWO_ROWS_UNDER = 760, SECOND_ROW = 56;
+/** On a phone's page the controls take a second row, which ends this far under the bar (viewer.js, styles.js). */
+const SECOND_ROW = 56;
 /** How far down the picture its own words are to start, in pixels, to stand clear of the bar and of the controls under it. */
-export const clearAtHead = (labels, stage) => (labels?.keepClear?.top || 0) + (stage.width < TWO_ROWS_UNDER ? SECOND_ROW : 0);
+export const clearAtHead = (labels, stage) => (labels?.keepClear?.top || 0) + (isPhone(stage.width) ? SECOND_ROW : 0);
 /** What the picture, the legend and a panel all say of a model drawn (rule 11). */
 export const ILLUSTRATION = "An illustration, not recorded by the run";
 /**
@@ -693,6 +694,13 @@ export const loadMachineFile = (file) => (globalThis.document ? loadBeside(file)
 
 export class BodyChoice {
   /**
+   * How long the page's thread is held for pieces of a level before it is given back, in ms. The last piece begun is
+   * finished: in turns of 24 ms, 6 to 9 of some 30 held the page for over 50 ms, in turns of 8 two of 46 (32 swimmers,
+   * 2 January 2027).
+   */
+  static slice = 8;
+
+  /**
    * `view` is the lens; `species` the scene's species (schema/SPECIES.md), from whose entries the models read their sizes;
    * `load` reads a machine's file by its path in the species' entry (`machines[].file`), resolving to its data.
    */
@@ -711,7 +719,9 @@ export class BodyChoice {
     this.bindings = new Map(); // a run -> its bindings (src/bodies/binding.js, bindRun)
     this.followed = null; // the part kept in the middle because a model was chosen, and by nobody's own choice
     this.owed = new Set(); // the BodyScenes whose model wants a level of detail it has not built yet
-    this.building = null; // what waits to build one: the stage's next frame drawn, then a task of its own
+    this.building = null; // what waits to build one: the stage's next frame drawn (a function), then a task of its own (the port)
+    this.port = null; // what gives the building its turns (`soon`)
+    this.unseen = null; // what waits for the first frame of a level just built
     // How the threads are drawn (section 19.7): "forms", the standard where the species' file gives a flagellum's forms
     // (each thread in its form, a bundle by rule), or "rigid", as the run turns them (the one helix of before). The
     // address keeps "rigid" in the model's word (`;threads=rigid`).
@@ -771,6 +781,11 @@ export class BodyChoice {
     return this.owed.size > 0 || this.reading.size > 0 || this.motorsWaiting.size > 0 || [...this.scenes.values()].some((scene) => scene.motors?.state === "reading");
   }
 
+  /** Whether a level of detail is being built, or is built and not drawn yet: what the page does before a run's check (spatial_checks.js, `stands`). */
+  get forming() {
+    return this.owed.size > 0 || this.unseen !== null;
+  }
+
   /**
    * The machine's file a scene's model wants (rod_bacterium.js, machineFile: its bodies name their organism, whose file
    * names a machine at a flagellum's foot), read once for the page, after the frame that first shows the model and not
@@ -809,10 +824,10 @@ export class BodyChoice {
 
   /**
    * A level of detail a model wants and has not built is built after the frame that first wanted it and not in it,
-   * one model at a time, each piece of it (BodyModel.buildNext) in a task of its own, so that the page answers between
-   * them: every frame until the last piece is drawn with the level the model had, and the frame after it with the one it
-   * wanted. So a package that opens with a model shows its first picture before a whole cell is built, and no cell is
-   * seen to come before the others.
+   * one model at a time, in tasks of their own of a few pieces each (BodyModel.buildNext, as many as `slice` has room
+   * for), so that the page answers between them: every frame until the last piece is drawn with the level the model had,
+   * and the frame after it with the one it wanted. So a package that opens with a model shows its first picture before a
+   * whole cell is built, and no cell is seen to come before the others.
    */
   owe(scene) {
     this.owed.add(scene);
@@ -820,36 +835,68 @@ export class BodyChoice {
     if (this.building || !stage) return;
     const drawn = () => {
       stage.afterRender.delete(drawn);
-      this.building = setTimeout(() => this.build(), 0);
+      this.soon();
     };
     this.building = drawn;
     stage.afterRender.add(drawn);
     stage.invalidate();
   }
 
-  /** Build the next piece of the level one owed scene's model wants now; with the last, show the level, and ask for the frame that draws it. */
-  build() {
+  /**
+   * The next turn of the building, in a task of its own: by a message, since a browser holds back a timer set by a timer
+   * (4 ms at least; between two turns of 8 ms some 20 went by). The port is open only while something is built.
+   */
+  soon() {
+    if (!this.port) {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => this.build();
+      this.port = port2;
+    }
+    this.building = this.port;
+    this.port.postMessage(null);
+  }
+
+  /** No turn of the building is to come: its port closed, or the frame it waited for let go. */
+  still() {
+    if (typeof this.building === "function") this.view.stage?.afterRender.delete(this.building);
     this.building = null;
+    this.port?.close();
+    this.port = null;
+  }
+
+  /** Build the next pieces of the level one owed scene's model wants now; with the last, show the level, and ask for the frame that draws it. */
+  build() {
     const scene = this.owed.values().next().value;
-    if (!scene) return;
-    const model = scene.model;
-    let built = true; // (a piece that fails is owed no more)
+    if (!scene) return this.still();
+    const model = scene.model, until = performance.now() + BodyChoice.slice;
+    let built;
     try {
-      built = model.buildNext(scene.wanted);
+      do {
+        built = true; // (a piece that fails is owed no more)
+        built = model.buildNext(scene.wanted);
+      } while (!built && performance.now() < until);
     } finally {
-      if (built) this.owed.delete(scene);
+      if (built) {
+        this.owed.delete(scene);
+        this.still();
+        const next = this.owed.values().next().value;
+        if (next) this.owe(next);
+      } else this.soon();
     }
-    if (!built) {
-      this.building = setTimeout(() => this.build(), 0);
-      return;
-    }
+    if (!built) return;
     model.setLevel(scene.wanted);
     // Each body at the level it asked for (fit judged it with the levels built then), as far as those built now reach:
     // nothing else judges again while the camera and the time stand still.
     if (model.assignLevels(model.level ?? 0)) model.placed();
-    this.view.stage?.invalidate();
-    const next = this.owed.values().next().value;
-    if (next) this.owe(next);
+    const stage = this.view.stage;
+    if (stage?.afterRender && !this.unseen) {
+      this.unseen = () => {
+        stage.afterRender.delete(this.unseen);
+        this.unseen = null;
+      };
+      stage.afterRender.add(this.unseen);
+    }
+    stage?.invalidate();
   }
 
   /** A run's bindings (src/bodies/binding.js, bindRun): its entries where it lists them, else the convention's. Made once. */
@@ -1225,9 +1272,9 @@ export class BodyChoice {
 
   dispose() {
     this.forget();
-    if (typeof this.building === "function") this.view.stage?.afterRender.delete(this.building);
-    else if (this.building !== null) clearTimeout(this.building);
-    this.building = null;
+    if (this.unseen) this.view.stage?.afterRender.delete(this.unseen);
+    this.unseen = null;
+    this.still();
   }
 }
 

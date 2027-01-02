@@ -21,7 +21,7 @@
 
 import * as THREE from "../three.js";
 import STRUCTURES from "../../data/parts/structures.json" with { type: "json" };
-import { AT_ONCE, closeUpAngle, whole } from "./cell_layout.js";
+import { AT_ONCE, closeUpAngle } from "./cell_layout.js";
 import { tube, tubes } from "./parts/geometry.js";
 import { arcOf } from "./cell_rooms.js";
 import { ribosomesAt, ribosomesTouched, unevenSubunits, drawProteins } from "./parts/proteins.js";
@@ -215,11 +215,9 @@ function walk(random, start, steps, step, inBall) {
  * Builds the cell's structures in one size mode. `env` is what the cell builder knows of the
  * cell (cell_parts.js, buildCell): its context, mode and style, frame, parts, where the
  * nucleus, the ER and the Golgi stand, and how to test a place. Returns the anchors and
- * probes the lens needs, and what the panel says was drawn of each part.
+ * probes the lens needs, and what the panel says was drawn of each part. In pieces (core/making.js): each step takes
+ * from the stream of chance in the one order, however they are spread over the frames.
  */
-export const buildStructures = (env) => whole(structurePieces(env));
-
-/** The same in pieces (core/making.js): each step takes from the stream of chance in the one order, however they are spread over the frames. */
 export function* structurePieces(env) {
   const { ctx, real, parts } = env;
   const known = (name) => Boolean(ctx.known?.(name));
@@ -972,7 +970,7 @@ function* ribosomes(env, random, built, bound) {
     anchor = centres.reduce((best, point) => (!best || point.y > best.y ? point : best), null)?.clone() || null;
   } else {
     // To scale in a large cell a ribosome is about 25 nm: dots, free and on the rough ER.
-    const dust = own ? own.points({ hue: "bioRibosome", size: 1.1, opacity: 0.4, drift: 0.1 }) : ctx.neutralPoints({ size: 1.1, opacity: 0.35, drift: 0.1 });
+    const dust = own ? own.points({ hue: "bioRibosome", size: 1.1, opacity: 0.7, drift: 0.1, byShape: true }) : ctx.neutralPoints({ size: 1.1, opacity: 0.6, drift: 0.1, byShape: true });
     free = (yield* scatterIn(6000, (point) => env.inCytoplasm(point), { wide, low: frame.base, high: env.cut + 0.2 })).map((position) => ({ position }));
     const studDots = own ? own.points({ hue: "bioRibosome", shade: -0.15, size: 1.3, opacity: 0.8 }) : ctx.neutralPoints({ size: 1.3, opacity: 0.8 });
     const add = (object) => (own ? own.add(object) : ctx.illustrate(object));

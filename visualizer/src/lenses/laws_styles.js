@@ -4,6 +4,8 @@
 // dashed, outlined in a status colour or coloured by a status: those are the page's statuses.
 // One more is drawn in no room: a claim of the Lean project in the list (laws_claims.js), a plain line.
 
+import { PHONE_PAGE } from "../core/border.js";
+
 export const LAWS_CSS = `
 .swatch-laws-declared { background: var(--ghost); }
 .swatch-laws-design { background: color-mix(in srgb, var(--plate) 45%, transparent); box-shadow: inset 0 0 0 1.5px var(--edge); }
@@ -55,7 +57,7 @@ export const LAWS_CSS = `
 .swatch-laws-atlas-owns { background:light-dark(#53667a,#9caab8); }
 .swatch-laws-atlas-provides { background:light-dark(#377556,#85d1ac); }
 .swatch-laws-atlas-conflicts { background:light-dark(#aa4755,#ffa4ab); }
-@media(max-width:759px) { .view:has(.laws-navigation) { max-height:min(49%,415px); }.laws-navigation {gap:7px;} }
+@media ${PHONE_PAGE} { .view:has(.laws-navigation) { max-height:min(49%,415px); }.laws-navigation {gap:7px;} }
 @media(pointer:coarse) { .laws-action,.laws-control input[type=range] { min-height:44px; } }
 .frame.laws-space {
   color-scheme:dark; --bg:#091524; --bg-glow:#142941; --bg-raised:#101f32; --fg:#e5f4fa;
@@ -124,8 +126,8 @@ export const LAWS_CSS = `
 .star-matrix-enter { animation:star-drawer-in .23s ease-out; }
 @keyframes star-drawer-in { from { transform:translateY(14px); opacity:0; } to { transform:translateY(0); opacity:1; } }
 @media(prefers-reduced-motion:reduce) { .star-matrix-enter { animation:none; } }
-@media(min-width:640px) and (max-width:759px) and (max-height:540px) { .frame .star-overlay { left:max(154px,var(--star-left)); bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--star-bottom)); } } /* on a small phone held sideways, beside that title */
-@media(max-width:759px) {
+@media(min-width:640px) and ${PHONE_PAGE} and (max-height:540px) { .frame .star-overlay { left:max(154px,var(--star-left)); bottom:calc(16px + env(safe-area-inset-bottom,0px) + var(--star-bottom)); } } /* on a small phone held sideways, beside that title */
+@media ${PHONE_PAGE} {
   .star-overlay { bottom:calc(82px + env(safe-area-inset-bottom,0px) + var(--star-bottom)); } /* over the legend's title, which stands 16 px over the foot and is 57 px tall */
   .frame:has(.star-overlay) .hint { display:none; } /* it stood wholly behind these buttons */
   .star-scope { display:none; }.star-console { padding:5px 7px; }.star-breadcrumbs { flex-basis:100%; }

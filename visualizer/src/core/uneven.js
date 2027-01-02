@@ -84,9 +84,16 @@ export function uneven(geometry, waves, seed = 0) {
   return made;
 }
 
-/** Frees an uneven surface's own part. three.js would free every list a geometry holds, and the first one still draws with the shared ones. */
-export function letGo(made) {
+/** Whether a shape was ever drawn itself: from then on three.js listens for the day it is let go, and frees its lists on the card. */
+const wasDrawn = ({ _listeners }) => Boolean(_listeners?.dispose?.length);
+
+/**
+ * Frees an uneven surface's own part. three.js would free every list a geometry holds, and the first one, `from`, still draws with the shared ones and has them freed in its time. Where that was never drawn itself (a rounder
+ * shape, or a shelf that came above Standard) the card has those lists by this one alone: then it goes whole, or they would stay there for good.
+ */
+export function letGo(made, from) {
   if (!made) return;
+  if (!wasDrawn(from)) return void made.dispose();
   for (const name of Object.keys(made.attributes)) if (name !== "normal") made.deleteAttribute(name);
   made.setIndex(null);
   made.dispose();

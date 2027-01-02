@@ -22,6 +22,7 @@ import { LifeFigure, shapeOf } from "./life_figure.js";
 import { toldOf } from "./life_file.js";
 import { cutsTexture } from "./life_skin.js";
 import { loadBeside } from "./protein_shelves.js";
+import { isPhone, isWide } from "../core/border.js";
 
 const GRAINS = ["standard", "fine"];
 const lifePath = (species, grain) => { const path = `bodies/${species}-life.${grain}.bin`; return readFiles(globalThis.document).files?.has(path) ? path : null; };
@@ -387,7 +388,7 @@ export class Lifetime {
     // The egg is first seen from where its two halves show, unless the address or a hand has the eye elsewhere.
     if (!this.placed && this.state === "egg" && this.egg?.worn) { this.placed = true; if (!rig.flight && this.untouched) rig.setView((this.stood = this.base(0))); }
     // On a phone a card that opens or shuts leaves the resting egg another room: it goes with it, unless a hand has the eye.
-    else if (this.state === "egg" && this.stood && stage.width < 760 && !rig.flight && this.isAt(this.stood)) { const next = this.base(0); if (!this.isAt(next) || next.target.distanceTo(this.stood.target) > 1e-3 * next.distance) (rig.limits.maxDistance = Math.max(rig.limits.maxDistance, next.distance)), rig.setView((this.stood = next)); }
+    else if (this.state === "egg" && this.stood && isPhone(stage.width) && !rig.flight && this.isAt(this.stood)) { const next = this.base(0); if (!this.isAt(next) || next.target.distanceTo(this.stood.target) > 1e-3 * next.distance) (rig.limits.maxDistance = Math.max(rig.limits.maxDistance, next.distance)), rig.setView((this.stood = next)); }
     if (!this.idle && !this.asked) { this.asked = true; const later = globalThis.requestIdleCallback ?? ((done) => setTimeout(done, 400)); later(() => { this.idle = true; this.make(); }, { timeout: 2500 }); }
     if (!this.work || this.work.gone) this.make(); // gone: the card was lost under it, and it is begun anew
     if (this.begins) {
@@ -459,7 +460,7 @@ export class Lifetime {
 
   /** The part of the window that the page's cards leave the picture, in pixels: how wide and tall, and how far its middle lies to the right of the window's and above it. */
   room() {
-    const { width, height, insets, cardsLeft = 0 } = this.stage, wide = width >= 760, { right: beside = 0, bottom: under = 0, left: held = 0 } = insets ?? {};
+    const { width, height, insets, cardsLeft = 0 } = this.stage, wide = isWide(width), { right: beside = 0, bottom: under = 0, left: held = 0 } = insets ?? {};
     let left = 10, right = 10, top = 250, low = 320; // on a phone below the species' card and above the foot
     if (wide) (left = Math.max(cardsLeft, held) + 16), (right = Math.max(beside, 178) + 12), (top = 70), (low = Math.max(under, 150));
     else if (beside || under) (right += beside), (top = 112), (low = under + top); // a card is open: the middle is the page's own, between the folded card's button and what stands over the strip (viewer.js, `setInsets`)
@@ -553,7 +554,7 @@ export class Lifetime {
 
   strip() {
     const { clock, player } = this;
-    return { player, eventWord: "stage", stops: true, named: this.stage.width >= 760, label: "Life stage", play: true, read: (time) => clock.read(time), onStop: (event) => this.go(event.time), onRead: () => this.lens.onShown?.(`stage:${this.lens.file.id}.${clock.nearest(this.at).id}`), onLeave: this.lens.onLife && (() => this.lens.onLife(false)) };
+    return { player, eventWord: "stage", stops: true, named: isWide(this.stage.width), label: "Life stage", play: true, read: (time) => clock.read(time), onStop: (event) => this.go(event.time), onRead: () => this.lens.onShown?.(`stage:${this.lens.file.id}.${clock.nearest(this.at).id}`), onLeave: this.lens.onLife && (() => this.lens.onLife(false)) };
   }
 
   /** The card of a stop (`stage:<species>.<stop>`): what is known of it, each with its paper, and what of the picture is only the picture's. Null for any other. */

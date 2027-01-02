@@ -11,6 +11,8 @@
 // A chart's colours are written into it (src/charts/scene.js: THEMES), so that the page draws what a file holds; these
 // rules colour only what is the page's own: the cursor, the stretch being dragged, the controls.
 
+import { PHONE_PAGE } from "../core/border.js";
+
 export const WORKBENCH_STYLES = `
 .sp-bench{position:absolute;z-index:2;box-sizing:border-box;display:flex;flex-direction:column;gap:6px;padding:10px 12px 8px;top:64px;right:max(16px,env(safe-area-inset-right,0px));bottom:calc(104px + env(safe-area-inset-bottom,0px));width:min(560px,44%);font-size:12px;background:var(--bg-raised);--sp-arm-0:var(--accent);--sp-arm-1:#c5771f}
 .sp-bench[hidden]{display:none}
@@ -86,7 +88,7 @@ export const WORKBENCH_STYLES = `
 .sp-steps-choice{display:grid;gap:3px}
 .sp-steps-choice>span{font-size:12px;font-weight:650;color:var(--muted)}
 .sp-stepping{display:grid;gap:5px}
-@media (max-width:760px){
+@media ${PHONE_PAGE}{
   .sp-bench,.sp-bench.is-wide,.has-panel .sp-bench{left:max(12px,env(safe-area-inset-left,0px));right:max(12px,env(safe-area-inset-right,0px));width:auto;top:max(118px,calc(var(--bar-height,0px) + 58px));bottom:calc(164px + env(safe-area-inset-bottom,0px));z-index:4;padding:8px 9px 6px}
   /* Over a panel's sheet the room is less than the bench's own head: the whole card then scrolls, and nothing of it stands over the timeline. */
   .has-panel .sp-bench{bottom:calc(var(--sheet,56%) + 156px);overflow:hidden auto;overscroll-behavior:contain}

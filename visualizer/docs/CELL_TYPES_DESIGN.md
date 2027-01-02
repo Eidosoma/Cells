@@ -259,7 +259,7 @@ flowchart LR
   CL --> BT["cell_parts.js buildMolecules, sheet_parts.js Sheet"]
   CL --> BO["outline_parts.js buildOutline"]
   BC --> SHP["shapes.js cellFrame: sphere, capsule, prism"]
-  BC --> STR["cell_structures.js buildStructures"]
+  BC --> STR["cell_structures.js structurePieces"]
   BC --> SCN["cell_scenery.js APPENDAGES, ORGANELLES"]
   CL --> CF["src/layers/cellflux.js CellFlux<br/>loops keyed by species id"]
   CF --> FX

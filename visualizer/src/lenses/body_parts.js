@@ -113,6 +113,11 @@ class Span {
     renderer.autoClear = auto;
   }
 
+  /** Its two pictures let go, as large as the canvas: `fit` makes them that again. */
+  drop() {
+    for (const one of [this.stop, this.sum]) one.setSize(4, 4);
+  }
+
   dispose() {
     for (const one of [this.stop, this.sum, ...this.surfaces]) one.dispose();
   }
@@ -191,7 +196,7 @@ export const inView = ([x, y, z], { azimuth: a, polar: p }) => new THREE.Vector3
 /** One species' figure: its group stands in the world where the sheet of cells rests on it. */
 export class Figure {
   constructor(renderer) {
-    Object.assign(this, { renderer, dresses: new Map(), worn: null, shade: null, size: 1, middle: new THREE.Vector3(), at: new THREE.Vector3(), organ: null });
+    Object.assign(this, { renderer, dresses: new Map(), worn: null, shade: null, left: false, size: 1, middle: new THREE.Vector3(), at: new THREE.Vector3(), organ: null });
     this.group = new THREE.Group();
     this.lit({ azimuth: 0, polar: 1 });
   }
@@ -302,13 +307,27 @@ export class Figure {
       this.shaded = from;
       shade.fit(this.room, this.lamps[from].key);
     }
+    if (this.left) shade.draw(), (this.left = false); // the first picture on the way back has them at once
     if (shade.due) this.redrawn ??= shade.making();
     if (this.redrawn?.next().done) this.redrawn = null;
     return shade.due ? 0 : this.turns ? smooth(0.1, 0.8, Math.abs(2 * near - 1)) : 1;
   }
 
+  /** The lamps' pictures, let go when the view was left, as pieces: before the figure is next seen. */
+  *relit() {
+    yield* this.shade.making();
+    this.left = false;
+  }
+
   tint(dark) {
     for (const dress of this.dresses.values()) dress.tint(dark);
+  }
+
+  /** The view is left: what was made stays for the way back, but for its large pictures. */
+  leave() {
+    for (const { span } of this.dresses.values()) span?.drop();
+    this.shade?.drop();
+    Object.assign(this, { left: Boolean(this.shade), redrawn: null });
   }
 
   /** What was made for the levels above Standard, let go. */

@@ -924,12 +924,16 @@ export class FieldGuest {
     const checks = this.checks;
     if (wanted.status === "grid" && checks && !checks.held(this.run, this.field.field_id, wanted.time, wanted.side)) {
       if (this.source.behindWant) this.source.keeps(this.source.behindWant, keep);
+      this.source.ahead.stop();
       return false;
     }
     this.source.keeps(wanted, keep);
-    if (this.source.held(wanted)) return false;
-    this.source.request(wanted).then(() => this.onRead?.());
-    return true;
+    // And, while the page plays, the rows the playhead comes to next (RowsAhead), after its own: nothing is said of them.
+    const asked = !this.source.held(wanted), ahead = this.source.ahead;
+    ahead.plan(wanted, this.playing?.() ? this.speed?.() ?? 0 : 0, keep, asked);
+    if (asked) this.source.request(wanted).then(() => this.onRead?.());
+    ahead.read();
+    return asked;
   }
 
   /**
@@ -1341,6 +1345,8 @@ export class FieldChoice {
       guest.onSaid = () => (view.card?.readoutRest?.(view, view.player?.side ?? "at"), view.onLegend ? view.onLegend() : view.onChrome?.());
       guest.checks = view.checks ?? null; // a saved row is drawn only once its run's whole check holds it (spatial_checks.js)
       guest.playing = () => Boolean(view.player?.playing); // a read in flight runs to its end while the page plays (GridSource.request)
+      guest.fetches = view.fetches ?? null;
+      guest.speed = () => view.player?.speed ?? 0; // and the rows to come are read ahead, as many as its speed asks for
       guest.set({ room: this.rooms.get(arm.run), point: this.pointFor(arm), normal: sliceNormal(this.axis, this.turn), value: this.value });
       guest.paint(this.scale, dark);
     }

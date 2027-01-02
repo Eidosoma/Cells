@@ -495,6 +495,20 @@ try {
     check("letting go of the part folds nothing away: the card stands as before, and its button is gone", Boolean(fold.card) && fold.toggle === null && fold.colour === "biology", JSON.stringify(fold));
     await evaluate(`${S}.look.held = true`);
     await shot("views-phone");
+    // Where the phone's page ends (src/core/border.js). The styles say where a part's panel stands and whether the rail folds, the
+    // viewer how the picture is framed: at 760 px the one had a phone and the other a wide window until 1 January 2027.
+    const border = [];
+    for (const width of [759, 760, 761]) {
+      await page("Emulation.setDeviceMetricsOverride", { width, height: 900, deviceScaleFactor: 1, mobile: false });
+      await sleep(400);
+      const folded = await evaluate(`${V}.shadowRoot.querySelector(".rail-toggle").getBoundingClientRect().width > 0`);
+      await evaluate(`${V}.select("cap.pumps")`);
+      await sleep(800);
+      border.push(await evaluate(`(() => { const panel = ${V}.shadowRoot.querySelector("cells-panel").getBoundingClientRect(), { right = 0, bottom = 0 } = ${S}.insets ?? {}; return { width: innerWidth, folded: ${folded}, sheet: panel.left <= 0 && panel.right >= innerWidth, framedOver: bottom > 0 && !right, framedBeside: right > 0 && !bottom }; })()`));
+      await evaluate(`${V}.select(null)`);
+    }
+    const [under, ...from] = border;
+    check("the phone's page ends at one border: at 759 px the rail is folded, a part's panel is a sheet and the picture is framed over it; at 760 and 761 px the rail is open, the panel stands at the side and the picture is framed beside it", under.folded && under.sheet && under.framedOver && from.every((one) => !one.sheet && !one.folded && one.framedBeside), JSON.stringify(border));
     await page("Emulation.setDeviceMetricsOverride", { width: WIDTH, height: HEIGHT, deviceScaleFactor: 1, mobile: false });
   }
 

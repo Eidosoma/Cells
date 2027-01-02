@@ -42,6 +42,7 @@ import { Saver } from "./spatial_workbench_save.js";
 import { StepChoice } from "./spatial_workbench_steps.js";
 import { WORKBENCH_STYLES } from "./spatial_workbench_styles.js";
 import { seconds } from "./spatial_words.js";
+import { isWide } from "../core/border.js";
 
 const KIND_NAMES = Object.keys(KINDS);
 const PLOT_HEIGHT = 120; // one chart's plot on the bench, in pixels
@@ -682,7 +683,7 @@ export class SpatialWorkbench {
     if (!stage?.setInsets || !frame) return;
     this.base = base ?? { ...(stage.insets || {}) };
     const { right = 0, bottom = 0, left = 0 } = this.base;
-    const beside = this.box && !this.box.hidden && !this.wide && frame.offsetWidth > 760;
+    const beside = this.box && !this.box.hidden && !this.wide && isWide(frame.offsetWidth);
     const mine = beside ? Math.round(frame.getBoundingClientRect().right - this.box.getBoundingClientRect().left + 12) : 0;
     stage.setInsets({ right: Math.max(right, mine), bottom, left });
   }

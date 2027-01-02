@@ -15,6 +15,19 @@ export async function sha256(buffer) {
   return hex(await globalThis.crypto.subtle.digest("SHA-256", buffer));
 }
 
+// The bytes a resolver held to a digest as it gave them (`holdTo`), until the store takes them: bytes -> the digest.
+const PASSED = new WeakMap();
+
+/** Whether some bytes have a digest: said by a resolver of the very bytes it gives next, so that the store, which takes them, need not work it out again. */
+export async function holdTo(buffer, digest) {
+  const same = (await sha256(buffer)) === digest;
+  if (same) PASSED.set(buffer, digest);
+  return same;
+}
+
+/** The bytes on their way to a page's keep that a read does not wait for; past them it waits until its own file is kept. */
+const KEEPING = 16 << 20;
+
 /**
  * Where one value of an array cut into bricks lies (revision 2.0, step 4, built for step 6's grid; FIELDS.md,
  * "Storage"): { chunk, at }, the chunk that holds row `row` and the cell `cell` (one whole number along each axis of the
@@ -84,6 +97,8 @@ export class ArrayStore {
     this.resources = new Map(); // name -> { buffer, used }
     this.loading = new Map(); // name -> { promise, controller }
     this.views = new Map(); // "<array>\n<chunk>" -> typed array
+    this.viewsOf = new Map(); // a resource's name -> the keys of its views, so that they go with it
+    this.keeping = 0; // the bytes on their way to the page's keep
     this.failed = new Map(); // name -> the ReplayProblem that reading it gave
     this.checks = new Map();
     this.bytes = 0;
@@ -130,6 +145,9 @@ export class ArrayStore {
     if (descriptor.dtype.startsWith("float")) for (let n = 0; n < view.length; n += 1) if (!Number.isFinite(view[n])) throw new ReplayProblem("value.finite", `${this.file}: the array ${JSON.stringify(id)} holds a value that is not finite.`, this.file, `arrays.${id}`);
     this.checks.get(id)?.(k, view);
     this.views.set(key, view);
+    const beside = this.viewsOf.get(chunk.resource);
+    if (beside) beside.push(key);
+    else this.viewsOf.set(chunk.resource, [key]);
     return view;
   }
 
@@ -176,11 +194,14 @@ export class ArrayStore {
         if (entry.byte_length > LIMITS.resource) throw new ReplayProblem("size.cap", `${this.file} gives ${path} the length ${entry.byte_length.toLocaleString("en-US")}, over this reader's cap of ${LIMITS.resource.toLocaleString("en-US")} bytes for a data file: it is not read.`, path, `resources.${name}`);
         this.fetched += 1;
         // The digest the index gives goes with the read: a resolver given a keep by its page may give a file kept under it
-        // (src/spatial/resolver.js); one held to it here is handed back to be kept (`kept`), where the page asked for that.
+        // (src/spatial/resolver.js), which it has held to it already (holdTo); one held to it here is handed back to be kept
+        // (`kept`), where the page asked for that, while whoever asked for the file has it.
         const buffer = await this.resolver.read(path, { limit: entry.byte_length, signal: controller.signal, sha256: entry.sha256 });
         if (buffer.byteLength !== entry.byte_length) throw new ReplayProblem("resource.length", `${path} is ${buffer.byteLength.toLocaleString("en-US")} bytes; ${this.file} gives ${entry.byte_length.toLocaleString("en-US")}.`, path, `resources.${name}`);
-        if ((await sha256(buffer)) !== entry.sha256) throw new ReplayProblem("resource.digest", `${path} does not have the SHA-256 that ${this.file} gives.`, path, `resources.${name}`);
-        if (this.resolver.keeps) await this.resolver.kept(entry.sha256, buffer);
+        const passed = PASSED.get(buffer) === entry.sha256;
+        PASSED.delete(buffer); // once: what is done with the bytes later is not the resolver's word
+        if (!passed && (await sha256(buffer)) !== entry.sha256) throw new ReplayProblem("resource.digest", `${path} does not have the SHA-256 that ${this.file} gives.`, path, `resources.${name}`);
+        if (this.resolver.keeps) await this.keep(entry.sha256, buffer);
         if (this.delay) await this.delay(name);
         if (controller.signal.aborted) throw controller.signal.reason ?? new DOMException("aborted", "AbortError");
         this.resources.set(name, { buffer, used: ++this.tick });
@@ -196,6 +217,13 @@ export class ArrayStore {
     })();
     this.loading.set(name, { promise, controller, seek });
     return promise;
+  }
+
+  /** Hand a file to the page's keep: not waited for, but where more than KEEPING bytes are on their way there. */
+  keep(digest, buffer) {
+    this.keeping += buffer.byteLength;
+    const kept = Promise.resolve(this.resolver.kept(digest, buffer)).catch(() => {}).then(() => void (this.keeping -= buffer.byteLength));
+    return this.keeping > KEEPING ? kept : undefined;
   }
 
   /**
@@ -216,12 +244,7 @@ export class ArrayStore {
     const idle = [...this.resources].filter(([name]) => !keep.has(name) && !this.pinned.has(name)).sort((a, b) => a[1].used - b[1].used);
     for (const [name, held] of idle) {
       if (this.bytes <= this.budget) break;
-      this.resources.delete(name);
-      this.bytes -= held.buffer.byteLength;
-      for (const key of [...this.views.keys()]) {
-        const [id, k] = key.split("\n");
-        if (this.index.arrays[id].chunks[Number(k)].resource === name) this.views.delete(key);
-      }
+      this.letGo(name, held);
     }
   }
 
@@ -231,13 +254,15 @@ export class ArrayStore {
    */
   release(name) {
     const held = this.resources.get(name);
-    if (!held) return;
+    if (held) this.letGo(name, held);
+  }
+
+  /** One resource and every view of it, gone. */
+  letGo(name, held) {
     this.resources.delete(name);
     this.bytes -= held.buffer.byteLength;
-    for (const key of [...this.views.keys()]) {
-      const [id, k] = key.split("\n");
-      if (this.index.arrays[id].chunks[Number(k)].resource === name) this.views.delete(key);
-    }
+    for (const key of this.viewsOf.get(name) ?? []) this.views.delete(key);
+    this.viewsOf.delete(name);
   }
 
   /** What is held now, for the measurements and the tests. */
