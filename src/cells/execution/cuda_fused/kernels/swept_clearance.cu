@@ -274,6 +274,46 @@ __device__ __forceinline__ double norm3_up_diff(
     return mul_up_nonneg(norm3_safe(dx, dy, dz), UPPER_NORM_SCALE);
 }
 
+// Unconditional downward bound on exact ||(x, y, z)||_2 for finite coordinates.
+// Returns -inf if any input is non-finite (fail-closed),
+// nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE) if finite inputs overflow the
+// Euclidean norm (since norm3_safe can round up by ~5u and overflow even when
+// the exact norm is slightly below DBL_MAX), exact 0.0 on zero, and
+// nextdown_finite(norm3_safe * DOWN_NORM_SCALE) otherwise.
+__device__ __forceinline__ double norm3_lo_finite(double x, double y, double z) {
+    if (!isfinite(x) || !isfinite(y) || !isfinite(z)) return -CUDART_INF;
+    const double n = norm3_safe(x, y, z);
+    if (!isfinite(n)) return nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE);
+    if (n == 0.0) return 0.0;
+    return fmax(0.0, nextdown_finite(n * DOWN_NORM_SCALE));
+}
+
+// Unconditional downward bound on exact ||a - b||_2 for finite 3D endpoints.
+// Covers both endpoint-subtraction RN error (<= u) and norm3_safe error (<= 5u)
+// via DOWN_NORM_SCALE = 1 - 8*DBL_EPS = 1 - 16u plus nextdown_finite.
+// Returns -inf on non-finite inputs (fail-closed) and
+// nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE) when finite coordinate
+// differences or norm3_safe overflow to +inf.
+__device__ __forceinline__ double norm3_lo_diff(
+    double ax, double ay, double az,
+    double bx, double by, double bz
+) {
+    if (!isfinite(ax) || !isfinite(ay) || !isfinite(az)
+        || !isfinite(bx) || !isfinite(by) || !isfinite(bz)) {
+        return -CUDART_INF;
+    }
+    const double dx = ax - bx;
+    const double dy = ay - by;
+    const double dz = az - bz;
+    if (!isfinite(dx) || !isfinite(dy) || !isfinite(dz)) {
+        return nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE);
+    }
+    const double n = norm3_safe(dx, dy, dz);
+    if (!isfinite(n)) return nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE);
+    if (n == 0.0) return 0.0;
+    return fmax(0.0, nextdown_finite(n * DOWN_NORM_SCALE));
+}
+
 // Knuth's Error-Free Transformation TwoDiff: s + e = x - y exactly when finite.
 __device__ __forceinline__ void two_diff(double x, double y, double& s, double& e) {
     s = x - y;
@@ -413,10 +453,12 @@ __global__ void k_swept_capsule_anchor_cells(
     double diam,
     double capsule_half_len,
     double capsule_radius,
+    double anchor_clearance,
     const double* __restrict__ x0,       // [m, n+1, 3]
     const double* __restrict__ x1,       // [m, n+1, 3]
     const double* __restrict__ anchors,  // [m, 3]
     const double* __restrict__ sp,       // [m, n+1]
+    const double* __restrict__ acc,      // [m, n+1]
     const double* __restrict__ curv,     // [m]
     double* __restrict__ cell_c,         // [m, n, 3]
     double* __restrict__ cell_r,         // [m, n]
@@ -432,26 +474,38 @@ __global__ void k_swept_capsule_anchor_cells(
     const int i = static_cast<int>(tid / stride);
     const int j = static_cast<int>(tid % stride);
     const double sp_ij = sp[tid];
-    const double cover = 0.5 * ds + sp_ij + pad;
+    const double half_ds = mul_up_nonneg(0.5, ds);
+    const double half_diam = mul_up_nonneg(0.5, diam);
+    const double cover = add_up_nonneg(add_up_nonneg(half_ds, sp_ij), pad);
+    const double cap_cost = add_up_nonneg(add_up_nonneg(capsule_radius, half_diam), cover);
+    const double anc_cost = add_up_nonneg(cover, add_up_nonneg(anchor_clearance, diam));
 
     for (int t = 0; t < n_faces; ++t) {
         const double* f = (t == 0) ? x0 : x1;
         const double px = f[3u * tid + 0u];
         const double py = f[3u * tid + 1u];
         const double pz = f[3u * tid + 2u];
-        const double axial = fmax(0.0, fabs(px) - capsule_half_len);
-        const double d_capsule =
-            norm3_safe(axial, py, pz) - capsule_radius - 0.5 * diam - cover;
+        double d_capsule;
+        if (!isfinite(px) || !isfinite(py) || !isfinite(pz)) {
+            d_capsule = -CUDART_INF;
+        } else {
+            const double axial_raw = sub_down(fabs(px), capsule_half_len);
+            const double axial = (axial_raw > 0.0) ? axial_raw : 0.0;
+            const double d_cap_lo = norm3_lo_finite(axial, py, pz);
+            d_capsule = sub_down(d_cap_lo, cap_cost);
+        }
         atomicMinDouble(&capsule_out[t], d_capsule);
 
         if (m > 1) {
             double f_min = CUDART_INF;
             for (int l = 0; l < m; ++l) {
                 if (l == i) continue;
-                const double dx = px - anchors[3 * l + 0];
-                const double dy = py - anchors[3 * l + 1];
-                const double dz = pz - anchors[3 * l + 2];
-                f_min = fmin(f_min, norm3_safe(dx, dy, dz) - cover);
+                const double d_anc_lo = norm3_lo_diff(
+                    px, py, pz,
+                    anchors[3 * l + 0], anchors[3 * l + 1], anchors[3 * l + 2]
+                );
+                const double d_anc = sub_down(d_anc_lo, anc_cost);
+                f_min = (d_anc < f_min) ? d_anc : f_min;
             }
             atomicMinDouble(&anchor_out[t], f_min);
         }
@@ -475,9 +529,9 @@ __global__ void k_swept_capsule_anchor_cells(
 
         const double e0 = norm3_up_diff(x0_px, x0_py, x0_pz, cx, cy, cz);
         const double e1 = norm3_up_diff(x0_cx, x0_cy, x0_cz, cx, cy, cz);
-        const double half_span = max_up(mul_up_nonneg(0.5, ds), max_up(e0, e1));
+        double end_span = max_up(e0, e1);
+        const double half_span = max_up(half_ds, end_span);
         const double sp_cell = max_up(sp[prev], sp_ij);
-        double base_span = add_up_nonneg(half_span, sp_cell);
         if (n_faces > 1) {
             const double e10 = norm3_up_diff(
                 x1[3u * prev + 0u], x1[3u * prev + 1u], x1[3u * prev + 2u],
@@ -487,8 +541,14 @@ __global__ void k_swept_capsule_anchor_cells(
                 x1[3u * tid + 0u], x1[3u * tid + 1u], x1[3u * tid + 2u],
                 cx, cy, cz
             );
-            base_span = max_up(base_span, max_up(e10, e11));
+            end_span = max_up(end_span, max_up(e10, e11));
         }
+        const double acc_cell = max_up(acc[prev], acc[tid]);
+        const double acc_term = mul_up_nonneg(acc_cell, 0.125);
+        const double base_span = max_up(
+            add_up_nonneg(half_span, sp_cell),
+            add_up_nonneg(end_span, acc_term)
+        );
         const double ds2 = mul_up_nonneg(ds, ds);
         const double curv_i = curv[i];
         const double curv_term =
@@ -758,10 +818,15 @@ __global__ void k_swept_narrowphase(
                     : (isfinite(ds2)
                            ? mul_up_nonneg(curv_sum, ds2)
                            : mul_up_nonneg(mul_up_nonneg(curv_sum, ds), ds));
-            const double acc_sum = add_up_nonneg(
-                acc[static_cast<size_t>(u) * stride + static_cast<size_t>(i + 1)],
+            const double acc_u = max_up(
+                acc[static_cast<size_t>(u) * stride + static_cast<size_t>(i)],
+                acc[static_cast<size_t>(u) * stride + static_cast<size_t>(i + 1)]
+            );
+            const double acc_v = max_up(
+                acc[static_cast<size_t>(v) * stride + static_cast<size_t>(j)],
                 acc[static_cast<size_t>(v) * stride + static_cast<size_t>(j + 1)]
             );
+            const double acc_sum = add_up_nonneg(acc_u, acc_v);
             const double gap_term = mul_up_nonneg(add_up_nonneg(arc, acc_sum), 0.125);
             const double pad2 = mul_up_nonneg(2.0, pad);
             const double slack = add_up_nonneg(add_up_nonneg(gap_term, diam), pad2);
@@ -1299,8 +1364,8 @@ int cells_sc_evaluate_swept(
 
     const int n_faces = moving ? 2 : 1;
     k_swept_capsule_anchor_cells<<<ep_grid, 256>>>(
-        n_active, n, n_faces, ds, pad, diam, capsule_half_len, capsule_radius,
-        ctx->d_x0, d_x1_eff, ctx->d_anchors, ctx->d_sp, ctx->d_curv,
+        n_active, n, n_faces, ds, pad, diam, capsule_half_len, capsule_radius, anchor_clearance,
+        ctx->d_x0, d_x1_eff, ctx->d_anchors, ctx->d_sp, ctx->d_acc, ctx->d_curv,
         ctx->d_cell_c, ctx->d_cell_r, ctx->d_wire_max_r, ctx->d_capsule, ctx->d_anchor
     );
     SC_CUDA_CHECK(cudaGetLastError());
@@ -1352,10 +1417,6 @@ int cells_sc_evaluate_swept(
     if (!moving) {
         h_cap[1] = h_cap[0];
         h_anc[1] = h_anc[0];
-    }
-    if (n_active > 1) {
-        h_anc[0] -= (anchor_clearance + diam);
-        h_anc[1] -= (anchor_clearance + diam);
     }
     if (h_cap[0] <= 0.0 || h_anc[0] <= 0.0) {
         h_cap[0] = std::max(h_cap[0], h_cap[1]);

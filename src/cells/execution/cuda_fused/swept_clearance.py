@@ -9,17 +9,26 @@ time interval:
   and pre-uploaded interpolation tables ``(seg_idx, weights)``.
 - **Capsule & foreign-anchor exclusions:** Computes signed minimum clearance to
   an x-aligned body capsule ``(|x| <= capsule_half_len, radius=capsule_radius)``
-  and to foreign polyline anchors (excluding each polyline's own anchor),
-  applying two-face interval recovery when the ``t = 0`` bound is non-positive.
+  and to foreign polyline anchors (excluding each polyline's own anchor) using
+  conservative directed IEEE-754 rounding (upward-rounded covers/costs,
+  downward-rounded axial clamping, downward-rounded Euclidean norms, and
+  downward-rounded margin subtraction), applying two-face interval recovery when
+  the ``t = 0`` bound is non-positive.
 - **16-cell AABB broad-phase (fail-closed overflow):** Groups every polyline's
-  ``N`` cells into 16-cell bounding blocks, prunes disjoint block pairs, and
-  fails closed with dedicated status code ``-4`` (``SweptClearanceError``) if
-  the broad-phase block-pair buffer overflows.
+  ``N`` cells into 16-cell bounding blocks enclosing all four swept cell
+  endpoints plus both-endpoint ``speed_cover`` and ``0.125 * accel_bound``
+  motion slack, curvature chord deviation ``0.125 * curvature_bound * ds^2``,
+  and ``pad``; prunes disjoint block pairs and fails closed with dedicated
+  status code ``-4`` (``SweptClearanceError``) if the broad-phase block-pair
+  buffer overflows.
 - **Exact 8-corner swept narrow-phase & canonical ``(i, j)`` reduction:**
   Projects all 8 swept difference corners onto their normalized centroid vector,
-  reduces candidate tiles into per-wire-pair slots ``wp = i*(i+1)//2 + j``
-  (``0 <= j <= i < M``), and accumulates in canonical order with early stop
-  when ``not enable_planes and wire_lower <= 0.0``.
+  deducts conservative spatial curvature and both-endpoint temporal acceleration
+  slack ``0.125 * ((curv[u] + curv[v]) * ds^2 + max(acc[u, i], acc[u, i+1]) +
+  max(acc[v, j], acc[v, j+1])) + diam + 2 * pad``, reduces candidate tiles into
+  per-wire-pair slots ``wp = i*(i+1)//2 + j`` (``0 <= j <= i < M``), and
+  accumulates in canonical order with early stop when
+  ``not enable_planes and wire_lower <= 0.0``.
 - **Optional 92-direction convex-hull separating-plane audit:** Retries boxes
   with ``h <= plane_trigger`` over all 8 vertices, ``C(8, 2) = 28`` edge
   closest points, and ``C(8, 3) = 56`` two-sided face normals using the
@@ -61,6 +70,7 @@ _DOT_ERR_REL = 8.0 * _DBL_EPS
 _DOT_ERR_ABS = 8.0 * _DBL_MIN
 _UPPER_NORM_SCALE = 1.0 + 8.0 * _DBL_EPS
 _DOWN_NORM_SCALE = 1.0 - 8.0 * _DBL_EPS
+_DOWN_NORM_OVERFLOW_LO = math.nextafter(_DBL_MAX * _DOWN_NORM_SCALE, -math.inf)
 _EXTRA_BOX = 1.0e-10
 _SELF_PRUNE_RADIUS = 0.20
 _SELF_PRUNE_BEND = 0.75
@@ -721,6 +731,51 @@ def _norm3_up_diff_cpu(a: np.ndarray, b: np.ndarray) -> np.ndarray:
         return np.where(fin_d, np.where(zero, 0.0, up), math.inf)
 
 
+def _norm3_lo_finite_cpu(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
+    """Unconditional downward bound on exact ||(x, y, z)||_2 matching CUDA ``norm3_lo_finite``.
+
+    Uses ``_DOWN_NORM_OVERFLOW_LO = nextafter(DBL_MAX * DOWN_NORM_SCALE, -inf)``
+    whenever finite coordinates overflow ``_norm3_safe_cpu`` to ``+inf``.
+    """
+    with np.errstate(over="ignore", invalid="ignore"):
+        fin_in = np.isfinite(x) & np.isfinite(y) & np.isfinite(z)
+        n = _norm3_safe_cpu(
+            np.where(fin_in, x, 0.0),
+            np.where(fin_in, y, 0.0),
+            np.where(fin_in, z, 0.0),
+        )
+        fin_n = fin_in & np.isfinite(n)
+        n_safe = np.where(fin_n, n, 0.0)
+        lo_pos = np.maximum(0.0, np.nextafter(n_safe * _DOWN_NORM_SCALE, -math.inf))
+        lo_fin = np.where(n_safe == 0.0, 0.0, lo_pos)
+        return np.where(fin_in, np.where(fin_n, lo_fin, _DOWN_NORM_OVERFLOW_LO), -math.inf)
+
+
+def _norm3_lo_diff_cpu(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Unconditional downward bound on exact ||a - b||_2 matching CUDA ``norm3_lo_diff``.
+
+    Uses ``_DOWN_NORM_OVERFLOW_LO = nextafter(DBL_MAX * DOWN_NORM_SCALE, -inf)``
+    whenever finite endpoint differences or ``_norm3_safe_cpu`` overflow to ``+inf``.
+    """
+    with np.errstate(over="ignore", invalid="ignore"):
+        fin_in = np.all(np.isfinite(a), axis=-1) & np.all(np.isfinite(b), axis=-1)
+        sa = np.where(fin_in[..., None], a, 0.0)
+        sb = np.where(fin_in[..., None], b, 0.0)
+        d = sa - sb
+        dx, dy, dz = d[..., 0], d[..., 1], d[..., 2]
+        fin_d = fin_in & np.isfinite(dx) & np.isfinite(dy) & np.isfinite(dz)
+        n = _norm3_safe_cpu(
+            np.where(fin_d, dx, 0.0),
+            np.where(fin_d, dy, 0.0),
+            np.where(fin_d, dz, 0.0),
+        )
+        fin_n = fin_d & np.isfinite(n)
+        n_safe = np.where(fin_n, n, 0.0)
+        lo_pos = np.maximum(0.0, np.nextafter(n_safe * _DOWN_NORM_SCALE, -math.inf))
+        lo_fin = np.where(n_safe == 0.0, 0.0, lo_pos)
+        return np.where(fin_in, np.where(fin_n, lo_fin, _DOWN_NORM_OVERFLOW_LO), -math.inf)
+
+
 def _two_diff_arr(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Knuth Error-Free Transformation TwoDiff matching CUDA ``two_diff``."""
     s = x - y
@@ -963,8 +1018,37 @@ class SweptPolylineClearanceCpu:
             base1, blocks1: End-of-interval curve coefficients (same shapes as
                 ``base0``/``blocks0``), or both ``None`` for a static configuration.
             active_ids: 1D unique wire indices of length ``M >= 1`` in ``[0, W)``.
-            anchors, speed_cover, accel_bound, bend_bound, curvature_bound:
-                Per-wire exclusion anchors and motion/geometry bounds.
+            anchors: Per-wire 3D anchor coordinates (shape ``(M, 3)`` or
+                ``(W, 3)``, length units). Each wire excludes its own anchor
+                when computing foreign-anchor clearance.
+            speed_cover: Per-vertex non-negative upper bound on endpoint
+                displacement speed over the normalized ``t in [0, 1]`` time
+                interval (shape ``(M, N+1)`` or ``(W, N+1)``, units of length
+                per unit normalized time, i.e., ``dt * sup ||dr/dt||``). Applied
+                per vertex in capsule/foreign-anchor covers (``0.5 * ds +
+                speed_cover + pad``) and via ``max(speed_cover[u, i],
+                speed_cover[u, i+1])`` in cell broad-phase bounding radii.
+            accel_bound: Per-vertex non-negative upper bound on endpoint
+                temporal second derivative over the normalized ``t in [0, 1]``
+                time interval (shape ``(M, N+1)`` or ``(W, N+1)``, units of
+                length per unit normalized time squared, i.e.,
+                ``dt^2 * sup ||d^2 r/dt^2||``). For every cell ``(u, i)``
+                spanning vertices ``(i, i+1)``, both endpoints contribute via
+                ``acc_u = max(accel_bound[u, i], accel_bound[u, i+1])`` to
+                broad-phase cell radii (``0.125 * acc_u``), narrow-phase and
+                separating-plane clearance slack (``0.125 * (acc_u + acc_v)``),
+                and active-layer ``max_relative_speed`` (``0.5 * (acc_u +
+                acc_v)``).
+            bend_bound: Per-wire non-negative upper bound on total tangent
+                turning angle (shape ``(M,)`` or ``(W,)``, radians) used only
+                for self-pair (``u == v``) broad-phase pruning.
+            curvature_bound: Per-wire non-negative upper bound on spatial
+                second derivative ``sup_{s, t} ||d^2 r/ds^2||`` (shape ``(M,)``
+                or ``(W,)``, units ``1 / length``). Bounds per-cell chord-to-
+                curve deviation by ``0.125 * curvature_bound[u] * ds^2`` in
+                broad-phase radii and narrow-phase/plane slack, and by
+                ``0.25 * (curvature_bound[u] + curvature_bound[v]) * ds^2`` in
+                active-layer ``max_relative_speed``.
             constants: Mapping with exact keys ``ds``, ``pad``, ``diameter``,
                 ``layer`` (strictly ``> 0.0``), ``capsule_half_len``,
                 ``capsule_radius``, and ``anchor_clearance`` (all finite and
@@ -1030,31 +1114,38 @@ class SweptPolylineClearanceCpu:
         else:
             x1 = x0
 
-        # 2. Capsule & foreign-anchor margins at both interval faces
+        # 2. Capsule & foreign-anchor margins at both interval faces (directed IEEE-754)
         with np.errstate(over="ignore", invalid="ignore"):
-            cover = 0.5 * ds + inp.speed_cover + pad  # [M, N+1]
+            half_ds = _mul_up_nonneg_scalar(0.5, ds)
+            half_diam = _mul_up_nonneg_scalar(0.5, diam)
+            cap_base = _add_up_nonneg_scalar(capsule_radius, half_diam)
+            anc_base = _add_up_nonneg_scalar(anchor_clearance, diam)
+            cover = _add_up_nonneg_arr(
+                _add_up_nonneg_arr(half_ds, inp.speed_cover), pad
+            )  # [M, N+1]
+            cap_cost = _add_up_nonneg_arr(cap_base, cover)  # [M, N+1]
+            anc_cost = _add_up_nonneg_arr(cover, anc_base)  # [M, N+1]
             cap_end = [math.inf, math.inf]
             anc_end = [math.inf, math.inf]
             faces = (x0, x1) if inp.moving else (x0,)
             for t_idx, xf in enumerate(faces):
-                axial = np.maximum(0.0, np.abs(xf[:, :, 0]) - capsule_half_len)
-                d_cap = (
-                    _norm3_safe_cpu(axial, xf[:, :, 1], xf[:, :, 2])
-                    - capsule_radius
-                    - 0.5 * diam
-                    - cover
-                )
+                fin_xf = np.all(np.isfinite(xf), axis=-1)
+                safe_xf = np.where(fin_xf[..., None], xf, 0.0)
+                axial_raw = _sub_down_arr(np.abs(safe_xf[:, :, 0]), capsule_half_len)
+                axial = np.where(axial_raw > 0.0, axial_raw, 0.0)
+                d_cap_lo = _norm3_lo_finite_cpu(axial, safe_xf[:, :, 1], safe_xf[:, :, 2])
+                d_cap = np.where(fin_xf, _sub_down_arr(d_cap_lo, cap_cost), -math.inf)
                 cap_end[t_idx] = float(np.min(d_cap))
                 if m > 1:
                     f_min = math.inf
                     for i in range(m):
                         xi = xf[i]
-                        ci = cover[i]
+                        aci = anc_cost[i]
                         for l_idx in range(m):
                             if l_idx == i:
                                 continue
-                            dv = xi - inp.anchors[l_idx]
-                            d_anc = _norm3_safe_cpu(dv[:, 0], dv[:, 1], dv[:, 2]) - ci
+                            d_anc_lo = _norm3_lo_diff_cpu(xi, inp.anchors[l_idx][None, :])
+                            d_anc = _sub_down_arr(d_anc_lo, aci)
                             v_min = float(np.min(d_anc))
                             if v_min < f_min:
                                 f_min = v_min
@@ -1062,9 +1153,6 @@ class SweptPolylineClearanceCpu:
             if not inp.moving:
                 cap_end[1] = cap_end[0]
                 anc_end[1] = anc_end[0]
-            if m > 1:
-                anc_end[0] -= anchor_clearance + diam
-                anc_end[1] -= anchor_clearance + diam
             if cap_end[0] <= 0.0 or anc_end[0] <= 0.0:
                 capsule_margin = max(cap_end[0], cap_end[1])
                 anchor_margin = max(anc_end[0], anc_end[1])
@@ -1076,13 +1164,19 @@ class SweptPolylineClearanceCpu:
             cell_c = 0.5 * x0[:, :-1, :] + 0.5 * x0[:, 1:, :]  # [M, N, 3]
             e0 = _norm3_up_diff_cpu(x0[:, :-1, :], cell_c)
             e1 = _norm3_up_diff_cpu(x0[:, 1:, :], cell_c)
-            half_span = _max_up_arr(_mul_up_nonneg_scalar(0.5, ds), _max_up_arr(e0, e1))
+            end_span = _max_up_arr(e0, e1)
+            half_span = _max_up_arr(half_ds, end_span)
             sp_cell = _max_up_arr(inp.speed_cover[:, :-1], inp.speed_cover[:, 1:])
-            base_span = _add_up_nonneg_arr(half_span, sp_cell)
             if inp.moving:
                 e10 = _norm3_up_diff_cpu(x1[:, :-1, :], cell_c)
                 e11 = _norm3_up_diff_cpu(x1[:, 1:, :], cell_c)
-                base_span = _max_up_arr(base_span, _max_up_arr(e10, e11))
+                end_span = _max_up_arr(end_span, _max_up_arr(e10, e11))
+            acc_cell = _max_up_arr(inp.accel_bound[:, :-1], inp.accel_bound[:, 1:])
+            acc_term = _mul_up_nonneg_arr(acc_cell, 0.125)
+            base_span = _max_up_arr(
+                _add_up_nonneg_arr(half_span, sp_cell),
+                _add_up_nonneg_arr(end_span, acc_term),
+            )
             ds2_up_cell = _mul_up_nonneg_scalar(ds, ds)
             if math.isfinite(ds2_up_cell):
                 curv_term = np.where(
@@ -1299,10 +1393,15 @@ class SweptPolylineClearanceCpu:
                                     arc = _mul_up_nonneg_scalar(
                                         _mul_up_nonneg_scalar(curv_sum, ds), ds
                                     )
-                                acc_sum = _add_up_nonneg_arr(
+                                acc_u = _max_up_arr(
+                                    inp.accel_bound[u, ic],
                                     inp.accel_bound[u, ic + 1],
+                                )
+                                acc_v = _max_up_arr(
+                                    inp.accel_bound[v, jc],
                                     inp.accel_bound[v, jc + 1],
                                 )
+                                acc_sum = _add_up_nonneg_arr(acc_u, acc_v)
                                 gap_term = _mul_up_nonneg_arr(
                                     _add_up_nonneg_arr(arc, acc_sum), 0.125
                                 )
@@ -1747,8 +1846,37 @@ class SweptPolylineClearanceGpu:
             base1, blocks1: End-of-interval curve coefficients (same shapes as
                 ``base0``/``blocks0``), or both ``None`` for a static configuration.
             active_ids: 1D unique wire indices of length ``M >= 1`` in ``[0, W)``.
-            anchors, speed_cover, accel_bound, bend_bound, curvature_bound:
-                Per-wire exclusion anchors and motion/geometry bounds.
+            anchors: Per-wire 3D anchor coordinates (shape ``(M, 3)`` or
+                ``(W, 3)``, length units). Each wire excludes its own anchor
+                when computing foreign-anchor clearance.
+            speed_cover: Per-vertex non-negative upper bound on endpoint
+                displacement speed over the normalized ``t in [0, 1]`` time
+                interval (shape ``(M, N+1)`` or ``(W, N+1)``, units of length
+                per unit normalized time, i.e., ``dt * sup ||dr/dt||``). Applied
+                per vertex in capsule/foreign-anchor covers (``0.5 * ds +
+                speed_cover + pad``) and via ``max(speed_cover[u, i],
+                speed_cover[u, i+1])`` in cell broad-phase bounding radii.
+            accel_bound: Per-vertex non-negative upper bound on endpoint
+                temporal second derivative over the normalized ``t in [0, 1]``
+                time interval (shape ``(M, N+1)`` or ``(W, N+1)``, units of
+                length per unit normalized time squared, i.e.,
+                ``dt^2 * sup ||d^2 r/dt^2||``). For every cell ``(u, i)``
+                spanning vertices ``(i, i+1)``, both endpoints contribute via
+                ``acc_u = max(accel_bound[u, i], accel_bound[u, i+1])`` to
+                broad-phase cell radii (``0.125 * acc_u``), narrow-phase and
+                separating-plane clearance slack (``0.125 * (acc_u + acc_v)``),
+                and active-layer ``max_relative_speed`` (``0.5 * (acc_u +
+                acc_v)``).
+            bend_bound: Per-wire non-negative upper bound on total tangent
+                turning angle (shape ``(M,)`` or ``(W,)``, radians) used only
+                for self-pair (``u == v``) broad-phase pruning.
+            curvature_bound: Per-wire non-negative upper bound on spatial
+                second derivative ``sup_{s, t} ||d^2 r/ds^2||`` (shape ``(M,)``
+                or ``(W,)``, units ``1 / length``). Bounds per-cell chord-to-
+                curve deviation by ``0.125 * curvature_bound[u] * ds^2`` in
+                broad-phase radii and narrow-phase/plane slack, and by
+                ``0.25 * (curvature_bound[u] + curvature_bound[v]) * ds^2`` in
+                active-layer ``max_relative_speed``.
             constants: Mapping with exact keys ``ds``, ``pad``, ``diameter``,
                 ``layer`` (strictly ``> 0.0``), ``capsule_half_len``,
                 ``capsule_radius``, and ``anchor_clearance`` (all finite and
