@@ -4558,6 +4558,17 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **Qualification gate (`/mnt/workspaces/Cells/lean-tube-guard-20270102/qualification-v1`):** Lane B `done = 0` (`121/121` scope-selected files: `114` ran + `7` reused, `0` changed), exact-tip `lean-ready.sh == GO` against D610 `97dbe70e0`, clean trial merge (`13` `lean/` files only), privacy scan `0/0/0/0`.
 - **Scheduled cold nightly (`nightly/20270102`, `02:30 UTC` on D610 `97dbe70e0`):** `done = 0`, cold `tiers 1+2` **`577/577`** (`0` changed, `3052 s`, `jax_cache_entries = 0`), `scope.py build` **`passed`** (`573/577` traced), refreshed `/mnt/workspaces/Cells/gate-cache/scope-map.json`.
 
+## D612: Viewer Head 38 (`8f7cd0dfa` → `90d683d40`) landed and `pack_fields.py` `<= 1 MiB` small-field time grouping approved
+
+2027-01-02.
+
+- **Viewer Head 38 (`origin/visualizer` `8f7cd0dfa9b141111ce1d5a3675c6e33dfc9c80a` → gated merge `90d683d40b3b3bb3072a9752b707b15105b95204`, `102` `visualizer/`-only files, `+0` pytest IDs):**
+  - Reviewed all `7` watched files (`visualizer/schema/SPATIAL_REPLAY.md`, `visualizer/src/spatial/{package,grid_reader,arrays,resolver,exchange_reader}.js`, `visualizer/tests/spatial_replay.test.mjs`): opt-in `atOnce` parallel whole-check with bounded `AHEAD = 16 MiB` read-ahead and deterministic error/code order, single-use `holdTo` `WeakMap` digest handoff for cached files (length still checked, fetched files hashed by `ArrayStore`), bounded `KEEPING = 16 MiB` cache-write backpressure, O(1) `viewsOf` view release, in-budget retention of verified field rows, TypedArray-preserving single-join `whole`, and matching contract prose; plus replay playhead read-ahead, lighter Scope graphics, visible scaled-cell ribosomes, and `tools/release.mjs`.
+  - **Lane A stack gate (`/mnt/workspaces/Cells/stack-viz-h38-20270102/out`, `CHECKS=tiers`):** `done = 0`: `prelock` `7/7` (`331 s`, `12705 == 12705` `+0` IDs, full Node `spatial-replay` parity on the `7` watched files exited `0` with `0` fail / `0` skipped in `173.8 s`), `tiers 1+2` **`577/577`** (`570` ran + `7` reused, `0` changed, `0` timeouts, `1304 s`), privacy scan `0/0/0/0`.
+- **`pack_fields.py` small-field time grouping approved (for future viewer branch):**
+  - Approved `visualizer/tools/pack_fields.py` grouping consecutive saved times of small grid fields into shared resource files up to `1 MiB` (preserving separate resources per pyramid level, disjoint per-chunk `byte_offset`/`byte_length`/`row_start`/`row_count`/`time_min_s`/`time_max_s`/`value_min`/`value_max`, existing per-time `4 MiB` brick grouping whenever one saved time exceeds `1 MiB`, and updated grouping prose in `SPATIAL_REPLAY.md` / `FIELDS.md`).
+
+
 
 
 
