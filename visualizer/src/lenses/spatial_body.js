@@ -693,11 +693,11 @@ export const loadMachineFile = (file) => (globalThis.document ? loadBeside(file)
 
 export class BodyChoice {
   /**
-   * How long the page's thread is held for pieces of a level before it is given back, in ms. The run's check takes its
-   * own turn between two of these, and a frame does: in turns of 8 ms the whole cells stood 1 s later than in turns of 24
-   * (2 January 2027, a tank of 28 bodies), and the page was held for longer in all.
+   * How long the page's thread is held for pieces of a level before it is given back, in ms. The last piece begun is
+   * finished: in turns of 24 ms, 6 to 9 of some 30 held the page for over 50 ms, in turns of 8 two of 46 (32 swimmers,
+   * 2 January 2027).
    */
-  static slice = 24;
+  static slice = 8;
 
   /**
    * `view` is the lens; `species` the scene's species (schema/SPECIES.md), from whose entries the models read their sizes;

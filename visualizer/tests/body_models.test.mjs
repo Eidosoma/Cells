@@ -466,7 +466,7 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   // a task), the page free between them, and nothing of the level shown, nor the lens at rest, before the last; a scene let go
   // half built is owed no more, and builds no more.
   const { slice } = BodyChoice;
-  assert.ok(slice > 0 && slice <= 30, `the page is held for ${slice} ms at a time, and a last piece begun: under 50 in all`);
+  assert.equal(slice, 8);
   BodyChoice.slice = 0;
   class InPieces extends WithMachine {
     *buildLayer(name) {
