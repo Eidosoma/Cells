@@ -5027,11 +5027,13 @@ side by side): medians in seconds, the least and the most in brackets.
 | The swimmers, second visit, before | 5 | 2.8 (2.5 to 2.9) | 5.4 (4.6 to 5.6) | 5.2 (5.0 to 5.4) | 14.0 (13.7 to 14.7) | 0.41 | 2.3 |
 | and now | 4 | 2.6 (2.5 to 2.9) | 5.0 (4.8 to 5.3) | 4.8 (4.6 to 5.1) | 7.5 (7.3 to 7.9) | 0.42 | 1.4 |
 
-The page before stood on two servers; its own two medians of the whole cells lay up to 1 s apart. Nothing comes later; what is
-gained is the check's end and the time the page is held. The longest hold in the table is the first frame that draws the
+The page before stood on two servers; its own two medians of the whole cells lay up to 1 s apart, so the whole
+cells and the field are to be read as no later, and not as sooner. One median is later: the full tank's first picture on
+a first visit, by 0.06 s, well within its spread. What is gained is the check's end and the time the page is held. The longest hold in the table is the first frame that draws the
 whole cells, which waits for their shaders. Having the shaders and shapes made beside the building was tried twice: that
 frame went from 240 to 40 ms, and the cells came 0.5 s later on the full tank; with the shaders alone, and nothing waited
 for, nothing was gained. Neither was kept.
+
 ## 19. Flagella that stop, start and reverse as the run's motors do
 
 Designed on 12 December 2026 on the branch `visualizer-flagella-1`, made from the lane's `visualizer-speed-3` at
