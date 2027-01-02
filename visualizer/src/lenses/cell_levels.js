@@ -17,7 +17,7 @@ import { WATER } from "../core/liquid.js";
 import { keepSun } from "../core/shadow.js";
 import { CURVES } from "../core/stage.js";
 import { KeyShade, KEY_SHADE_HEAD, lightsWithKeyShade } from "../core/key_shade.js";
-import { asIf, shadersOf, together } from "../core/making.js";
+import { asIf, likeness, shadersOf, together } from "../core/making.js";
 import { evenNoise } from "../core/materials.js";
 import { wornOver, readThrough, FADING } from "../core/worn.js";
 import { finer, finerTimes, rounder } from "../core/finer.js";
@@ -393,7 +393,7 @@ export class CellFinery {
     if (plain.userData.base > 0.9) rich.forceSinglePass = true;
     Object.assign(rich.defines, shade.defines);
     // A thin thread takes no contact shade: at a few pixels wide it is only scratched by it.
-    if (kind === "thread") rich.userData = Object.assign(Object.create(plain.userData), { noContact: true });
+    if (kind === "thread") rich.noContact = true;
     return this.shaded(rich, plain, `${gel ? "gel" : "lit"}-${wall ? "wall" : "part"}`, (shader) => {
       Object.assign(shader.uniforms, shade.uniforms);
       if (wall) mattInside(shader);
@@ -407,7 +407,7 @@ export class CellFinery {
 
   /** Dots, lines and plain surfaces, which take no light: the same again, seen through the gel. */
   seen({ gel }, plain) {
-    const made = readThrough(new plain.constructor().copy(Object.assign(Object.create(plain), { userData: {} })), plain, [...FADING, "size", "alphaTest"]);
+    const made = readThrough(new plain.constructor().copy(likeness(plain, { userData: {} })), plain, [...FADING, "size", "alphaTest"]);
     made.color = plain.color;
     made.userData = plain.userData;
     return this.shaded(made, plain, "gel", (shader) => gel.through(shader));

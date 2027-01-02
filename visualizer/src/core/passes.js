@@ -62,13 +62,13 @@ const lit = (material) => material.isMeshStandardMaterial || material.isMeshLamb
 /**
  * Whether a mesh's material is a solid surface now: one that takes part in contact shade
  * and hides a glow behind it. Glass, sketches, dots and lines do not; nor does a part
- * while it is faded or dimmed, or one that says it stays out (`userData.noContact`).
+ * while it is faded or dimmed, or one that says it stays out (`userData.noContact`; `noContact` of its own, where it shares its marks with the surface under it).
  */
 export function solid(material) {
   if (!material || Array.isArray(material)) return false;
   if (material.visible === false || material.colorWrite === false || material.wireframe) return false;
   const data = material.userData || {};
-  if (data.sketch || data.noContact) return false;
+  if (data.sketch || data.noContact || material.noContact) return false;
   const meant = data.solidDepth ?? material.depthWrite; // whether it was made to hide what lies behind it
   return Boolean(meant) && material.opacity >= 0.7;
 }

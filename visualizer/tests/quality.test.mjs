@@ -8,6 +8,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
+import { setFlagsFromString } from "node:v8";
 import * as THREE from "three";
 import { ROOT } from "../tools/lib/build_page.mjs";
 import { LEAST, declaredSizes } from "../tools/lib/seen_text.mjs";
@@ -37,6 +38,10 @@ import { showZone } from "../src/lenses/cell_dress.js";
 import { proteinKey, proteinPanel } from "../src/lenses/protein_words.js";
 import { MACHINES_LEVELS, Finery } from "../src/lenses/machines_levels.js";
 import { PROTEINS_LEVELS } from "../src/lenses/proteins_levels.js";
+
+setFlagsFromString("--allow-natives-syntax");
+/** Whether V8 holds two things as of one kind: its own word. */
+const sameKind = new Function("one", "other", "return %HaveSameMap(one, other)");
 
 const text = (file) => readFileSync(path.join(ROOT, file), "utf8");
 
@@ -411,6 +416,8 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       lens.root.traverse((object) => all.push([object, object.material, object.geometry, object.castShadow, object.receiveShadow, object.visible]));
       return { all, light: [sun.castShadow, ...sun.position, sun.color.getHex(), ...lens.fill.position], hooks: stage.beforeDraw.size };
     };
+    // And V8 still has them in as few kinds as they were: a thing lent as a prototype is one of its own from then on, and every later picture's walk over them is slower for it (`likeness`, core/making.js).
+    const kinds = () => now().all.flatMap(([object, , shape]) => (shape ? [object, shape] : [object])).reduce((found, one) => (found.some((other) => sameKind(other, one)) ? found : [...found, one]), []).length, few = kinds();
     const before = now(), finery = new CellFinery(lens), dress = () => (finery.dress(), finery.light()), frame = () => ((drawn.length = 0), stage.beforeDraw.forEach((callback) => callback()), drawn.length);
     const whole = (what) => {
       const { all, ...rest } = now(), { all: was, ...had } = before;
@@ -549,6 +556,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
     stage.level = "standard";
     dress();
     whole("taken off");
+    assert.ok(kinds() < few + 6, `${id}: ${few} kinds of things, and now ${kinds()}`); // a field written for the first time makes one or two
     assert.deepEqual([finery.worn.size, finery.shade, finery.gel], [0, null, null]);
     if (lens.sheet) sheetDressed(id, lens, finery, drawn);
   }
