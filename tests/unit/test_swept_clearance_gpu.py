@@ -2008,6 +2008,95 @@ def _assert_static_capsule_anchor_tiny_overlap_valid(
     assert _is_admissible(res_sep.capsule_margin, F(0.4) + F(0.05) + F(0.125), F(1))
     assert _is_admissible(res_sep.anchor_margin, F(0.4) + F(0.1) + F(0.125), F(1))
 
+    # 7. Near-DBL_MAX norm-overflow foreign-anchor & capsule overlaps (ds = 0.0, pad = 0.0):
+    #    norm3_safe overflows to +inf even though the exact Euclidean norm is ~1 ULP below
+    #    DBL_MAX; returning unscaled DBL_MAX would give a false-positive anchor_margin > 0
+    #    and inadmissible capsule_margin == 0.0.
+    dbl_max = float(np.finfo(np.float64).max)
+    seg_zero = np.array([0, 1], dtype=np.int32)
+    w_zero = np.zeros((2, 1), dtype=np.float64)
+    tid_zero = ev.upload_interpolation_table(seg_zero, w_zero)
+    tid_zero_ref = ref_ev.upload_interpolation_table(seg_zero, w_zero) if ref_ev is not None else -1
+
+    def _eval_zero_ds(
+        p0: tuple[float, float, float],
+        p1: tuple[float, float, float],
+        anchors: np.ndarray,
+        *,
+        capsule_radius: float,
+        anchor_clearance: float,
+    ) -> SweptClearanceResult:
+        base_z = np.zeros((2, 3, 3), dtype=np.float64)
+        base_z[0, 0] = p0
+        base_z[0, 1] = p0
+        base_z[1, 0] = p1
+        base_z[1, 1] = p1
+        blocks_z = np.zeros((2, 2, 1, 3), dtype=np.float64)
+        consts_z = {
+            "ds": 0.0,
+            "pad": 0.0,
+            "diameter": 0.0,
+            "layer": 1.0,
+            "capsule_half_len": 0.0,
+            "capsule_radius": capsule_radius,
+            "anchor_clearance": anchor_clearance,
+        }
+        kw_z: dict[str, object] = dict(
+            active_ids=np.arange(2, dtype=np.int32),
+            anchors=anchors,
+            speed_cover=np.zeros((2, 2), dtype=np.float64),
+            accel_bound=np.zeros((2, 2), dtype=np.float64),
+            bend_bound=np.zeros(2, dtype=np.float64),
+            curvature_bound=np.zeros(2, dtype=np.float64),
+            constants=consts_z,
+            enable_planes=False,
+        )
+        res_z = ev.evaluate_swept(tid_zero, base_z, blocks_z, None, None, **kw_z)  # type: ignore[arg-type]
+        if ref_ev is not None:
+            res_z_ref = ref_ev.evaluate_swept(
+                tid_zero_ref, base_z, blocks_z, None, None, **kw_z  # type: ignore[arg-type]
+            )
+            if check_zero_ulp_parity:
+                _assert_results_parity(res_z, res_z_ref, atol=0.0)
+        return res_z
+
+    a_max = (1.5158333121675953e+308, 8.214492426663374e+307, 5.090885174279789e+307)
+    neg_a_max = (-a_max[0], -a_max[1], -a_max[2])
+    b_max = tuple(math.nextafter(0.5 * math.ulp(c), 0.0) for c in a_max)
+    ac_max = math.nextafter(dbl_max, 0.0)
+    anc_sq_max = sum((F(c) - F(d)) ** 2 for c, d in zip(a_max, b_max, strict=True))
+    assert anc_sq_max < F(ac_max) ** 2
+    eps_f = float(np.finfo(np.float64).eps)
+    ovf_lo = math.nextafter(dbl_max * (1.0 - 8.0 * eps_f), -math.inf)
+    exp_anc_max = math.nextafter(ovf_lo - ac_max, -math.inf)
+    # Wire 0 at a_max vs anchor 1 (b_max) triggers norm3_safe overflow;
+    # wire 1 at -a_max vs anchor 0 (a_max) triggers dx overflow -> both yield ovf_lo.
+    res_anc_max = _eval_zero_ds(
+        a_max,
+        neg_a_max,
+        np.array([a_max, b_max], dtype=np.float64),
+        capsule_radius=0.0,
+        anchor_clearance=ac_max,
+    )
+    assert res_anc_max.anchor_margin < 0.0
+    assert res_anc_max.anchor_margin == exp_anc_max
+    assert _is_admissible(res_anc_max.anchor_margin, ac_max, anc_sq_max)
+
+    p_cap_max = (0.0, 1.6365097773379841e+308, 7.440002391184302e+307)
+    cap_sq_max = F(p_cap_max[1]) ** 2 + F(p_cap_max[2]) ** 2
+    assert cap_sq_max < F(dbl_max) ** 2
+    exp_cap_max = math.nextafter(ovf_lo - dbl_max, -math.inf)
+    res_cap_max = _eval_zero_ds(
+        p_cap_max,
+        p_cap_max,
+        np.array([p_cap_max, (0.0, 0.0, 0.0)], dtype=np.float64),
+        capsule_radius=dbl_max,
+        anchor_clearance=0.0,
+    )
+    assert res_cap_max.capsule_margin < 0.0
+    assert res_cap_max.capsule_margin == exp_cap_max
+    assert _is_admissible(res_cap_max.capsule_margin, dbl_max, cap_sq_max)
+
 
 def _lean_crossing(d: float) -> np.ndarray:
     return np.array(

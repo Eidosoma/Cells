@@ -70,6 +70,7 @@ _DOT_ERR_REL = 8.0 * _DBL_EPS
 _DOT_ERR_ABS = 8.0 * _DBL_MIN
 _UPPER_NORM_SCALE = 1.0 + 8.0 * _DBL_EPS
 _DOWN_NORM_SCALE = 1.0 - 8.0 * _DBL_EPS
+_DOWN_NORM_OVERFLOW_LO = math.nextafter(_DBL_MAX * _DOWN_NORM_SCALE, -math.inf)
 _EXTRA_BOX = 1.0e-10
 _SELF_PRUNE_RADIUS = 0.20
 _SELF_PRUNE_BEND = 0.75
@@ -731,7 +732,11 @@ def _norm3_up_diff_cpu(a: np.ndarray, b: np.ndarray) -> np.ndarray:
 
 
 def _norm3_lo_finite_cpu(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
-    """Unconditional downward bound on exact ||(x, y, z)||_2 matching CUDA ``norm3_lo_finite``."""
+    """Unconditional downward bound on exact ||(x, y, z)||_2 matching CUDA ``norm3_lo_finite``.
+
+    Uses ``_DOWN_NORM_OVERFLOW_LO = nextafter(DBL_MAX * DOWN_NORM_SCALE, -inf)``
+    whenever finite coordinates overflow ``_norm3_safe_cpu`` to ``+inf``.
+    """
     with np.errstate(over="ignore", invalid="ignore"):
         fin_in = np.isfinite(x) & np.isfinite(y) & np.isfinite(z)
         n = _norm3_safe_cpu(
@@ -743,11 +748,15 @@ def _norm3_lo_finite_cpu(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndar
         n_safe = np.where(fin_n, n, 0.0)
         lo_pos = np.maximum(0.0, np.nextafter(n_safe * _DOWN_NORM_SCALE, -math.inf))
         lo_fin = np.where(n_safe == 0.0, 0.0, lo_pos)
-        return np.where(fin_in, np.where(fin_n, lo_fin, _DBL_MAX), -math.inf)
+        return np.where(fin_in, np.where(fin_n, lo_fin, _DOWN_NORM_OVERFLOW_LO), -math.inf)
 
 
 def _norm3_lo_diff_cpu(a: np.ndarray, b: np.ndarray) -> np.ndarray:
-    """Unconditional downward bound on exact ||a - b||_2 matching CUDA ``norm3_lo_diff``."""
+    """Unconditional downward bound on exact ||a - b||_2 matching CUDA ``norm3_lo_diff``.
+
+    Uses ``_DOWN_NORM_OVERFLOW_LO = nextafter(DBL_MAX * DOWN_NORM_SCALE, -inf)``
+    whenever finite endpoint differences or ``_norm3_safe_cpu`` overflow to ``+inf``.
+    """
     with np.errstate(over="ignore", invalid="ignore"):
         fin_in = np.all(np.isfinite(a), axis=-1) & np.all(np.isfinite(b), axis=-1)
         sa = np.where(fin_in[..., None], a, 0.0)
@@ -764,7 +773,7 @@ def _norm3_lo_diff_cpu(a: np.ndarray, b: np.ndarray) -> np.ndarray:
         n_safe = np.where(fin_n, n, 0.0)
         lo_pos = np.maximum(0.0, np.nextafter(n_safe * _DOWN_NORM_SCALE, -math.inf))
         lo_fin = np.where(n_safe == 0.0, 0.0, lo_pos)
-        return np.where(fin_in, np.where(fin_n, lo_fin, _DBL_MAX), -math.inf)
+        return np.where(fin_in, np.where(fin_n, lo_fin, _DOWN_NORM_OVERFLOW_LO), -math.inf)
 
 
 def _two_diff_arr(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

@@ -275,13 +275,15 @@ __device__ __forceinline__ double norm3_up_diff(
 }
 
 // Unconditional downward bound on exact ||(x, y, z)||_2 for finite coordinates.
-// Returns -inf if any input is non-finite (fail-closed), DBL_MAX_VAL if finite
-// inputs overflow the Euclidean norm (exact norm > DBL_MAX), exact 0.0 on zero,
-// and nextdown_finite(norm3_safe * DOWN_NORM_SCALE) otherwise.
+// Returns -inf if any input is non-finite (fail-closed),
+// nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE) if finite inputs overflow the
+// Euclidean norm (since norm3_safe can round up by ~5u and overflow even when
+// the exact norm is slightly below DBL_MAX), exact 0.0 on zero, and
+// nextdown_finite(norm3_safe * DOWN_NORM_SCALE) otherwise.
 __device__ __forceinline__ double norm3_lo_finite(double x, double y, double z) {
     if (!isfinite(x) || !isfinite(y) || !isfinite(z)) return -CUDART_INF;
     const double n = norm3_safe(x, y, z);
-    if (!isfinite(n)) return DBL_MAX_VAL;
+    if (!isfinite(n)) return nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE);
     if (n == 0.0) return 0.0;
     return fmax(0.0, nextdown_finite(n * DOWN_NORM_SCALE));
 }
@@ -289,8 +291,9 @@ __device__ __forceinline__ double norm3_lo_finite(double x, double y, double z) 
 // Unconditional downward bound on exact ||a - b||_2 for finite 3D endpoints.
 // Covers both endpoint-subtraction RN error (<= u) and norm3_safe error (<= 5u)
 // via DOWN_NORM_SCALE = 1 - 8*DBL_EPS = 1 - 16u plus nextdown_finite.
-// Returns -inf on non-finite inputs (fail-closed) and DBL_MAX_VAL when finite
-// coordinate differences overflow (exact ||a - b||_2 > DBL_MAX).
+// Returns -inf on non-finite inputs (fail-closed) and
+// nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE) when finite coordinate
+// differences or norm3_safe overflow to +inf.
 __device__ __forceinline__ double norm3_lo_diff(
     double ax, double ay, double az,
     double bx, double by, double bz
@@ -302,9 +305,11 @@ __device__ __forceinline__ double norm3_lo_diff(
     const double dx = ax - bx;
     const double dy = ay - by;
     const double dz = az - bz;
-    if (!isfinite(dx) || !isfinite(dy) || !isfinite(dz)) return DBL_MAX_VAL;
+    if (!isfinite(dx) || !isfinite(dy) || !isfinite(dz)) {
+        return nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE);
+    }
     const double n = norm3_safe(dx, dy, dz);
-    if (!isfinite(n)) return DBL_MAX_VAL;
+    if (!isfinite(n)) return nextdown_finite(DBL_MAX_VAL * DOWN_NORM_SCALE);
     if (n == 0.0) return 0.0;
     return fmax(0.0, nextdown_finite(n * DOWN_NORM_SCALE));
 }
