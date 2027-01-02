@@ -829,9 +829,10 @@ as that release is kept.
 
 ### Tags, and what a tag can and cannot give back
 
-Each published version is tagged `viewer-vNN`, an annotated tag on the commit that records the
-version in `artifacts.json`; `viewer-v48` is the first. **A tag marks the viewer's code and its
-record, not a folder that can be rebuilt from the repository alone:** the run files are made from
+Each published version is tagged `viewer-vNN`, an annotated tag on the commit the release was made of (up to v60,
+on the commit that recorded it); `viewer-v48` is the first. Its message says the day and what the version brings, and the version's entry in
+`artifacts.json` follows in a later commit. **A tag marks the viewer's code, not a folder that can be rebuilt
+from the repository alone:** the run files are made from
 the engine's saved evidence, which is not in git (section 2, "One fact shapes every option"). So
 going back to a release the site no longer keeps means staging it again, on a machine that has
 that evidence, from the tag's code. If that should ever be needed without the evidence, the
@@ -941,7 +942,8 @@ certificates or accounts.
   `--passed RECORD`, the candidate's own `site-check.json`, the second is checked only in what is new (its own files, its
   pages' words and headers, one opening each of the root page and its own), where it is the candidate again: the same
   objects of the store, the same pages but for the name and the date, and the same files of the viewer, each read from the
-  site's folder and not from the record (`tools/lib/site_passed.mjs`). Otherwise it runs every row, and says why.
+  site's folder and not from the record (`tools/lib/site_passed.mjs`): 45 rows in 66 seconds beside 279 rows in 16
+  minutes (2 January 2027, one run of each on one machine). Otherwise it runs every row, and says why.
 - **What the site says of itself** (20 November 2026, for Version 53). Each release's `index.html` and `root.html` carry,
   from the About words the staged page carries (`data/site/about.json`, which the staging holds equal to the tracked file),
   a title and a description; `https://cells.eidosoma.ai/` as canonical (`SITE` in `tools/stage_site.mjs`, the one place the

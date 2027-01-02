@@ -1298,7 +1298,7 @@ release on record stands first in `artifacts.json`, under `site`. `docs/HOSTING_
 page's data could come in stages; its section 9 records what the owner then decided: the site
 is served from a container on a machine of the project's own, set up by the owner; releases
 are marked by these tags; the site serves three.js and the fonts itself; and the API's only
-user, for now, is the viewer. A tag marks the code and the record, not a folder that can be
+user, for now, is the viewer. A tag marks the code the release was made of, not a folder that can be
 rebuilt from the repository alone (the run files are made from the frozen evidence, below).
 A site release is made by one command, in four steps of which none begins the next:
 
