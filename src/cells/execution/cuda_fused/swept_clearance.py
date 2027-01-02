@@ -60,6 +60,7 @@ _UNIT_SCALE = 1.0 - 64.0 * _DBL_EPS
 _DOT_ERR_REL = 8.0 * _DBL_EPS
 _DOT_ERR_ABS = 8.0 * _DBL_MIN
 _UPPER_NORM_SCALE = 1.0 + 8.0 * _DBL_EPS
+_DOWN_NORM_SCALE = 1.0 - 8.0 * _DBL_EPS
 _EXTRA_BOX = 1.0e-10
 _SELF_PRUNE_RADIUS = 0.20
 _SELF_PRUNE_BEND = 0.75
@@ -638,6 +639,46 @@ def _sub_up_arr(a: np.ndarray | float, b: np.ndarray | float) -> np.ndarray:
         return np.where(both_fin, fin_res, nonfin_res)
 
 
+def _add_up_signed_arr(a: np.ndarray | float, b: np.ndarray | float) -> np.ndarray:
+    """Vectorized upward-rounded addition (>= a + b in exact extended reals)."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        aa, bb = np.broadcast_arrays(
+            np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+        )
+        both_fin = np.isfinite(aa) & np.isfinite(bb)
+        safe_a = np.where(both_fin, aa, 0.0)
+        safe_b = np.where(both_fin, bb, 0.0)
+        s = safe_a + safe_b
+        fin_s = np.isfinite(s)
+        fin_res = np.where(
+            fin_s,
+            np.nextafter(np.where(fin_s, s, 0.0), math.inf),
+            np.where(s < 0.0, -_DBL_MAX, math.inf),
+        )
+        fin_res = np.where(safe_a == -safe_b, 0.0, fin_res)
+        fin_res = np.where(safe_a == 0.0, safe_b, fin_res)
+        fin_res = np.where(safe_b == 0.0, safe_a, fin_res)
+        nonfin_res = np.where(
+            (~np.isnan(aa))
+            & (~np.isnan(bb))
+            & (
+                ((aa == -math.inf) & (bb != math.inf))
+                | ((bb == -math.inf) & (aa != math.inf))
+            ),
+            -math.inf,
+            math.inf,
+        )
+        return np.where(both_fin, fin_res, nonfin_res)
+
+
+def _max_up_arr(a: np.ndarray | float, b: np.ndarray | float) -> np.ndarray:
+    """NaN-safe conservative maximum (returns +inf if either operand is NaN)."""
+    aa, bb = np.broadcast_arrays(
+        np.asarray(a, dtype=np.float64), np.asarray(b, dtype=np.float64)
+    )
+    return np.where(np.isnan(aa) | np.isnan(bb), math.inf, np.maximum(aa, bb))
+
+
 def _norm3_safe_cpu(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
     """Overflow- and underflow-safe Euclidean norm matching CUDA ``norm3_safe``."""
     with np.errstate(over="ignore", invalid="ignore"):
@@ -659,6 +700,72 @@ def _norm3_safe_cpu(x: np.ndarray, y: np.ndarray, z: np.ndarray) -> np.ndarray:
             sz = np.where(need_scale, z, 0.0) / safe_m
             out = np.where(need_scale, safe_m * np.sqrt((sx * sx + sy * sy) + sz * sz), out)
         return out
+
+
+def _norm3_up_diff_cpu(a: np.ndarray, b: np.ndarray) -> np.ndarray:
+    """Unconditional upward bound on exact ||a - b||_2 matching CUDA ``norm3_up_diff``."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        fin_in = np.all(np.isfinite(a), axis=-1) & np.all(np.isfinite(b), axis=-1)
+        sa = np.where(fin_in[..., None], a, 0.0)
+        sb = np.where(fin_in[..., None], b, 0.0)
+        d = sa - sb
+        dx, dy, dz = d[..., 0], d[..., 1], d[..., 2]
+        fin_d = fin_in & np.isfinite(dx) & np.isfinite(dy) & np.isfinite(dz)
+        zero = fin_d & (dx == 0.0) & (dy == 0.0) & (dz == 0.0)
+        n = _norm3_safe_cpu(
+            np.where(fin_d, dx, 0.0),
+            np.where(fin_d, dy, 0.0),
+            np.where(fin_d, dz, 0.0),
+        )
+        up = _mul_up_nonneg_arr(n, _UPPER_NORM_SCALE)
+        return np.where(fin_d, np.where(zero, 0.0, up), math.inf)
+
+
+def _two_diff_arr(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Knuth Error-Free Transformation TwoDiff matching CUDA ``two_diff``."""
+    s = x - y
+    bb = s - x
+    e = (x - (s - bb)) - (y + bb)
+    return s, e
+
+
+def _abs_rel_motion_comp_cpu(
+    a0: np.ndarray, a1: np.ndarray, b0: np.ndarray, b1: np.ndarray
+) -> np.ndarray:
+    """Unconditional upward bound on exact |(a1 - a0) - (b1 - b0)| via Knuth TwoDiff."""
+    with np.errstate(over="ignore", invalid="ignore"):
+        fin_in = np.isfinite(a0) & np.isfinite(a1) & np.isfinite(b0) & np.isfinite(b1)
+        sa0 = np.where(fin_in, a0, 0.0)
+        sa1 = np.where(fin_in, a1, 0.0)
+        sb0 = np.where(fin_in, b0, 0.0)
+        sb1 = np.where(fin_in, b1, 0.0)
+        da_hi, da_lo = _two_diff_arr(sa1, sa0)
+        db_hi, db_lo = _two_diff_arr(sb1, sb0)
+        fin1 = (
+            fin_in
+            & np.isfinite(da_hi)
+            & np.isfinite(da_lo)
+            & np.isfinite(db_hi)
+            & np.isfinite(db_lo)
+        )
+        hi, e1 = _two_diff_arr(np.where(fin1, da_hi, 0.0), np.where(fin1, db_hi, 0.0))
+        lo_s, lo_e = _two_diff_arr(np.where(fin1, da_lo, 0.0), np.where(fin1, db_lo, 0.0))
+        fin2 = fin1 & np.isfinite(hi) & np.isfinite(e1) & np.isfinite(lo_s) & np.isfinite(lo_e)
+        zero = fin2 & (hi == 0.0) & (e1 == 0.0) & (lo_s == 0.0) & (lo_e == 0.0)
+        shi = np.where(fin2, hi, 0.0)
+        se1 = np.where(fin2, e1, 0.0)
+        slos = np.where(fin2, lo_s, 0.0)
+        sloe = np.where(fin2, lo_e, 0.0)
+        t = (sloe + slos) + se1
+        val = shi + t
+        fin3 = fin2 & np.isfinite(t) & np.isfinite(val)
+        mag_sum = _add_up_nonneg_arr(
+            _add_up_nonneg_arr(np.abs(shi), np.abs(se1)),
+            _add_up_nonneg_arr(np.abs(slos), np.abs(sloe)),
+        )
+        err_k = _mul_up_nonneg_arr(4.0 * _DBL_EPS, mag_sum)
+        bound = _add_up_nonneg_arr(np.abs(np.where(fin3, val, 0.0)), err_k)
+        return np.where(fin3, np.where(zero, 0.0, bound), math.inf)
 
 
 def _support_8corners_batch_cpu(pts: np.ndarray) -> np.ndarray:
@@ -965,24 +1072,44 @@ class SweptPolylineClearanceCpu:
                 capsule_margin = cap_end[0]
                 anchor_margin = anc_end[0]
 
-            # 3. Cell midpoints, bounding radii, and 16-cell AABBs
-            cell_c = 0.5 * (x0[:, :-1, :] + x0[:, 1:, :])  # [M, N, 3]
-            ds2 = ds * ds
-            if math.isfinite(ds2):
+            # 3. Cell midpoints, certified bounding radii, and 16-cell AABBs
+            cell_c = 0.5 * x0[:, :-1, :] + 0.5 * x0[:, 1:, :]  # [M, N, 3]
+            e0 = _norm3_up_diff_cpu(x0[:, :-1, :], cell_c)
+            e1 = _norm3_up_diff_cpu(x0[:, 1:, :], cell_c)
+            half_span = _max_up_arr(_mul_up_nonneg_scalar(0.5, ds), _max_up_arr(e0, e1))
+            sp_cell = _max_up_arr(inp.speed_cover[:, :-1], inp.speed_cover[:, 1:])
+            base_span = _add_up_nonneg_arr(half_span, sp_cell)
+            if inp.moving:
+                e10 = _norm3_up_diff_cpu(x1[:, :-1, :], cell_c)
+                e11 = _norm3_up_diff_cpu(x1[:, 1:, :], cell_c)
+                base_span = _max_up_arr(base_span, _max_up_arr(e10, e11))
+            ds2_up_cell = _mul_up_nonneg_scalar(ds, ds)
+            if math.isfinite(ds2_up_cell):
                 curv_term = np.where(
-                    inp.curvature_bound == 0.0, 0.0, inp.curvature_bound * ds2 * 0.125
+                    inp.curvature_bound == 0.0,
+                    0.0,
+                    _mul_up_nonneg_arr(
+                        _mul_up_nonneg_arr(inp.curvature_bound, ds2_up_cell), 0.125
+                    ),
                 )
             else:
                 curv_term = np.where(
-                    inp.curvature_bound == 0.0, 0.0, (inp.curvature_bound * ds) * ds * 0.125
+                    inp.curvature_bound == 0.0,
+                    0.0,
+                    _mul_up_nonneg_arr(
+                        _mul_up_nonneg_arr(_mul_up_nonneg_arr(inp.curvature_bound, ds), ds),
+                        0.125,
+                    ),
                 )
-            cell_r = 0.5 * ds + inp.speed_cover[:, 1:] + curv_term[:, None] + pad  # [M, N]
+            cell_r = _add_up_nonneg_arr(
+                _add_up_nonneg_arr(base_span, curv_term[:, None]), pad
+            )  # [M, N]
             wire_max_r = np.max(cell_r, axis=1)  # [M]
 
             n_blk = (n + _AABB_BLK - 1) // _AABB_BLK
             pad_n = n_blk * _AABB_BLK - n
-            lo_cells = cell_c - cell_r[:, :, None]
-            hi_cells = cell_c + cell_r[:, :, None]
+            lo_cells = _sub_down_arr(cell_c, cell_r[:, :, None])
+            hi_cells = _add_up_signed_arr(cell_c, cell_r[:, :, None])
             if pad_n > 0:
                 lo_pad = np.full((m, pad_n, 3), math.inf, dtype=np.float64)
                 hi_pad = np.full((m, pad_n, 3), -math.inf, dtype=np.float64)
@@ -992,8 +1119,8 @@ class SweptPolylineClearanceCpu:
             blk_hi = np.max(hi_cells.reshape(m, n_blk, _AABB_BLK, 3), axis=2)  # [M, n_blk, 3]
 
             # 4. Broad-phase across all canonical (u, v) pairs with optional capacity guard
-            cutoff = diam + layer
-            lim = cutoff + _EXTRA_BOX
+            cutoff = _add_up_nonneg_scalar(diam, layer)
+            lim = _add_up_nonneg_scalar(cutoff, _EXTRA_BOX)
             ba_idx = np.arange(n_blk, dtype=np.int64)
             ba_begin = ba_idx * _AABB_BLK
             bb_end = np.minimum(n, (ba_idx + 1) * _AABB_BLK)
@@ -1007,7 +1134,11 @@ class SweptPolylineClearanceCpu:
                 for v in range(u + 1):
                     if (
                         u == v
-                        and cutoff + wire_max_r[u] + wire_max_r[v] < _SELF_PRUNE_RADIUS
+                        and _add_up_nonneg_scalar(
+                            cutoff,
+                            _add_up_nonneg_scalar(float(wire_max_r[u]), float(wire_max_r[v])),
+                        )
+                        < _SELF_PRUNE_RADIUS
                         and inp.bend_bound[u] < _SELF_PRUNE_BEND
                     ):
                         empty_idx = np.empty(0, dtype=np.int64)
@@ -1016,12 +1147,12 @@ class SweptPolylineClearanceCpu:
                     lo_u, hi_u = blk_lo[u], blk_hi[u]
                     lo_v, hi_v = blk_lo[v], blk_hi[v]
                     ov = (
-                        (lo_u[:, None, 0] - hi_v[None, :, 0] <= lim)
-                        & (lo_v[None, :, 0] - hi_u[:, None, 0] <= lim)
-                        & (lo_u[:, None, 1] - hi_v[None, :, 1] <= lim)
-                        & (lo_v[None, :, 1] - hi_u[:, None, 1] <= lim)
-                        & (lo_u[:, None, 2] - hi_v[None, :, 2] <= lim)
-                        & (lo_v[None, :, 2] - hi_u[:, None, 2] <= lim)
+                        ~(_sub_down_arr(lo_u[:, None, 0], hi_v[None, :, 0]) > lim)
+                        & ~(_sub_down_arr(lo_v[None, :, 0], hi_u[:, None, 0]) > lim)
+                        & ~(_sub_down_arr(lo_u[:, None, 1], hi_v[None, :, 1]) > lim)
+                        & ~(_sub_down_arr(lo_v[None, :, 1], hi_u[:, None, 1]) > lim)
+                        & ~(_sub_down_arr(lo_u[:, None, 2], hi_v[None, :, 2]) > lim)
+                        & ~(_sub_down_arr(lo_v[None, :, 2], hi_u[:, None, 2]) > lim)
                     )
                     if u == v:
                         ov &= same_blk_mask
@@ -1074,8 +1205,24 @@ class SweptPolylineClearanceCpu:
                             jj = bb_arr[bp_idx] * _AABB_BLK + tj
                             dcv = cell_c[u, ii] - cell_c[v, jj]
                             dc = _norm3_safe_cpu(dcv[:, 0], dcv[:, 1], dcv[:, 2])
-                            rsum = cell_r[u, ii] + cell_r[v, jj] + cutoff
-                            cand = dc <= rsum
+                            dc_fin = np.isfinite(dc)
+                            dc_safe = np.where(dc_fin, dc, 0.0)
+                            dc_lo = np.where(
+                                dc_fin,
+                                np.where(
+                                    dc_safe == 0.0,
+                                    0.0,
+                                    np.maximum(
+                                        0.0,
+                                        np.nextafter(dc_safe * _DOWN_NORM_SCALE, -math.inf),
+                                    ),
+                                ),
+                                math.inf,
+                            )
+                            rsum = _add_up_nonneg_arr(
+                                _add_up_nonneg_arr(cell_r[u, ii], cell_r[v, jj]), cutoff
+                            )
+                            cand = (~dc_fin) | (~(dc_lo > rsum))
                             pair_calls = int(np.count_nonzero(cand))
                             if pair_calls > 0:
                                 ic = ii[cand]
@@ -1139,14 +1286,6 @@ class SweptPolylineClearanceCpu:
                                 )
                                 hi_d = np.min(norms_all, axis=1)
 
-                                dt_pts = pts[:, 4:8, :] - pts[:, 0:4, :]
-                                rate_d = np.max(
-                                    _norm3_safe_cpu(
-                                        dt_pts[:, :, 0], dt_pts[:, :, 1], dt_pts[:, :, 2]
-                                    ),
-                                    axis=1,
-                                )
-
                                 curv_sum = _add_up_nonneg_scalar(
                                     float(inp.curvature_bound[u]),
                                     float(inp.curvature_bound[v]),
@@ -1179,11 +1318,79 @@ class SweptPolylineClearanceCpu:
                                 if not same:
                                     in_layer = h_vals < layer
                                     if bool(np.any(in_layer)):
-                                        spd_vals = (
-                                            rate_d[in_layer]
-                                            + arc * 0.25
-                                            + acc_sum[in_layer] * 0.5
-                                            + 4.0 * pad
+                                        ic_l = ic[in_layer]
+                                        jc_l = jc[in_layer]
+                                        a0_l = np.stack(
+                                            (
+                                                x0[u, ic_l],
+                                                x0[u, ic_l],
+                                                x0[u, ic_l + 1],
+                                                x0[u, ic_l + 1],
+                                            ),
+                                            axis=1,
+                                        )
+                                        a1_l = np.stack(
+                                            (
+                                                x1[u, ic_l],
+                                                x1[u, ic_l],
+                                                x1[u, ic_l + 1],
+                                                x1[u, ic_l + 1],
+                                            ),
+                                            axis=1,
+                                        )
+                                        b0_l = np.stack(
+                                            (
+                                                x0[v, jc_l],
+                                                x0[v, jc_l + 1],
+                                                x0[v, jc_l],
+                                                x0[v, jc_l + 1],
+                                            ),
+                                            axis=1,
+                                        )
+                                        b1_l = np.stack(
+                                            (
+                                                x1[v, jc_l],
+                                                x1[v, jc_l + 1],
+                                                x1[v, jc_l],
+                                                x1[v, jc_l + 1],
+                                            ),
+                                            axis=1,
+                                        )
+                                        abs_rel = _abs_rel_motion_comp_cpu(
+                                            a0_l, a1_l, b0_l, b1_l
+                                        )
+                                        rx = abs_rel[..., 0]
+                                        ry = abs_rel[..., 1]
+                                        rz = abs_rel[..., 2]
+                                        rel_fin = (
+                                            np.isfinite(rx) & np.isfinite(ry) & np.isfinite(rz)
+                                        )
+                                        rel_zero = (
+                                            rel_fin & (rx == 0.0) & (ry == 0.0) & (rz == 0.0)
+                                        )
+                                        rel_n = _norm3_safe_cpu(
+                                            np.where(rel_fin, rx, 0.0),
+                                            np.where(rel_fin, ry, 0.0),
+                                            np.where(rel_fin, rz, 0.0),
+                                        )
+                                        rel_up = np.where(
+                                            rel_fin,
+                                            np.where(
+                                                rel_zero,
+                                                0.0,
+                                                _mul_up_nonneg_arr(rel_n, _UPPER_NORM_SCALE),
+                                            ),
+                                            math.inf,
+                                        )
+                                        rate_d = np.max(rel_up, axis=1)
+                                        arc_term = _mul_up_nonneg_scalar(arc, 0.25)
+                                        acc_term = _mul_up_nonneg_arr(acc_sum[in_layer], 0.5)
+                                        pad_term = _mul_up_nonneg_scalar(4.0, pad)
+                                        spd_vals = _add_up_nonneg_arr(
+                                            _add_up_nonneg_arr(
+                                                _add_up_nonneg_arr(rate_d, arc_term), acc_term
+                                            ),
+                                            pad_term,
                                         )
                                         pair_spd = float(np.max(spd_vals))
 

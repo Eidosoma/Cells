@@ -38,6 +38,7 @@ constexpr double UNIT_SCALE = 1.0 - 64.0 * DBL_EPS;
 constexpr double DOT_ERR_REL = 8.0 * DBL_EPS;
 constexpr double DOT_ERR_ABS = 8.0 * DBL_MIN_VAL;
 constexpr double UPPER_NORM_SCALE = 1.0 + 8.0 * DBL_EPS;
+constexpr double DOWN_NORM_SCALE = 1.0 - 8.0 * DBL_EPS;
 constexpr double EXTRA_BOX = 1.0e-10;
 constexpr double SELF_PRUNE_RADIUS = 0.20;
 constexpr double SELF_PRUNE_BEND = 0.75;
@@ -216,6 +217,29 @@ __device__ __forceinline__ double sub_up(double a, double b) {
     return CUDART_INF;
 }
 
+// Conservative upward-rounded addition (>= a + b in exact extended reals).
+__device__ __forceinline__ double add_up_signed(double a, double b) {
+    if (isnan(a) || isnan(b)) return CUDART_INF;
+    if (isfinite(a) && isfinite(b)) {
+        if (b == 0.0) return a;
+        if (a == 0.0) return b;
+        if (a == -b) return 0.0;
+        const double s = a + b;
+        if (isfinite(s)) return nextup_finite(s);
+        return (s < 0.0) ? -DBL_MAX_VAL : CUDART_INF;
+    }
+    if ((a == -CUDART_INF && b != CUDART_INF) || (b == -CUDART_INF && a != CUDART_INF)) {
+        return -CUDART_INF;
+    }
+    return CUDART_INF;
+}
+
+// NaN-safe conservative maximum (returns +inf if either operand is NaN).
+__device__ __forceinline__ double max_up(double a, double b) {
+    if (isnan(a) || isnan(b)) return CUDART_INF;
+    return fmax(a, b);
+}
+
 // Overflow- and underflow-safe 3D Euclidean norm.
 // Fast path (1e-100 <= max|v| <= 1e100) uses exact sqrt((x^2 + y^2) + z^2) with
 // zero extra divisions; extreme magnitudes rescale by max|v|.
@@ -231,6 +255,60 @@ __device__ __forceinline__ double norm3_safe(double x, double y, double z) {
         return m * sqrt((sx * sx + sy * sy) + sz * sz);
     }
     return sqrt((x * x + y * y) + z * z);
+}
+
+// Unconditional upward bound on exact ||a - b||_2 (exact 0.0 when equal, +inf on non-finite).
+__device__ __forceinline__ double norm3_up_diff(
+    double ax, double ay, double az,
+    double bx, double by, double bz
+) {
+    if (!isfinite(ax) || !isfinite(ay) || !isfinite(az)
+        || !isfinite(bx) || !isfinite(by) || !isfinite(bz)) {
+        return CUDART_INF;
+    }
+    const double dx = ax - bx;
+    const double dy = ay - by;
+    const double dz = az - bz;
+    if (!isfinite(dx) || !isfinite(dy) || !isfinite(dz)) return CUDART_INF;
+    if (dx == 0.0 && dy == 0.0 && dz == 0.0) return 0.0;
+    return mul_up_nonneg(norm3_safe(dx, dy, dz), UPPER_NORM_SCALE);
+}
+
+// Knuth's Error-Free Transformation TwoDiff: s + e = x - y exactly when finite.
+__device__ __forceinline__ void two_diff(double x, double y, double& s, double& e) {
+    s = x - y;
+    const double bb = s - x;
+    e = (x - (s - bb)) - (y + bb);
+}
+
+// Unconditional upward bound on exact |(a1 - a0) - (b1 - b0)| via Knuth TwoDiff.
+__device__ __forceinline__ double abs_rel_motion_comp(
+    double a0, double a1, double b0, double b1
+) {
+    if (!isfinite(a0) || !isfinite(a1) || !isfinite(b0) || !isfinite(b1)) {
+        return CUDART_INF;
+    }
+    double da_hi, da_lo, db_hi, db_lo, hi, e1, lo_s, lo_e;
+    two_diff(a1, a0, da_hi, da_lo);
+    two_diff(b1, b0, db_hi, db_lo);
+    if (!isfinite(da_hi) || !isfinite(da_lo) || !isfinite(db_hi) || !isfinite(db_lo)) {
+        return CUDART_INF;
+    }
+    two_diff(da_hi, db_hi, hi, e1);
+    two_diff(da_lo, db_lo, lo_s, lo_e);
+    if (!isfinite(hi) || !isfinite(e1) || !isfinite(lo_s) || !isfinite(lo_e)) {
+        return CUDART_INF;
+    }
+    if (hi == 0.0 && e1 == 0.0 && lo_s == 0.0 && lo_e == 0.0) return 0.0;
+    const double t = (lo_e + lo_s) + e1;
+    const double val = hi + t;
+    if (!isfinite(t) || !isfinite(val)) return CUDART_INF;
+    const double mag_sum = add_up_nonneg(
+        add_up_nonneg(fabs(hi), fabs(e1)),
+        add_up_nonneg(fabs(lo_s), fabs(lo_e))
+    );
+    const double err_k = mul_up_nonneg(4.0 * DBL_EPS, mag_sum);
+    return add_up_nonneg(fabs(val), err_k);
 }
 
 // ============================================================================
@@ -382,15 +460,44 @@ __global__ void k_swept_capsule_anchor_cells(
     if (j > 0) {
         const size_t cid = static_cast<size_t>(i) * static_cast<size_t>(n) + static_cast<size_t>(j - 1);
         const size_t prev = tid - 1u;
-        cell_c[3u * cid + 0u] = 0.5 * (x0[3u * prev + 0u] + x0[3u * tid + 0u]);
-        cell_c[3u * cid + 1u] = 0.5 * (x0[3u * prev + 1u] + x0[3u * tid + 1u]);
-        cell_c[3u * cid + 2u] = 0.5 * (x0[3u * prev + 2u] + x0[3u * tid + 2u]);
-        const double ds2 = ds * ds;
+        const double x0_px = x0[3u * prev + 0u];
+        const double x0_py = x0[3u * prev + 1u];
+        const double x0_pz = x0[3u * prev + 2u];
+        const double x0_cx = x0[3u * tid + 0u];
+        const double x0_cy = x0[3u * tid + 1u];
+        const double x0_cz = x0[3u * tid + 2u];
+        const double cx = 0.5 * x0_px + 0.5 * x0_cx;
+        const double cy = 0.5 * x0_py + 0.5 * x0_cy;
+        const double cz = 0.5 * x0_pz + 0.5 * x0_cz;
+        cell_c[3u * cid + 0u] = cx;
+        cell_c[3u * cid + 1u] = cy;
+        cell_c[3u * cid + 2u] = cz;
+
+        const double e0 = norm3_up_diff(x0_px, x0_py, x0_pz, cx, cy, cz);
+        const double e1 = norm3_up_diff(x0_cx, x0_cy, x0_cz, cx, cy, cz);
+        const double half_span = max_up(mul_up_nonneg(0.5, ds), max_up(e0, e1));
+        const double sp_cell = max_up(sp[prev], sp_ij);
+        double base_span = add_up_nonneg(half_span, sp_cell);
+        if (n_faces > 1) {
+            const double e10 = norm3_up_diff(
+                x1[3u * prev + 0u], x1[3u * prev + 1u], x1[3u * prev + 2u],
+                cx, cy, cz
+            );
+            const double e11 = norm3_up_diff(
+                x1[3u * tid + 0u], x1[3u * tid + 1u], x1[3u * tid + 2u],
+                cx, cy, cz
+            );
+            base_span = max_up(base_span, max_up(e10, e11));
+        }
+        const double ds2 = mul_up_nonneg(ds, ds);
+        const double curv_i = curv[i];
         const double curv_term =
-            (curv[i] == 0.0)
+            (curv_i == 0.0)
                 ? 0.0
-                : (isfinite(ds2) ? (curv[i] * ds2 * 0.125) : ((curv[i] * ds) * ds * 0.125));
-        const double r = 0.5 * ds + sp_ij + curv_term + pad;
+                : (isfinite(ds2)
+                       ? mul_up_nonneg(mul_up_nonneg(curv_i, ds2), 0.125)
+                       : mul_up_nonneg(mul_up_nonneg(mul_up_nonneg(curv_i, ds), ds), 0.125));
+        const double r = add_up_nonneg(add_up_nonneg(base_span, curv_term), pad);
         cell_r[cid] = r;
         atomicMaxDouble(&wire_max_r[i], r);
     }
@@ -424,12 +531,12 @@ __global__ void k_swept_build_aabbs(
         const double cy = cell_c[3u * cid + 1u];
         const double cz = cell_c[3u * cid + 2u];
         const double r = cell_r[cid];
-        lx = fmin(lx, cx - r);
-        ly = fmin(ly, cy - r);
-        lz = fmin(lz, cz - r);
-        hx = fmax(hx, cx + r);
-        hy = fmax(hy, cy + r);
-        hz = fmax(hz, cz + r);
+        lx = fmin(lx, sub_down(cx, r));
+        ly = fmin(ly, sub_down(cy, r));
+        lz = fmin(lz, sub_down(cz, r));
+        hx = fmax(hx, add_up_signed(cx, r));
+        hy = fmax(hy, add_up_signed(cy, r));
+        hz = fmax(hz, add_up_signed(cz, r));
     }
     blk_lo[3u * tid + 0u] = lx;
     blk_lo[3u * tid + 1u] = ly;
@@ -447,7 +554,8 @@ __global__ void k_swept_broadphase(
     int n,
     int n_blk,
     double ds,
-    double cutoff,
+    double diam,
+    double layer,
     const double* __restrict__ bend,
     const double* __restrict__ wire_max_r,
     const double* __restrict__ blk_lo,
@@ -464,7 +572,8 @@ __global__ void k_swept_broadphase(
     const int bb = static_cast<int>(blockIdx.y * blockDim.y + threadIdx.y);
     if (ba >= n_blk || bb >= n_blk) return;
 
-    const double lim = cutoff + EXTRA_BOX;
+    const double cutoff = add_up_nonneg(diam, layer);
+    const double lim = add_up_nonneg(cutoff, EXTRA_BOX);
     const unsigned long long cap = static_cast<unsigned long long>(max_blk_pairs);
 
     for (int wp = static_cast<int>(blockIdx.z); wp < n_wp; wp += static_cast<int>(gridDim.z)) {
@@ -479,7 +588,7 @@ __global__ void k_swept_broadphase(
         const int v = static_cast<int>(static_cast<long long>(wp) - u_ll * (u_ll + 1LL) / 2LL);
 
         if (u == v) {
-            if (cutoff + wire_max_r[u] + wire_max_r[v] < SELF_PRUNE_RADIUS
+            if (add_up_nonneg(cutoff, add_up_nonneg(wire_max_r[u], wire_max_r[v])) < SELF_PRUNE_RADIUS
                 && bend[u] < SELF_PRUNE_BEND) {
                 continue;
             }
@@ -491,16 +600,16 @@ __global__ void k_swept_broadphase(
 
         const size_t ida = static_cast<size_t>(u) * static_cast<size_t>(n_blk) + static_cast<size_t>(ba);
         const size_t idb = static_cast<size_t>(v) * static_cast<size_t>(n_blk) + static_cast<size_t>(bb);
-        if (blk_lo[3u * ida + 0u] - blk_hi[3u * idb + 0u] > lim
-            || blk_lo[3u * idb + 0u] - blk_hi[3u * ida + 0u] > lim) {
+        if (sub_down(blk_lo[3u * ida + 0u], blk_hi[3u * idb + 0u]) > lim
+            || sub_down(blk_lo[3u * idb + 0u], blk_hi[3u * ida + 0u]) > lim) {
             continue;
         }
-        if (blk_lo[3u * ida + 1u] - blk_hi[3u * idb + 1u] > lim
-            || blk_lo[3u * idb + 1u] - blk_hi[3u * ida + 1u] > lim) {
+        if (sub_down(blk_lo[3u * ida + 1u], blk_hi[3u * idb + 1u]) > lim
+            || sub_down(blk_lo[3u * idb + 1u], blk_hi[3u * ida + 1u]) > lim) {
             continue;
         }
-        if (blk_lo[3u * ida + 2u] - blk_hi[3u * idb + 2u] > lim
-            || blk_lo[3u * idb + 2u] - blk_hi[3u * ida + 2u] > lim) {
+        if (sub_down(blk_lo[3u * ida + 2u], blk_hi[3u * idb + 2u]) > lim
+            || sub_down(blk_lo[3u * idb + 2u], blk_hi[3u * ida + 2u]) > lim) {
             continue;
         }
 
@@ -574,14 +683,18 @@ __global__ void k_swept_narrowphase(
         const double dcy = cell_c[3u * cia + 1u] - cell_c[3u * cib + 1u];
         const double dcz = cell_c[3u * cia + 2u] - cell_c[3u * cib + 2u];
         const double dc = norm3_safe(dcx, dcy, dcz);
-        const double rsum = cell_r[cia] + cell_r[cib] + (diam + layer);
-        if (dc <= rsum) {
+        const double dc_lo =
+            (!isfinite(dc))
+                ? CUDART_INF
+                : ((dc == 0.0) ? 0.0 : fmax(0.0, nextdown_finite(dc * DOWN_NORM_SCALE)));
+        const double cutoff = add_up_nonneg(diam, layer);
+        const double rsum = add_up_nonneg(add_up_nonneg(cell_r[cia], cell_r[cib]), cutoff);
+        if (!isfinite(dc) || !(dc_lo > rsum)) {
             calls_t = 1u;
             const size_t stride = static_cast<size_t>(n + 1);
             double pts[8][3];
             double nx = 0.0, ny = 0.0, nz = 0.0;
             double hi_d = CUDART_INF;
-            double rate_d = 0.0;
             for (int t = 0; t < 2; ++t) {
                 const double* f = (t == 0) ? x0 : x1;
                 for (int l = 0; l < 4; ++l) {
@@ -599,12 +712,6 @@ __global__ void k_swept_narrowphase(
                     ny += vy * 0.125;
                     nz += vz * 0.125;
                     hi_d = fmin(hi_d, norm3_safe(vx, vy, vz));
-                    if (t == 1) {
-                        const double dx = vx - pts[l][0];
-                        const double dy = vy - pts[l][1];
-                        const double dz = vz - pts[l][2];
-                        rate_d = fmax(rate_d, norm3_safe(dx, dy, dz));
-                    }
                 }
             }
             double nx_u = 0.0, ny_u = 0.0, nz_u = 0.0;
@@ -662,9 +769,6 @@ __global__ void k_swept_narrowphase(
             lo_t = h;
             const double hi_d_up = mul_up_nonneg(hi_d, UPPER_NORM_SCALE);
             hi_t = sub_up(hi_d_up, diam);
-            if (!same && h < layer) {
-                sp_t = rate_d + arc * 0.25 + acc_sum * 0.5 + 4.0 * pad;
-            }
             if (do_planes) {
                 double q_wire = h;
                 if (h <= plane_trigger) {
@@ -676,6 +780,44 @@ __global__ void k_swept_narrowphase(
                 }
                 if (h < layer) layer_t = 1u;
                 pw_t = isnan(q_wire) ? -CUDART_INF : q_wire;
+            }
+            // Computed after plane audit so pts[8][3] registers are dead before TwoDiff.
+            if (!same && h < layer) {
+                double rate_d = 0.0;
+                for (int l = 0; l < 4; ++l) {
+                    const size_t ia =
+                        static_cast<size_t>(u) * stride + static_cast<size_t>(i + (l >> 1));
+                    const size_t jb =
+                        static_cast<size_t>(v) * stride + static_cast<size_t>(j + (l & 1));
+                    const double rx = abs_rel_motion_comp(
+                        x0[3u * ia + 0u], x1[3u * ia + 0u],
+                        x0[3u * jb + 0u], x1[3u * jb + 0u]
+                    );
+                    const double ry = abs_rel_motion_comp(
+                        x0[3u * ia + 1u], x1[3u * ia + 1u],
+                        x0[3u * jb + 1u], x1[3u * jb + 1u]
+                    );
+                    const double rz = abs_rel_motion_comp(
+                        x0[3u * ia + 2u], x1[3u * ia + 2u],
+                        x0[3u * jb + 2u], x1[3u * jb + 2u]
+                    );
+                    double r_l;
+                    if (!isfinite(rx) || !isfinite(ry) || !isfinite(rz)) {
+                        r_l = CUDART_INF;
+                    } else if (rx == 0.0 && ry == 0.0 && rz == 0.0) {
+                        r_l = 0.0;
+                    } else {
+                        r_l = mul_up_nonneg(norm3_safe(rx, ry, rz), UPPER_NORM_SCALE);
+                    }
+                    rate_d = max_up(rate_d, r_l);
+                }
+                sp_t = add_up_nonneg(
+                    add_up_nonneg(
+                        add_up_nonneg(rate_d, mul_up_nonneg(arc, 0.25)),
+                        mul_up_nonneg(acc_sum, 0.5)
+                    ),
+                    mul_up_nonneg(4.0, pad)
+                );
             }
         }
     }
@@ -1180,7 +1322,7 @@ int cells_sc_evaluate_swept(
         bp_grid_z
     );
     k_swept_broadphase<<<bp_grid, bp_block>>>(
-        n_wp, n, n_blk, ds, diam + layer, ctx->d_bend, ctx->d_wire_max_r,
+        n_wp, n, n_blk, ds, diam, layer, ctx->d_bend, ctx->d_wire_max_r,
         ctx->d_blk_lo, ctx->d_blk_hi, ctx->max_blk_pairs,
         ctx->d_bp_u, ctx->d_bp_v, ctx->d_bp_ba, ctx->d_bp_bb,
         ctx->d_n_pairs, ctx->d_overflow
