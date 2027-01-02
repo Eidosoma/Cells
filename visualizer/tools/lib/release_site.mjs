@@ -5,7 +5,7 @@
 // the id's folder (WORK/<id>/head.json) and read from there by every later step: a commit typed by hand is refused.
 
 import { existsSync } from "node:fs";
-import { copyFile, lstat, mkdir, readFile, readdir, symlink, unlink, writeFile } from "node:fs/promises";
+import { copyFile, lstat, mkdir, readFile, readdir, rm, symlink, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { UNLISTED_POINTER, movePointerTo } from "../stage_site.mjs";
 import { CHECK_FORMAT, sha256Of } from "./site_passed.mjs";
@@ -100,6 +100,7 @@ export async function stageHead(settings, head) {
   await step("release", [node, "tools/stage_site.mjs", "--staged", staged, "--site", site, "--id", id, "--compress", "--compress-cache", path.join(cache, "compressed"), "--bodies", path.join(cache, "bodies"), "--files", "out/cells-architecture.files.json", "--packages", packages]);
   const moved = await movedSince(settings, id, before);
   if (moved.length) throw new Error(`the staging of ${id} touched what it was not to touch: ${moved.slice(0, 5).join(", ")}`);
+  for (const one of [staged, packages]) await rm(one, { recursive: true }); // 430 MB that the site's folder holds now; the logs stay
 }
 
 /** The site's check of a release that stands, with a passed candidate's record where there is one; what the check wrote. */
