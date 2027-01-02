@@ -85,7 +85,10 @@ for (const signal of ["SIGINT", "SIGTERM"]) process.once(signal, async () => {
 export async function run(settings, name, command, { cwd, env, folder }) {
   await mkdir(folder, { recursive: true });
   const log = path.join(folder, `${name}.log`), { code, seconds } = await start(settings, command, { cwd, env, log }).over;
-  if (code !== 0) throw new Error(`${name} ended with ${code}: ${(await readFile(log, "utf8")).trim().split("\n").slice(-3).join(" | ").slice(0, 500)} (${log})`);
+  if (code !== 0) {
+    const lines = (await readFile(log, "utf8")).trim().split("\n"), failed = lines.filter((line) => line.startsWith("FAIL"));
+    throw new Error(`${name} ended with ${code}: ${(failed.length ? failed.slice(0, 3) : lines.slice(-3)).join(" | ").slice(0, 600)} (${log})`);
+  }
   return { log, seconds };
 }
 
