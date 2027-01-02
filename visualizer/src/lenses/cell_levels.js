@@ -281,7 +281,7 @@ export class CellFinery {
       const near = zone.name === "molecules" ? tall("cell") / tall("molecule") : 1;
       zone.root.traverse((object) => {
         const plain = this.plainOf(object);
-        if (!plain || Array.isArray(plain) || object.isSprite || bodies.has(object.parent) || plain.isShaderMaterial || plain.visible === false || plain.wireframe) return;
+        if (!plain || Array.isArray(plain) || object.isSprite || bodies.has(object.parent) || plain.isShaderMaterial || (plain.visible === false && !plain.isPointsMaterial) || plain.wireframe) return;
         const lit = object.isMesh && plain.isMeshStandardMaterial;
         if (lit || gel) found.push({ object, plain, geometry: this.had.get(object)?.geometry ?? object.geometry, zone, near, lit, own: own.has(plain) });
       });
@@ -407,7 +407,7 @@ export class CellFinery {
 
   /** Dots, lines and plain surfaces, which take no light: the same again, seen through the gel. */
   seen({ gel }, plain) {
-    const made = readThrough(new plain.constructor().copy(Object.assign(Object.create(plain), { userData: {} })), plain, [...FADING, "size"]);
+    const made = readThrough(new plain.constructor().copy(Object.assign(Object.create(plain), { userData: {} })), plain, [...FADING, "size", "alphaTest"]);
     made.color = plain.color;
     made.userData = plain.userData;
     return this.shaded(made, plain, "gel", (shader) => gel.through(shader));

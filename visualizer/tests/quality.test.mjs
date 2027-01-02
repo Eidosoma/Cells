@@ -379,7 +379,7 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
   for (const id of ["human", "ecoli", "thalecress"]) {
     const grounds = [], drawn = [];
     // A renderer that draws nothing and says what it was asked to.
-    const renderer = { autoClear: true, getContext: () => ({ getExtension: () => ({}) }), getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, setRenderTarget() {}, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, render: (what) => drawn.push(what) };
+    const renderer = { autoClear: true, getContext: () => ({ getExtension: () => ({}) }), getPixelRatio: () => lens.ratio, getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, setRenderTarget() {}, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, render: (what) => drawn.push(what) };
     const camera = new THREE.PerspectiveCamera(34, 1.5, 0.1, 50000), sun = new THREE.DirectionalLight(0xffffff, 1.2), rig = { distance: 1, target: new THREE.Vector3(), limits: {} };
     sun.position.set(55, 100, 80);
     const palette = (dark) => ({ dark, bioMembrane: "#3fc7ab", bioCyto: "#8fb8c4" });
@@ -517,6 +517,20 @@ test("the Cell view's dress above Standard: its surfaces over the cell's own, it
       lens.sizeMode = "real";
       dress();
       assert.ok(finery.zone.mode === "real" && finery.wall && frame() === lamps + sides);
+      // Its dots, faint and a few pixels wide. Ribosomes are there on every screen. What the cut leaves nothing of is not drawn. While another part is chosen each cloud keeps its pixels and is fainter: until now all went out. And a surface worn over one is cut as it is.
+      const clouds = lens.zones.filter(({ mode }) => mode !== "schematic").flatMap(({ parts }) => parts.flatMap((part) => part.materials.filter(({ isPointsMaterial }) => isPointsMaterial).map((material) => ({ part, material }))));
+      for (const ratio of [1, 2, 3]) for (const dim of [false, true]) {
+        lens.ratio = ratio;
+        for (const { part } of clouds) part.dim = dim;
+        for (const zone of lens.zones) showZone(zone, 1);
+        const without = clouds.filter(({ material }) => !material.visible).map(({ material: { userData: { hue } } }) => hue);
+        assert.equal(without.sort().join(), { 1: "bioCyto,bioFuel", 2: "bioCyto", 3: "" }[ratio], `${id} at ${level}, ${ratio} pixels to one of the page's`);
+        assert.ok(lens.zones.every(({ parts }) => parts.every((part) => part.materials.every(({ isPointsMaterial, alphaTest, visible }) => isPointsMaterial || (visible && !alphaTest)))), "and nothing but dots is cut, also of what gives way with them");
+        for (const { material } of clouds) {
+          const { alphaTest, opacity, userData: { base, byShape } } = material;
+          assert.ok(Math.abs(alphaTest / opacity - 0.35 / (byShape ? 1 : base)) < 1e-9 && opacity === base * (dim ? 0.14 : 1) && (finery.worn.get(material)?.alphaTest ?? alphaTest) === alphaTest, `${id} at ${level}: ${material.userData.hue}`);
+        }
+      }
       lens.sizeMode = "schematic";
       dress();
       // Of a cell just built, all that it is to wear is made in pieces; putting it on then makes nothing (cell_hold.js).
@@ -577,7 +591,7 @@ function otherSizeWaits(id, lens) {
 function proteinsComeLater(lens, drawnAtOnce, far) {
   const { stage } = lens, had = { meanwhile: stage.meanwhile, reducedMotion: stage.reducedMotion, invalidate: stage.invalidate, renderer: stage.renderer, look: stage.look }, listed = [];
   let frames = 0; // asked for
-  Object.assign(stage, { look: new Look(), reducedMotion: true, renderer: { getContext: () => ({ isContextLost: () => true }) }, invalidate: () => (frames += 1), meanwhile: (pieces) => (listed.push(pieces), Object.assign(() => listed.splice(listed.indexOf(pieces), 1), { first: (share) => (pieces.share = share) })) });
+  Object.assign(stage, { look: new Look(), reducedMotion: true, renderer: { getContext: () => ({ isContextLost: () => true }), getPixelRatio: () => 1 }, invalidate: () => (frames += 1), meanwhile: (pieces) => (listed.push(pieces), Object.assign(() => listed.splice(listed.indexOf(pieces), 1), { first: (share) => (pieces.share = share) })) });
   const opened = Object.assign(Object.create(CellLens.prototype), lens, { sizeMode: "real", root: new THREE.Group(), zones: [], byEntity: new Map(), sceneryLooks: new Map(), onPanel: () => (opened.told = true) });
   opened.bodies = new Bodies(opened);
   opened.build(true);
@@ -782,6 +796,13 @@ test("a living cell (`living=1`): who has one, how it says its time, and its roa
     const living = Object.assign(new Living(lens, livingAsked("?living=1")), { roaming, alone: true });
     living.sets.set(schematic, roaming);
     assert.equal(Boolean(living.movers), named, `${level}, shimmer ${shimmer}`);
+    // A cloud of dots of which this screen shows nothing does not walk, and nobody asks where it is; but one of its own that was pressed is drawn, and goes on.
+    const walked = [], crowds = [["seen", 1, true, 9], ["cut", 1, false, 9], ["none left", 1, true, 0], ["far", 0, true, 9]].map(([name, fade, visible, count]) => ({ zone: { fade }, object: { geometry: { drawRange: { count } }, material: { visible } }, things: [name], step: () => walked.push(name) }));
+    Object.assign(roaming, { crowds, ready: true });
+    Object.assign(schematic, { frame: { u: 1 } });
+    Object.assign(stage, { camera: { fov: 35 }, height: 900, rig: { distance: 50 } });
+    Object.assign(living, { sight() {} }).step(16);
+    assert.deepEqual([walked, named && living.movers, named && Object.assign(living, { marked: { crowd: crowds[1] } }).movers], [["seen"], named && ["seen"], named && ["seen", "cut"]]);
   }
   // The road, on the human cell's own stops: at each mark it looks where the stop does, a distance and its place are one, and the nearer mark is never out of the window.
   const at = (id, distance, ...target) => ({ id, distance, target: new THREE.Vector3(...target) });

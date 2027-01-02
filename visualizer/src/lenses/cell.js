@@ -626,7 +626,7 @@ export class CellLens {
 
   /** A group of things that fade in and out together (cell_dress.js). `scale` is micrometres per unit, for what is built in the cell's frame. */
   zone(name, mode = null, scale = 1) {
-    const zone = makeZone(name, mode, scale, CUT);
+    const zone = makeZone(name, mode, scale, CUT, this.stage.renderer);
     this.zones.push(zone);
     this.root.add(zone.root);
     return zone;
@@ -1934,8 +1934,9 @@ export class CellLens {
     const distance = rig.distance, u = this.u;
     let changed = false;
     const dust = this.sizeMode === "real" ? smooth(...(this.dustRange || [0.5, 1.6]), distance) : 1;
-    if (Math.abs(dust - this.dustFade) > 0.004) {
-      this.dustFade = dust;
+    const ratio = this.stage.renderer.getPixelRatio(); // what of its dots is left to draw goes by it: another level, or another screen
+    if (Math.abs(dust - this.dustFade) > 0.004 || ratio !== this.ratio) {
+      Object.assign(this, { dustFade: dust, ratio });
       force = true;
     }
     // In a machine's closer view the cell gives way to the machine as the camera comes close (machine_view.js).

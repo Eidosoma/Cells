@@ -37,12 +37,31 @@ export function dotTexture() {
   return roundDot;
 }
 
+/** Of a dot's ink, its shape by how faint it is, the least that is drawn. The rest of its soft edge is cut. */
+const CUT = 0.35;
+/** The most of its shape that a dot `wide` of the picture's pixels wide has in any of them: one under four is read from the small sizes of its texture, where the round shape and the nothing beside it are mixed. */
+const mostOf = (wide) => 1 - 0.48 * Math.min(1, Math.max(0, 2 - Math.log2(wide)));
+/** So near the cut one card finds a dot and another does not: it counts as cut. */
+const NEARLY = 1.01;
+
+/**
+ * Where a cloud of dots is cut, as faint as it is now, on a screen with so many of the picture's pixels to one of the page's. By its ink a faint cloud would be lost whole. So one that is known by name (`byShape`) is cut
+ * by its shape alone, and every one keeps the pixels it has while it steps back (`back`, the share that leaves of it): it is fainter, not gone. Of what the cut still lets none through nothing is drawn, and nothing of
+ * it goes about in a living cell (`isSeen`, cell_living.js); a press meets it as before.
+ */
+export function cutDots(material, ratio, back = 1) {
+  const { opacity, size, userData: { byShape } } = material;
+  material.alphaTest = Math.max(1e-4, CUT * (byShape ? opacity : back)); // never none at all: that is another shader
+  material.visible = opacity * mostOf(size * ratio) > NEARLY * material.alphaTest;
+}
+
 /**
  * A group of things that fade in and out together. `scale` is micrometres per unit, for what is built in the cell's
- * frame; `cut` the height at which a part that asks to be clipped is cut open, in the zone's own units.
+ * frame; `cut` the height at which a part that asks to be clipped is cut open, in the zone's own units. `screen` is what
+ * its dots are cut for (`cutDots`): the renderer. Without one, in the bodies of a replay, they are cut by their ink.
  */
-export function makeZone(name, mode = null, scale = 1, cut = 0) {
-  const zone = { name, mode, range: {}, root: new THREE.Group(), parts: [], neutrals: [], labels: [], fade: -1, cutPlanes: [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut * scale)] };
+export function makeZone(name, mode = null, scale = 1, cut = 0, screen = null) {
+  const zone = { name, mode, screen, range: {}, root: new THREE.Group(), parts: [], neutrals: [], labels: [], fade: -1, cutPlanes: [new THREE.Plane(new THREE.Vector3(0, -1, 0), cut * scale)] };
   zone.root.scale.setScalar(scale);
   return zone;
 }
@@ -112,11 +131,11 @@ export class Part {
     return material;
   }
 
-  /** Dots, for what is too small to draw as shapes. size is in screen pixels. */
-  points({ hue = null, shade = 0, size = 1.6, opacity = 0.9, drift = 0 } = {}) {
-    const material = new THREE.PointsMaterial({ size, sizeAttenuation: false, map: dotTexture(), alphaTest: 0.35, transparent: true, opacity, depthWrite: false });
+  /** Dots, for what is too small to draw as shapes. size is in screen pixels. `byShape`: however faint, they are there (`cutDots`). */
+  points({ hue = null, shade = 0, size = 1.6, opacity = 0.9, drift = 0, byShape = false } = {}) {
+    const material = new THREE.PointsMaterial({ size, sizeAttenuation: false, map: dotTexture(), alphaTest: CUT, transparent: true, opacity, depthWrite: false });
     if (drift) jostle(material, this.lens.stage.numbers, { reach: drift });
-    return this.register(material, { base: opacity, full: opacity, hue, shade, emissive: 0, sketch: false, dust: true });
+    return this.register(material, { base: opacity, full: opacity, hue, shade, emissive: 0, sketch: false, dust: true, byShape });
   }
 
   /** Thin lines: fine structure of a part, or a sketch where no hue is given. */
@@ -180,11 +199,13 @@ export class Part {
 
   /** dim: another part is in focus. hot: this part is under the pointer or selected. */
   look(fade, dim, hot) {
+    const back = dim ? 0.14 : 1, { screen } = this.zone;
     for (const material of this.materials) {
       const data = material.userData;
-      const opacity = data.base * (data.share ?? 1) * fade * (dim ? 0.14 : 1) * (data.dust ? this.lens.dustFade : 1); // `share`: how much of it is there, where it comes apart from its zone (sheet_parts.js)
+      const opacity = data.base * (data.share ?? 1) * fade * back * (data.dust ? this.lens.dustFade : 1); // `share`: how much of it is there, where it comes apart from its zone (sheet_parts.js)
       material.opacity = opacity;
       material.transparent = opacity < 0.999 || data.dust === true;
+      if (material.isPointsMaterial && screen) cutDots(material, screen.getPixelRatio(), back);
       material.depthWrite = data.solidDepth && opacity > 0.9;
       if (material.emissive && data.tint) material.emissive.copy(data.tint).multiplyScalar(data.emissive + (hot ? 0.26 : 0));
     }
@@ -314,9 +335,9 @@ export function cellContext(host, zone) {
       if (options.clip) material.clippingPlanes = zone.cutPlanes;
       return host.neutral(zone, material, options);
     },
-    neutralPoints: ({ size = 1.4, opacity = 0.6, drift = 0 } = {}) => {
-      const material = new THREE.PointsMaterial({ size, sizeAttenuation: false, map: dotTexture(), alphaTest: 0.35, transparent: true, depthWrite: false });
-      material.userData = { dust: true };
+    neutralPoints: ({ size = 1.4, opacity = 0.6, drift = 0, byShape = false } = {}) => {
+      const material = new THREE.PointsMaterial({ size, sizeAttenuation: false, map: dotTexture(), alphaTest: CUT, transparent: true, depthWrite: false });
+      material.userData = { dust: true, byShape };
       if (drift) jostle(material, host.stage.numbers, { reach: drift });
       return host.neutral(zone, material, { opacity });
     },
@@ -363,5 +384,6 @@ export function showZone(zone, fade, dustFade = 1, ink = 1) {
   for (const material of zone.neutrals) {
     material.opacity = (material.isLineBasicMaterial ? Math.min(1, material.userData.base * ink) : material.userData.base) * fade * (material.userData.dust ? dustFade : 1);
     material.transparent = true;
+    if (material.isPointsMaterial && zone.screen) cutDots(material, zone.screen.getPixelRatio());
   }
 }

@@ -140,7 +140,7 @@ test("the way out in every species: the outline until the figure has come, then 
   // A renderer that draws nothing.
   const properties = new WeakMap(), renderer = {
     autoClear: true, info: { programs: [] }, toneMapping: 0, properties: { get: (thing) => properties.get(thing) ?? (properties.set(thing, {}), properties.get(thing)) }, getContext: () => ({ getExtension: () => ({}), isContextLost: () => false }),
-    getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, setRenderTarget() {}, render() {}, compile() {}, initTexture() {}, clear() {},
+    getPixelRatio: () => 1, getDrawingBufferSize: (into) => into.set(1500, 1000), getRenderTarget: () => null, getClearColor: (into) => into, getClearAlpha: () => 0, setClearColor() {}, setRenderTarget() {}, render() {}, compile() {}, initTexture() {}, clear() {},
   };
   globalThis.document = page;
   globalThis.fetch = async (address) => (asked.push(address), { ok: !address.includes("broken"), status: 404, arrayBuffer: async () => file.buffer.slice(file.byteOffset, file.byteOffset + file.length) });

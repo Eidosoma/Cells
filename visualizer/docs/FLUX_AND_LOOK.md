@@ -759,6 +759,18 @@ in the rooms that the membrane, the organelles and the cut leave them. It holds 
   `cell_living.js`). At Standard the membranes gleam and one step already changes more, so every picture is whole there; and so it is where one picture alone takes that long. `partly=0` in the address draws every picture whole.
 - `tests/cell_walk.test.mjs` holds the steps as physics: a mean square way of 2 D t on each axis, no drift, nothing through a wall, the same at every frame rate.
 
+### Dots, in a cell drawn to scale
+
+What is too small for a shape of its own is a dot there, one to four of the picture's pixels wide (`cutDots`, `src/lenses/cell_dress.js`; 2 January 2027). A dot's soft edge is cut where little of its ink is left. The cut went by its shape and its
+faintness together, so a faint dot was not faint but gone: 6,000 free ribosomes were never seen, and with one part chosen no other's dots were.
+
+- **Ribosomes are there on every screen**, cut by their shape alone, and less faint than they were set (0.7 for 0.4): at that they were hardly to be told from the gel. While the camera turns their grain is calmer than that of the
+  other dots: between two pictures a pixel or two apart a quarter of its pixels are other ones, of the ions' and the pumps' a third, of the fuel's more than half.
+- **While a part is chosen the others' dots step back** as their surfaces do: each keeps the pixels it had, and is fainter.
+- **What the cut leaves nothing of is not drawn, and does not walk in a living cell.** It is asked of each cloud by how wide its dots are in this picture's pixels and how faint they are, never by its name: the cytoplasm's 7,000 come in where the
+  picture has more than two pixels to one of the page's, the fuel's where it has more than one and a half. A press meets them all the same, and one that is followed is drawn by itself.
+- The dots of a replay's own bodies are cut as before.
+
 ### The sheet of cells, at every level
 
 Added on 27 December 2026 (`src/lenses/sheet_parts.js`, `sheet_shapes.js`). Its cells are irregular, as a living layer's are, and lie among plain ones that fade into the ground. The finished cell stands in the middle; the sheet comes
