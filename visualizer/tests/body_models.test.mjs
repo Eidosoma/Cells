@@ -450,8 +450,13 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   assert.deepEqual([slow.model.levelId, stage.afterRender.size], ["far", 1], "asked again in the same frame, it still waits");
   for (const drawn of [...stage.afterRender]) drawn(); // that frame is drawn
   assert.deepEqual([slow.model.levelId, bodies.owing, stage.afterRender.size], ["far", true, 0], "not built in the frame's own task");
-  await new Promise((resolve) => setTimeout(resolve, 5));
+  const ended = async () => { for (let n = 0; n < 200 && (bodies.owing || bodies.building); n += 1) await new Promise((resolve) => setTimeout(resolve, 5)); };
+  await ended();
   assert.deepEqual([slow.model.levelId, slow.model.built, bodies.owing, frames], ["near", ["silhouette", "whole"], false, 2], "built in a task of its own, shown, and one more frame asked for, to draw it");
+  // A run's check waits while it is built, and until the frame that draws it (BodyChoice.forming; spatial_checks.js, `stands`).
+  const forming = [bodies.forming];
+  for (const drawn of [...stage.afterRender]) drawn();
+  assert.deepEqual([...forming, bodies.forming, stage.afterRender.size], [true, false, 0]);
   // And the body drawn at it in that frame, with the camera and the time still (nothing judges the levels again).
   assert.equal(slow.model.bodyLevel[0], slow.model.level, "the body at the level it asked for once it is built");
   slow.fit(seen);
@@ -489,25 +494,26 @@ test("the levels of detail follow the body's size on the screen: a silhouette, t
   // Seen a little smaller meanwhile, within the give of the level it asked for (100 pixels, less a tenth): the level is still
   // asked for, as it is of a body drawn at it already.
   const smaller = { ...seen, pixelsPerUnit: () => 95 / 2500 };
-  const task = () => new Promise((resolve) => setTimeout(resolve, 0)), pieces = inPieces(), steps = [];
-  for (let n = 0; n < 9 && bodies.owing; n += 1) {
+  // What is done as each turn begins: turns are given by messages, and Node may bring several before its next timer.
+  const before = (work) => (bodies.build = function () { work(); return BodyChoice.prototype.build.call(this); });
+  const pieces = inPieces(), steps = [];
+  before(() => {
     pieces.fit(smaller); // a frame drawn between two pieces asks again, and starts nothing twice
     steps.push([pieces.model.levelId, pieces.model.built.length - 1]);
-    await task();
-  }
+  });
+  await ended();
   assert.deepEqual(steps, [["far", 0], ["far", 1], ["far", 2], ["far", 3]], "a piece a task, the first level drawn until all are built");
   assert.deepEqual([pieces.model.levelId, pieces.model.bodyLevel[0], pieces.model.built, bodies.owing], ["near", 1, ["silhouette 0", "whole 1", "whole 2", "whole 3"], false], "then shown at once");
   bodies.drop(rod);
   const left = inPieces();
-  await task();
-  bodies.drop(rod);
-  assert.deepEqual([left.model.built.length, bodies.owing], [2, false], "let go with one piece of three built: the lens owes nothing");
-  await task();
-  await task();
-  assert.equal(left.model.built.length, 2, "and nothing more of it is built");
+  let turn = 0;
+  before(() => (turn += 1) === 2 && bodies.drop(rod));
+  await ended();
+  assert.deepEqual([left.model.built.length, bodies.owing, bodies.building, turn], [2, false, null, 2], "let go with one piece of three built: the lens owes nothing, and no turn is to come");
+  delete bodies.build;
   BodyChoice.slice = 1000;
   const quick = inPieces();
-  await task();
+  await ended();
   assert.deepEqual([quick.model.levelId, quick.model.built.length, bodies.owing], ["near", 4, false], "small pieces: as many a task as there is room for");
   bodies.drop(rod);
   BodyChoice.slice = slice;
