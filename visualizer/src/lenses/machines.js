@@ -222,6 +222,7 @@ export class MachinesLens {
       if (child.userData.keep) continue;
       child.traverse((object) => {
         object.geometry?.dispose?.();
+        if (object.isInstancedMesh) object.dispose(); // its copies' places and colours on the card
         if (object.material && object.material.map) object.material.map.dispose();
         if (object.material?.userData?.own) object.material.dispose();
       });
@@ -729,7 +730,7 @@ export class MachinesLens {
       for (const body of bodiesAt(entry.shape, 1)) items.push({ id: entry.id, group: entry.group, entry, body, offset });
     }
     this.outlineItems = items;
-    if (this.outlines) this.root.remove(this.outlines);
+    if (this.outlines) this.root.remove(this.outlines), this.outlines.dispose();
     // Coarser than a chosen machine's bodies: seen from the opening view, a few pixels across; and coarser still on a bench
     // of many bodies, so that the machines' outlines stay within about 30,000 triangles. A filament's stretch (16 December
     // 2026) is drawn at the detail the bench's other machines have and does not count towards it: its hundreds of units

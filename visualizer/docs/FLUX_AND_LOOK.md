@@ -515,6 +515,10 @@ looked at and frames timed ("What a frame takes", below).
   Until 24 December 2026 all of it was made in the change itself, and the page stood still for up to 2 s. If the cell, the Sizes, the colours or the level
   change meanwhile the list is begun anew, and what is made already is not made again; called off, it is let go. What was made for High and Film is kept
   while the view stands above Standard.
+- **The Cell view keeps its dress while another tab is shown** (2 January 2027; `leave`, `src/lenses/cell_levels.js`, `sheet_levels.js`, `body_stops.js`): the rounder shapes, the surfaces and their shaders. Until then all of it was let go
+  with the tab and made again on the way back, in which the page stood still: two pieces of 0.16 to 0.22 s each at High, and now of 0.03 to 0.05 (one server's processor and card, four rounds each, in turn). Leaving takes half of what it took.
+  Only its large pictures go, the lamps' and the gel's. Those of what is seen first are drawn with the first picture; those of the sheet and of the body, which nobody has come to yet, ahead, one lamp after another (`unlit`, `relit`). All the rest goes
+  once the page is not to be drawn above Standard any more: Standard or the plain look is chosen, or the card was lost, whichever tab is shown (`undress`, `src/lenses/cell.js`).
 - **The Cell view builds only the species asked for, and at first only the size shown** (28 December 2026; `src/lenses/cell_sizes.js`). The other of its two Sizes is
   made in the first second after the first picture, a little in each frame and between frames, before a level that is on its way. A press on Sizes
   that comes sooner does not stop the page: the switch says at once what was chosen, the size shown stands and moves on, the rest is made first and with
@@ -557,6 +561,19 @@ telling three.js: the stage looks for it once a picture, and `tests/look.test.mj
 surfaces in a picture where it was 77, the sheet 8 for 43, *E. coli* 8 for 34, and with flux on 34 for 81; what is left is the two-sided glass, which
 three.js sets up twice itself. No change of the 3D picture was found (29 December 2026): 112 views at each of the three levels, held still, have every
 pixel of it as before, but for the last step of one fade, which ends in one of two ways before and after. The tables below are from before it.
+
+**What stands on the card** (1 January 2027; `slim`, `src/core/shadow.js`; `src/core/settled/contact.js`). three.js gives a lamp's shadow a colour picture of four
+bytes a pixel beside its depth, which nobody reads: it now has one byte, as the Cell view's own lamps have (`src/core/key_shade.js`). The contact shade was kept as four
+numbers and is one, and the depth nobody asked of it is gone. No picture is changed by either. Pictures on the card in a window of 1440 by 900, in MB, before and after:
+
+| | Standard | High | Film |
+|---|---|---|---|
+| Machines, the shelf | 115 and 89 | 268 and 192 | 447 and 320 |
+| Proteins | 146 and 108 | | 327 and 238 |
+| Scope, the human's cell | 66 and 40 | 228 and 170 | 330 and 227 |
+
+Standard's numbers are those of a page that came down from High (Machines) or from Film (Proteins). What Machines had sent for the levels above Standard is now let go whole as well: a
+shape that is drawn only as part of another was never told to the card itself, so its lists stayed behind, 7.6 MB for each time Film was chosen (`letGo`, `src/core/uneven.js`).
 
 **Contact shade on the benches and shelves above Standard, and their lamps' shadows, ask far less of the card** (30 December 2026;
 `src/core/fine_shade.js`, `src/core/shadow_patches.js`). On a bench at Film contact shade took three quarters of a frame. Every pixel looked at 48 places
@@ -742,6 +759,18 @@ in the rooms that the membrane, the organelles and the cut leave them. It holds 
   `cell_living.js`). At Standard the membranes gleam and one step already changes more, so every picture is whole there; and so it is where one picture alone takes that long. `partly=0` in the address draws every picture whole.
 - `tests/cell_walk.test.mjs` holds the steps as physics: a mean square way of 2 D t on each axis, no drift, nothing through a wall, the same at every frame rate.
 
+### Dots, in a cell drawn to scale
+
+What is too small for a shape of its own is a dot there, one to four of the picture's pixels wide (`cutDots`, `src/lenses/cell_dress.js`; 2 January 2027). A dot's soft edge is cut where little of its ink is left. The cut went by its shape and its
+faintness together, so a faint dot was not faint but gone: 6,000 free ribosomes were never seen, and with one part chosen no other's dots were.
+
+- **Ribosomes are there on every screen**, cut by their shape alone, and less faint than they were set (0.7 for 0.4): at that they were hardly to be told from the gel. While the camera turns their grain is calmer than that of the
+  other dots: between two pictures a pixel or two apart a quarter of its pixels are other ones, of the ions' and the pumps' a third, of the fuel's more than half.
+- **While a part is chosen the others' dots step back** as their surfaces do: each keeps the pixels it had, and is fainter.
+- **What the cut leaves nothing of is not drawn, and does not walk in a living cell.** It is asked of each cloud by how wide its dots are in this picture's pixels and how faint they are, never by its name: the cytoplasm's 7,000 come in where the
+  picture has a little more than two pixels to one of the page's (2.02), the fuel's where it has more than 1.84. A press meets them all the same, and one that is followed is drawn by itself.
+- The dots of a replay's own bodies are cut as before.
+
 ### The sheet of cells, at every level
 
 Added on 27 December 2026 (`src/lenses/sheet_parts.js`, `sheet_shapes.js`). Its cells are irregular, as a living layer's are, and lie among plain ones that fade into the ground. The finished cell stands in the middle; the sheet comes
@@ -850,6 +879,7 @@ above Standard, in a browser that does not ask to save data, fetches and makes t
 | `quality=standard`, `high` or `film` | draws the views that have the level at it, whatever this browser kept, and keeps nothing |
 | `quality=auto` | leaves it to the page, also in a browser that a program drives |
 | `liquid=on` or `off` | the feeling of a liquid, on a view drawn above Standard: the haze on the shelves; in the Cell view `off` leaves out the gel and the ground, and keeps the light |
+| `still=1` | a picture that stands, for one that is taken of the page: a flight arrives at once, and in the Cell view nothing moves by itself and the page draws no more once it has settled. A living cell stands too, with what it shows near the eye |
 | `ground=mist`, `slate`, `dusk` or `plain` | the ground above Standard; where none is named, `slate` on the shelves and the deep one in the Cell view; `plain` the page's own |
 
 ## 14. How large the words are seen

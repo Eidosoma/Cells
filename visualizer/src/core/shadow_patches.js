@@ -11,6 +11,7 @@ import * as THREE from "../three.js";
 import { FullScreenQuad } from "three/addons/postprocessing/Pass.js";
 import { sheetOf, shadersOf } from "./making.js";
 import { PATCH, PATCHES, PATCHES_ACROSS } from "./settled/light.js";
+import { slim } from "./shadow.js";
 
 const pass = (uniforms, body) => new THREE.ShaderMaterial({ uniforms, vertexShader: "void main() { gl_Position = vec4(position.xy, 0.0, 1.0); }", fragmentShader: body, blending: THREE.NoBlending, depthTest: false, depthWrite: false, toneMapped: false });
 
@@ -42,12 +43,13 @@ void main() {
     this.quad = new FullScreenQuad(null);
   }
 
-  /** How often a lamp's shadow has been drawn: three.js lays its camera anew each time, just before. */
+  /** How often a lamp's shadow has been drawn: three.js lays its camera anew each time, just before. Its picture is then there, and takes no more of the card than it needs (`slim`). */
   timesDrawn(shadow) {
     if (!this.drawn.has(shadow)) {
       const count = { times: 0 }, lay = shadow.updateMatrices;
       shadow.updateMatrices = function (...given) {
         count.times += 1;
+        slim(shadow);
         return lay.apply(this, given);
       };
       this.drawn.set(shadow, count);

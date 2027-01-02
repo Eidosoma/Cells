@@ -17,7 +17,7 @@ import { WATER } from "../core/liquid.js";
 import { keepSun } from "../core/shadow.js";
 import { CURVES } from "../core/stage.js";
 import { KeyShade, KEY_SHADE_HEAD, lightsWithKeyShade } from "../core/key_shade.js";
-import { asIf, shadersOf, together } from "../core/making.js";
+import { asIf, likeness, shadersOf, together } from "../core/making.js";
 import { evenNoise } from "../core/materials.js";
 import { wornOver, readThrough, FADING } from "../core/worn.js";
 import { finer, finerTimes, rounder } from "../core/finer.js";
@@ -214,12 +214,21 @@ export class CellFinery {
     this.kits.clear();
   }
 
-  /** The view is left, or closed. */
-  strip() {
+  /**
+   * The view is left: taken off, and kept for the way back, which then asks for nothing anew. Only the pictures go that are as large as the window or the
+   * light's own, and are drawn again in a moment. The lens lets go of the rest once the page is not to be drawn above Standard any more (`undress`, cell.js).
+   */
+  leave() {
     this.off();
-    this.letGo();
+    for (const { shade, gel } of this.kits.values()) shade.drop(), gel?.drop();
     this.sweep();
     this.lens.stage.setGround?.(null);
+  }
+
+  /** The view is closed. */
+  strip() {
+    this.leave();
+    this.letGo();
   }
 
   /** All that the lens drew is about to be taken down (a species, a cell type or a stage changed): what was made of it goes once the next picture stands. */
@@ -272,7 +281,7 @@ export class CellFinery {
       const near = zone.name === "molecules" ? tall("cell") / tall("molecule") : 1;
       zone.root.traverse((object) => {
         const plain = this.plainOf(object);
-        if (!plain || Array.isArray(plain) || object.isSprite || bodies.has(object.parent) || plain.isShaderMaterial || plain.visible === false || plain.wireframe) return;
+        if (!plain || Array.isArray(plain) || object.isSprite || bodies.has(object.parent) || plain.isShaderMaterial || (plain.visible === false && !plain.isPointsMaterial) || plain.wireframe) return;
         const lit = object.isMesh && plain.isMeshStandardMaterial;
         if (lit || gel) found.push({ object, plain, geometry: this.had.get(object)?.geometry ?? object.geometry, zone, near, lit, own: own.has(plain) });
       });
@@ -384,7 +393,7 @@ export class CellFinery {
     if (plain.userData.base > 0.9) rich.forceSinglePass = true;
     Object.assign(rich.defines, shade.defines);
     // A thin thread takes no contact shade: at a few pixels wide it is only scratched by it.
-    if (kind === "thread") rich.userData = Object.assign(Object.create(plain.userData), { noContact: true });
+    if (kind === "thread") rich.noContact = true;
     return this.shaded(rich, plain, `${gel ? "gel" : "lit"}-${wall ? "wall" : "part"}`, (shader) => {
       Object.assign(shader.uniforms, shade.uniforms);
       if (wall) mattInside(shader);
@@ -398,7 +407,7 @@ export class CellFinery {
 
   /** Dots, lines and plain surfaces, which take no light: the same again, seen through the gel. */
   seen({ gel }, plain) {
-    const made = readThrough(new plain.constructor().copy(Object.assign(Object.create(plain), { userData: {} })), plain, [...FADING, "size"]);
+    const made = readThrough(new plain.constructor().copy(likeness(plain, { userData: {} })), plain, [...FADING, "size", "alphaTest"]);
     made.color = plain.color;
     made.userData = plain.userData;
     return this.shaded(made, plain, "gel", (shader) => gel.through(shader));

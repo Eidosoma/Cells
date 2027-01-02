@@ -972,7 +972,7 @@ function* ribosomes(env, random, built, bound) {
     anchor = centres.reduce((best, point) => (!best || point.y > best.y ? point : best), null)?.clone() || null;
   } else {
     // To scale in a large cell a ribosome is about 25 nm: dots, free and on the rough ER.
-    const dust = own ? own.points({ hue: "bioRibosome", size: 1.1, opacity: 0.4, drift: 0.1 }) : ctx.neutralPoints({ size: 1.1, opacity: 0.35, drift: 0.1 });
+    const dust = own ? own.points({ hue: "bioRibosome", size: 1.1, opacity: 0.7, drift: 0.1, byShape: true }) : ctx.neutralPoints({ size: 1.1, opacity: 0.6, drift: 0.1, byShape: true });
     free = (yield* scatterIn(6000, (point) => env.inCytoplasm(point), { wide, low: frame.base, high: env.cut + 0.2 })).map((position) => ({ position }));
     const studDots = own ? own.points({ hue: "bioRibosome", shade: -0.15, size: 1.3, opacity: 0.8 }) : ctx.neutralPoints({ size: 1.3, opacity: 0.8 });
     const add = (object) => (own ? own.add(object) : ctx.illustrate(object));

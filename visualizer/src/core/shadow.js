@@ -80,6 +80,20 @@ function dropMap(shadow) {
   shadow.map = null;
 }
 
+/**
+ * three.js draws a lamp's shadow with a colour of four bytes beside its depth, and only the depth is ever read: a colour of one byte takes its
+ * place, beside the same depth. Called as three.js lays the lamp's camera (core/shadow_patches.js), when a picture it has just made, at first or for
+ * another size or kind of shadow, has yet to reach the graphics card. The kind whose shadow is its colour keeps it.
+ */
+export function slim(shadow) {
+  const { map } = shadow;
+  if (!map?.depthTexture || map.texture.format !== THREE.RGBAFormat) return;
+  const { width, height, depthTexture } = map;
+  map.depthTexture = null; // it is the other's from here on, and goes with that one
+  map.dispose();
+  shadow.map = new THREE.WebGLRenderTarget(width, height, { depthTexture, format: THREE.RedFormat, type: THREE.UnsignedByteType, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+}
+
 /** What a view is about to change of the sun, kept; the function returned gives all of it back. */
 export function keepSun(sun) {
   const { shadow } = sun, { camera } = shadow;

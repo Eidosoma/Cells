@@ -194,7 +194,7 @@ export class CellLens {
     this.trial = null; // the readout a visitor asks for with "fps" in the address
     // The look may change while the lens is shown: the visitor chooses, or the device gives part of it up.
     this.stopLook = stage.look.onChange(() => {
-      if (!this.active) return;
+      if (!this.active) return this.undress();
       this.light();
       this.onChrome?.();
     });
@@ -204,6 +204,7 @@ export class CellLens {
     const living = livingAsked();
     this.living = living && new Living(this, living);
     this.stopLevel = stage.onLevel?.(() => this.active && (this.redress(), this.bodies.settle()));
+    this.stopQuality = stage.quality?.onChange(() => this.undress()); // a view that has Standard alone is told of no level: of the choice made there, and of a card that was lost, the dress kept hears here
     this.colourAsked = null; // the colours asked for while what their picture needs is made (`setColourBy`), or null
     this.sheetFinery = new SheetFinery(this); // and that of its tissue (sheet_levels.js)
     this.sheetAhead = null; // how to call off what is being made of the sheet before anybody goes there (`aheadOfSheet`), or null
@@ -626,7 +627,7 @@ export class CellLens {
 
   /** A group of things that fade in and out together (cell_dress.js). `scale` is micrometres per unit, for what is built in the cell's frame. */
   zone(name, mode = null, scale = 1) {
-    const zone = makeZone(name, mode, scale, CUT);
+    const zone = makeZone(name, mode, scale, CUT, this.stage.renderer);
     this.zones.push(zone);
     this.root.add(zone.root);
     return zone;
@@ -719,7 +720,7 @@ export class CellLens {
       this.crowdAhead.first(globalThis.requestIdleCallback && (stage.moving || stage.needsRender) ? 1 : 2 * PIECES_MS);
       return false;
     }
-    if (due.crowd.part.grow(stage.reducedMotion || stage.rig.instant)) return true;
+    if (due.crowd.part.grow(this.still)) return true;
     this.crowdDue = null;
     this.leaveCrowd();
     if (this.selected === "scale.cell") this.onPanel?.(); // it says how many stand
@@ -856,7 +857,7 @@ export class CellLens {
       sheet.coming = true;
       this.sheetAhead ??= stage.meanwhile(this.holdSheet());
     } else if (this.living && this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay()); // the sheet's dress is waited for with the picture standing; the cell's shaders would hold the page up
-    else if (sheetFinery.due) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
+    else if (sheetFinery.due || sheetFinery.unlit) this.sheetAhead ??= stage.meanwhile(this.dressSheet());
     else if (this.wayOut !== this.pictured) this.sheetAhead ??= stage.meanwhile(this.holdWay());
     if (this.living && this.late && this.hurried !== this.sheetAhead) (this.hurried = this.sheetAhead)?.first(); // somebody waits for the sheet: before all else that is made ahead
   }
@@ -1479,6 +1480,7 @@ export class CellLens {
     this.active = true;
     this.living?.enter();
     if (this.living) Object.assign(stage, { names: () => this.living.movers, shimmerStands: () => this.living.shimmerStands });
+    if (this.still) stage.decoration.pause("still"); // the look's own drift and shimmer too, from the first picture on: two of one address stand at one moment
     stage.scene.add(this.root);
     stage.sun.castShadow = false;
     stage.sun.position.set(55, 100, 80);
@@ -1522,9 +1524,24 @@ export class CellLens {
     this.onChrome?.();
   }
 
+  /** Out of sight the dress is kept for the way back (`deactivate`), for as long as the page is to be drawn above Standard: a choice of Standard or of the plain look, a device that cannot keep up and a card that was lost end that. */
+  undress() {
+    const { quality, look } = this.stage;
+    if (this.active || (quality.level !== "standard" && look.choice === "rich")) return;
+    this.sheetFinery.letGo();
+    this.finery.letGo();
+    this.bodies.letGo();
+  }
+
   /** In a cell just built the beads that swell and shrink have yet to take the size of the moment, by which a shape is made for them. */
   pose() {
-    this.animate(...(this.stage.reducedMotion ? [0.35] : [this.clock, this.resting ?? 0.35]));
+    this.animate(...(this.still ? [0.35] : [this.clock, this.resting ?? 0.35]));
+  }
+
+  /** Whether the picture is one that stands: a still one was asked for (`still=1`), or this device asks for no motion. */
+  get still() {
+    const { reducedMotion, rig } = this.stage;
+    return Boolean(reducedMotion || rig.instant);
   }
 
   reachNow() {
@@ -1648,6 +1665,7 @@ export class CellLens {
     this.stage.rig.scales = this.stage.rig.road = this.stage.rig.goal = null;
     this.living?.leave();
     this.stage.names = this.stage.shimmerStands = null;
+    this.stage.decoration.resume("still");
     this.stagePlayer.pause(); // a run's span on the strip does not play on behind another view
     this.flux.shine(); // the bloom and the hold on the look's motion go with the view
     this.machine?.holdLook(false);
@@ -1656,9 +1674,9 @@ export class CellLens {
     this.leaveSheet();
     this.leaveSize();
     this.sizeWait?.end(); // what was chosen is drawn when the visitor is back, and then shown
-    this.sheetFinery.strip();
-    this.finery.strip();
-    this.bodies.strip();
+    this.sheetFinery.leave();
+    this.finery.leave();
+    this.bodies.leave();
     this.settleColours();
     this.stage.dress({ rich: false }); // the other views keep the look they had
     this.stage.scene.remove(this.root);
@@ -1919,8 +1937,9 @@ export class CellLens {
     const distance = rig.distance, u = this.u;
     let changed = false;
     const dust = this.sizeMode === "real" ? smooth(...(this.dustRange || [0.5, 1.6]), distance) : 1;
-    if (Math.abs(dust - this.dustFade) > 0.004) {
-      this.dustFade = dust;
+    const ratio = this.stage.renderer.getPixelRatio(); // what of its dots is left to draw goes by it: another level, or another screen
+    if (Math.abs(dust - this.dustFade) > 0.004 || ratio !== this.ratio) {
+      Object.assign(this, { dustFade: dust, ratio });
       force = true;
     }
     // In a machine's closer view the cell gives way to the machine as the camera comes close (machine_view.js).
@@ -2003,7 +2022,8 @@ export class CellLens {
     if (this.cells[this.sizeMode].crowd?.part?.follow()) this.onChrome?.(); // its proteins by kind: what their colour says, and whether its key stands (after the lines above, which begin a fade from the picture as it was)
     const near = this.zones.some((zone) => zone.mode === this.sizeMode && zone.fade > 0.02);
     if (!near || stands) return changed || flowing;
-    if (this.stage.reducedMotion) {
+    // A picture that stands: all that the cell moves by itself is in its first place, and the page rests. So does a living cell, which has a pose of its own for it, below.
+    if (this.still && !(this.stage.rig.instant && this.living?.stands)) {
       this.animate(0.35);
       return changed;
     }
@@ -2060,6 +2080,7 @@ export class CellLens {
 
   applyPalette(palette) {
     if (this.held) return this.showNow();
+    const { activeStop } = this;
     this.painted = palette;
     this.machine?.applyPalette(palette);
     for (const zone of this.zones) colourZone(zone, palette, this.colourBy);
@@ -2067,6 +2088,7 @@ export class CellLens {
     if (this.active) this.light();
     this.refresh();
     this.fades(true);
+    if (!this.active) this.activeStop = activeStop; // while another view is shown the camera is that one's, and says nothing of where this one was left
   }
 
   dispose() {
@@ -2074,6 +2096,7 @@ export class CellLens {
     this.flux.dispose();
     this.stopLook();
     this.stopLevel?.();
+    this.stopQuality?.();
     this.lifetime?.dispose();
     this.leaveSheet();
     this.leaveSize();
