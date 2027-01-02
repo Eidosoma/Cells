@@ -1448,6 +1448,566 @@ class TestSweptMechanicsAndPlanesCpu:
                     assert base.wire_lower <= 0.0
                     assert retry.plane_wire_lower is not None and retry.plane_wire_lower <= 0.0
 
+    def test_d614_rotate612_both_endpoint_accel_and_broadphase_cpu(self) -> None:
+        with SweptPolylineClearanceCpu() as cpu:
+            _assert_rotate612_and_broadphase_valid(cpu)
+
+    def test_d614_swept612_middle_hinge_crossing_cpu(self) -> None:
+        with SweptPolylineClearanceCpu() as cpu:
+            _assert_swept612_middle_hinge_valid(cpu)
+
+    def test_d614_vertex_reversal_invariance_heterogeneous_bounds_cpu(self) -> None:
+        with SweptPolylineClearanceCpu() as cpu:
+            _assert_vertex_reversal_invariance_valid(cpu)
+
+    def test_d614_static_tiny_overlap_capsule_and_anchor_pad_zero_cpu(self) -> None:
+        with SweptPolylineClearanceCpu() as cpu:
+            _assert_static_capsule_anchor_tiny_overlap_valid(cpu)
+
+
+def _pack_piecewise_linear_exact(
+    pts: np.ndarray,
+    ds: float,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Pack exact piecewise-linear polylines of shape ``(M, N+1, 3)`` into Legendre inputs."""
+    n_wires, n_pts, dim = pts.shape
+    assert dim == 3 and n_pts >= 2
+    n_cells = n_pts - 1
+    seg_idx = np.array([*range(n_cells), n_cells - 1], dtype=np.int32)
+    weights = np.zeros((n_pts, 1), dtype=np.float64)
+    weights[-1, 0] = ds
+    base = np.ascontiguousarray(pts, dtype=np.float64)
+    blocks = np.zeros((n_wires, n_cells, 1, 3), dtype=np.float64)
+    blocks[:, -1, 0, :] = (pts[:, -1, :] - pts[:, -2, :]) / ds
+    got = eval_piecewise_legendre_cpu(base, blocks, seg_idx, weights)
+    assert np.array_equal(got, pts)
+    return base, blocks, seg_idx, weights
+
+
+def _assert_rotate612_and_broadphase_valid(
+    ev: SweptPolylineClearanceCpu | SweptPolylineClearanceGpu,
+    *,
+    ref_ev: SweptPolylineClearanceCpu | None = None,
+) -> None:
+    """Verify exact D612 rotate612 moving-rod reproducer and x0 == x1 broadphase retention."""
+    ds = 0.25
+    diam = 2.0**-10  # 0.0009765625
+    gap_y = 2.0**-9  # 0.001953125
+    # Verify exact analytic crossing time t* ~= 0.26611244 where theta(t) = 0.08*t*(1-t)
+    # intersects fixed rod 1 at (64.125, 2^-9, 0) with true surface gap -2^-10.
+    theta_hit = math.atan2(gap_y, 0.125)
+    t_hit = 0.5 * (1.0 - math.sqrt(1.0 - 4.0 * (theta_hit / 0.08)))
+    assert abs(t_hit - 0.26611244) < 1.0e-7
+    assert 0.125 / math.cos(theta_hit) < ds
+    # Max tip speed = 0.25 * 0.08 = 0.020 <= 0.021;
+    # max tip accel <= 0.25 * (0.16 + 0.08^2) = 0.0416 <= 0.042.
+    assert 0.25 * 0.08 <= 0.021
+    assert 0.25 * (0.16 + 0.08**2) <= 0.042
+
+    seg_tip_first = np.array(
+        [
+            [[64.25, 0.0, 0.0], [64.0, 0.0, 0.0]],
+            [[64.125, gap_y, -0.125], [64.125, gap_y, 0.125]],
+        ],
+        dtype=np.float64,
+    )
+    seg_reversed = np.array([seg_tip_first[0, ::-1], seg_tip_first[1]], dtype=np.float64)
+    variants = (
+        ("tip_first", seg_tip_first, [[0.021, 0.0], [0.0, 0.0]], [[0.042, 0.0], [0.0, 0.0]]),
+        ("reversed", seg_reversed, [[0.0, 0.021], [0.0, 0.0]], [[0.0, 0.042], [0.0, 0.0]]),
+        ("uniform_acc", seg_tip_first, [[0.021, 0.0], [0.0, 0.0]], [[0.042, 0.042], [0.0, 0.0]]),
+    )
+    consts = {
+        "ds": ds,
+        "pad": 0.0,
+        "diameter": diam,
+        "layer": 0.05,
+        "capsule_half_len": 1.0,
+        "capsule_radius": 0.1,
+        "anchor_clearance": 0.0,
+    }
+    expected_bound = gap_y - diam - 0.125 * 0.042  # -0.0042734375
+
+    recorded: dict[tuple[str, bool], SweptClearanceResult] = {}
+    for label, pts, sp_list, acc_list in variants:
+        b0, k0, seg_idx, weights = _pack_piecewise_linear_exact(pts, ds)
+        tid = ev.upload_interpolation_table(seg_idx, weights)
+        tid_ref = ref_ev.upload_interpolation_table(seg_idx, weights) if ref_ev is not None else -1
+        sp = np.array(sp_list, dtype=np.float64)
+        acc = np.array(acc_list, dtype=np.float64)
+        for enable_planes in (False, True):
+            kw: dict[str, object] = dict(
+                active_ids=np.arange(2, dtype=np.int32),
+                anchors=pts[:, 0],
+                speed_cover=sp,
+                accel_bound=acc,
+                bend_bound=np.zeros(2, dtype=np.float64),
+                curvature_bound=np.zeros(2, dtype=np.float64),
+                constants=consts,
+                enable_planes=enable_planes,
+                plane_trigger=0.05,
+                plane_pad=0.0,
+            )
+            res = ev.evaluate_swept(tid, b0, k0, b0, k0, **kw)  # type: ignore[arg-type]
+            assert res.evaluated_boxes == 1, (label, enable_planes)
+            assert res.wire_lower <= expected_bound, (label, enable_planes, res)
+            assert abs(res.wire_lower - expected_bound) < 1.0e-12, (label, enable_planes, res)
+            if enable_planes:
+                assert res.plane_retried == 1
+                assert res.plane_wire_lower is not None
+                assert res.plane_wire_lower <= expected_bound
+                assert abs(res.plane_wire_lower - expected_bound) < 1.0e-12
+            if ref_ev is not None:
+                res_ref = ref_ev.evaluate_swept(tid_ref, b0, k0, b0, k0, **kw)  # type: ignore[arg-type]
+                _assert_results_parity(res, res_ref, atol=0.0)
+            recorded[(label, enable_planes)] = res
+
+    for enable_planes in (False, True):
+        r_tf = recorded[("tip_first", enable_planes)]
+        r_rv = recorded[("reversed", enable_planes)]
+        r_un = recorded[("uniform_acc", enable_planes)]
+        assert r_tf.wire_lower == r_rv.wire_lower == r_un.wire_lower
+        assert r_tf.plane_wire_lower == r_rv.plane_wire_lower == r_un.plane_wire_lower
+
+    # Broad-phase curved-motion retention when x0 == x1, speed_cover == 0.0, and static gap
+    # (0.004) strictly exceeds diam (0.001) + layer (0.001) + 2*(0.5*ds) (0.001):
+    # cell_r must still inflate by 0.125 * max(acc[i], acc[i+1]) = 0.005 so the crossing pair
+    # is never pruned by AABB or sphere screening.
+    ds_bp = 0.001
+    pts_bp = np.array(
+        [
+            [[64.0, 0.0, 0.0], [64.0 + ds_bp, 0.0, 0.0]],
+            [[64.0, 0.004, 0.0], [64.0 + ds_bp, 0.004, 0.0]],
+        ],
+        dtype=np.float64,
+    )
+    b_bp, k_bp, seg_bp, w_bp = _pack_piecewise_linear_exact(pts_bp, ds_bp)
+    tid_bp = ev.upload_interpolation_table(seg_bp, w_bp)
+    tid_bp_ref = ref_ev.upload_interpolation_table(seg_bp, w_bp) if ref_ev is not None else -1
+    consts_bp = {
+        "ds": ds_bp,
+        "pad": 0.0,
+        "diameter": 0.001,
+        "layer": 0.001,
+        "capsule_half_len": 1.0,
+        "capsule_radius": 0.1,
+        "anchor_clearance": 0.0,
+    }
+    for acc_row in ([0.040, 0.0], [0.0, 0.040]):
+        acc_bp = np.array([acc_row, [0.0, 0.0]], dtype=np.float64)
+        for enable_planes in (False, True):
+            kw_bp: dict[str, object] = dict(
+                active_ids=np.arange(2, dtype=np.int32),
+                anchors=np.array([[60.0, 0.0, 0.0], [60.0, 0.004, 0.0]], dtype=np.float64),
+                speed_cover=np.zeros((2, 2), dtype=np.float64),
+                accel_bound=acc_bp,
+                bend_bound=np.zeros(2, dtype=np.float64),
+                curvature_bound=np.zeros(2, dtype=np.float64),
+                constants=consts_bp,
+                enable_planes=enable_planes,
+                plane_trigger=0.001,
+                plane_pad=0.0,
+            )
+            res_bp = ev.evaluate_swept(tid_bp, b_bp, k_bp, b_bp, k_bp, **kw_bp)  # type: ignore[arg-type]
+            assert res_bp.evaluated_boxes == 1
+            assert res_bp.wire_lower <= -0.002
+            if enable_planes:
+                assert res_bp.plane_retried == 1
+                assert res_bp.plane_wire_lower is not None and res_bp.plane_wire_lower <= -0.002
+            if ref_ev is not None:
+                res_bp_ref = ref_ev.evaluate_swept(
+                    tid_bp_ref, b_bp, k_bp, b_bp, k_bp, **kw_bp  # type: ignore[arg-type]
+                )
+                _assert_results_parity(res_bp, res_bp_ref, atol=0.0)
+
+
+def _assert_swept612_middle_hinge_valid(
+    ev: SweptPolylineClearanceCpu | SweptPolylineClearanceGpu,
+    *,
+    ref_ev: SweptPolylineClearanceCpu | None = None,
+) -> None:
+    """Verify D612 swept612 two-cell fixed-ends moving-middle-hinge crossing reproducer."""
+    ds = 0.125  # 2 cells * 0.125 = 0.25 <= SELF_ARC_EXCLUSION (0.25), isolating cross-wire pair
+    diam = 2.0**-10  # 0.0009765625
+    gap_y = 2.0**-9  # 0.001953125
+    # Two-cell polyline (3 vertices, total length 0.25): ends (0 and 2) are fixed; middle hinge
+    # (vertex 1) moves along y(t) = A * t * (1 - t) and returns to 0 at t = 1 (x0 == x1).
+    # Fixed wire 1 crosses cell 1 midpoint (x = 64.1875, y = 2^-9) at t* = 0.22568223 where
+    # 0.5 * y_hinge(t*) = 2^-9 -> A = 2^-8 / (t*(1-t*)) ~= 0.02235339.
+    t_cross = 0.22568223
+    a_hinge = (2.0 * gap_y) / (t_cross * (1.0 - t_cross))
+    v_bound = 0.023  # >= a_hinge ~= 0.02235
+    acc_hinge = 0.045  # >= 2 * a_hinge ~= 0.04471
+    assert a_hinge <= v_bound and 2.0 * a_hinge <= acc_hinge
+
+    # Wire 0 forward: v0=(64.0,0,0) --cell 0-- v1=(64.125,0,0) --cell 1-- v2=(64.25,0,0)
+    # Fixed wire 1 cell 0 crosses cell 1 midpoint symmetrically at x = 64.1875, y = 2^-9,
+    # z in [-0.0625, +0.0625] (centroid aligned with y so buggy D612 reported +2^-10 > 0).
+    pts_fwd = np.array(
+        [
+            [[64.0, 0.0, 0.0], [64.125, 0.0, 0.0], [64.25, 0.0, 0.0]],
+            [[64.1875, gap_y, -0.0625], [64.1875, gap_y, 0.0625], [64.1875, gap_y, 0.1875]],
+        ],
+        dtype=np.float64,
+    )
+    pts_rev = np.array([pts_fwd[0, ::-1], pts_fwd[1]], dtype=np.float64)
+    sp = np.array([[0.0, v_bound, 0.0], [0.0, 0.0, 0.0]], dtype=np.float64)
+    acc = np.array([[0.0, acc_hinge, 0.0], [0.0, 0.0, 0.0]], dtype=np.float64)
+    consts = {
+        "ds": ds,
+        "pad": 0.0,
+        "diameter": diam,
+        "layer": 0.05,
+        "capsule_half_len": 1.0,
+        "capsule_radius": 0.1,
+        "anchor_clearance": 0.0,
+    }
+    expected_bound = gap_y - diam - 0.125 * acc_hinge  # -0.0046484375
+
+    out: dict[tuple[str, bool], SweptClearanceResult] = {}
+    for label, pts in (("fwd", pts_fwd), ("rev", pts_rev)):
+        b0, k0, seg_idx, weights = _pack_piecewise_linear_exact(pts, ds)
+        tid = ev.upload_interpolation_table(seg_idx, weights)
+        tid_ref = ref_ev.upload_interpolation_table(seg_idx, weights) if ref_ev is not None else -1
+        for enable_planes in (False, True):
+            kw: dict[str, object] = dict(
+                active_ids=np.arange(2, dtype=np.int32),
+                anchors=np.array([[60.0, 0.0, 0.0], [60.0, gap_y, -0.25]], dtype=np.float64),
+                speed_cover=sp,
+                accel_bound=acc,
+                bend_bound=np.zeros(2, dtype=np.float64),
+                curvature_bound=np.zeros(2, dtype=np.float64),
+                constants=consts,
+                enable_planes=enable_planes,
+                plane_trigger=0.05,
+                plane_pad=0.0,
+            )
+            res = ev.evaluate_swept(tid, b0, k0, b0, k0, **kw)  # type: ignore[arg-type]
+            assert res.evaluated_boxes >= 1
+            assert res.wire_lower <= expected_bound
+            assert abs(res.wire_lower - expected_bound) < 1.0e-12
+            if enable_planes:
+                assert res.plane_retried >= 1
+                assert res.plane_wire_lower is not None
+                assert res.plane_wire_lower <= expected_bound
+                assert abs(res.plane_wire_lower - expected_bound) < 1.0e-12
+            if ref_ev is not None:
+                res_ref = ref_ev.evaluate_swept(tid_ref, b0, k0, b0, k0, **kw)  # type: ignore[arg-type]
+                _assert_results_parity(res, res_ref, atol=0.0)
+            out[(label, enable_planes)] = res
+
+    for enable_planes in (False, True):
+        lo_fwd = out[("fwd", enable_planes)].wire_lower
+        lo_rev = out[("rev", enable_planes)].wire_lower
+        assert abs(lo_fwd - lo_rev) < 1.0e-14
+        if enable_planes:
+            assert out[("fwd", True)].plane_wire_lower is not None
+            assert out[("rev", True)].plane_wire_lower is not None
+            assert (
+                abs(
+                    out[("fwd", True)].plane_wire_lower
+                    - out[("rev", True)].plane_wire_lower
+                )
+                < 1.0e-14
+            )
+
+
+def _assert_vertex_reversal_invariance_valid(
+    ev: SweptPolylineClearanceCpu | SweptPolylineClearanceGpu,
+    *,
+    ref_ev: SweptPolylineClearanceCpu | None = None,
+) -> None:
+    """Verify full vertex-reversal invariance under heterogeneous per-vertex speed/accel."""
+    n_cells = 6
+    ds = 0.03125  # 2^-5: total length 0.1875 <= SELF_ARC_EXCLUSION (0.25), exact dyadic ds
+    s = np.arange(n_cells + 1, dtype=np.float64) * ds
+    pts0 = np.stack(
+        (
+            np.stack((10.0 + s, 0.006 * np.sin(8.0 * s), 0.005 * np.cos(7.0 * s)), axis=1),
+            np.stack((10.0 + s, 0.045 + 0.005 * np.cos(9.0 * s), -0.004 * np.sin(8.0 * s)), axis=1),
+        ),
+        axis=0,
+    )
+    pts1 = pts0.copy()
+    pts1[0, :, 1] += 0.004 * (s / (n_cells * ds))
+    pts1[0, :, 2] -= 0.003 * (1.0 - s / (n_cells * ds))
+    pts1[1, :, 1] -= 0.005 * np.sin(math.pi * s / (n_cells * ds))
+    pts1[1, :, 2] += 0.002 * (s / (n_cells * ds))
+
+    sp_base = np.array(
+        [
+            [0.025, 0.004, 0.018, 0.001, 0.014, 0.002, 0.009],
+            [0.003, 0.021, 0.005, 0.019, 0.002, 0.016, 0.007],
+        ],
+        dtype=np.float64,
+    )
+    acc_base = np.array(
+        [
+            [0.044, 0.002, 0.031, 0.000, 0.019, 0.005, 0.001],
+            [0.001, 0.037, 0.004, 0.028, 0.000, 0.022, 0.003],
+        ],
+        dtype=np.float64,
+    )
+    anchors = np.array([[8.0, 0.0, 0.0], [8.0, 0.5, 0.0]], dtype=np.float64)
+    bend = np.array([0.4, 0.35], dtype=np.float64)
+    curv = np.array([0.12, 0.08], dtype=np.float64)
+    consts = _default_constants(ds, pad=1.0e-5, diameter=0.015, layer=0.08)
+
+    for enable_planes in (False, True):
+        baseline: SweptClearanceResult | None = None
+        for rev0 in (False, True):
+            for rev1 in (False, True):
+                p0 = pts0.copy()
+                p1 = pts1.copy()
+                sp = sp_base.copy()
+                acc = acc_base.copy()
+                if rev0:
+                    p0[0] = p0[0, ::-1]
+                    p1[0] = p1[0, ::-1]
+                    sp[0] = sp[0, ::-1]
+                    acc[0] = acc[0, ::-1]
+                if rev1:
+                    p0[1] = p0[1, ::-1]
+                    p1[1] = p1[1, ::-1]
+                    sp[1] = sp[1, ::-1]
+                    acc[1] = acc[1, ::-1]
+
+                b0, k0, seg_idx, weights = _pack_piecewise_linear_exact(p0, ds)
+                b1, k1, _, _ = _pack_piecewise_linear_exact(p1, ds)
+                tid = ev.upload_interpolation_table(seg_idx, weights)
+                kw: dict[str, object] = dict(
+                    active_ids=np.arange(2, dtype=np.int32),
+                    anchors=anchors,
+                    speed_cover=sp,
+                    accel_bound=acc,
+                    bend_bound=bend,
+                    curvature_bound=curv,
+                    constants=consts,
+                    enable_planes=enable_planes,
+                    plane_trigger=0.08,
+                    plane_pad=1.0e-6,
+                )
+                res = ev.evaluate_swept(tid, b0, k0, b1, k1, **kw)  # type: ignore[arg-type]
+                if ref_ev is not None:
+                    tid_ref = ref_ev.upload_interpolation_table(seg_idx, weights)
+                    res_ref = ref_ev.evaluate_swept(tid_ref, b0, k0, b1, k1, **kw)  # type: ignore[arg-type]
+                    _assert_results_parity(res, res_ref, atol=0.0)
+                if baseline is None:
+                    baseline = res
+                    assert res.evaluated_boxes > 0
+                    assert res.max_relative_speed > 0.0
+                else:
+                    assert res.leaf_pairs == baseline.leaf_pairs
+                    assert res.evaluated_boxes == baseline.evaluated_boxes
+                    assert res.capsule_margin == baseline.capsule_margin
+                    assert res.anchor_margin == baseline.anchor_margin
+                    assert res.wire_upper == baseline.wire_upper
+                    assert abs(res.max_relative_speed - baseline.max_relative_speed) <= 1.0e-14
+                    assert abs(res.wire_lower - baseline.wire_lower) <= 1.0e-14
+                    if enable_planes:
+                        assert res.plane_wire_lower is not None
+                        assert baseline.plane_wire_lower is not None
+                        assert abs(res.plane_wire_lower - baseline.plane_wire_lower) <= 1.0e-14
+
+
+def _assert_static_capsule_anchor_tiny_overlap_valid(
+    ev: SweptPolylineClearanceCpu | SweptPolylineClearanceGpu,
+    *,
+    ref_ev: SweptPolylineClearanceCpu | None = None,
+    check_zero_ulp_parity: bool = True,
+) -> None:
+    """Verify static capsule and foreign-anchor margins never certify > 0 on genuine overlaps."""
+    def _eval_case(
+        pts: np.ndarray,
+        anchors: np.ndarray,
+        sp: np.ndarray,
+        ds: float,
+        *,
+        diameter: float,
+        capsule_half_len: float,
+        capsule_radius: float,
+        anchor_clearance: float,
+    ) -> SweptClearanceResult:
+        b0, k0, seg_idx, weights = _pack_piecewise_linear_exact(pts, ds)
+        tid = ev.upload_interpolation_table(seg_idx, weights)
+        consts = {
+            "ds": ds,
+            "pad": 0.0,
+            "diameter": diameter,
+            "layer": 0.1,
+            "capsule_half_len": capsule_half_len,
+            "capsule_radius": capsule_radius,
+            "anchor_clearance": anchor_clearance,
+        }
+        kw: dict[str, object] = dict(
+            active_ids=np.arange(2, dtype=np.int32),
+            anchors=anchors,
+            speed_cover=sp,
+            accel_bound=np.zeros((2, 2), dtype=np.float64),
+            bend_bound=np.zeros(2, dtype=np.float64),
+            curvature_bound=np.zeros(2, dtype=np.float64),
+            constants=consts,
+            enable_planes=False,
+        )
+        res = ev.evaluate_swept(tid, b0, k0, None, None, **kw)  # type: ignore[arg-type]
+        if ref_ev is not None:
+            tid_ref = ref_ev.upload_interpolation_table(seg_idx, weights)
+            res_ref = ref_ev.evaluate_swept(tid_ref, b0, k0, None, None, **kw)  # type: ignore[arg-type]
+            if check_zero_ulp_parity:
+                _assert_results_parity(res, res_ref, atol=0.0)
+        return res
+
+    # 1. Capsule radial sqrt(5) overlap (unrounded D612 returned +8.33e-17 > 0):
+    ds_1 = 0.25
+    pts_1 = np.array(
+        [
+            [[0.0, 1.0, 2.0], [0.0, 1.0, 2.0 + ds_1]],
+            [[10.0, 1.0, 2.0], [10.0, 1.0, 2.0 + ds_1]],
+        ],
+        dtype=np.float64,
+    )
+    r_cap_1 = 2.0
+    diam_1 = 0.22213595499957944
+    req_1 = F(r_cap_1) + F(0.5) * F(diam_1) + F(0.5) * F(ds_1)
+    assert req_1**2 > F(5)
+    res_1 = _eval_case(
+        pts_1,
+        np.array([[0.0, 10.0, 2.0], [10.0, 10.0, 2.0]], dtype=np.float64),
+        np.zeros((2, 2), dtype=np.float64),
+        ds_1,
+        diameter=diam_1,
+        capsule_half_len=0.5,
+        capsule_radius=r_cap_1,
+        anchor_clearance=0.0,
+    )
+    assert res_1.capsule_margin <= 0.0
+    assert _is_admissible(res_1.capsule_margin, req_1, F(5))
+
+    # 2. Capsule axial clamping overlap (unrounded D612 returned +2.78e-17 > 0):
+    px_2 = 1.0 + 2.0**-52
+    L_2 = 2.0**-54
+    r_cap_2 = 0.875
+    diam_2 = 7.0 * 2.0**-54
+    exact_ax_2 = F(px_2) - F(L_2)
+    req_2 = F(r_cap_2) + F(0.5) * F(diam_2) + F(0.5) * F(ds_1)
+    assert req_2 > exact_ax_2
+    pts_2 = np.array(
+        [
+            [[px_2, 0.0, 0.0], [px_2 + ds_1, 0.0, 0.0]],
+            [[10.0, 0.0, 0.0], [10.0 + ds_1, 0.0, 0.0]],
+        ],
+        dtype=np.float64,
+    )
+    res_2 = _eval_case(
+        pts_2,
+        np.array([[0.0, 10.0, 0.0], [10.0, 10.0, 0.0]], dtype=np.float64),
+        np.zeros((2, 2), dtype=np.float64),
+        ds_1,
+        diameter=diam_2,
+        capsule_half_len=L_2,
+        capsule_radius=r_cap_2,
+        anchor_clearance=0.0,
+    )
+    assert res_2.capsule_margin <= 0.0
+    assert _is_admissible(res_2.capsule_margin, req_2, exact_ax_2**2)
+
+    # 3. Capsule sub-ULP speed_cover swallow overlap (0.5*ds + 2^-55 rounds to 0.5*ds in RN):
+    pts_3 = np.array(
+        [
+            [[0.0, 1.0, 0.0], [0.0, 1.0 + ds_1, 0.0]],
+            [[10.0, 1.0, 0.0], [10.0, 1.0 + ds_1, 0.0]],
+        ],
+        dtype=np.float64,
+    )
+    sp_sub = 2.0**-55
+    req_3 = F(0.875) + F(0.5) * F(ds_1) + F(sp_sub)
+    assert req_3 > F(1)
+    res_3 = _eval_case(
+        pts_3,
+        np.array([[0.0, 10.0, 0.0], [10.0, 10.0, 0.0]], dtype=np.float64),
+        np.full((2, 2), sp_sub, dtype=np.float64),
+        ds_1,
+        diameter=0.0,
+        capsule_half_len=0.5,
+        capsule_radius=0.875,
+        anchor_clearance=0.0,
+    )
+    assert res_3.capsule_margin < 0.0
+    assert _is_admissible(res_3.capsule_margin, req_3, F(1))
+
+    # 4. Foreign-anchor endpoint-subtraction + cost rounding overlap
+    #    (unrounded D612 returned +2.22e-16 > 0 on this genuine overlap):
+    px_4 = 2.0 + 2.0**-51
+    ax_4 = -5.0 * 2.0**-54
+    ds_4 = 1.0
+    ac_4 = 1.5
+    diam_4 = 27.0 * 2.0**-55
+    exact_dx_4 = F(px_4) - F(ax_4)
+    req_4 = F(ac_4) + F(diam_4) + F(0.5) * F(ds_4)
+    assert req_4 > exact_dx_4
+    pts_4 = np.array(
+        [
+            [[px_4, 0.0, 0.0], [px_4 + ds_4, 0.0, 0.0]],
+            [[10.0, 0.0, 0.0], [10.0 + ds_4, 0.0, 0.0]],
+        ],
+        dtype=np.float64,
+    )
+    res_4 = _eval_case(
+        pts_4,
+        np.array([[0.0, 10.0, 0.0], [ax_4, 0.0, 0.0]], dtype=np.float64),
+        np.zeros((2, 2), dtype=np.float64),
+        ds_4,
+        diameter=diam_4,
+        capsule_half_len=0.0,
+        capsule_radius=0.0,
+        anchor_clearance=ac_4,
+    )
+    assert res_4.anchor_margin <= 0.0
+    assert _is_admissible(res_4.anchor_margin, req_4, exact_dx_4**2)
+
+    # 5. Foreign-anchor sub-ULP speed_cover swallow overlap & exact tangency (must be <= 0.0):
+    pts_5 = np.array(
+        [
+            [[1.0, 0.0, 0.0], [1.0 + ds_1, 0.0, 0.0]],
+            [[10.0, 0.0, 0.0], [10.0 + ds_1, 0.0, 0.0]],
+        ],
+        dtype=np.float64,
+    )
+    for sp_val in (0.0, 2.0**-55):
+        req_5 = F(0.5) + F(0.375) + F(0.5) * F(ds_1) + F(sp_val)
+        res_5 = _eval_case(
+            pts_5,
+            np.array([[0.0, 10.0, 0.0], [0.0, 0.0, 0.0]], dtype=np.float64),
+            np.full((2, 2), sp_val, dtype=np.float64),
+            ds_1,
+            diameter=0.375,
+            capsule_half_len=0.0,
+            capsule_radius=0.6875,  # exact tangency for capsule: 0.6875 + 0.1875 + 0.125 == 1.0
+            anchor_clearance=0.5,
+        )
+        assert res_5.capsule_margin <= 0.0
+        assert res_5.anchor_margin <= 0.0
+        assert _is_admissible(
+            res_5.capsule_margin, F(0.6875) + F(0.1875) + F(0.5) * F(ds_1) + F(sp_val), F(1)
+        )
+        assert _is_admissible(res_5.anchor_margin, req_5, F(1))
+
+    # 6. Positive separated control: both capsule & foreign anchor still certify strictly > 0:
+    res_sep = _eval_case(
+        pts_5,
+        np.array([[0.0, 10.0, 0.0], [0.0, 0.0, 0.0]], dtype=np.float64),
+        np.zeros((2, 2), dtype=np.float64),
+        ds_1,
+        diameter=0.1,
+        capsule_half_len=0.0,
+        capsule_radius=0.4,
+        anchor_clearance=0.4,
+    )
+    assert res_sep.capsule_margin > 0.42
+    assert res_sep.anchor_margin > 0.37
+    assert _is_admissible(res_sep.capsule_margin, F(0.4) + F(0.05) + F(0.125), F(1))
+    assert _is_admissible(res_sep.anchor_margin, F(0.4) + F(0.1) + F(0.125), F(1))
+
 
 def _lean_crossing(d: float) -> np.ndarray:
     return np.array(
@@ -2810,6 +3370,15 @@ class TestSweptPolylineClearanceGpu:
             SweptPolylineClearanceGpu(fmad=False, cache_dir=_gpu_cache_dir) as gpu,
             SweptPolylineClearanceGpu(fmad=True, cache_dir=_gpu_cache_dir) as gpu_fmad,
         ):
+            # Verify 0 B spills and 0 warnings on BOTH fmad=False and fmad=True builds.
+            for ev_gpu in (gpu, gpu_fmad):
+                diag = ev_gpu.ptxas_diagnostics
+                assert diag is not None and len(diag.kernels) >= 5
+                assert all(
+                    k.spill_stores_bytes == 0 and k.spill_loads_bytes == 0 for k in diag.kernels
+                ), diag.raw_log
+                assert "warning" not in diag.raw_log.lower(), diag.raw_log
+
             # 1. All 36 Lean --bounds cases and 22 Lean --filters cases on live GPU:
             #    exact 0-ULP CPU/GPU parity (fmad=False) and certified soundness (fmad=True).
             for cases_seq, is_filt in ((bounds_cases, False), (filter_cases, True)):
@@ -2854,3 +3423,33 @@ class TestSweptPolylineClearanceGpu:
                     assert rg.plane_wire_lower is not None and rg.plane_wire_lower <= 0.0
                 _assert_results_parity(bg, bc, atol=0.0)
                 _assert_results_parity(rg, rc, atol=0.0)
+
+    def test_d614_rotate612_swept612_and_vertex_reversal_gpu(
+        self, _gpu_cache_dir: Path
+    ) -> None:
+        with (
+            SweptPolylineClearanceCpu() as cpu,
+            SweptPolylineClearanceGpu(fmad=False, cache_dir=_gpu_cache_dir) as gpu,
+            SweptPolylineClearanceGpu(fmad=True, cache_dir=_gpu_cache_dir) as gpu_fmad,
+        ):
+            _assert_rotate612_and_broadphase_valid(gpu, ref_ev=cpu)
+            _assert_swept612_middle_hinge_valid(gpu, ref_ev=cpu)
+            _assert_vertex_reversal_invariance_valid(gpu, ref_ev=cpu)
+            _assert_rotate612_and_broadphase_valid(gpu_fmad)
+            _assert_swept612_middle_hinge_valid(gpu_fmad)
+            _assert_vertex_reversal_invariance_valid(gpu_fmad)
+
+    def test_d614_static_tiny_overlap_capsule_and_anchor_pad_zero_gpu(
+        self, _gpu_cache_dir: Path
+    ) -> None:
+        with (
+            SweptPolylineClearanceCpu() as cpu,
+            SweptPolylineClearanceGpu(fmad=False, cache_dir=_gpu_cache_dir) as gpu,
+            SweptPolylineClearanceGpu(fmad=True, cache_dir=_gpu_cache_dir) as gpu_fmad,
+        ):
+            _assert_static_capsule_anchor_tiny_overlap_valid(
+                gpu, ref_ev=cpu, check_zero_ulp_parity=True
+            )
+            _assert_static_capsule_anchor_tiny_overlap_valid(
+                gpu_fmad, ref_ev=cpu, check_zero_ulp_parity=False
+            )
