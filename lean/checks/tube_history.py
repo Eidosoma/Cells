@@ -5,6 +5,7 @@ clock and all liquid weights are dyadic. No reaction or clipping. Use
 the withdrawal reader's relative tolerance, with no absolute floor.
 """
 
+import argparse
 import json
 from fractions import Fraction as F
 from math import ceil, fsum
@@ -29,7 +30,29 @@ def settle_faces(hi, lo, packets):
     return high, low
 
 
-def replay(edges, pools, layered, volume, initial, h, stages):
+def check_turn(step, pools, moved, change):
+    """Check both packet premises and the exact_history conclusion independently."""
+    c = F(6004799503160661, 2**54)
+    rate = (1 + c) / 4
+    if (
+        abs(moved) >= 2
+        or F(step.faces[0, "core", "X"]) != change / 4
+        or F(step.faces[0, "rim", "X"]) != change * c / 4
+    ):
+        return False
+    for p, x in zip(pools, (-moved, moved), strict=True):
+        expected = 1 + x * rate
+        if (
+            F(step.volume[p.node]) != 3 + x
+            or step.amount[p] != expected
+            or abs(expected / (3 + x) - c) >= F(1, 2**55)
+            or F(step.concentration[p]) != c
+        ):
+            return False
+    return sum(step.amount.values()) == 2
+
+
+def replay(edges, pools, layered, volume, initial, h, stages, exact):
     net = Network(len(volume), tuple(Edge(i, j, 1.0) for i, j in edges))
     amount = dict(zip(pools, initial, strict=True))
     v = [F(volume[p.node]) / (2 if layered[p.node] else 1) for p in pools]
@@ -45,8 +68,11 @@ def replay(edges, pools, layered, volume, initial, h, stages):
     prior = total
     control = [(x, 0.0) for x in initial]
     low_error, lattice = 0.0, 0
+    moved, restarts, certified = F(0), 0, 0
     for n, (options, rows, supply, end_leg) in enumerate(stages, 1):
         old = amount
+        if exact:
+            options = dict(options, exact_settlement=True)
         step = carry(
             net, h, volume=volume, layered=layered, species=("X",), amount=amount, **options
         )
@@ -61,6 +87,14 @@ def replay(edges, pools, layered, volume, initial, h, stages):
             raise ArithmeticError("negative weight")
         ports, updated, local = F(0), [], F(0)
         ok = True
+        if exact:
+            if any(type(x) is not F for x in amount.values()):
+                raise ArithmeticError("missing exact stock")
+            if len(pools) == 2:
+                change = F(h) * F(options["discharge"][0])
+                moved += change
+                ok = check_turn(step, pools, moved, change)
+                certified += int(ok)
         for i, p in enumerate(pools):
             row = rows[i]
             if sum(row) + incoming[i] != new[i]:
@@ -134,7 +168,21 @@ def replay(edges, pools, layered, volume, initial, h, stages):
             shifts.clear()
         prior, observed, ref, v = now, actual, updated, new
         passed += int(ok)
+        if exact and n % 31 == 0:
+            # Cross a serialization boundary without rounding the amounts.
+            encoded = json.dumps(
+                ([x.hex() for x in volume], [amount[p].as_integer_ratio() for p in pools])
+            )
+            saved_v, saved_x = json.loads(encoded)
+            volume = tuple(map(float.fromhex, saved_v))
+            amount = {p: F(*x) for p, x in zip(pools, saved_x, strict=True)}
+            restarts += 1
     return {
+        **(
+            {"restarts": restarts, "certified_turn_steps": certified if len(pools) == 2 else None}
+            if exact
+            else {}
+        ),
         "steps": n,
         "passed": passed,
         "first_miss": first,
@@ -148,7 +196,7 @@ def replay(edges, pools, layered, volume, initial, h, stages):
     }
 
 
-def round_trip(count):
+def round_trip(count, exact=False):
     """One eighth pL in each direction, at 1/8 pL/s for one second each."""
 
     def stages():
@@ -173,10 +221,11 @@ def round_trip(count):
         (1.0, 1.0),
         1 / count,
         stages(),
+        exact,
     )
 
 
-def junction():
+def junction(exact=False):
     """Two simultaneous feeders, a layered middle and a reversing central port."""
 
     def stages():
@@ -220,10 +269,17 @@ def junction():
         (1.0, 3.0, 5.0, 9.0),
         0.25,
         stages(),
+        exact,
     )
 
 
 if __name__ == "__main__":
-    cases = {"junction": junction(), **{str(n): round_trip(n) for n in (1, 1024, 2048, 4096)}}
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--exact-settlement", action="store_true", help="carry exact packet sums")
+    exact = parser.parse_args().exact_settlement
+    cases = {
+        "junction": junction(exact),
+        **{str(n): round_trip(n, exact) for n in (1, 1024, 2048, 4096)},
+    }
     print(json.dumps(cases, sort_keys=True, allow_nan=False))
     raise SystemExit(int(not all(row["ok"] for row in cases.values())))

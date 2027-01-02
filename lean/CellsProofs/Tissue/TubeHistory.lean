@@ -115,4 +115,69 @@ theorem constant_drift (total : ℕ → ℝ) (n : ℕ) {tick : ℝ}
     _ = ∑ _t ∈ range n, tick := sum_congr rfl (fun t ht => step t (mem_range.mp ht))
     _ = _ := by simp
 
+/-! ### Exact settlement of the rounded packets in the two-chamber check
+
+The nearest binary64 value to 1/3 has spacing 2⁻⁵⁴ on both sides.
+For a signed dyadic power-of-two liquid change d, the measured core
+and rim packets at that reading are d/4 and d * binaryThird/4. The
+following calculation assumes that packet law and exact liquid changes.
+It does not assume that the sum of the packets is d/3.
+-/
+
+noncomputable def binaryThird : ℝ := 6004799503160661 / 18014398509481984
+
+noncomputable def carriedAmount (x : ℝ) : ℝ := 1 + x * ((1 + binaryThird) / 4)
+
+/-- After a net gain of x pL from an initial 3 pL and 1 amol, the
+unrounded concentration remains strictly inside the same rounding cell
+as long as more than one pL remains. No tie-breaking rule is needed. -/
+theorem packet_interval {x : ℝ} (h : -2 < x) :
+    |carriedAmount x / (3 + x) - binaryThird| < 1 / 2^55 := by
+  have pos : 0 < 3 + x := by linarith
+  rw [abs_lt, lt_sub_iff_add_lt, lt_div_iff₀ pos, sub_lt_iff_lt_add, div_lt_iff₀ pos]
+  unfold carriedAmount binaryThird
+  constructor <;> linarith
+
+/-- The update is required only when *both* old readings are the same.
+The induction closes that feedback loop, even if the donor changes at
+every step. The signed cumulative transfer x is positive to the right. -/
+theorem exact_history (readout : ℝ → ℝ) (n : ℕ) (x left right : ℕ → ℝ)
+    (nearest : ∀ y, |y - binaryThird| < 1 / 2^55 → readout y = binaryThird)
+    (range_ok : ∀ k ≤ n, |x k| < 2)
+    (start : x 0 = 0) (l : left 0 = 1) (r : right 0 = 1)
+    (settle : ∀ k < n, readout (left k / (3 - x k)) = binaryThird →
+      readout (right k / (3 + x k)) = binaryThird →
+      let d := x (k+1) - x k
+      left (k+1) = left k - (d/4 + d*binaryThird/4) ∧
+      right (k+1) = right k + (d/4 + d*binaryThird/4)) :
+    ∀ k ≤ n, left k = carriedAmount (-x k) ∧ right k = carriedAmount (x k) ∧
+      left k + right k = 2 ∧ readout (left k / (3 - x k)) = binaryThird ∧
+      readout (right k / (3 + x k)) = binaryThird := by
+  have reads : ∀ k ≤ n, left k = carriedAmount (-x k) → right k = carriedAmount (x k) →
+      readout (left k / (3 - x k)) = binaryThird ∧
+      readout (right k / (3 + x k)) = binaryThird := by
+    intro k hk hl hr
+    have b := abs_lt.mp (range_ok k hk)
+    rw [hl, hr, sub_eq_add_neg]
+    exact ⟨nearest _ (packet_interval (by linarith)), nearest _ (packet_interval b.1)⟩
+  have amounts : ∀ k ≤ n, left k = carriedAmount (-x k) ∧ right k = carriedAmount (x k) := by
+    intro k
+    induction k with
+    | zero => intro _; simp [l, r, start, carriedAmount]
+    | succ k ih =>
+      intro hk
+      have h : k < n := hk
+      obtain ⟨hl, hr⟩ := ih h.le
+      obtain ⟨cl, cr⟩ := reads k h.le hl hr
+      obtain ⟨sl, sr⟩ := settle k h cl cr
+      rw [sl, sr, hl, hr]
+      unfold carriedAmount
+      constructor <;> ring
+  intro k hk
+  obtain ⟨hl, hr⟩ := amounts k hk
+  refine ⟨hl, hr, ?_, reads k hk hl hr⟩
+  rw [hl, hr]
+  unfold carriedAmount
+  ring
+
 end CellsProofs.Tissue.TubeHistory

@@ -2,6 +2,26 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
+## D609 · Clearance before and after pair selection
+
+[Engine](https://github.com/Eidosoma/Cells/tree/aaadb9fa568e1e4b9940510782acf62ff94c61fd) · [Readers](https://github.com/Eidosoma/Cells/tree/bfc1d70e287cd84a00963cf6d7a24c2674de953e/lean/checks) · [CPU commands and expected exits](docs/CPU_REPLAYS.md#d609)
+
+<a id="d609-clearance"></a>
+
+The [wire replay](checks/swept_clearance.py) checks straight segments with positive capsule and anchor margins. At a common time the reader constructs a pair of points and proves its distance minimal by [eight rational inequalities](docs/EXAMPLES.md#swept-segments). The table counts test inputs, including opposite wire orders. All results are for the CPU.
+
+| Series | Passing | Failures |
+| --- | ---: | --- |
+| Original | 5/9 | The same four [overlaps](#d607-clearance) pass through the evaluator with a positive lower clearance. |
+| Bounds | 24/36 | Twelve upper clearances are too low. Six lose precision taking the norm and six also lose endpoint differences before the norm. |
+| Selection and motion | 12/22 | Four overlapping pairs are skipped. Six active pairs have zero reported relative speed despite a displacement of 2⁻⁵⁵ over one time unit. |
+
+For one skipped pair set e = 2⁻⁴⁶, a = 65+e and length s = 1+e. The collinear x intervals are [a−s, a] and [a+⅛, a+⅛+s]. The diameter is the next binary64 value above ⅛. Translating both wires by −e preserves their exact gap of −2⁻⁵⁵. Before translation, the rounded midpoints move apart, no distance is evaluated and the lower clearance is **+2⁻⁴⁸**. After translation, one pair is evaluated. In the larger-coordinate example the bounding boxes reject the pair even earlier, returning **+2⁻⁸** for a gap of −2⁻⁹. [Selection and speed assumptions](docs/EXAMPLES.md#swept-filters)
+
+<a id="d609-history"></a>
+
+**FR-67.** The [default history](checks/tube_history.py) repeated the [D607 results](#d607-history) on D609, including 5,553/8,192 passing prefixes in the longest round trip. [Exact settlement of the reported packets](docs/EXAMPLES.md#tube-packets) gives a conditional proof for both chambers. D609 rounds each new stock to binary64 and does not implement that option.
+
 ## D607 · Flow histories and contact bounds
 
 [Engine](https://github.com/Eidosoma/Cells/tree/dd6ebaa24ae28c88436a3d2f6ae1d05387d3c073) · [Readers and inputs](https://github.com/Eidosoma/Cells/tree/35df880bb7907dcc678a50fd0d227190ac1fc837/lean/checks) · [CPU commands and expected exits](docs/CPU_REPLAYS.md#d607)

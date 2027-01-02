@@ -26,6 +26,12 @@ For several feeders, let wᵢ be the pL contributions of old pools to one new po
 
 The [reader](../checks/tube_history.py) applies the same rational row to the old reported concentrations and the exact concentrations. The difference between the first prediction and the new reading measures local error. Rounding its maximum up to the next multiple of 2⁻⁶⁴ µM gives a bound **after** the step. The [proof](../claims/tube-passive-history.md) allows donors and weights to change each step. It assumes these local bounds and positive endpoint volumes.
 
+<a id="tube-packets"></a>
+
+**What if both chambers settle the same packet exactly?** Let c = 6004799503160661/2⁵⁴ µM, the nearest binary64 value to ⅓. For the steps in this example the two reported transfers for a signed liquid change d pL are d/4 and dc/4 amol. Their sum differs slightly from d/3. Keeping both packets exactly gives a chamber that has gained x pL a stock of 1 + x(1+c)/4 amol in 3+x pL. The other chamber uses −x.
+
+For |x| < 2 pL the two stocks sum to 2 amol. Both exact quotients lie strictly within 2⁻⁵⁵ µM of c, so each rounds back to c. This lets the [induction](../CellsProofs/Tissue/TubeHistory.lean) reuse the packet rule at the next step, including after a reversal. It assumes the stated packets and liquid volumes. It gives no such guarantee for a [nearly empty chamber](#tube-drain).
+
 <a id="tube-certificate"></a>
 
 **Why can a sealed wall fail the rate test?** Consider a component whose prescribed pressures are exact. Recompute the residual of each free row at the reported pressures using the original wall loads. Let P and N be the sums of the positive and negative residual parts, both as magnitudes. Sum the error equations over the nodes with positive pressure error. Internal flows cancel and every cut flow is outward. The [total positive rate correction](../CellsProofs/Tissue/TubeCertificate.lean#L38) is at most P. Negating the errors gives the bound N. Thus each trial rate t encloses the exact rate in [t−N, t+P].
@@ -249,7 +255,15 @@ At least one term is positive unless both forces vanish. For a larger system the
 
 **How can a reported gap be positive at contact?** For two moving straight segments choose one point on each at the same time. Their difference w gives an attainable distance. Take all four endpoint differences at the start and again at the end. If every such corner c satisfies w · c ≥ w · w, interpolation preserves that inequality. Cauchy–Schwarz then gives a lower bound of ‖w‖ on every separation. This certifies the minimum, including w = 0.
 
-The [reader](../checks/swept_clearance.py) checks the eight inequalities as rational numbers. For a claimed clearance L and diameter D it tests L + D ≤ 0 or (L + D)² ≤ w · w. In the [intersection case](../PROGRESS.md#d607-clearance) the two points agree exactly, yet the computed support is 2⁻⁵². Shortening the projection direction cannot remove an additive dot-product error at zero. The [retry proof](../claims/swept-segment-clearance.md) allows separate errors on both candidates before taking their maximum. The full geometric allowance and diameter must still be deducted.
+The [reader](../checks/swept_clearance.py) checks the eight inequalities as rational numbers. For a lower clearance L, diameter D and padding p on each wire, set r = L + D + 2p. Require r ≤ 0 or r² ≤ w · w. For an upper clearance U, require U + D ≥ 0 **and** (U + D)² ≥ w · w. The sign check prevents a negative radius from passing after squaring. The upper test uses an attainable distance without padding.
+
+In the [intersection case](../PROGRESS.md#d607-clearance) the two points agree exactly, yet the computed support is 2⁻⁵². Shortening the projection direction cannot remove an additive dot-product error at zero. The [retry proof](../claims/swept-segment-clearance.md) allows separate errors on both candidates before taking their maximum.
+
+<a id="swept-filters"></a>
+
+**Can translating two wires together change which pairs get tested?** A bounding sphere must enclose the start and end points about the center actually stored. By convexity it then encloses the swept chord. For two points within distance h the center distance is at most the two radii plus h. Projecting onto a unit axis bounds the gap between enclosing boxes by h. Roundoff in either test needs its own allowance. When [rounding moves two midpoints apart](../PROGRESS.md#d609-clearance), the nominal half-length can be too small.
+
+**Can both subtraction orders miss motion?** Over one time unit let the two z coordinates change from (2⁻⁵⁵, 1) to (1, 2). Both travels round to 1 and the two signed separations round to −1. Either order gives zero for a true relative speed of 2⁻⁵⁵. The [speed bound](../CellsProofs/Transport/SweptClearance.lean) includes errors in both differences as well as the norm. For linear motion the four endpoint pairs suffice to bound the entire pair of chords.
 
 **Does returning to the same site counts mean the motor used no fuel?** Two [cooperative ring paths](../PROGRESS.md#d582-ring) restored all three counts. One kept the subunit and the other released and replaced it. Each used one ligand and one water. Cooperative heat was zero on both paths, while total heat was about 2.371 kBT. The [motor fluorescence studies](../PROGRESS.md#d582-ring-observations) provide occupancy estimates and leave the heat unmeasured.
 

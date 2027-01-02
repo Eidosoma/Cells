@@ -42,6 +42,47 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d609-history": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "aaadb9fa568e1e4b9940510782acf62ff94c61fd",
+      "record_revision": "9e63449a9e6dadfe28daf505746caedff3031f96",
+      "sources": {
+        "Signed volume flow": "src/cells/models/tube_network.py#L194-L219",
+        "Product and gross withdrawals": "src/cells/models/tube_transport.py#L75-L161",
+        "Mixed pools, layer transfer and settlement": "src/cells/models/tube_transport.py#L172-L352"
+      },
+      "record_inputs": {
+        "Prefix bounds, stock ledger and unequal amount spacings": "lean/CellsProofs/Tissue/TubeHistory.lean",
+        "Internal cancellation and single-step bound": "lean/CellsProofs/Tissue/TubeTransport.lean",
+        "Shared concentration and amount tolerance": "lean/checks/tube_drain.py#L16-L18",
+        "D609 commands and interpretation": "lean/docs/CPU_REPLAYS.md#d609"
+      },
+      "driver": "lean/checks/tube_history.py",
+      "record": "lean/PROGRESS.md#d609-history"
+    },
+    "d609-clearance": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "aaadb9fa568e1e4b9940510782acf62ff94c61fd",
+      "record_revision": "9e63449a9e6dadfe28daf505746caedff3031f96",
+      "sources": {
+        "Interpolation of wire endpoints": "src/cells/execution/cuda_fused/swept_clearance.py#L486-L530",
+        "Support from eight corner differences": "src/cells/execution/cuda_fused/swept_clearance.py#L556-L663",
+        "Midpoints, bounding boxes and center distance": "src/cells/execution/cuda_fused/swept_clearance.py#L854-L966",
+        "Corner norms, relative motion, bounds and retry": "src/cells/execution/cuda_fused/swept_clearance.py#L969-L1098"
+      },
+      "record_inputs": {
+        "Swept distance, corner witness and retry bound": "lean/CellsProofs/Transport/SweptClearance.lean",
+        "D609 commands and interpretation": "lean/docs/CPU_REPLAYS.md#d609"
+      },
+      "driver": "lean/checks/swept_clearance.py",
+      "record": "lean/PROGRESS.md#d609-clearance"
+    },
     "d607-history": {
       "kind": "engine",
       "models": [],
@@ -12568,12 +12609,13 @@
       "id": "tube-passive-history",
       "category": "tissue-and-conservation",
       "title": "Flow reversal can cancel accumulated rounding errors in the final stock",
-      "statement": "Over a passive transport history, the stock change is the signed port total plus the sum of local settlement errors. The largest concentration error at each prefix is bounded by the initial maximum plus the sum of the local concentration defects. A debit and credit rounded to different grids can add one tick to the total at every step.",
+      "statement": "Over a passive transport history, the stock change is the signed port total plus the sum of local settlement errors. The largest concentration error at each prefix is bounded by the initial maximum plus the sum of the local concentration defects. A debit and credit rounded to different grids can add one tick to the total at every step. In the two-chamber example, settling each common packet exactly keeps both rounded concentrations constant through any admissible sequence of reversals.",
       "assumptions": [
         "Use the same finite set of pools and liquid weights for the two concentration histories. A row may collect several inflows and the donor may change on each step. Endpoint volumes V are positive. Retained and transferred weights are nonnegative and sum to at most V in each row.",
         "At a step with old errors eᵢ, the local bound δ covers |V e′ − Σwᵢeᵢ|/V, including errors in inlet amounts, weights and division. If Σwᵢ ≤ rV, inherited error E contributes at most rE. A fixed E suffices when δ ≤ (1 − r)E. The replay measures these defects after each step.",
         "For the tick result the donor settles in integers and the receiver in even integers, both to nearest. The common packet lies strictly between an odd tick and the next half tick. The proof imposes these conditions explicitly.",
-        "The host replay prescribes flows with no reactions. Amounts are in amol, volumes in pL and concentrations in µM. The debit cap limits gross withdrawal on one step. It supplies no global rounding tolerance."
+        "The host replay prescribes flows with no reactions. Amounts are in amol, volumes in pL and concentrations in µM. The debit cap limits gross withdrawal on one step. It supplies no global rounding tolerance.",
+        "For the exact packet result start each chamber at 1 amol in 3 pL. For each net transfer x to the right assume |x| < 2 pL and volumes 3 ± x. Let c = 6004799503160661/2⁵⁴ µM. Concentrations within 2⁻⁵⁵ µM of c round to c. When both read c, a signed liquid step d moves d/4 and dc/4 amol with exact stock updates."
       ],
       "uses": [
         "tube-layer-carriage"
@@ -12587,20 +12629,25 @@
           "CellsProofs.Tissue.TubeHistory.refresh_bound": "lean/CellsProofs/Tissue/TubeHistory.lean",
           "CellsProofs.Tissue.TubeHistory.ledger": "lean/CellsProofs/Tissue/TubeHistory.lean",
           "CellsProofs.Tissue.TubeHistory.unequal_grids": "lean/CellsProofs/Tissue/TubeHistory.lean",
-          "CellsProofs.Tissue.TubeHistory.constant_drift": "lean/CellsProofs/Tissue/TubeHistory.lean"
+          "CellsProofs.Tissue.TubeHistory.constant_drift": "lean/CellsProofs/Tissue/TubeHistory.lean",
+          "CellsProofs.Tissue.TubeHistory.packet_interval": "lean/CellsProofs/Tissue/TubeHistory.lean",
+          "CellsProofs.Tissue.TubeHistory.exact_history": "lean/CellsProofs/Tissue/TubeHistory.lean"
         },
         "sources": {
           "Local proof of the prefix estimate, cancellation and unequal-grid drift": "https://github.com/Eidosoma/Cells/blob/cbf5594b521ddb9821a19d00ad36101ca4740988/lean/CellsProofs/Tissue/TubeHistory.lean",
           "Imported Mathlib Finset.abs_sum_le_sum_abs for the inherited error": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234-L236",
-          "Imported Mathlib Finset.sum_range_sub, the additive version of prod_range_div, for stock differences": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L862-L865"
+          "Imported Mathlib Finset.sum_range_sub, the additive version of prod_range_div, for stock differences": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L862-L865",
+          "Local rounding interval and exact packet induction": "https://github.com/Eidosoma/Cells/blob/86575852445e17c4a80bf607cac96c88b68b31e1/lean/CellsProofs/Tissue/TubeHistory.lean",
+          "Imported Mathlib lt_div_iff₀ and div_lt_iff₀ for positive chamber volumes": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1076-L1081"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
-          "d607-history"
+          "d607-history",
+          "d609-history"
         ],
-        "result": "The [D607 replay](../PROGRESS.md#d607-history) passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix."
+        "result": "The [D607](../PROGRESS.md#d607-history) and [D609](../PROGRESS.md#d609-history) default replays passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix."
       },
       "biology": {
         "status": "open",
@@ -12657,11 +12704,13 @@
       "id": "swept-segment-clearance",
       "category": "tissue-and-conservation",
       "title": "Eight corner projections bound the separation of two moving segments",
-      "statement": "A common projection floor on the eight endpoint differences bounds every synchronous centerline distance for a direction of norm at most one. An attainable difference w certifies the exact minimum when every corner projects on w to at least its squared norm. A retry can take the larger of two lower bounds after accounting separately for both errors.",
+      "statement": "A common projection floor on the eight endpoint differences bounds every synchronous centerline distance for a direction of norm at most one. An attainable difference w certifies the exact minimum when every corner projects on w to at least its squared norm. A retry can take the larger of two lower bounds after accounting separately for both errors. Enclosing the swept endpoints about the stored centers suffices to retain close pairs. Bounds on relative motion at the four endpoint pairs cover the two moving chords.",
       "assumptions": [
         "Each segment interpolates linearly between endpoints and between the two times. Segment positions are independent and time is common. All parameters are in [0,1]. Use one length unit throughout.",
         "The retry assumes additive bounds on overestimation for the centroid and separating plane, a bound on the error in replacing a curve by its chord, and the full clearance cost. The three-product lemma adds supplied error bounds. It does not assign machine-specific allowances.",
-        "The CPU test uses one straight segment per wire with static or translating endpoints, zero curvature, acceleration and padding, and positive capsule and anchor margins. Exact rational arithmetic uses the supplied binary64 endpoints and diameters."
+        "The CPU test uses one straight segment per wire with static or translating endpoints, zero curvature and acceleration, and positive capsule and anchor margins. Use the represented binary64 inputs as exact numbers. Charge diameter and twice the padding on the lower side, and diameter alone on the upper side.",
+        "Each stored sphere must enclose all four endpoint positions of its cell. Each block interval must enclose the sphere on the chosen axis. Include any overestimate of the center or box gap in the cutoff.",
+        "Motion is per unit time. Bound errors in both endpoint differences before bounding the norm. The selection tests use distinct wires inside the active layer."
       ],
       "formal": {
         "status": "proved",
@@ -12672,19 +12721,32 @@
           "CellsProofs.Transport.SweptClearance.eight_corners": "lean/CellsProofs/Transport/SweptClearance.lean",
           "CellsProofs.Transport.SweptClearance.witness": "lean/CellsProofs/Transport/SweptClearance.lean",
           "CellsProofs.Transport.SweptClearance.retry": "lean/CellsProofs/Transport/SweptClearance.lean",
-          "CellsProofs.Transport.SweptClearance.dot_error": "lean/CellsProofs/Transport/SweptClearance.lean"
+          "CellsProofs.Transport.SweptClearance.dot_error": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.minimum_gap": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.bound_tests": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.corner_upper": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.sweep_ball": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.keep_pair": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.keep_axis": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.motion_allowance": "lean/CellsProofs/Transport/SweptClearance.lean",
+          "CellsProofs.Transport.SweptClearance.relative_motion": "lean/CellsProofs/Transport/SweptClearance.lean"
         },
         "sources": {
           "Local interpolation, witness and retry proofs and three-product error bound": "https://github.com/Eidosoma/Cells/blob/cbf5594b521ddb9821a19d00ad36101ca4740988/lean/CellsProofs/Transport/SweptClearance.lean",
-          "Imported Mathlib real_inner_le_norm for the projection inequalities": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/InnerProductSpace/Basic.lean#L436-L437"
+          "Imported Mathlib real_inner_le_norm for the projection inequalities": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/InnerProductSpace/Basic.lean#L436-L437",
+          "Local two-sided gap, pair selection and motion proofs": "https://github.com/Eidosoma/Cells/blob/86575852445e17c4a80bf607cac96c88b68b31e1/lean/CellsProofs/Transport/SweptClearance.lean",
+          "Imported Mathlib sq_le_sq₀ for nonnegative radii": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L669-L670",
+          "Imported Mathlib convex_closedBall for segment and time interpolation": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Analysis/Normed/Module/Convex.lean#L58-L59",
+          "Imported Mathlib dist_triangle4_right for centers and endpoint errors": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Topology/MetricSpace/Pseudo/Defs.lean#L207-L209"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
-          "d607-clearance"
+          "d607-clearance",
+          "d609-clearance"
         ],
-        "result": "The [D607 CPU evaluator](../PROGRESS.md#d607-clearance) passed 5/9 cases. All upper bounds held and the separated controls were certified. Four overlaps received a positive lower clearance after retry. Two lost slack in subtraction, one had an excessive centroid bound before retry and one had positive support at a true intersection. Each [minimum](../docs/EXAMPLES.md#swept-segments) was certified before comparison. The replay covers the CPU evaluator only."
+        "result": "[D609 on CPU](../PROGRESS.md#d609-clearance) repeated the [D607 failures](../PROGRESS.md#d607-clearance) at 5/9. The separate bounds check passed 24/36. Twelve upper clearances were too low. The selection and motion check passed 12/22. Four overlapping pairs were skipped before projection and six relative speed ceilings were zero despite nonzero motion. The [rational witness](../docs/EXAMPLES.md#swept-segments) establishes the exact minimum for each input. These checks cover only the CPU evaluator."
       },
       "biology": {
         "status": "open",

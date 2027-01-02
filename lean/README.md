@@ -52,11 +52,11 @@ A [two-chamber check](PROGRESS.md#fr67-split) separates the face balance from co
 
 The [two-receiver check](PROGRESS.md#fr67-outlets) holds both receivers’ liquid gains fixed. With the default reserve, [the donor error bound](docs/EXAMPLES.md#tube-outlets) is independent of the number of outlets under stated rounding assumptions. With cap 1 and only 2⁻⁵¹ pL left, changing the allocation across two parallel edges changed the donor reading by **0.15625 µM**.
 
-The [reversal test](PROGRESS.md#d607-history) starts two chambers at the same concentration. Each withdrawal uses less than 0.002% of the donor in the longest run. The default cap admits every step. Rounding accumulates until the receiving chamber misses the tolerance at step 2,777. The return leg cancels the drift, so checking only the final state would miss it.
+The [reversal test](PROGRESS.md#d607-history) starts two chambers at the same concentration. Each withdrawal uses less than 0.002% of the donor in the longest run. The default cap admits every step. Rounding accumulates until the receiving chamber misses the tolerance at step 2,777. The return leg cancels the drift. [Lean proves when keeping the exact packet sum](docs/EXAMPLES.md#tube-packets) preserves both readings at every step.
 
 #### Motion and contact
 
-The CPU passed all 36 [two-site mobility checks](claims/two-site-mobility.md). The [swept clearance test](claims/swept-segment-clearance.md) found four overlapping configurations with a positive reported lower bound. A positive answer at rounding scale can change a contact decision. The [exact certificate](docs/EXAMPLES.md#swept-segments) checks the closest distance without rounding a square root.
+The CPU passed all 36 [two-site mobility checks](claims/two-site-mobility.md). The [D609 clearance replay](PROGRESS.md#d609-clearance) found four overlaps that the solver evaluated and reported as separated. In four more cases it skipped the overlapping pair before computing the distance. The [exact test](docs/EXAMPLES.md#swept-segments) checks both bounds and [how pairs are selected](docs/EXAMPLES.md#swept-filters).
 
 <details>
 <summary>Other comparisons against independent references</summary>
@@ -190,6 +190,7 @@ python3 -B checks/tube_bench.py reference
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D609 clearance, motion and transport history](docs/CPU_REPLAYS.md#d609)
 - [D607 tube histories, mobility, clearance, binding and heat](docs/CPU_REPLAYS.md#d607)
 - [D606 field returns](docs/CPU_REPLAYS.md#d606-field) · [Binding and lag](docs/CPU_REPLAYS.md#d606-binding)
 - [D603 two receivers](docs/CPU_REPLAYS.md#tube-outlets) · [Withdrawal from a 3 pL chamber](docs/CPU_REPLAYS.md#tube-drain)
