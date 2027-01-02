@@ -917,9 +917,10 @@ beyond its rear end, each turning about the rod's long axis, each 225 nm off the
 **The levels of detail** are chosen by each body's own size on the screen (section 17.5). A layer is built the first time it is
 wanted, after the frame that first wants it and not in it, so that no picture waits for it: as a package opens
 with a model, the silhouette is drawn first and the whole cell follows. The whole cell is built a form at a time (the
-bodies of one length and width are one form), each in a task of its own so that the page answers between them, and shown
-once, when all are built. While it is built, a body keeps the level it asked for by the same give as one drawn at it, so
-that the level at rest does not hang on how long the building took. For the first model:
+bodies of one length and width are one form), since 1 January 2027 in turns of 8 ms, each in a task of its own so that the
+page answers between them, and shown once, when all are built; the run's check waits until then (18.29). While it is
+built, a body keeps the level it asked for by the same give as one drawn at it, so that the level at rest does not hang
+on how long the building took. For the first model:
 
 | Level | From | What is drawn |
 | --- | --- | --- |
@@ -2035,8 +2036,12 @@ or more. No run went over the budget, and no page error was seen.
   42 states) or 2, and seeks at level 0; the view's own choice by size reads level 0 in this window, and the visitor's
   "Level read" plays it. These were taken before the view wrote each row into the card's own array (`fieldRow`, below):
   the 64-bit box and its copy to 32 bits these runs made at each new pair are gone since.
-- **What would move it further**, none built: reading the next pair's row ahead of the playhead while it plays; and the
-  level chosen by size counting a play's cadence as well as the pixels.
+- **The next rows are read ahead of the playhead** (`src/lenses/spatial_field_ahead.js`, 1 January 2027): while the run
+  plays, the saved times it reaches within 1.5 s of the screen's clock, and the next two at least, four files at a time
+  (one while the run's check is under way), never more than 16 MiB on their way nor than is left of the page's budget;
+  at rest, the two saved times either side. A seek makes the list anew. None is asked for while a file waits on the
+  server's word (18.10).
+- **What would move it further**, not built: the level chosen by size counting a play's cadence as well as the pixels.
 - **A probe** on a slice or a level surface took a median of 0.1 to 2.0 ms where level 0's bricks were held (the reader's
   call, and for the level surface the march on the processor), in each run with presses that met the field; none was
   asked where they were not held. Nothing is probed in a volume: no press of the 40 met one.
@@ -3112,10 +3117,11 @@ reader or the validators.
 
 **When a check begins.** Once the runs are open and their arms built, the page begins each run's whole check after the
 first picture is drawn (after that frame, in a task of its own), with a slice of 8 ms: the reader gives the thread back
-between its steps. `start` is idempotent: a check under way for the arms shown, or one that has ended, is left as it
-is, and a run whose check has ended (sound or refused) is not checked again when it is shown again. A check is never
-begun on a run whose last check has not stopped yet (a stopped check stops only at its next step). A lens with no stage
-(Node's tests and tools) draws on no screen: it begins no check and holds nothing back.
+between its steps, and stands while the whole cells are built (18.29). `start` is idempotent: a check under way for the
+arms shown, or one that has ended, is left as it is, and a run whose check has ended (sound or refused) is not checked
+again when it is shown again. A check is never begun on a run whose last check has not stopped yet (a stopped check stops
+only at its next step). A lens with no stage (Node's tests and tools) draws on no screen: it begins no check and holds
+nothing back.
 
 **What the card says.** Under the experiment's standing, one line for each run shown (its label first where there are
 two): while the check runs, "Being checked whole by the reader: 3 of the 10 saved rows of its fields held so far. It is
@@ -3172,9 +3178,11 @@ not pending, so that the page is read at rest meanwhile.
 
 **The store's budget while a check runs** is the page's own. Since the reader's loose ends (`FIELDS.md`, "The reader's loose
 ends, 10 December 2026") the check sets no limit: it holds beyond the budget only the run's data files that are not
-fields' rows and the files of the rows it is reading, each pinned (`ArrayStore.pin`) so that the page's own reads never
-evict them, unpins them when it ends, is stopped or fails, and lets go of what it alone fetched while the store holds
-more than its budget; a data file let go all the same is read again, by its digest, before the arrays in it are read on.
+fields' rows, the files of the rows it is reading and at most 16 MiB of those it reads next, each pinned
+(`ArrayStore.pin`) so that the page's own reads never evict them, unpins them when it ends, is stopped or fails, and lets
+go of what it alone fetched while the store holds more than its budget; a row's files stay once the row is held, where
+the store is within its budget, so that the play finds them read (since 2 January 2027; before, each was let go at once,
+and the play read the field a second time); a data file let go all the same is read again, by its digest, before the arrays in it are read on.
 Before it, the check set the budget to no limit and took an array whose file was let go for one it could not read, and
 the view held the budget at no limit itself while a check ran (`pin` in `spatial_checks.js`). That stand-in is gone
 (18.15): it lifted the budget the reader now keeps.
@@ -3188,7 +3196,8 @@ rows after the tracks, as before (18.15). The data builder's counts, by
 the resolver's own calls after one read of the field's saved times: `field-grid`'s run `solved`, 28 data files, 27 fetches
 in its check and none for the picture (before: 67, of which 15 files twice and 10 three or four times, and 1 for the
 picture); the field of 128 cells an axis, 39 data files, 38 fetches of 118.5 MB and none for the picture (before: 98 of
-335.5 MB, and 2 of 8.4 MB). The view reads a held row again only where the check let it go. A published page offers no package (section 5), so
+335.5 MB, and 2 of 8.4 MB). The view reads a held row again only where the check let it go. Since 2 January 2027 up to four
+files are on their way at once (18.29). A published page offers no package (section 5), so
 `tools/check_fetches.mjs`, which loads the published page's addresses, is unchanged; the browser check's rows that hold
 what a package fetches ("thirty seeks over the engine's run fetch nothing more once it is open"; the grid's "what the
 reader keeps stays flat over a long play") read the page at rest, after the check, and hold as before.
@@ -3511,8 +3520,19 @@ down, never to take the refusal back. Now:
 - **A fetch that did not arrive** — `fetch` rejecting with a TypeError (the network, the server gone, a visitor offline;
   the browser's own words, "Failed to fetch"), a body that stops part way, or a server answering 5xx, 408 or 429 — is
   never handed to the resolver as a failure. It is tried again by itself after 1 s, 2 s and 4 s (`PAUSES`: four tries in
-  about 7 s), and past those it waits: until “Try again” is pressed on the card (every waiting fetch tried at once), or
-  the browser says it is online again (its `online` event). A failure after the visitor's press waits again at once.
+  about 7 s), and past those it waits: until “Try again” is pressed on the card (the waiting files tried one after
+  another, the first at once), or the browser says it is online again (its `online` event). A failure after the visitor's
+  press waits again at once.
+- **Where the answer says how long to wait** (`Retry-After`, in seconds or as a date; a site's limit on requests says so
+  with its 429), its word is kept instead (1 January 2027): the file is tried again by itself once the time is over, and
+  none of the three pauses is used up. A date is read against the answer's own `Date`, so that a visitor's wrong clock
+  does not matter. The page waits so for 5 min at most (`LONGEST`); past that the file waits for the visitor. While it
+  stands, every other file that waits waits for it too, and nothing is asked for that is not needed yet: no rows or
+  places ahead of the playhead, and the check asks for the one file it has come to. Files that wait are tried again one
+  after another, 150 ms apart (`SPACE`: 400 a minute, where the site's limit is 600 in all). The word ends as the first
+  requests leave the site's count, with room for a few files and no more. So after a 429 the check stands until a minute
+  has passed since (`COUNTED`), but goes on, a file at a time, for the rows shown: what the site still lets through is the
+  picture's.
 - **A body that stops part way** is fetched again (waited for as above) and read on from where it stopped: the answer is
   handed to the resolver as soon as its head is in, with the head's length (so a file stated over the cap is refused
   unread, as before), and its bytes come through a stream of the view's own, read only as the resolver reads them. Where
@@ -3532,7 +3552,10 @@ in a pause), never by making the card again; the card is made again only where a
 none where one stood. "A file of the package could not be fetched (runs/solved/data/…bin: Failed to fetch): tried 1
 time; tried again in 1 s. Nothing is refused for it while it is waited for.", then "…: tried 1 time; being tried again
 now. …", and past the pauses "…: tried 4 times; it waits to be tried again: press “Try again”, or it is tried again when
-the browser is online again. …", with the press “Try again” beside the words. Several at once: "3 files of the package
+the browser is online again. …", with the press “Try again” beside the words. On the server's word: "The server has had
+many requests and asks for a pause: the page goes on by itself in 22 s. A file of the package waits (runs/…bin). Nothing
+is refused for it while it is waited for."; past 5 min "… asks for a pause of 60 min, and by itself the page waits 5 min at
+most: press “Try again” to ask now. …". Several at once: "3 files of the package
 could not be fetched (the first, …: …): …". The run's whole check is unchanged in what it judges: it reads every data
 file, so it stays "being checked" while one of them waits, and is never said sound before it ends.
 
@@ -3887,7 +3910,7 @@ fields, after the population tables and every track's rows, so on a run of many 
 the look of loading long after its first picture (the lead measured, on the demonstration package of 32 bodies and 108
 turning parts with one field of 241 saved rows, the first picture at 5.0 s and the first row of the field held at
 40.6 s, the tracks done at about 18 s). The reader's whole check (`RunView.verify`, `verifyHeld`; the fields' part in
-`grid_reader.js`, `gridCheck`, of which `verifyGrids` is the whole) now holds them as soon as it can take them: once
+`grid_reader.js`, `gridCheck`) now holds them as soon as it can take them: once
 the run's data files that hold no field's rows are read, before the tables and the tracks' rows, and asked for again
 after each track's step (a page changes what it asks as its playhead moves); then it goes on in its own order. A
 segment's saved times the tracks' loop has not reached yet are read for them as that loop reads them, saying nothing.
@@ -4966,6 +4989,49 @@ charts, a fifth beside the charts and a part's panel). Every bound is as it was:
   take, which grows as the bodies shrink on the screen;
 - bodies row 0 takes the outline's share of the picture as drawn (the window's pixels times the share drawn, squared).
 
+### 18.29 The order of the page's work while a package opens
+
+Since 2 January 2027 the page's own thread and its requests keep one order: what the picture needs now, then the
+building of the whole cells, then the run's whole check. Before, the three took turns, and the cells were there a second
+later than they had to be.
+
+- **The picture.** The playhead's own files are asked for before any file ahead of it. While the picture waits for one,
+  the check has one file on its way and not four.
+- **The whole cells.** A level of the bodies is built in turns of 8 ms, as before, in a task of its own each, so that the
+  page answers between them (`src/lenses/spatial_body.js`, `build`). A turn now begins by a message and not by a timer: a
+  browser holds a timer set by a timer back by 4 ms at least, and on a loaded machine some 20 went by between two turns.
+- **The check** stands from the first frame that wants a level until the frame that shows it (`src/lenses/spatial_checks.js`,
+  `stands`): it is asked at each of its pauses, and each time a file it waited for has come. The files it asked for come
+  meanwhile. A hidden page draws nothing, so there it does not stand; a check let go ends its standing at once.
+
+*Cells before the field.* A field's row is drawn only once the check has held it, so the field's first row comes after
+the cells. The other order was measured too: the field some 1.5 s sooner and the cells 1 s later.
+
+*Several files at once.* The check asks for up to four files at once (`RunChecks.files`; the reader's `atOnce`, 1 unless
+asked), and takes them in the order it always did: the same codes and the same words come in the same order, whichever
+file arrives first. A run's own documents are asked for together. A file is handed to the picture before the browser has
+kept it (at most 16 MiB on their way there), and a kept copy is hashed once and not twice.
+
+*Measured* on the two demonstrations, from the page's navigation to the end of the frame that first shows each, the page
+before (`ccb4aa0b5`) and this in turn in the same runs, a server with 26 ms a file, 1440 by 813 (the machine loaded by other work, so only
+side by side): medians in seconds, the least and the most in brackets.
+
+| | Openings | First picture | The field | The whole cells | The check's end | Longest hold | Holds over 50 ms, in all |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| The full tank, first visit, before | 7 | 2.5 (2.5 to 2.8) | 5.2 (4.8 to 6.2) | 5.1 (4.6 to 5.7) | 10.5 (10.1 to 11.1) | 0.56 | 2.7 |
+| and now | 7 | 2.6 (2.5 to 3.1) | 4.8 (4.5 to 6.1) | 4.6 (4.4 to 5.9) | 6.9 (6.5 to 7.5) | 0.29 | 1.7 |
+| The full tank, second visit, before | 5 | 2.6 (2.4 to 2.7) | 5.0 (4.6 to 5.3) | 5.1 (4.4 to 5.2) | 10.0 (9.4 to 10.7) | 0.30 | 2.2 |
+| and now | 4 | 2.5 (2.3 to 2.5) | 4.6 (4.3 to 4.8) | 4.5 (4.2 to 4.7) | 6.1 (5.7 to 6.4) | 0.30 | 1.2 |
+| The swimmers, first visit, before | 5 | 2.7 (2.5 to 2.8) | 5.3 (4.8 to 6.2) | 5.7 (4.8 to 5.9) | 14.8 (14.4 to 16.5) | 0.82 | 3.0 |
+| and now | 4 | 2.6 (2.3 to 2.9) | 5.1 (4.6 to 5.7) | 4.7 (4.5 to 5.5) | 8.1 (7.6 to 8.5) | 0.47 | 1.8 |
+| The swimmers, second visit, before | 5 | 2.8 (2.5 to 2.9) | 5.4 (4.6 to 5.6) | 5.2 (5.0 to 5.4) | 14.0 (13.7 to 14.7) | 0.41 | 2.3 |
+| and now | 4 | 2.6 (2.5 to 2.9) | 5.0 (4.8 to 5.3) | 4.8 (4.6 to 5.1) | 7.5 (7.3 to 7.9) | 0.42 | 1.4 |
+
+The page before stood on two servers; its own two medians of the whole cells lay up to 1 s apart. Nothing comes later; what is
+gained is the check's end and the time the page is held. The longest hold in the table is the first frame that draws the
+whole cells, which waits for their shaders. Having the shaders and shapes made beside the building was tried twice: that
+frame went from 240 to 40 ms, and the cells came 0.5 s later on the full tank; with the shaders alone, and nothing waited
+for, nothing was gained. Neither was kept.
 ## 19. Flagella that stop, start and reverse as the run's motors do
 
 Designed on 12 December 2026 on the branch `visualizer-flagella-1`, made from the lane's `visualizer-speed-3` at
@@ -5308,8 +5374,8 @@ by the check's own server on the lane's machine, loaded by other work: counts, a
 - *While the run's check runs.* The reader's whole check holds a field's rows only after it has read every other data
   file and checked every track's rows (its own order; `fieldRowsFirst`, which the lens has asked since section 18.15,
   orders the field's rows among themselves). On the demonstration, from the open: the first picture at 6.6 to 9.9 s,
-  every row held at 21 to 26 s, none before (four opens). Meanwhile the field is in the look of loading, and the legend
-  and the card say it is being checked, the card with the order ("the check reads the run's other data files before its
+  every row held at 21 to 26 s, none before (four opens; section 18.29 has what it is since 2 January 2027). Meanwhile
+  the field is in the look of loading, and the legend and the card say it is being checked, the card with the order ("the check reads the run's other data files before its
   fields"), as 18.2 and 18.9 have it. The view cannot change the reader's order: written for the reader's lead.
 - *Once the check has ended, played at true speed* (the owner's case): the field stood at its first picture for five
   seconds of play (the time it is of, 0.0125 s, unchanged), said "shown as at" that time. The grid's source stopped the
