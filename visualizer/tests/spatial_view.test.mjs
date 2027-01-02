@@ -3819,10 +3819,11 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
   }
   // The order of the page's work (RunChecks.turn and files, section 18.29): a check stands while the whole cells are being
   // built, goes on once they are shown, and ends its standing where it is let go; it stands while the server has had too many
-  // requests too, but not for the rows shown; and it asks for one file at a time while the picture waits for its own.
+  // requests too, but not for the rows shown; where no frame ever shows the cells it goes on by itself; and it asks for one file
+  // at a time while the picture waits for its own.
   {
     const view = { stage: {}, bodies: { forming: true }, fields: { busy: false }, fetches: { told: false, crowded: false }, waiting: null }, checks = new RunChecks(view);
-    const held = new Set([1]), run = { check: { state: "checking" }, fieldRowsHeld: (id, time) => held.has(time) };
+    const formsWas = RunChecks.forms, held = new Set([1]), run = { check: { state: "checking" }, fieldRowsHeld: (id, time) => held.has(time) };
     const entry = { run, token: checks.token, check: run.check, state: "checking", wants: [{ fieldId: "f", time: 1, side: "at" }, { fieldId: "f", time: 2, side: "at" }] };
     checks.entries.set(run, entry);
     const stood = async (change, back) => {
@@ -3841,6 +3842,13 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
       view.bodies.forming = true;
       assert.deepEqual(await stood(() => (checks.token += 1), () => (entry.token = checks.token)), [true, false, true], "a check let go ends");
       view.bodies.forming = false;
+      assert.equal(checks.turn(entry), null);
+      view.bodies.forming = true;
+      RunChecks.forms = 100;
+      assert.deepEqual(await stood(() => {}), [true, false, true], "no frame shows the cells: the run is checked all the same");
+      assert.equal(checks.turn(entry), null, "and stands no more at its next pauses");
+      RunChecks.forms = formsWas;
+      view.bodies.forming = false;
       view.fetches.crowded = true;
       assert.equal(checks.turn(entry), null, "a row shown is not held yet");
       held.add(2);
@@ -3855,6 +3863,7 @@ test("a field given on a grid: the view's own rule gives the reader's value at e
       lens.prefetch.call(lensNow, long, 0);
       assert.deepEqual(ahead, [1.5]);
     } finally {
+      RunChecks.forms = formsWas;
       checks.disposed = true; // one that stands still ends
       view.bodies.forming = view.fetches = null;
     }

@@ -5002,7 +5002,9 @@ later than they had to be.
   browser holds a timer set by a timer back by 4 ms at least, and on a loaded machine some 20 went by between two turns.
 - **The check** stands from the first frame that wants a level until the frame that shows it (`src/lenses/spatial_checks.js`,
   `stands`): it is asked at each of its pauses, and each time a file it waited for has come. The files it asked for come
-  meanwhile. A hidden page draws nothing, so there it does not stand; a check let go ends its standing at once.
+  meanwhile. A hidden page draws nothing, so there it does not stand; a check let go ends its standing at once. After ten
+  seconds (`RunChecks.forms`) it goes on beside the building: where the drawing itself has failed no frame ever shows the
+  cells, and the run is to be checked all the same.
 
 *Cells before the field.* A field's row is drawn only once the check has held it, so the field's first row comes after
 the cells. The other order was measured too: the field some 1.5 s sooner and the cells 1 s later.

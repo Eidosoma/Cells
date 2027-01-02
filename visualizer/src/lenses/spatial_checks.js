@@ -47,6 +47,8 @@ export class RunChecks {
   static gate = null;
   /** How many data files a check may have on their way at once (the reader's `atOnce`): with the one of the rows read ahead (RowsAhead) beside them, the browser's six to a server leave room for what the playhead asks for. */
   static files = 4;
+  /** The longest a check stands for the whole cells, in ms from where it first did: a page whose drawing failed shows none of them, and the run is checked all the same. */
+  static forms = 10e3;
 
   /** `view` is the lens. */
   constructor(view) {
@@ -308,14 +310,16 @@ export class RunChecks {
    * The order of the page's work: the picture, then the whole cells, then the check. A check stands while a level of the
    * bodies is being built, until the frame that shows it; the files it asked for come meanwhile. The field's first row is
    * the check's, and so comes after the cells: before them it was there some 1.5 s sooner, and they 1 s later (2 January
-   * 2027). A hidden page draws nothing, and a check let go is to end: neither waits. It stands too once the server has
-   * said that there were too many requests, until it has forgotten them (FetchWaits.crowded): what it still lets through
-   * is the picture's. The rows shown are the picture's as well, and the check goes on for them.
+   * 2027). A hidden page draws nothing, and a check let go is to end: neither waits; and past `forms` it
+   * goes on beside them, for where no frame comes none is ever shown. It stands too once the server has said that there
+   * were too many requests, until it has forgotten them (FetchWaits.crowded): what it still lets through is the
+   * picture's. The rows shown are the picture's as well, and the check goes on for them.
    */
   stands(entry) {
     if (!this.current(entry)) return false;
     const { bodies, fetches, waiting, fields } = this.view;
-    if (bodies?.forming && !globalThis.document?.hidden) return true;
+    entry.forming = bodies?.forming ? (entry.forming ?? performance.now()) : null; // since when, for this check
+    if (entry.forming !== null && !globalThis.document?.hidden && performance.now() - entry.forming < RunChecks.forms) return true;
     return Boolean(fetches?.crowded) && !waiting && !fields?.busy && (entry.wants ?? []).every(({ fieldId, time, side }) => this.held(entry.run, fieldId, time, side));
   }
 
