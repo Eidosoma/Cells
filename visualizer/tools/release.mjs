@@ -22,8 +22,9 @@
 //            clean tree into the site's r/<id>/, the site's check holds every row of it, and its views are photographed beside
 //            the public release's. A second call goes on where the first stopped. One page says what was found
 //            (WORK/<id>/results.txt), and WORK/<id>/pictures/index.html shows the pictures, for the eye.
-// stage      makes the release of main's head, as the remote has it, the same way. Where it is the newest candidate staged
-//            again, the site's check is the short one (tools/lib/site_passed.mjs). The public page does not change.
+// stage      makes the release of main's head, as the remote has it, the same way, and refuses one whose viewer is not the
+//            newest good candidate's. Where it is that candidate staged again, the site's check is the short one
+//            (tools/lib/site_passed.mjs). The public page does not change.
 // publish    asks for the day the owner agreed, which goes on record, and not the owner's words; a day before the candidate was staged
 //            (or the release, where it is not the candidate again) is no agreement to it. The pointer moves only from the release it named when the release was staged. The tag is
 //            made only after the public page has answered with the release (tools/check_public.mjs).
@@ -112,6 +113,9 @@ async function stage(settings, id) {
   const { repository, remote, main } = settings;
   const candidate = (await candidateOf(settings, id)) ?? refuse(`no candidate ${id}-c… stands with a whole check that it passed: node tools/release.mjs check ${id}-c1`);
   git(repository, ["fetch", "--quiet", remote, main]);
+  // The tests and the browser set were run on the candidate's viewer and on no other: asked before the id is used.
+  const commitOf = async (one) => (await readJson(path.join(workOf(settings, one), "head.json")))?.commit, viewerOf = (commit) => git(repository, ["rev-parse", `${commit}:visualizer`]);
+  if (viewerOf((await commitOf(id)) ?? "FETCH_HEAD") !== viewerOf(await commitOf(candidate))) refuse(`the viewer on ${remote}/${main} is not ${candidate}'s, and its tests and browser set were not run: node tools/release.mjs check ${id}-c${Number(candidate.split("-c")[1]) + 1} ${remote}/${main}`);
   const head = await headOf(settings, id, undefined, "FETCH_HEAD");
   say(`${id}: ${head.commit}, after the candidate ${candidate}`);
   await stageHead(settings, head);
@@ -128,7 +132,7 @@ async function stage(settings, id) {
   await writeJson(path.join(head.work, "ready.json"), { id, commit: head.commit, candidate, pointer, seen, since: (await releaseOf(settings, seen)).date, check: result.says });
   const page = [
     `${id} is staged and checked: ${result.says}`, `  ${head.commit}`,
-    ...(record.whole ? [`  It is not ${candidate} again: the tests and the browser set that ${candidate} passed were not run on this head.`] : []), "",
+    ...(record.whole ? [`  It is not ${candidate} again: the owner agrees to ${id} itself.`] : []), "",
     `What will change: ${new URL("/", settings.public)} names ${pointer ?? "no release"} now, and will name ${id}`,
     ...(now?.store ? changeOf(settings, now, next) : []),
     `  the unlisted page's pointer stays (${(await pointerOf(settings, ".unlisted.html")) ?? "none"})`, "",

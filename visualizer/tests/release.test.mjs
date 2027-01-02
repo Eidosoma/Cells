@@ -113,6 +113,15 @@ test("the newest candidate with a whole check of its own stands for the release"
   }
   assert.equal(await candidateOf(settings, "v11"), "v11-c10");
   assert.equal(await candidateOf(settings, "v12"), null);
+
+  // And main's viewer must be that candidate's: another was never tested. The id stays free.
+  await json(at("work/v11-c10/head.json"), { id: "v11-c10", commit: git("rev-parse", "main") });
+  await writeFile(at("repository/visualizer/other"), "");
+  git("add", "visualizer/other");
+  git("commit", "--quiet", "-m", "three");
+  git("push", "--quiet", "origin", "main");
+  assert.match(tool("stage", "v11").stderr, /main is not v11-c10's.*check v11-c11 origin\/main/);
+  assert.ok(!existsSync(at("work/v11")));
 });
 
 test("a browser run gives way to another's work on the card, and is not a result", async () => {

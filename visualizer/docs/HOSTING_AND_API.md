@@ -993,8 +993,8 @@ things stand on the machine, in the form of `tools/release.settings.example.json
    whole of `tools/check_site.mjs` run on it, and its views are photographed beside the public release's for the eye
    (`tools/check_pictures.mjs`). One page of results, `results.txt`, names what is at fault, what was run twice and what
    was passed over. A second call runs only what has no good result yet.
-2. **Stage** the release once the head is merged, `node tools/release.mjs stage vNN`: main's head, made the same way. Where it is the
-   candidate staged again, the site's check is the short one (above); otherwise it is the whole one, and says why. It ends with a page on what
+2. **Stage** the release once the head is merged, `node tools/release.mjs stage vNN`: main's head, made the same way, and refused
+   where its viewer is not the candidate's (the tests were not run on it). Where it is the candidate staged again, the site's check is the short one (above); otherwise it is the whole one, and says why. It ends with a page on what
    will change for a visitor, and nothing is public.
 3. **Publish**, with the owner's word only: `node tools/release.mjs publish vNN --agreed DAY --what "one line"`. It refuses without the
    day, or with a day before the candidate (or a release that is not the candidate again) was staged; without a check that this very release passed; and where the pointer names another
