@@ -110,7 +110,7 @@ export class LookTrial {
     else if (look.step) words.push(`This device stepped down: ${STEPS[look.step].id}.`);
     else words.push("If a moving picture stays under 25 frames a second, the device gives up contact shade first, then the rest.");
     if (look.rich && this.stage.decoration.still) words.push("The drift and the shimmer are still: this device asks for less motion.");
-    else if (look.rich && !this.stage.decoration.moving) words.push("The drift and the shimmer are held still while something else moves.");
+    else if (look.rich && !this.stage.decoration.moving) words.push("The drift and the shimmer are held still: something else moves, or the page was asked to stand (still=1).");
     this.says.textContent = words.join(" ");
   }
 

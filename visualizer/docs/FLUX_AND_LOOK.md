@@ -768,7 +768,7 @@ faintness together, so a faint dot was not faint but gone: 6,000 free ribosomes 
   other dots: between two pictures a pixel or two apart a quarter of its pixels are other ones, of the ions' and the pumps' a third, of the fuel's more than half.
 - **While a part is chosen the others' dots step back** as their surfaces do: each keeps the pixels it had, and is fainter.
 - **What the cut leaves nothing of is not drawn, and does not walk in a living cell.** It is asked of each cloud by how wide its dots are in this picture's pixels and how faint they are, never by its name: the cytoplasm's 7,000 come in where the
-  picture has more than two pixels to one of the page's, the fuel's where it has more than one and a half. A press meets them all the same, and one that is followed is drawn by itself.
+  picture has a little more than two pixels to one of the page's (2.02), the fuel's where it has more than 1.84. A press meets them all the same, and one that is followed is drawn by itself.
 - The dots of a replay's own bodies are cut as before.
 
 ### The sheet of cells, at every level
