@@ -2076,6 +2076,7 @@ export class CellLens {
 
   applyPalette(palette) {
     if (this.held) return this.showNow();
+    const { activeStop } = this;
     this.painted = palette;
     this.machine?.applyPalette(palette);
     for (const zone of this.zones) colourZone(zone, palette, this.colourBy);
@@ -2083,6 +2084,7 @@ export class CellLens {
     if (this.active) this.light();
     this.refresh();
     this.fades(true);
+    if (!this.active) this.activeStop = activeStop; // while another view is shown the camera is that one's, and says nothing of where this one was left
   }
 
   dispose() {

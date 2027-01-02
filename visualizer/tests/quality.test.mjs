@@ -723,6 +723,12 @@ function sheetDressed(id, lens, finery, drawn) {
     CellLens.prototype.undress.call({ active, stage: { quality: { level: reached }, look: { choice } }, sheetFinery: kept, finery: kept, bodies: kept });
     assert.equal(gone, goes, `${active} ${reached} ${choice}`);
   }
+  // The page's colours changed meanwhile: it is come back to at the stop it was left at, wherever that other view's camera stands.
+  for (const active of [false, true]) {
+    const left = { active, activeStop: "cell", zones: [], bodies: { tint() {} }, light() {}, refresh() {}, fades: () => (left.activeStop = "tissue") };
+    CellLens.prototype.applyPalette.call(left, {});
+    assert.equal(left.activeStop, active ? "tissue" : "cell");
+  }
   sheetFinery.strip();
   finery.strip();
   assert.ok(same() && !sheetFinery.kits.size, `${id}: taken off`);
