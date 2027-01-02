@@ -4590,6 +4590,16 @@ the user's to overrule. The plan is `/mnt/workspaces/Cells/rotor-closure-fix-pla
   - **Independent CPU + live-L4 audit:** **`APPROVE`** (`0` blockers; verified `[x, y, x + y + 1e-9 z]` and redundant `[x, y, x + y]` refused across all solvers, `[x, y, x + y + 1e-4 z]` scale-invariant across `[1e-50, 1, 1e50]`, `nrhs` up to `300` with `dim = 330 > 256` on live L4, `49 passed` live L4 pytest, `40 passed, 9 skipped` CPU cold Tier 1 `0.97 s`, **`36/36`** Lean `pair_mobility.py` PASS, `0` warnings and `0 B` spill stores/loads across all `20` kernels on both `fmad=False` and `fmad=True`).
 - **Full `src/` Lane A stack gate (`/mnt/workspaces/Cells/stack-d614a-swept-rpy-20270102/out`, top `317fb8ba5cf9`):** `done = 0`: `prelock` `9/9` (`167 s`, `ruff` clean on `4` `.py` files, `ids` `"additions only"` `12705 → 12715` `+10` IDs, `0` missing), `crossrev` **`11/11` sets identical** (`163 s`), `tiers 1+2` **`577/577`** (`568` ran + `9` reused, `0` changed, `0` timeouts, `1311 s`), `G1` **`113/113` worlds equal** (`0` problems, `165 s`), privacy scan `0/0/0/0`.
 
+## D615: Lean D614 CPU replays and FR-67 passive pressure & long-step wall bounds (`3f27cedaa` → `67b2bdb83`) landed
+
+2027-01-02.
+
+- **Lean branch (`lean-fr67-wall-bounds-20270102`, `3f27cedaa6d646fbab89c67cbc74c7f288c0a48c`, including `bbe586a86` → merge `67b2bdb83`, `14` `lean/`-only files, `6` commits, `+0` pytest IDs):**
+  - Records published D614 (`d040b9ea7`) CPU replay closure across all `67/67` straight-wire swept-clearance cases and `36/36` two-site mobility cases while retaining both open FR-67 transport discrepancies (`cap = 1.0` donor-concentration misses `60/80` per mode; default-settlement history misses `2,639` of `14,354` vs exact settlement `14,354/14,354`; default `0.90` cap stays `47/47` admitted within tolerance and `51` refused).
+  - Adds `6` new Lean theorems in `lean/CellsProofs/Tissue/TubeBounds.lean` (`1,899` theorem names total across `229` claims, standard Lean axioms only) proving passive component pressure bounds and propagation of nodal rate uncertainty to long-step wall volume, plus `lean/checks/tube_network.py` checks (`7/7` planted reader faults caught; D614 `20/24` vs D616 tube candidate `24/24` on the `1024 Pa` `±2^-44 Pa` `10^12 s` wall-volume check).
+- **Qualification gate (`/mnt/workspaces/Cells/lean-fr67-wall-bounds-20270102/qualification-v1/gate`):** Lane A (`done = 0`): `prelock` `7/7` (`117 s`, `ruff` clean on `1` `.py` file, `12715 == 12715` `+0` IDs), `tiers 1+2` **`121/121` scope-selected** (`114` ran + `7` reused, `0` changed, `459 s`), exact-tip `lean-ready.sh == GO` against D614 (`d040b9ea7`), clean trial merge (`14` `lean/`-only files), privacy scan `0/0/0/0`.
+
+
 
 
 
