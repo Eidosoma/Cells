@@ -2374,6 +2374,12 @@ test("above Standard the same bench and shelf wear richer surfaces and one-sided
     assert.doesNotMatch(JSON.stringify(lens.chrome().legend.note), /gloss/);
     if (lens.layout.scale) assert.equal(lens.plaques.at(-1).tone, "soft");
     assert.ok(stage.sun.castShadow === false && !stage.scene.children.some((object) => object.isDirectionalLight && object !== stage.sun), "and no lamp is left behind");
+    // A bench laid out anew lets go of the places and colours that the copies on the old one had on the card.
+    const copies = [], gone = new Set(), stays = new Set();
+    lens.root.traverse((object) => object.isInstancedMesh && (copies.push(object), object.addEventListener("dispose", ({ target }) => gone.add(target))));
+    lens.build();
+    lens.root.traverse((object) => stays.add(object));
+    assert.ok(gone.size > 0 && copies.every((object) => gone.has(object) !== stays.has(object)), `${species}: ${copies.length} groups of copies, ${gone.size} let go`);
   }
   // What faces up, and what faces the visitor, takes from sun and sky together what it takes at Standard, in both themes.
   const from = new THREE.Vector3(33, 120, 131), up = new THREE.Vector3(0, 1, 0), front = new THREE.Vector3(0, 0, 1), ground = 0.42;
