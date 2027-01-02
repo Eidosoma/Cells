@@ -27,7 +27,13 @@ Proof sources [Local two-site coefficient bounds and power decomposition](https:
 
 ## Numerical comparison
 
-**Checked.** All [36 D607 CPU cases](../PROGRESS.md#d607-mobility) passed for nine geometries in two orientations and both site orders. Independent scalar inverses gave matrix and force discrepancies below 3.46 × 10⁻¹⁵ relative to the largest reference entry. Site and generalized power agreed within 1.85 × 10⁻¹⁶ relative. The limit was 2 × 10⁻¹³. Coincident centers were refused. These checks cover the dense CPU solver only.
+**Checked.** All 36 CPU cases passed on [D607](../PROGRESS.md#d607-mobility) and [D614](../PROGRESS.md#d614-mobility) for nine geometries in two orientations and both site orders. Independent scalar inverses gave matrix and force discrepancies below 3.46 × 10⁻¹⁵ relative to the largest reference entry. Site and generalized power agreed within 1.85 × 10⁻¹⁶ relative. The limit was 2 × 10⁻¹³. Coincident centers were refused. These checks cover the dense CPU solver only.
+
+**Engine**
+
+[Translational coupling by separation](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/execution/cuda_fused/rpy_mobility.py#L778-L904) · [CPU Cholesky solve and resistance projection](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/execution/cuda_fused/rpy_mobility.py#L1061-L1100) · [Column residuals and resistance certification](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/execution/cuda_fused/rpy_mobility.py#L369-L541) · [Two-site power and projection through a Jacobian](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/CellsProofs/Transport/PairMobility.lean) · [D614 CPU commands and interpretation](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/docs/CPU_REPLAYS.md#d614) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/checks/pair_mobility.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/PROGRESS.md#d614-mobility)
+
+[Tested engine d040b9ea7e9e](https://github.com/Eidosoma/Cells/commit/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa) · [Evidence checkpoint 1e874615736e](https://github.com/Eidosoma/Cells/commit/1e874615736eca076885d3bec18e0b8317ea86c3)
 
 **Engine**
 

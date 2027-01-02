@@ -24,9 +24,9 @@ Direct Lean claims cover [75 of 75 laws](COVERAGE.md#registered-laws) and [40 of
 | [Pumps and cotransport](COVERAGE.md#category-pumps-and-cotransport) | 24 of 24 | 27 of 27 | 27 checked | 24 |
 | [Reactions and binding](COVERAGE.md#category-reactions-and-binding) | 6 of 6 | 46 of 46 | 45 checked · 1 failed | 25 |
 | [Molecular assembly and catalysis](COVERAGE.md#category-molecular-assembly) | 19 of 19 | 51 of 51 | 50 checked · 1 failed | 31 |
-| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 70 of 70 | 67 checked · 3 failed | 39 |
+| [Tissue transport and conservation](COVERAGE.md#category-tissue-and-conservation) | 2 of 2 | 70 of 70 | 68 checked · 2 failed | 39 |
 | [Cell physiology](COVERAGE.md#category-cell-physiology) | — | 5 of 5 | 5 checked | 4 |
-| **All topics** | 75 of 75 | 229 of 229 | 224 checked · 5 failed | 150 |
+| **All topics** | 75 of 75 | 229 of 229 | 225 checked · 4 failed | 150 |
 
 [Paired wet-lab evidence](WET_LAB_EVIDENCE.md) covers 81 of 229 claims. Across 119 comparisons, two independent studies support the stated assumption in 66 and challenge it in 12. [Cells replay results](WET_LAB_EVIDENCE.md#cells-replay-results) flag 8 discrepancies. Of the original eight, D351 confirmed three findings and classified five as indications. It found no errors within the laws’ stated domains. [D351 ruling](https://github.com/Eidosoma/Cells/blob/cb1a5c4d497ea83b7bc0f0244e0d7e9311d931c8/docs/history/DECISIONS_D001_D400.md#d351-the-wet-lab-gap-diagnosis-three-rows-confirmed-none-wrong-inside-its-claimed-domain-fr-55-goes-to-normal-the-user)
 
@@ -54,11 +54,11 @@ The [two-receiver check](PROGRESS.md#fr67-outlets) holds both receivers’ liqui
 
 The [reversal test](PROGRESS.md#d610-history) starts two chambers at the same concentration. Each withdrawal uses less than 0.002% of the donor in the longest run. Default settlement first misses at step 2,777. Reversing the flow hides the drift by the end. On D610, keeping `exact_settlement=True` at every step preserves the [packet sums](docs/EXAMPLES.md#tube-packets) through all 8,192 steps and 264 reloads of this run.
 
-**Can a proposed withdrawal keep the donor concentration accurate?** The [decision rule](docs/EXAMPLES.md#tube-guard) checks stock and volume together. At the same tiny remaining volume, one solution stayed at 1 µM and another fell from 1.5 to 1.375 µM. [Both settlement modes](PROGRESS.md#d610-guard) still miss 60 of the 127 admitted single-step cases at the specified tolerance. The new check predicts which ones. It leaves the engine's acceptance policy unchanged.
+**Can a proposed withdrawal keep the donor concentration accurate?** The [decision rule](docs/EXAMPLES.md#tube-guard) checks stock and volume together. At the same tiny remaining volume, one solution stayed at 1 µM and another fell from 1.5 to 1.375 µM. On [D614](PROGRESS.md#d614-guard) all 47 withdrawals admitted at the default 0.90 cap met tolerance. At cap 1, 60 of 80 missed in both settlement modes. [Exact settlement](PROGRESS.md#d614-history) preserved all 14,354 steps of the separate history test.
 
 #### Motion and contact
 
-The CPU passed all 36 [two-site mobility checks](claims/two-site-mobility.md). The [D609 clearance replay](PROGRESS.md#d609-clearance) found four overlaps that the solver evaluated and reported as separated. In four more cases it skipped the overlapping pair before computing the distance. The [exact test](docs/EXAMPLES.md#swept-segments) checks both bounds and [how pairs are selected](docs/EXAMPLES.md#swept-filters).
+The [D614 CPU replay](PROGRESS.md#d614-clearance) passed all 67 straight-wire clearance cases and all 36 [two-site mobility checks](claims/two-site-mobility.md). On [D609](PROGRESS.md#d609-clearance) the solver reported four overlaps as separated and skipped four others. The [exact test](docs/EXAMPLES.md#swept-segments) checks both bounds and [how pairs are selected](docs/EXAMPLES.md#swept-filters). The clearance inputs have zero acceleration.
 
 <details>
 <summary>Other comparisons against independent references</summary>
@@ -192,6 +192,7 @@ python3 -B checks/tube_bench.py reference
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D614 wire clearance, two-site mobility and FR-67](docs/CPU_REPLAYS.md#d614)
 - [D610 withdrawal decisions and exact packet settlement](docs/CPU_REPLAYS.md#d610)
 - [D609 clearance, motion and transport history](docs/CPU_REPLAYS.md#d609)
 - [D607 tube histories, mobility, clearance, binding and heat](docs/CPU_REPLAYS.md#d607)

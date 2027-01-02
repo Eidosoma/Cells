@@ -35,7 +35,15 @@ Proof sources [Local interpolation, witness and retry proofs and three-product e
 
 ## Numerical comparison
 
-**Failed.** [D609 on CPU](../PROGRESS.md#d609-clearance) repeated the [D607 failures](../PROGRESS.md#d607-clearance) at 5/9. The separate bounds check passed 24/36. Twelve upper clearances were too low. The selection and motion check passed 12/22. Four overlapping pairs were skipped before projection and six relative speed ceilings were zero despite nonzero motion. The [rational witness](../docs/EXAMPLES.md#swept-segments) establishes the exact minimum for each input. These checks cover only the CPU evaluator.
+**Checked.** All [67 D614 CPU cases](../PROGRESS.md#d614-clearance) passed. The original nine, 36 bounds checks and 22 selection and motion checks use straight wires with zero acceleration. The CPU evaluated all four previously skipped overlaps and covered the six tiny relative speeds. These checks isolate the wires from capsule and anchor contact.
+
+[D609 on CPU](../PROGRESS.md#d609-clearance) repeated the [D607 failures](../PROGRESS.md#d607-clearance) at 5/9. The separate bounds check passed 24/36. Twelve upper clearances were too low. The selection and motion check passed 12/22. Four overlapping pairs were skipped before projection and six relative speed ceilings were zero despite nonzero motion. The [rational witness](../docs/EXAMPLES.md#swept-segments) establishes the exact minimum for each input. These checks cover only the CPU evaluator.
+
+**Engine**
+
+[Wire endpoints and coordinates](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/execution/cuda_fused/swept_clearance.py#L504-L549) · [Endpoint differences and corner projections](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/execution/cuda_fused/swept_clearance.py#L779-L939) · [Swept radii, boxes and pair selection](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/execution/cuda_fused/swept_clearance.py#L1176-L1322) · [Corner distances, active speed and separating plane](https://github.com/Eidosoma/Cells/blob/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa/src/cells/execution/cuda_fused/swept_clearance.py#L1323-L1535) · [Swept distance, corner witness and retry bound](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/CellsProofs/Transport/SweptClearance.lean) · [D614 CPU commands and interpretation](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/docs/CPU_REPLAYS.md#d614) · [Comparison driver](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/checks/swept_clearance.py) · [Recorded result](https://github.com/Eidosoma/Cells/blob/1e874615736eca076885d3bec18e0b8317ea86c3/lean/PROGRESS.md#d614-clearance)
+
+[Tested engine d040b9ea7e9e](https://github.com/Eidosoma/Cells/commit/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa) · [Evidence checkpoint 1e874615736e](https://github.com/Eidosoma/Cells/commit/1e874615736eca076885d3bec18e0b8317ea86c3)
 
 **Engine**
 

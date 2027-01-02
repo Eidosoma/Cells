@@ -42,6 +42,93 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d614-clearance": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "1e874615736eca076885d3bec18e0b8317ea86c3",
+      "sources": {
+        "Wire endpoints and coordinates": "src/cells/execution/cuda_fused/swept_clearance.py#L504-L549",
+        "Endpoint differences and corner projections": "src/cells/execution/cuda_fused/swept_clearance.py#L779-L939",
+        "Swept radii, boxes and pair selection": "src/cells/execution/cuda_fused/swept_clearance.py#L1176-L1322",
+        "Corner distances, active speed and separating plane": "src/cells/execution/cuda_fused/swept_clearance.py#L1323-L1535"
+      },
+      "record_inputs": {
+        "Swept distance, corner witness and retry bound": "lean/CellsProofs/Transport/SweptClearance.lean",
+        "D614 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d614"
+      },
+      "driver": "lean/checks/swept_clearance.py",
+      "record": "lean/PROGRESS.md#d614-clearance"
+    },
+    "d614-mobility": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "1e874615736eca076885d3bec18e0b8317ea86c3",
+      "sources": {
+        "Translational coupling by separation": "src/cells/execution/cuda_fused/rpy_mobility.py#L778-L904",
+        "CPU Cholesky solve and resistance projection": "src/cells/execution/cuda_fused/rpy_mobility.py#L1061-L1100",
+        "Column residuals and resistance certification": "src/cells/execution/cuda_fused/rpy_mobility.py#L369-L541"
+      },
+      "record_inputs": {
+        "Two-site power and projection through a Jacobian": "lean/CellsProofs/Transport/PairMobility.lean",
+        "D614 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d614"
+      },
+      "driver": "lean/checks/pair_mobility.py",
+      "record": "lean/PROGRESS.md#d614-mobility"
+    },
+    "d614-guard": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "1e874615736eca076885d3bec18e0b8317ea86c3",
+      "sources": {
+        "Signed volume rates": "src/cells/models/tube_network.py#L212-L223",
+        "Exact input ratios": "src/cells/models/tube_network.py#L43-L48",
+        "Rounded packets, concentration and gross reserves": "src/cells/models/tube_transport.py#L77-L122",
+        "Settlement from the individual packets": "src/cells/models/tube_transport.py#L165-L183",
+        "Endpoint volumes, layer packets and concentration readout": "src/cells/models/tube_transport.py#L269-L373"
+      },
+      "record_inputs": {
+        "Relative tolerance without an absolute floor": "lean/checks/tube_drain.py#L16-L18",
+        "Single donor and split layer fixtures": "lean/checks/tube_network.py#L1641-L1767",
+        "Mixed chamber with edge or outlet": "lean/checks/tube_drain.py",
+        "Parallel outlets and two receivers": "lean/checks/tube_outlets.py",
+        "Concentration bounds, rounding test and worked examples": "lean/CellsProofs/Tissue/TubeGuard.lean",
+        "D614 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d614"
+      },
+      "driver": "lean/checks/tube_guard.py",
+      "record": "lean/PROGRESS.md#d614-guard"
+    },
+    "d614-history": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa",
+      "record_revision": "1e874615736eca076885d3bec18e0b8317ea86c3",
+      "sources": {
+        "Signed volume rates": "src/cells/models/tube_network.py#L212-L223",
+        "Exact input ratios": "src/cells/models/tube_network.py#L43-L48",
+        "Rounded packets, concentration and gross reserves": "src/cells/models/tube_transport.py#L77-L122",
+        "Settlement from the individual packets": "src/cells/models/tube_transport.py#L165-L183",
+        "Endpoint volumes, layer packets and concentration readout": "src/cells/models/tube_transport.py#L269-L373"
+      },
+      "record_inputs": {
+        "Relative tolerance without an absolute floor": "lean/checks/tube_drain.py#L16-L18",
+        "Exact packet history and stock balance": "lean/CellsProofs/Tissue/TubeHistory.lean",
+        "Internal cancellation and single-step bound": "lean/CellsProofs/Tissue/TubeTransport.lean",
+        "D614 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d614"
+      },
+      "driver": "lean/checks/tube_history.py",
+      "record": "lean/PROGRESS.md#d614-history"
+    },
     "d610-guard": {
       "kind": "engine",
       "models": [],
@@ -12692,11 +12779,12 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d614-history",
           "d610-history",
           "d607-history",
           "d609-history"
         ],
-        "result": "Default settlement on [D610](../PROGRESS.md#d610-history) passed 11,715/14,354 steps. With exact packet settlement throughout, all 14,354 steps passed, including 462 reloads. The four round trips met the exact packet identities on all 14,338 steps. Both modes passed the 16-step junction.\n\nThe [D607](../PROGRESS.md#d607-history) and [D609](../PROGRESS.md#d609-history) default replays passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix."
+        "result": "Default settlement on [D610](../PROGRESS.md#d610-history) and [D614](../PROGRESS.md#d614-history) passed 11,715/14,354 steps. With exact packet settlement throughout, all 14,354 steps passed, including 462 reloads. The four round trips met the exact packet identities on all 14,338 steps. Both modes passed the 16-step junction.\n\nThe [D607](../PROGRESS.md#d607-history) and [D609](../PROGRESS.md#d609-history) default replays passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix."
       },
       "biology": {
         "status": "open",
@@ -12738,9 +12826,10 @@
       "numerical": {
         "status": "checked",
         "comparisons": [
+          "d614-mobility",
           "d607-mobility"
         ],
-        "result": "All [36 D607 CPU cases](../PROGRESS.md#d607-mobility) passed for nine geometries in two orientations and both site orders. Independent scalar inverses gave matrix and force discrepancies below 3.46 × 10⁻¹⁵ relative to the largest reference entry. Site and generalized power agreed within 1.85 × 10⁻¹⁶ relative. The limit was 2 × 10⁻¹³. Coincident centers were refused. These checks cover the dense CPU solver only."
+        "result": "All 36 CPU cases passed on [D607](../PROGRESS.md#d607-mobility) and [D614](../PROGRESS.md#d614-mobility) for nine geometries in two orientations and both site orders. Independent scalar inverses gave matrix and force discrepancies below 3.46 × 10⁻¹⁵ relative to the largest reference entry. Site and generalized power agreed within 1.85 × 10⁻¹⁶ relative. The limit was 2 × 10⁻¹³. Coincident centers were refused. These checks cover the dense CPU solver only."
       },
       "biology": {
         "status": "open",
@@ -12790,12 +12879,13 @@
         }
       },
       "numerical": {
-        "status": "failed",
+        "status": "checked",
         "comparisons": [
+          "d614-clearance",
           "d607-clearance",
           "d609-clearance"
         ],
-        "result": "[D609 on CPU](../PROGRESS.md#d609-clearance) repeated the [D607 failures](../PROGRESS.md#d607-clearance) at 5/9. The separate bounds check passed 24/36. Twelve upper clearances were too low. The selection and motion check passed 12/22. Four overlapping pairs were skipped before projection and six relative speed ceilings were zero despite nonzero motion. The [rational witness](../docs/EXAMPLES.md#swept-segments) establishes the exact minimum for each input. These checks cover only the CPU evaluator."
+        "result": "All [67 D614 CPU cases](../PROGRESS.md#d614-clearance) passed. The original nine, 36 bounds checks and 22 selection and motion checks use straight wires with zero acceleration. The CPU evaluated all four previously skipped overlaps and covered the six tiny relative speeds. These checks isolate the wires from capsule and anchor contact.\n\n[D609 on CPU](../PROGRESS.md#d609-clearance) repeated the [D607 failures](../PROGRESS.md#d607-clearance) at 5/9. The separate bounds check passed 24/36. Twelve upper clearances were too low. The selection and motion check passed 12/22. Four overlapping pairs were skipped before projection and six relative speed ceilings were zero despite nonzero motion. The [rational witness](../docs/EXAMPLES.md#swept-segments) establishes the exact minimum for each input. These checks cover only the CPU evaluator."
       },
       "biology": {
         "status": "open",
@@ -16399,6 +16489,7 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d614-guard",
           "d610-guard",
           "d603-tube-outlets",
           "d603-tube-drain",
@@ -16407,7 +16498,7 @@
           "fr67-v1-bench",
           "fr67-v1-conditioning"
         ],
-        "result": "On [D610](../PROGRESS.md#d610-guard), both settlement modes missed the concentration tolerance in the same 60 cases, all at cap 1. Across 178 original inputs, the host refused 51. Of the 127 admitted, 67 met tolerance, 46 were too high and 14 too low. A separate diagnostic predicted all 428 outcomes, including 24 rounding checks. It leaves the host unchanged.\n\nThe [D603 outlet comparison](../PROGRESS.md#fr67-outlets) passed 54/72 cases. With the same liquid gains at both receivers, changing the split of two parallel flows changed the nearly empty donor from 0.625 to 0.46875 µM. All 18 misses used cap 1. All 27 admitted default-cap cases met the budgets, and the 27 refusals followed the packet rule.\n\nOn [D603](../PROGRESS.md#fr67-drain), 18 ordinary withdrawals preserved uniform concentration. The default cap refused 18 near-empty withdrawals. Raising the cap to 1 admitted all 18 and all missed the concentration target. Nine also missed the remaining volume. A separate calculation kept both concentrations within tolerance for all 36 admitted cases by forming the small volume and retained amount directly.\n\nIn the [D602 mixed edge test](../PROGRESS.md#fr67-split), both settled amounts matched the rounded face packets on all 36 transfers. Only 14 preserved the uniform concentration. A separate control retaining both volume and solute product remainders passed 36/36 within tolerance.\n\nIn the [near-dry stress test](../PROGRESS.md#fr67-conditioning), two accepted steps returned **1.25 µM** instead of 1 µM. Both used a cap of 1, leaving 2⁻⁵² or 2⁻⁵³ pL. The default 0.90 cap refused those steps. All ten accepted stocks matched the rounded packet reference and the six expected refusals matched. The [signed input replay](../PROGRESS.md#fr67-signed) passed 48/48. The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 36/36 uniform, gradient and [pulse reversal](../PROGRESS.md#fr67-pulse) cases, 160/160 [cycle steps](../PROGRESS.md#fr67-cycle) and 48/48 [counterflow checks](../PROGRESS.md#fr67-counterflow). With [two moving chambers](../PROGRESS.md#fr67-paired), the total went from 130 to 132.625 amol in all 48 layouts. The 3 amol supply and 0.375 amol removal account for this change. The [bench check](../docs/CPU_REPLAYS.md#tube-bench) uses an artificial uniform tracer. A measured peak speed alone leaves the two layer discharges undetermined."
+        "result": "On [D610](../PROGRESS.md#d610-guard) and [D614](../PROGRESS.md#d614-guard), both settlement modes missed the concentration tolerance in the same 60 cases, all at cap 1. Across 178 original inputs, the host refused 51. Of the 127 admitted, 67 met tolerance, 46 were too high and 14 too low. A separate diagnostic predicted all 428 outcomes, including 24 rounding checks. It leaves the host unchanged.\n\nThe [D603 outlet comparison](../PROGRESS.md#fr67-outlets) passed 54/72 cases. With the same liquid gains at both receivers, changing the split of two parallel flows changed the nearly empty donor from 0.625 to 0.46875 µM. All 18 misses used cap 1. All 27 admitted default-cap cases met the budgets, and the 27 refusals followed the packet rule.\n\nOn [D603](../PROGRESS.md#fr67-drain), 18 ordinary withdrawals preserved uniform concentration. The default cap refused 18 near-empty withdrawals. Raising the cap to 1 admitted all 18 and all missed the concentration target. Nine also missed the remaining volume. A separate calculation kept both concentrations within tolerance for all 36 admitted cases by forming the small volume and retained amount directly.\n\nIn the [D602 mixed edge test](../PROGRESS.md#fr67-split), both settled amounts matched the rounded face packets on all 36 transfers. Only 14 preserved the uniform concentration. A separate control retaining both volume and solute product remainders passed 36/36 within tolerance.\n\nIn the [near-dry stress test](../PROGRESS.md#fr67-conditioning), two accepted steps returned **1.25 µM** instead of 1 µM. Both used a cap of 1, leaving 2⁻⁵² or 2⁻⁵³ pL. The default 0.90 cap refused those steps. All ten accepted stocks matched the rounded packet reference and the six expected refusals matched. The [signed input replay](../PROGRESS.md#fr67-signed) passed 48/48. The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 36/36 uniform, gradient and [pulse reversal](../PROGRESS.md#fr67-pulse) cases, 160/160 [cycle steps](../PROGRESS.md#fr67-cycle) and 48/48 [counterflow checks](../PROGRESS.md#fr67-counterflow). With [two moving chambers](../PROGRESS.md#fr67-paired), the total went from 130 to 132.625 amol in all 48 layouts. The 3 amol supply and 0.375 amol removal account for this change. The [bench check](../docs/CPU_REPLAYS.md#tube-bench) uses an artificial uniform tracer. A measured peak speed alone leaves the two layer discharges undetermined."
       },
       "biology": {
         "status": "open",
