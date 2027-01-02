@@ -42,6 +42,54 @@
     "cells.transfer_factor.hill_product_factor@1": "reactions-and-binding"
   },
   "comparisons": {
+    "d610-guard": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "97dbe70e050bdad1c8cfe025395ed735f0c14312",
+      "record_revision": "4139f6ffea1683b96ec6c9e338add0d4dbd973e1",
+      "sources": {
+        "Signed volume rates": "src/cells/models/tube_network.py#L212-L223",
+        "Exact input ratios": "src/cells/models/tube_network.py#L43-L48",
+        "Rounded packets, concentration and gross reserves": "src/cells/models/tube_transport.py#L77-L122",
+        "Settlement from the individual packets": "src/cells/models/tube_transport.py#L165-L183",
+        "Endpoint volumes, layer packets and concentration readout": "src/cells/models/tube_transport.py#L269-L373"
+      },
+      "record_inputs": {
+        "D610 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d610",
+        "Relative tolerance without an absolute floor": "lean/checks/tube_drain.py#L16-L18",
+        "Single donor and split layer fixtures": "lean/checks/tube_network.py#L1641-L1767",
+        "Mixed chamber with edge or outlet": "lean/checks/tube_drain.py",
+        "Parallel outlets and two receivers": "lean/checks/tube_outlets.py",
+        "Concentration bounds, rounding test and worked examples": "lean/CellsProofs/Tissue/TubeGuard.lean"
+      },
+      "driver": "lean/checks/tube_guard.py",
+      "record": "lean/PROGRESS.md#d610-guard"
+    },
+    "d610-history": {
+      "kind": "engine",
+      "models": [],
+      "laws": [],
+      "operators": [],
+      "engine_revision": "97dbe70e050bdad1c8cfe025395ed735f0c14312",
+      "record_revision": "4139f6ffea1683b96ec6c9e338add0d4dbd973e1",
+      "sources": {
+        "Signed volume rates": "src/cells/models/tube_network.py#L212-L223",
+        "Exact input ratios": "src/cells/models/tube_network.py#L43-L48",
+        "Rounded packets, concentration and gross reserves": "src/cells/models/tube_transport.py#L77-L122",
+        "Settlement from the individual packets": "src/cells/models/tube_transport.py#L165-L183",
+        "Endpoint volumes, layer packets and concentration readout": "src/cells/models/tube_transport.py#L269-L373"
+      },
+      "record_inputs": {
+        "D610 CPU commands and interpretation": "lean/docs/CPU_REPLAYS.md#d610",
+        "Relative tolerance without an absolute floor": "lean/checks/tube_drain.py#L16-L18",
+        "Exact packet history and stock balance": "lean/CellsProofs/Tissue/TubeHistory.lean",
+        "Internal cancellation and single-step bound": "lean/CellsProofs/Tissue/TubeTransport.lean"
+      },
+      "driver": "lean/checks/tube_history.py",
+      "record": "lean/PROGRESS.md#d610-history"
+    },
     "d609-history": {
       "kind": "engine",
       "models": [],
@@ -12644,10 +12692,11 @@
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d610-history",
           "d607-history",
           "d609-history"
         ],
-        "result": "The [D607](../PROGRESS.md#d607-history) and [D609](../PROGRESS.md#d609-history) default replays passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix."
+        "result": "Default settlement on [D610](../PROGRESS.md#d610-history) passed 11,715/14,354 steps. With exact packet settlement throughout, all 14,354 steps passed, including 462 reloads. The four round trips met the exact packet identities on all 14,338 steps. Both modes passed the 16-step junction.\n\nThe [D607](../PROGRESS.md#d607-history) and [D609](../PROGRESS.md#d609-history) default replays passed all 16 junction steps and all round trips up to 2,048 steps per leg. With 4,096 per leg only 5,553/8,192 prefixes met the 2 × 10⁻¹³ relative test on ports, amounts and concentrations. The receiving concentration first missed at step 2,777. Peak relative error reached 2.91 × 10⁻¹³ despite a maximum debit below 1.07 × 10⁻⁵. Each forward step added one tick of 2⁻⁵³ amol. Reversal erased the full stock error. The [defect bound](../docs/EXAMPLES.md#tube-history) held at every prefix."
       },
       "biology": {
         "status": "open",
@@ -16243,7 +16292,7 @@
       "id": "tube-layer-carriage",
       "category": "tissue-and-conservation",
       "title": "Transport in equal-volume core and rim layers",
-      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A passive step stays within the range of the old and incoming concentrations.\n\nAfter m upwind steps of spacing d in each direction, a pulse returns to its original centroid with added variance 2mp(1 − p)d². Complementary donor fractions produce the same return profile. In the instantaneous parabola the center velocity and wall gradient vanish together. After a clear fill and equal drain of volume x, two layers export cx²/(4(V+x)) less tracer than a mixed chamber.\n\nThe instantaneous parabola cannot have opposite axial signs at two radii. For two mixed ends, opposing flows u and v carry the same signed tracer packet as upwind flow u − v plus symmetric exchange of min(u,v).\n\nBounds on velocity between consecutive samples give bounds on the area integral over each band. If the outer signed flow is at most −u and total flow is at least −δ with 0 ≤ δ < u, at least u − δ flows in each direction.\n\nLet c be the exact final concentration. For reported amount x and positive volume w, the error before rounding division is |x − cw|/w. If fraction f caps the gross volume withdrawal from v, the concentration error is at most ρ + (ε + |c|δ)/((1 − f)v − δ). With a cap of one, an amount error t in volume 4t can leave a concentration error of ¼ even as t tends to zero.\n\nWith uniform concentration c, a common transfer p of solute and q of liquid conserves the two-chamber total. The donor concentration changes by (cq − p)/(v − q), where v is its initial volume. Preserving both concentrations in exact arithmetic requires p = cq.\n\nFor withdrawal from stock x in volume v, the exact debit for volume q is cq + (x − cv)q/v even if the stored concentration c differs from x/v. If the remaining amount and volume have relative error bounds α and β, the concentration error is at most ρ + C(α + β)/(1 − β) for true concentration C.\n\nSuppose the initial total is 2 amol, the donor retains 2t pL and the receiver stores 2 − kt amol. If the two stored amounts sum to exactly 2 amol, the donor concentration is k/2 µM. To stay within ε < ⅙ µM of ⅓ µM, a signed balance outside the two stocks must have magnitude at least 2t(⅙ − ε) amol.\n\nFor one mixed donor and any finite number of receivers, the solution stays uniform exactly when each receiver gets c times its incoming volume in solute. At equal total volume Q withdrawn from V, an extra amount E sent lowers the donor concentration by E/(V − Q) before endpoint rounding. Signed endpoint remainders restore both totals when liquid and solute are accounted for separately.\n\nAt the default 90% cap the absolute donor error is at most 1.3 × 10⁻¹⁴ c under the specified error budgets, independently of the number of outlets.",
+      "statement": "A parabolic axial velocity profile sends ¾ of the signed flow through the inner half of the area and ¼ through the outer half. At net inflow u, the unique signed core-to-rim rate compatible with equal storage is u/4. A passive step stays within the range of the old and incoming concentrations.\n\nAfter m upwind steps of spacing d in each direction, a pulse returns to its original centroid with added variance 2mp(1 − p)d². Complementary donor fractions produce the same return profile. In the instantaneous parabola the center velocity and wall gradient vanish together. After a clear fill and equal drain of volume x, two layers export cx²/(4(V+x)) less tracer than a mixed chamber.\n\nThe instantaneous parabola cannot have opposite axial signs at two radii. For two mixed ends, opposing flows u and v carry the same signed tracer packet as upwind flow u − v plus symmetric exchange of min(u,v).\n\nBounds on velocity between consecutive samples give bounds on the area integral over each band. If the outer signed flow is at most −u and total flow is at least −δ with 0 ≤ δ < u, at least u − δ flows in each direction.\n\nLet c be the exact final concentration. For reported amount x and positive volume w, the error before rounding division is |x − cw|/w. If fraction f caps the gross volume withdrawal from v, the concentration error is at most ρ + (ε + |c|δ)/((1 − f)v − δ). With a cap of one, an amount error t in volume 4t can leave a concentration error of ¼ even as t tends to zero.\n\nWith uniform concentration c, a common transfer p of solute and q of liquid conserves the two-chamber total. The donor concentration changes by (cq − p)/(v − q), where v is its initial volume. Preserving both concentrations in exact arithmetic requires p = cq.\n\nFor withdrawal from stock x in volume v, the exact debit for volume q is cq + (x − cv)q/v even if the stored concentration c differs from x/v. If the remaining amount and volume have relative error bounds α and β, the concentration error is at most ρ + C(α + β)/(1 − β) for true concentration C.\n\nSuppose the initial total is 2 amol, the donor retains 2t pL and the receiver stores 2 − kt amol. If the two stored amounts sum to exactly 2 amol, the donor concentration is k/2 µM. To stay within ε < ⅙ µM of ⅓ µM, a signed balance outside the two stocks must have magnitude at least 2t(⅙ − ε) amol.\n\nFor one mixed donor and any finite number of receivers, the solution stays uniform exactly when each receiver gets c times its incoming volume in solute. At equal total volume Q withdrawn from V, an extra amount E sent lowers the donor concentration by E/(V − Q) before endpoint rounding. Signed endpoint remainders restore both totals when liquid and solute are accounted for separately.\n\nAt the default 90% cap the absolute donor error is at most 1.3 × 10⁻¹⁴ c under the specified error budgets, independently of the number of outlets.\n\nFor a passive mixed withdrawal let m be the proposed remaining stock in amol and w the stored final volume in pL. At relative tolerance τ the allowable range for the reading times w is [(1 − τ)cw, cw/(1 − τ)] for target c. If [m − E, m + E] is disjoint from that range, every reading within the error allowance E must fail. With nearest rounding, the adjacent grid midpoints and the tie rule decide the outcome even when the intervals overlap.",
       "assumptions": [
         "Area fraction is squared radial distance divided by squared tube radius. The speed profile is linear in this fraction and vanishes at the wall.",
         "Each layer occupies half the volume. A signed packet uses the upstream concentration. Diffusive withdrawals act in both directions on the same old state.",
@@ -16255,7 +16304,8 @@
         "The reserve estimate takes absolute bounds ε on the amount error, δ on the volume error and ρ on the final division error. The exact step must respect the stated gross debit limit, with nonnegative credits and δ < (1 − f)v. The real-arithmetic range theorem alone gives no floating-point error bound.",
         "The [split calculation](../docs/EXAMPLES.md#tube-split) assumes two mixed chambers with positive final volumes. In [½,1), representable binary64 values are integer multiples of 2⁻⁵³. The real correction uses both product remainders before any endpoint rounding.",
         "The [withdrawal](../docs/EXAMPLES.md#tube-drain) is passive and mixed, with no donor credits. The relative bound assumes positive remaining volume, C ≥ 0, β < 1 and final division error at most ρ. The grid argument takes t > 0 and integer k. For binary64 in [1,2] amol use t = 2⁻⁵² in the respective units.",
-        "The [outlet calculation](../docs/EXAMPLES.md#tube-outlets) uses one passive step from a common concentration c ≥ 0, positive final volumes and a single destination for each packet. Write u = 2⁻⁵³. For every exact liquid share q ≥ 0, allow errors of 3uq in liquid and 5ucq in solute. The rounded liquid packets must meet the stored cap. Allow 2ucV for donor settlement, 5uV for the final volume and relative division error u. The spacing bound requires each receiver increment to lie on the same grid."
+        "The [outlet calculation](../docs/EXAMPLES.md#tube-outlets) uses one passive step from a common concentration c ≥ 0, positive final volumes and a single destination for each packet. Write u = 2⁻⁵³. For every exact liquid share q ≥ 0, allow errors of 3uq in liquid and 5ucq in solute. The rounded liquid packets must meet the stored cap. Allow 2ucV for donor settlement, 5uV for the final volume and relative division error u. The spacing bound requires each receiver increment to lie on the same grid.",
+        "For the [withdrawal decision](../docs/EXAMPLES.md#tube-guard), take one stage without donor credits or conversion, w > 0, nonnegative readings and target, and 0 ≤ τ < 1. Relative errors α and β on stock settlement and final division give E = (α + β + αβ)m. The midpoint test assumes adjacent words at both cuts, a nearest quotient and the tie choice. The reader uses the represented initial ratio, individual rounded packets and proposed volume. Liquid accuracy is checked separately."
       ],
       "uses": [
         "tube-pressure-flow"
@@ -16305,7 +16355,15 @@
           "CellsProofs.Tissue.TubeOutlets.packet_guard": "lean/CellsProofs/Tissue/TubeOutlets.lean",
           "CellsProofs.Tissue.TubeOutlets.reserve_bound": "lean/CellsProofs/Tissue/TubeOutlets.lean",
           "CellsProofs.Tissue.TubeOutlets.default_readout": "lean/CellsProofs/Tissue/TubeOutlets.lean",
-          "CellsProofs.Tissue.TubeOutlets.grid_balance": "lean/CellsProofs/Tissue/TubeOutlets.lean"
+          "CellsProofs.Tissue.TubeOutlets.grid_balance": "lean/CellsProofs/Tissue/TubeOutlets.lean",
+          "CellsProofs.Tissue.TubeGuard.amount_iff": "lean/CellsProofs/Tissue/TubeGuard.lean",
+          "CellsProofs.Tissue.TubeGuard.all_pass_iff": "lean/CellsProofs/Tissue/TubeGuard.lean",
+          "CellsProofs.Tissue.TubeGuard.all_fail_iff": "lean/CellsProofs/Tissue/TubeGuard.lean",
+          "CellsProofs.Tissue.TubeGuard.readout_enclosure": "lean/CellsProofs/Tissue/TubeGuard.lean",
+          "CellsProofs.Tissue.TubeGuard.forced_debit_iff": "lean/CellsProofs/Tissue/TubeGuard.lean",
+          "CellsProofs.Tissue.TubeGuard.midpoint_iff": "lean/CellsProofs/Tissue/TubeGuard.lean",
+          "CellsProofs.Tissue.TubeGuard.guard_iff": "lean/CellsProofs/Tissue/TubeGuard.lean",
+          "CellsProofs.Tissue.TubeGuard.lower_cut_examples": "lean/CellsProofs/Tissue/TubeGuard.lean"
         },
         "about": [],
         "sources": {
@@ -16331,12 +16389,17 @@
           "Mathlib mul_le_mul_iff_of_pos_left, imported to cancel the positive initial concentration": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Defs.lean#L246",
           "Local proof for several outlets, a conditional 90% reserve bound and receiver spacing": "https://github.com/Eidosoma/Cells/blob/6ad35897865ef250511e69e2b2111b1d11ac01eb/lean/CellsProofs/Tissue/TubeOutlets.lean#L16-L193",
           "Mathlib Finset.sum_fiberwise, imported to collect every packet by its receiver": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/BigOperators/Group/Finset/Basic.lean#L239-L242",
-          "Mathlib Finset.abs_sum_le_sum_abs, imported to bound total packet error": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234-L236"
+          "Mathlib Finset.abs_sum_le_sum_abs, imported to bound total packet error": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/BigOperators/Group/Finset.lean#L234-L236",
+          "Local proofs of the withdrawal test and the two rounding examples": "https://github.com/Eidosoma/Cells/blob/7431f7e22b39f1da8d71304e3eea0e50bd98279c/lean/CellsProofs/Tissue/TubeGuard.lean",
+          "Imported Mathlib abs_le for two-sided errors, via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Group/Abs.lean#L59-L60",
+          "Imported Mathlib abs_lt for strict distance comparisons, via to_additive": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/Group/Unbundled/Abs.lean#L253-L254",
+          "Imported Mathlib div_lt_iff₀ to turn a relative tolerance into an amount limit": "https://github.com/leanprover-community/mathlib4/blob/c44e0c8ee63ca166450922a373c7409c5d26b00b/Mathlib/Algebra/Order/GroupWithZero/Unbundled/Basic.lean#L1080-L1081"
         }
       },
       "numerical": {
         "status": "failed",
         "comparisons": [
+          "d610-guard",
           "d603-tube-outlets",
           "d603-tube-drain",
           "d602-tube-split",
@@ -16344,7 +16407,7 @@
           "fr67-v1-bench",
           "fr67-v1-conditioning"
         ],
-        "result": "The [D603 outlet comparison](../PROGRESS.md#fr67-outlets) passed 54/72 cases. With the same liquid gains at both receivers, changing the split of two parallel flows changed the nearly empty donor from 0.625 to 0.46875 µM. All 18 misses used cap 1. All 27 admitted default-cap cases met the budgets, and the 27 refusals followed the packet rule.\n\nOn [D603](../PROGRESS.md#fr67-drain), 18 ordinary withdrawals preserved uniform concentration. The default cap refused 18 near-empty withdrawals. Raising the cap to 1 admitted all 18 and all missed the concentration target. Nine also missed the remaining volume. A separate calculation kept both concentrations within tolerance for all 36 admitted cases by forming the small volume and retained amount directly.\n\nIn the [D602 mixed edge test](../PROGRESS.md#fr67-split), both settled amounts matched the rounded face packets on all 36 transfers. Only 14 preserved the uniform concentration. A separate control retaining both volume and solute product remainders passed 36/36 within tolerance.\n\nIn the [near-dry stress test](../PROGRESS.md#fr67-conditioning), two accepted steps returned **1.25 µM** instead of 1 µM. Both used a cap of 1, leaving 2⁻⁵² or 2⁻⁵³ pL. The default 0.90 cap refused those steps. All ten accepted stocks matched the rounded packet reference and the six expected refusals matched. The [signed input replay](../PROGRESS.md#fr67-signed) passed 48/48. The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 36/36 uniform, gradient and [pulse reversal](../PROGRESS.md#fr67-pulse) cases, 160/160 [cycle steps](../PROGRESS.md#fr67-cycle) and 48/48 [counterflow checks](../PROGRESS.md#fr67-counterflow). With [two moving chambers](../PROGRESS.md#fr67-paired), the total went from 130 to 132.625 amol in all 48 layouts. The 3 amol supply and 0.375 amol removal account for this change. The [bench check](../docs/CPU_REPLAYS.md#tube-bench) uses an artificial uniform tracer. A measured peak speed alone leaves the two layer discharges undetermined."
+        "result": "On [D610](../PROGRESS.md#d610-guard), both settlement modes missed the concentration tolerance in the same 60 cases, all at cap 1. Across 178 original inputs, the host refused 51. Of the 127 admitted, 67 met tolerance, 46 were too high and 14 too low. A separate diagnostic predicted all 428 outcomes, including 24 rounding checks. It leaves the host unchanged.\n\nThe [D603 outlet comparison](../PROGRESS.md#fr67-outlets) passed 54/72 cases. With the same liquid gains at both receivers, changing the split of two parallel flows changed the nearly empty donor from 0.625 to 0.46875 µM. All 18 misses used cap 1. All 27 admitted default-cap cases met the budgets, and the 27 refusals followed the packet rule.\n\nOn [D603](../PROGRESS.md#fr67-drain), 18 ordinary withdrawals preserved uniform concentration. The default cap refused 18 near-empty withdrawals. Raising the cap to 1 admitted all 18 and all missed the concentration target. Nine also missed the remaining volume. A separate calculation kept both concentrations within tolerance for all 36 admitted cases by forming the small volume and retained amount directly.\n\nIn the [D602 mixed edge test](../PROGRESS.md#fr67-split), both settled amounts matched the rounded face packets on all 36 transfers. Only 14 preserved the uniform concentration. A separate control retaining both volume and solute product remainders passed 36/36 within tolerance.\n\nIn the [near-dry stress test](../PROGRESS.md#fr67-conditioning), two accepted steps returned **1.25 µM** instead of 1 µM. Both used a cap of 1, leaving 2⁻⁵² or 2⁻⁵³ pL. The default 0.90 cap refused those steps. All ten accepted stocks matched the rounded packet reference and the six expected refusals matched. The [signed input replay](../PROGRESS.md#fr67-signed) passed 48/48. The [v1 CPU replay](../PROGRESS.md#fr67-host) passed 36/36 uniform, gradient and [pulse reversal](../PROGRESS.md#fr67-pulse) cases, 160/160 [cycle steps](../PROGRESS.md#fr67-cycle) and 48/48 [counterflow checks](../PROGRESS.md#fr67-counterflow). With [two moving chambers](../PROGRESS.md#fr67-paired), the total went from 130 to 132.625 amol in all 48 layouts. The 3 amol supply and 0.375 amol removal account for this change. The [bench check](../docs/CPU_REPLAYS.md#tube-bench) uses an artificial uniform tracer. A measured peak speed alone leaves the two layer discharges undetermined."
       },
       "biology": {
         "status": "open",

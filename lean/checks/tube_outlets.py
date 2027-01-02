@@ -93,7 +93,7 @@ def bound_check(v, exact, liquid, packets, x, w, c):
     return dict(budgets=terms, within_bound=w > 0 and abs(c * v - 1) <= F(13, 10**15))
 
 
-def trial(mode, v, q, name, flows, encoding):
+def trial(mode, v, q, name, flows, encoding, *, advance=carry):
     dest = (1,) + (2,) * (len(flows) - 1)
     if sum(map(F, flows)) != F(q) or min(flows) < 0:
         raise ArithmeticError("invalid partition")
@@ -135,7 +135,7 @@ def trial(mode, v, q, name, flows, encoding):
     )
     old = dict.fromkeys(POOLS, 1.0)
     try:
-        out = carry(
+        out = advance(
             Network(3, edges),
             1.0,
             volume=(v,) * 3,
@@ -215,7 +215,7 @@ def trial(mode, v, q, name, flows, encoding):
     )
 
 
-def main():
+def trials(*, advance=carry):
     almost = math.nextafter(3.0, 0.0)
     cases = (
         ("ordinary", 3.0, 2.625),
@@ -225,21 +225,24 @@ def main():
         ("tie", 1.0, 0.9),
         ("above", 1.0, math.nextafter(0.9, 1.0)),
     )
-    rows = []
-    summary = {}
     for mode, v, q in cases:
-        group = []
         for name, flows in layouts(q, v == 1):
-            variants = [trial(mode, v, q, name, flows, how) for how in ENCODINGS]
+            variants = [trial(mode, v, q, name, flows, how, advance=advance) for how in ENCODINGS]
             same = all(dict(r, encoding="forward") == variants[0] for r in variants)
             for r in variants:
-                group.append(dict(r, same_encodings=same, passed=r["passed"] and same))
+                yield dict(r, same_encodings=same, passed=r["passed"] and same)
+
+
+def main():
+    rows = list(trials())
+    summary = {}
+    for mode in dict.fromkeys(r["mode"] for r in rows):
+        group = [r for r in rows if r["mode"] == mode]
         summary[mode] = dict(
             passed=sum(r["passed"] for r in group),
             total=len(group),
             refused=sum("refusal" in r for r in group),
         )
-        rows.extend(group)
     passed = sum(r["passed"] for r in rows)
     print(
         json.dumps(

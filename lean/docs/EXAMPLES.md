@@ -32,6 +32,30 @@ The [reader](../checks/tube_history.py) applies the same rational row to the old
 
 For |x| < 2 pL the two stocks sum to 2 amol. Both exact quotients lie strictly within 2⁻⁵⁵ µM of c, so each rounds back to c. This lets the [induction](../CellsProofs/Tissue/TubeHistory.lean) reuse the packet rule at the next step, including after a reversal. It assumes the stated packets and liquid volumes. It gives no such guarantee for a [nearly empty chamber](#tube-drain).
 
+<a id="tube-guard"></a>
+
+**When must a withdrawal be refused to preserve concentration?** A passive mixed donor with no inflow or reaction should keep its starting concentration. First check the liquid and solute reserves separately. For an admissible withdrawal use the proposed **stored** volume w > 0 in pL. Let c be the target in µM, r the eventual reading, τ the relative tolerance in [0,1) and k = 1 − τ. Both concentrations are nonnegative.
+
+The [relative test](../CellsProofs/Tissue/TubeGuard.lean#L22) |r − c| ≤ τ max(r,c) is equivalent to **k c w ≤ r w ≤ c w / k**. Every term is in amol. For old stock A and sum P of the individual outward packets put m = A − P. If stock rounding has relative error at most α and division at most β, [Lean bounds](../CellsProofs/Tissue/TubeGuard.lean#L74) |r w − m| by E = (α + β + αβ)m. The CPU reader checks the premises with β = 2⁻⁵³ and α equal to β for default settlement or zero for exact settlement.
+
+| Before accepting the step | What follows from the error bound |
+| --- | --- |
+| m + E < k c w | The reading must be too low. |
+| k (m − E) > c w | The reading must be too high. |
+| k c w ≤ m − E and k (m + E) ≤ c w | Every allowed reading passes. |
+| Otherwise | The interval alone leaves the decision open. |
+
+Equality at a tolerance edge counts as a pass. To [resolve a close case](../CellsProofs/Tissue/TubeGuard.lean#L132), take the first and last binary64 values in the allowed concentration range. At either edge let a < b be the adjacent words straddling the cut. With the proposed stock x after settlement, compare **2x** to **(a+b)w** using exact arithmetic. Above the midpoint the quotient rounds to b or higher. At equality the word with an even low bit wins. This test needs the spacing and nearest-rounding assumptions. The proof treats them as hypotheses.
+
+In the [parallel-flow example](../CellsProofs/Tissue/TubeGuard.lean#L163), start with 1 amol in 1 pL. Over one second the two discharges withdraw 1 − w and a tiny second volume. The small rate rounds away when added to the large one, but the donor still sends both solute packets for that edge. At τ = 2 × 10⁻¹³, the lower edge lies between 1 − 1802 × 2⁻⁵³ and 1 − 1801 × 2⁻⁵³ µM.
+
+| Stored w (pL) | Second volume (pL) | Default concentration | Exact settlement concentration |
+| --- | --- | --- | --- |
+| 3/2¹⁴ | 3603w/2⁵⁴ | Inside | Too low |
+| 5/2¹⁵ | 3603w/2⁵⁴ − 2⁻⁷⁰ | Too low | Inside |
+
+In the first row the exact stock puts the quotient on the midpoint. The lower word is even. In the second row the exact stock puts it just above the midpoint. Rounding the stock first changes the decision in each case. [Check the volume separately](../PROGRESS.md#d610-guard) even when the concentration passes. This diagnostic applies to one donor and one stage. It makes no claim about a changing concentration under inflow, diffusion or chemistry.
+
 <a id="tube-certificate"></a>
 
 **Why can a sealed wall fail the rate test?** Consider a component whose prescribed pressures are exact. Recompute the residual of each free row at the reported pressures using the original wall loads. Let P and N be the sums of the positive and negative residual parts, both as magnitudes. Sum the error equations over the nodes with positive pressure error. Internal flows cancel and every cut flow is outward. The [total positive rate correction](../CellsProofs/Tissue/TubeCertificate.lean#L38) is at most P. Negating the errors gives the bound N. Thus each trial rate t encloses the exact rate in [t−N, t+P].

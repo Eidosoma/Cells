@@ -52,7 +52,9 @@ A [two-chamber check](PROGRESS.md#fr67-split) separates the face balance from co
 
 The [two-receiver check](PROGRESS.md#fr67-outlets) holds both receivers’ liquid gains fixed. With the default reserve, [the donor error bound](docs/EXAMPLES.md#tube-outlets) is independent of the number of outlets under stated rounding assumptions. With cap 1 and only 2⁻⁵¹ pL left, changing the allocation across two parallel edges changed the donor reading by **0.15625 µM**.
 
-The [reversal test](PROGRESS.md#d607-history) starts two chambers at the same concentration. Each withdrawal uses less than 0.002% of the donor in the longest run. The default cap admits every step. Rounding accumulates until the receiving chamber misses the tolerance at step 2,777. The return leg cancels the drift. [Lean proves when keeping the exact packet sum](docs/EXAMPLES.md#tube-packets) preserves both readings at every step.
+The [reversal test](PROGRESS.md#d610-history) starts two chambers at the same concentration. Each withdrawal uses less than 0.002% of the donor in the longest run. Default settlement first misses at step 2,777. Reversing the flow hides the drift by the end. On D610, keeping `exact_settlement=True` at every step preserves the [packet sums](docs/EXAMPLES.md#tube-packets) through all 8,192 steps and 264 reloads of this run.
+
+**Can a proposed withdrawal keep the donor concentration accurate?** The [decision rule](docs/EXAMPLES.md#tube-guard) checks stock and volume together. At the same tiny remaining volume, one solution stayed at 1 µM and another fell from 1.5 to 1.375 µM. [Both settlement modes](PROGRESS.md#d610-guard) still miss 60 of the 127 admitted single-step cases at the specified tolerance. The new check predicts which ones. It leaves the engine's acceptance policy unchanged.
 
 #### Motion and contact
 
@@ -190,6 +192,7 @@ python3 -B checks/tube_bench.py reference
 <details>
 <summary>Replay shortcuts by revision</summary>
 
+- [D610 withdrawal decisions and exact packet settlement](docs/CPU_REPLAYS.md#d610)
 - [D609 clearance, motion and transport history](docs/CPU_REPLAYS.md#d609)
 - [D607 tube histories, mobility, clearance, binding and heat](docs/CPU_REPLAYS.md#d607)
 - [D606 field returns](docs/CPU_REPLAYS.md#d606-field) · [Binding and lag](docs/CPU_REPLAYS.md#d606-binding)

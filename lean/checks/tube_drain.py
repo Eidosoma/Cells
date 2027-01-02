@@ -32,7 +32,7 @@ def complement(total, left, target):
     return right, tail
 
 
-def trial(path, h, stock, mode):
+def trial(path, h, stock, mode, *, advance=carry):
     port = path == "port"
     n = 1 if port else 2
     net = Network(n, () if port else (Edge(0, 1, 1.0),))
@@ -60,7 +60,7 @@ def trial(path, h, stock, mode):
         expect_accept=allow,
     )
     try:
-        out = carry(
+        out = advance(
             net,
             h,
             volume=(3.0,) * n,
@@ -162,9 +162,9 @@ def trial(path, h, stock, mode):
     )
 
 
-def main():
-    rows = [
-        trial(*case)
+def trials(*, advance=carry):
+    return [
+        trial(*case, advance=advance)
         for case in product(
             ("forward", "reverse", "port"),
             (1.0, 3.0),
@@ -172,6 +172,10 @@ def main():
             ("ordinary", "guard", "full"),
         )
     ]
+
+
+def main():
+    rows = trials()
     passed = sum(row["passed"] for row in rows)
     print(json.dumps(dict(passed=passed, total=len(rows), rows=rows), indent=2, allow_nan=False))
     return 0 if passed == len(rows) else 1
