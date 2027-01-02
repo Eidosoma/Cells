@@ -144,6 +144,7 @@ import CellsProofs.Tissue.RegionalSampling
 import CellsProofs.Tissue.RegionalTracer
 import CellsProofs.Tissue.RestrictedLumen
 import CellsProofs.Tissue.TriangulatedMembrane
+import CellsProofs.Tissue.TubeBounds
 import CellsProofs.Tissue.TubeCertificate
 import CellsProofs.Tissue.TubeCycle
 import CellsProofs.Tissue.TubeDecay

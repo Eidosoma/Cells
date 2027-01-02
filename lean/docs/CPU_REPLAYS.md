@@ -68,6 +68,18 @@ done
 
 For the [1,062 tube checks](../PROGRESS.md#d614-guard), sum `passed` and `total` across the 18 network and two bench reports. Then run the [seven D610 commands](#d610) separately on D614. Keep the five reports that exit 1. The [guard](../PROGRESS.md#d614-guard) predicts whether the donor concentration passes. A correct prediction of a miss still leaves the concentration check failed. Compare [default and exact settlement](../PROGRESS.md#d614-history) over every prefix.
 
+<a id="d614-wall"></a>
+
+#### D614 pressure limits and long-step wall volume
+
+Use the [later reader](https://github.com/Eidosoma/Cells/tree/4cfcebb1725a3b07f8867d71d8ebdae1246e4b3f/lean/checks) and the [D614 engine](https://github.com/Eidosoma/Cells/tree/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa) with the [CPU environment](#environment). The 24 inputs are separate from the 1,062 earlier checks.
+
+```bash
+"$cells_python" -B checks/tube_network.py wall-bounds    # D614 passed 20/24, exit 1
+```
+
+Require all 12 component cases to return the expected pressures, rate and volume. On the long step, compare the accepted rate and the corresponding volume increment separately against the [rational reference](EXAMPLES.md#tube-bounds). Allow the final volume to round once or after the product. Only the four cases in which a nonzero load disappears at the common offset may instead return `unresolved wall pressure balance`. The other eight controls must return values. On [D614](../PROGRESS.md#d614-wall), only `checks.volume` failed.
+
 <a id="d610"></a>
 
 ### D610 withdrawals and repeated transfers

@@ -2,9 +2,15 @@
 
 [Proof index](README.md#proof-index) · [Examples by topic](docs/EXAMPLES.md) · [CPU replay commands](docs/CPU_REPLAYS.md) · [Numerical failures](COVERAGE.md#failing-numerical-checks) · [Open checks](COVERAGE.md#open-numerical-checks)
 
-## D614 · Clearance passes and the two tube discrepancies remain
+## D614 · Wire clearance, two-site mobility and tube networks
 
 [Engine and readers](https://github.com/Eidosoma/Cells/tree/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa) · [CPU replay commands](docs/CPU_REPLAYS.md#d614)
+
+<a id="d614-wall"></a>
+
+**A small rate error over a long step.** A [new reader](https://github.com/Eidosoma/Cells/blob/4cfcebb1725a3b07f8867d71d8ebdae1246e4b3f/lean/checks/tube_network.py#L614-L687) passed 20/24 CPU cases on [D614](https://github.com/Eidosoma/Cells/tree/d040b9ea7e9ebaf9fcc5efc6faf9c044f05e0daa). All 12 disconnected networks met the [component pressure bounds](docs/EXAMPLES.md#tube-bounds) and the independent balance equations. All eight long-step controls with zero load difference or zero pressure offset passed.
+
+The four misses use a 1 pL chamber, a 10¹² s step and a 1024 Pa common offset. The active pressure is ±2⁻⁴⁴ Pa. Each sign is tested in both edge orientations. The host returned 1 pL and zero energy residual throughout these four cases. The [exact midpoint volumes](docs/EXAMPLES.md#tube-bounds) are about 0.99621044 pL for positive active pressure and 1.00378956 pL for negative active pressure. All four reported rates meet the rate tolerance, while the volumes exceed their error budget. [Commands and refusal rule](docs/CPU_REPLAYS.md#d614-wall)
 
 <a id="d614-clearance"></a>
 

@@ -56,6 +56,14 @@ In the [parallel-flow example](../CellsProofs/Tissue/TubeGuard.lean#L163), start
 
 In the first row the exact stock puts the quotient on the midpoint. The lower word is even. In the second row the exact stock puts it just above the midpoint. Rounding the stock first changes the decision in each case. [Check the volume separately](../PROGRESS.md#d610-guard) even when the concentration passes. This diagnostic applies to one donor and one stage. It makes no claim about a changing concentration under inflow, diffusion or chemistry.
 
+<a id="tube-bounds"></a>
+
+**Which pressures bound a passive component?** Take the lowest and highest of its pressure ports and reduced wall loads. Include a fixed gauge if the component floats. Above the upper limit every edge leaving that set of nodes would carry flow outward, while every wall there would absorb liquid. With zero imposed injection this is impossible unless the set is closed and has no wall or pin. [Anchoring rules that out](../CellsProofs/Tissue/TubeBounds.lean#L87). Negating the pressures gives the lower limit. In the [CPU example](../PROGRESS.md#d614-wall), a second component has pins at 1 and 0 Pa and two unit conductances. Prescribing an injection of ±10 pL/s gives middle pressures of 5.5 or −4.5 Pa. Neither drive changes the bound on the first component.
+
+**Can the rate pass while the volume fails?** Start at rest with 1 pL, compliance C = 10¹¹ pL/Pa and no wall drag. A port feeds the wall through conductance g = 0.1 pL/(Pa s). The port and exterior pressures cancel. For active pressure a and step h, the exact midpoint rate is u = −a/(1/g + h/(2C)). The [proof](../CellsProofs/Tissue/TubeBounds.lean#L170) uses the binary64 value of g. At h = 10¹² s and a = 2⁻⁴⁴ Pa, reporting zero misses by only 3.79 × 10⁻¹⁵ pL/s but leaves about 0.00379 pL too much liquid.
+
+Given a [rate enclosure](#tube-certificate) [lo, hi] and reported rate r, let E = max(|lo − r|, |hi − r|). For h > 0, the positive lower volume V₀ + h lo certifies positivity throughout the interval. The volume error before storage is at most hE. Compare this to 10⁻¹⁰ max(V₀, V₀ + hr) and [account for final rounding separately](../CellsProofs/Tissue/TubeBounds.lean#L148).
+
 <a id="tube-certificate"></a>
 
 **Why can a sealed wall fail the rate test?** Consider a component whose prescribed pressures are exact. Recompute the residual of each free row at the reported pressures using the original wall loads. Let P and N be the sums of the positive and negative residual parts, both as magnitudes. Sum the error equations over the nodes with positive pressure error. Internal flows cancel and every cut flow is outward. The [total positive rate correction](../CellsProofs/Tissue/TubeCertificate.lean#L38) is at most P. Negating the errors gives the bound N. Thus each trial rate t encloses the exact rate in [t−N, t+P].
